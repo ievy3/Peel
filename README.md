@@ -13,7 +13,7 @@
 
 <p align="center">A standalone Nintendo 3DS emulator designed to run efficiently on devices with limited RAM, such as the RG DS Plus.</p>
 
-Peel 3DS pairs the Azahar emulation core with the Peel frontend developed for PeeledOS. On the RG DS Plus, each physical screen shows the corresponding Nintendo 3DS display.
+Peel 3DS pairs the Azahar emulation core with the Peel frontend developed for PeeledOS. The RG DS Plus build uses OpenGL ES to render the upper and lower 3DS views on the handheld’s two screens.
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="320" alt="Dual-screen BananaOS home menu with the Peel 3DS app tile highlighted"></a><br>
