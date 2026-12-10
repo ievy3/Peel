@@ -11,9 +11,9 @@
   <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/github-downloads.svg" alt="GitHub 发布附件累计下载次数"></a>
 </p>
 
-<p align="center">适用于搭载 BananaOS 的 Anbernic RG DS Plus 的 Nintendo 3DS 模拟器</p>
+<p align="center">一款可独立运行的 Nintendo 3DS 模拟器</p>
 
-Peel 3DS 是一款正在开发的独立应用，计划在 BananaOS 应用商店发布。它结合了 Azahar 模拟核心和 PeeledOS 的 Peel 前端，将 3DS 的上下屏画面分别显示在掌机对应的屏幕上。
+Peel 3DS 采用 Azahar 模拟核心和为 PeeledOS 开发的 Peel 前端。在 RG DS Plus 上，3DS 的上下屏画面分别显示在掌机对应的屏幕上。
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="320" alt="BananaOS 双屏主界面，下屏已选中 Peel 3DS 应用"></a><br>
@@ -22,7 +22,7 @@ Peel 3DS 是一款正在开发的独立应用，计划在 BananaOS 应用商店�
 
 ## 发布计划
 
-独立应用计划在 BananaOS 应用商店首发。现在就想在 RG DS Plus 上体验现有版本，可以参考 [PeeledOS 的 3DS 游戏运行指南](https://github.com/ievy3/PeeledOS#play-3ds-games-with-peel)。
+首个版本面向 Anbernic RG DS Plus，正在开发中，计划通过 BananaOS 应用商店发布。现在就想在 RG DS Plus 上体验现有版本，可以参考 [PeeledOS 的 3DS 游戏运行指南](https://github.com/ievy3/PeeledOS#play-3ds-games-with-peel)。
 
 ## 游戏兼容性
 
