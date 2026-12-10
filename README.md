@@ -6,6 +6,11 @@
 
 <h1 align="center">Peel 3DS</h1>
 
+<p align="center">
+  <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/current-release.svg" alt="Current release"></a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/github-downloads.svg" alt="Total GitHub release asset downloads"></a>
+</p>
+
 <p align="center">Nintendo 3DS emulation for the Anbernic RG DS Plus running BananaOS.</p>
 
 Peel 3DS is the standalone app in development for the BananaOS App Store. It brings together the Azahar emulation core and the Peel frontend from PeeledOS. Peel maps the upper and lower 3DS displays to the handheld’s two physical screens.
