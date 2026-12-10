@@ -24,9 +24,17 @@ Peel 3DS 采用 Azahar 模拟核心和为 PeeledOS 开发的 Peel 前端。RG DS
 
 首个版本面向 Anbernic RG DS Plus，正在开发中，计划通过 BananaOS 应用商店发布。现在就想在 RG DS Plus 上体验现有版本，可以参考 [PeeledOS 的 3DS 游戏运行指南](https://github.com/ievy3/PeeledOS#play-3ds-games-with-peel)。
 
+## 模拟器与发行版本
+
+应用商店版计划采用发布时最新的 Peel 稳定版运行时。当前独立应用正在测试 **Peel r18**，该版本随 [PeeledOS v8.5 预发行版](https://github.com/ievy3/PeeledOS/releases/tag/v8.5)提供。
+
+在 RG DS Plus 上，r18 使用经过修改的 Azahar 核心和随附的 Mesa Panfrost 驱动。用户可以调整内部渲染分辨率和上屏画面缩放，也可以启用帧生成。[Peel r18 设置](https://github.com/ievy3/PeeledOS/blob/v8.5/tools/peeledos/peel-runtime.json)
+
 ## 游戏兼容性
 
-当前的 PeeledOS 版本可以从 `roms/3ds/` 目录读取从自有 3DS 游戏中导出并解密的游戏文件。独立应用在 RG DS Plus 真机上的游戏兼容性仍待验证。
+当前的 PeeledOS 版本可以从 `roms/3ds/` 目录读取从自有 3DS 游戏中导出并解密的游戏文件。
+
+**原版 BananaOS 0.7.0 的内存限制。** RG DS Plus 的原版内核禁用了交换空间和 zram，安装应用也无法启用压缩交换空间。PeeledOS 默认启用 zram。同一款游戏在原版系统上长时间运行时，可能会因内存不足而退出。原版系统的真机游戏兼容性仍在验证中。[原版内核配置](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)
 
 ## 致谢
 

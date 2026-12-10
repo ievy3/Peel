@@ -24,9 +24,17 @@ Peel 3DS pairs the Azahar emulation core with the Peel frontend developed for Pe
 
 The first release is in development for the Anbernic RG DS Plus, with distribution planned through the BananaOS App Store. To try the existing emulator on an RG DS Plus today, see the [PeeledOS guide to playing 3DS games](https://github.com/ievy3/PeeledOS#play-3ds-games-with-peel).
 
+## Emulator and release builds
+
+The App Store edition will use the latest stable Peel runtime available at release time. The standalone build currently under test uses **Peel r18**, the runtime shipped in the [PeeledOS v8.5 prerelease](https://github.com/ievy3/PeeledOS/releases/tag/v8.5).
+
+On the RG DS Plus, r18 pairs a modified Azahar core with a bundled Mesa Panfrost driver. It supports adjustable internal resolution, upper-screen scaling and optional frame generation. [Peel r18 settings](https://github.com/ievy3/PeeledOS/blob/v8.5/tools/peeledos/peel-runtime.json)
+
 ## Game compatibility
 
-The current PeeledOS version loads decrypted dumps of your own 3DS games from `roms/3ds/`. Standalone game compatibility on the RG DS Plus has yet to be verified.
+The current PeeledOS version loads decrypted dumps of your own 3DS games from `roms/3ds/`.
+
+**Memory on stock BananaOS 0.7.0.** On the RG DS Plus, the stock kernel disables swap and zram, so installing the app cannot enable compressed swap. PeeledOS enables zram by default. A game that runs there may run out of memory on stock BananaOS, especially during a long session. Game compatibility on stock hardware is still under test. [Stock kernel configuration](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)
 
 ## Credits
 
