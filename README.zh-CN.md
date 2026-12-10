@@ -11,7 +11,7 @@
   <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/github-downloads.svg" alt="GitHub 发布附件累计下载次数"></a>
 </p>
 
-<p align="center">一款可独立运行的 Nintendo 3DS 模拟器</p>
+<p align="center">一款独立运行的 Nintendo 3DS 模拟器，旨在让 RG DS Plus 等内存有限的设备也能高效运行 3DS 游戏。</p>
 
 Peel 3DS 采用 Azahar 模拟核心和为 PeeledOS 开发的 Peel 前端。在 RG DS Plus 上，3DS 的上下屏画面分别显示在掌机对应的屏幕上。
 

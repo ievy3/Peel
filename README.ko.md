@@ -11,7 +11,7 @@
   <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/github-downloads.svg" alt="GitHub 릴리스 파일 누적 다운로드"></a>
 </p>
 
-<p align="center">독립 실행형 Nintendo 3DS 에뮬레이터</p>
+<p align="center">RG DS Plus처럼 RAM이 적은 기기에서도 효율적으로 동작하도록 설계한 독립 실행형 Nintendo 3DS 에뮬레이터입니다.</p>
 
 Peel 3DS는 Azahar 에뮬레이션 코어와 PeeledOS에서 개발한 Peel 프런트엔드를 사용합니다. RG DS Plus에서는 3DS의 위아래 화면을 기기의 위아래 화면에 각각 표시합니다.
 

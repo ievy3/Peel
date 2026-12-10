@@ -11,7 +11,7 @@
   <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/github-downloads.svg" alt="Total GitHub release asset downloads"></a>
 </p>
 
-<p align="center">A standalone Nintendo 3DS emulator.</p>
+<p align="center">A standalone Nintendo 3DS emulator designed to run efficiently on devices with limited RAM, such as the RG DS Plus.</p>
 
 Peel 3DS pairs the Azahar emulation core with the Peel frontend developed for PeeledOS. On the RG DS Plus, each physical screen shows the corresponding Nintendo 3DS display.
 
