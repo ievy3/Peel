@@ -17,7 +17,7 @@ Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使�
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="46%" alt="BananaOS 双屏主界面，下屏已选中 Peel 3DS 应用"></a>
-  <a href="assets/pause-menu-mockup.png"><img src="assets/pause-menu-mockup.png" width="46%" alt="Peel 3DS 游戏暂停菜单，Screen fit 已设为 Half-way"></a><br>
+  <a href="assets/peel-display-test-pause-menu.png"><img src="assets/peel-display-test-pause-menu.png" width="46%" alt="Peel 3DS 游戏暂停菜单，Screen fit 已设为 Half-way"></a><br>
   <em>界面示意图：左侧为 BananaOS 主界面，右侧为 Peel 3DS 游戏暂停菜单。</em>
 </p>
 

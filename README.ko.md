@@ -17,7 +17,7 @@ Peel 3DS는 Azahar 에뮬레이션 코어와 듀얼 스크린용 Peel 프런트�
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="46%" alt="BananaOS의 두 화면 중 아래쪽 홈 메뉴에서 Peel 3DS를 선택한 모습"></a>
-  <a href="assets/pause-menu-mockup.png"><img src="assets/pause-menu-mockup.png" width="46%" alt="Peel 3DS 게임 일시정지 메뉴에서 Screen fit을 Half-way로 선택한 모습"></a><br>
+  <a href="assets/peel-display-test-pause-menu.png"><img src="assets/peel-display-test-pause-menu.png" width="46%" alt="Peel 3DS 게임 일시정지 메뉴에서 Screen fit을 Half-way로 선택한 모습"></a><br>
   <em>왼쪽은 BananaOS 홈 화면, 오른쪽은 Peel 3DS의 게임 일시정지 메뉴를 보여주는 목업입니다.</em>
 </p>
 

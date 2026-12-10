@@ -17,7 +17,7 @@ Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="46%" alt="Dual-screen BananaOS home menu with the Peel 3DS app tile highlighted"></a>
-  <a href="assets/pause-menu-mockup.png"><img src="assets/pause-menu-mockup.png" width="46%" alt="Peel 3DS in-game pause menu with Screen fit set to Half-way"></a><br>
+  <a href="assets/peel-display-test-pause-menu.png"><img src="assets/peel-display-test-pause-menu.png" width="46%" alt="Peel 3DS in-game pause menu with Screen fit set to Half-way"></a><br>
   <em>Mockups of the BananaOS home screen (left) and the Peel 3DS in-game pause menu (right).</em>
 </p>
 
