@@ -28,7 +28,9 @@ The first release is in development for the Anbernic RG DS Plus, with distributi
 
 The App Store edition will use the latest stable Peel runtime available at release time. The standalone build currently under test uses **Peel r18**.
 
-On the RG DS Plus, r18 pairs a modified Azahar core with a bundled Mesa Panfrost driver. It supports adjustable internal resolution, upper-screen scaling and optional frame generation.
+On the RG DS Plus, r18 pairs a modified Azahar core with a patched build of Mesa 26.3.1’s Panfrost userspace driver. Peel loads this driver for its own process. The patches let it reuse vertex shaders and CPU mappings for cached GPU buffers.
+
+Peel supports adjustable internal resolution, upper-screen scaling and optional frame generation.
 
 ## Game compatibility
 
