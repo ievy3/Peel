@@ -1,3 +1,5 @@
+<p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a></p>
+
 <p align="center">
   <a href="assets/logo.png"><img src="assets/logo.png" width="256" height="256" alt="Peel 3DS lettering inside a peeled orange"></a>
 </p>
