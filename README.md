@@ -16,8 +16,9 @@
 Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The RG DS Plus build uses OpenGL ES to render the upper and lower 3DS views on the handheld’s two screens.
 
 <p align="center">
-  <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="320" alt="Dual-screen BananaOS home menu with the Peel 3DS app tile highlighted"></a><br>
-  <em>Mockup of Peel 3DS selected on the BananaOS home screen.</em>
+  <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="46%" alt="Dual-screen BananaOS home menu with the Peel 3DS app tile highlighted"></a>
+  <a href="assets/pause-menu-mockup.png"><img src="assets/pause-menu-mockup.png" width="46%" alt="Peel 3DS in-game pause menu with Screen fit set to Half-way"></a><br>
+  <em>Mockups of the BananaOS home screen (left) and the Peel 3DS in-game pause menu (right).</em>
 </p>
 
 ## Availability
