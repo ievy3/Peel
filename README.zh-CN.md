@@ -13,6 +13,8 @@
 
 <p align="center">一款独立运行的 Nintendo 3DS 模拟器，旨在让 RG DS Plus 等内存有限的设备也能高效运行 3DS 游戏。</p>
 
+<p align="center"><strong>开发中</strong> · 首发机型为 RG DS Plus，目前正在原版 BananaOS 0.7.0 环境下测试 Peel r18，尚未在应用商店发布。</p>
+
 Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使用 OpenGL ES 渲染 3DS 的上下屏画面，并分别显示在掌机对应的屏幕上。
 
 <p align="center">
@@ -20,10 +22,6 @@ Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使�
   <a href="assets/peel-display-test-pause-menu.png"><img src="assets/peel-display-test-pause-menu.png" width="46%" alt="Peel 3DS 游戏暂停菜单，Screen fit 已设为 Half-way"></a><br>
   <em>界面示意图：左侧为 BananaOS 主界面，右侧为 Peel 3DS 游戏暂停菜单。</em>
 </p>
-
-## 发布计划
-
-首个版本面向 Anbernic RG DS Plus，正在开发中，计划通过 BananaOS 应用商店发布。
 
 ## 模拟器与发行版本
 

@@ -13,6 +13,8 @@
 
 <p align="center">A standalone Nintendo 3DS emulator designed to run efficiently on devices with limited RAM, such as the RG DS Plus.</p>
 
+<p align="center"><strong>In development</strong> · Testing Peel r18 for the RG DS Plus on stock BananaOS 0.7.0 ahead of its first App Store release.</p>
+
 Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The RG DS Plus build uses OpenGL ES to render the upper and lower 3DS views on the handheld’s two screens.
 
 <p align="center">
@@ -20,10 +22,6 @@ Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The
   <a href="assets/peel-display-test-pause-menu.png"><img src="assets/peel-display-test-pause-menu.png" width="46%" alt="Peel 3DS in-game pause menu with Screen fit set to Half-way"></a><br>
   <em>Mockups of the BananaOS home screen (left) and the Peel 3DS in-game pause menu (right).</em>
 </p>
-
-## Availability
-
-The first release is in development for the Anbernic RG DS Plus, with distribution planned through the BananaOS App Store.
 
 ## Emulator and release builds
 
