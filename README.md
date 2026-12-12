@@ -13,7 +13,7 @@
 
 <p align="center">A standalone Nintendo 3DS emulator designed to run efficiently on devices with limited RAM, such as the RG DS Plus.</p>
 
-<p align="center"><strong>In development</strong> · Testing Peel r18 for the RG DS Plus on stock BananaOS 0.7.0 ahead of its first App Store release.</p>
+<p align="center"><strong>In development</strong> · Testing Peel r20 for the RG DS Plus on stock BananaOS 0.7.0 ahead of its first App Store release.</p>
 
 Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The RG DS Plus build uses OpenGL ES to render the upper and lower 3DS views on the handheld’s two screens.
 
@@ -25,15 +25,17 @@ Peel 3DS pairs the Azahar emulation core with the Peel dual-screen frontend. The
 
 ## Emulator and release builds
 
-The App Store edition will use the latest stable Peel runtime available at release time. The standalone build currently under test uses **Peel r18**.
+The standalone prototype is based on **Peel r20**. Automatic frame skipping is enabled by default.
 
-On the RG DS Plus, r18 pairs a modified Azahar core with a patched build of Mesa 26.3.1’s Panfrost userspace driver. Peel loads this driver for its own process. The patches let it reuse vertex shaders and CPU mappings for cached GPU buffers.
+On the RG DS Plus, r20 pairs a modified Azahar core with a patched build of Mesa 26.3.1’s Panfrost userspace driver. Peel loads this driver for its own process. The patches let it reuse vertex shaders and CPU mappings for cached GPU buffers.
 
 Peel supports adjustable internal resolution, upper-screen scaling and optional frame generation.
 
 ## Game compatibility
 
-Peel r18 accepts decrypted dumps of your own Nintendo 3DS games.
+Peel r20 accepts decrypted dumps of your own Nintendo 3DS games.
+
+Open **Apps → Peel 3DS** to browse `roms/3ds` on either SD card. The prototype lists `.3ds`, `.cci`, `.cxi`, `.3dsx` and `.zcci` files. An included homebrew test lets you check both screens and input without adding a game. [Test build notes](test-device/README.md)
 
 **Memory on stock BananaOS 0.7.0.** On the RG DS Plus, the stock kernel disables swap and zram, so installing the app cannot enable compressed swap. Games with high memory usage may run out of memory during long sessions. Game compatibility on stock hardware is still under test. [Stock kernel configuration](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)
 

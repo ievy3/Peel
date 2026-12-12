@@ -13,7 +13,7 @@
 
 <p align="center">一款独立运行的 Nintendo 3DS 模拟器，旨在让 RG DS Plus 等内存有限的设备也能高效运行 3DS 游戏。</p>
 
-<p align="center"><strong>开发中</strong> · 首发机型为 RG DS Plus，目前正在原版 BananaOS 0.7.0 环境下测试 Peel r18，尚未在应用商店发布。</p>
+<p align="center"><strong>开发中</strong> · 首发机型为 RG DS Plus，目前正在原版 BananaOS 0.7.0 环境下测试 Peel r20，尚未在应用商店发布。</p>
 
 Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使用 OpenGL ES 渲染 3DS 的上下屏画面，并分别显示在掌机对应的屏幕上。
 
@@ -25,15 +25,17 @@ Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使�
 
 ## 模拟器与发行版本
 
-应用商店版计划采用发布时最新的 Peel 稳定版运行时。当前独立应用正在测试 **Peel r18**。
+首个独立应用原型基于 **Peel r20**，默认启用自动跳帧。
 
-在 RG DS Plus 上，r18 使用经过修改的 Azahar 核心，并在自身进程中加载打过补丁的 Mesa 26.3.1 Panfrost 用户态驱动。这些补丁支持复用顶点着色器，以及缓存的 GPU 缓冲区的 CPU 映射。
+在 RG DS Plus 上，r20 使用经过修改的 Azahar 核心，并在自身进程中加载打过补丁的 Mesa 26.3.1 Panfrost 用户态驱动。这些补丁支持复用顶点着色器，以及缓存的 GPU 缓冲区的 CPU 映射。
 
 用户可以调整内部渲染分辨率和上屏画面缩放，也可以启用帧生成。
 
 ## 游戏兼容性
 
-Peel r18 可以读取从自有 Nintendo 3DS 游戏中导出并解密的游戏文件。
+Peel r20 可以读取从自有 Nintendo 3DS 游戏中导出并解密的游戏文件。
+
+打开 **应用 → Peel 3DS** 即可浏览两张 SD 卡上的 `roms/3ds` 文件夹。列表支持 `.3ds`、`.cci`、`.cxi`、`.3dsx` 和 `.zcci` 文件。即使没有游戏，也可以通过内置自制程序测试双屏和输入。[测试版本说明](test-device/README.md)
 
 **原版 BananaOS 0.7.0 的内存限制。** RG DS Plus 的原版内核禁用了交换空间和 zram，安装应用也无法启用压缩交换空间。内存占用较高的游戏在长时间运行时可能会因内存不足而退出。原版系统的真机游戏兼容性仍在验证中。[原版内核配置](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)
 
