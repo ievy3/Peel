@@ -13,7 +13,7 @@
 
 <p align="center">RG DS Plus처럼 RAM이 적은 기기에서도 효율적으로 동작하도록 설계한 독립 실행형 Nintendo 3DS 에뮬레이터입니다.</p>
 
-<p align="center"><strong>개발 중</strong> · 첫 대상 기기는 RG DS Plus이며, 앱스토어 출시를 앞두고 순정 BananaOS 0.7.0 환경에서 Peel r20을 검증 중입니다.</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.0"><strong>v0.1.0 · 시험판</strong></a> · BananaOS 0.7.0 수동 설치</p>
 
 Peel 3DS는 Azahar 에뮬레이션 코어와 듀얼 스크린용 Peel 프런트엔드를 사용합니다. RG DS Plus용 빌드는 OpenGL ES로 3DS의 위아래 화면을 렌더링해 기기의 두 화면에 각각 표시합니다.
 
@@ -23,9 +23,17 @@ Peel 3DS는 Azahar 에뮬레이션 코어와 듀얼 스크린용 Peel 프런트�
   <em>왼쪽은 BananaOS 홈 화면, 오른쪽은 Peel 3DS의 게임 일시정지 메뉴를 보여주는 목업입니다.</em>
 </p>
 
+## 설치 방법
+
+1. [Peel 3DS v0.1.0](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.0)의 **Assets**에서 `Peel-3DS-v0.1.0-BananaOS-aarch64.zip`을 받으세요.
+2. 세이브를 백업하고 기기를 끈 뒤 첫 번째 SD 카드의 데이터 파티션 최상위에 압축을 푸세요. 기존 `store` 폴더에 병합하고 다른 앱은 그대로 두세요.
+3. **앱 → Peel 3DS**를 여세요. **SELECT**로 게임을 검색하고 **X**로 설정을 엽니다. 설정에서 **R**을 두 번 누르면 인터페이스 언어를 바꿀 수 있습니다.
+
+**RG DS Plus**는 순정 BananaOS 0.7.0 실기에서 테스트했습니다. **RG DS**는 실험적으로 지원합니다. 640×480 메뉴는 소프트웨어로 확인했고, 게임 구동과 터치는 실기 검증이 남아 있습니다.
+
 ## 에뮬레이터와 배포 버전
 
-단독 앱의 첫 프로토타입은 **Peel r20**을 기반으로 합니다. 자동 프레임 건너뛰기는 기본으로 켜져 있습니다.
+Peel 3DS v0.1.0은 **Peel r20**을 기반으로 합니다. 자동 프레임 건너뛰기는 기본으로 켜져 있습니다.
 
 RG DS Plus용 r20은 수정된 Azahar 코어와 Mesa 26.3.1의 Panfrost 사용자 공간 드라이버를 함께 사용합니다. Peel은 자체 프로세스에서 이 드라이버의 패치 버전을 로드합니다. 패치를 통해 정점 셰이더와 캐시된 GPU 버퍼의 CPU 매핑을 재사용합니다.
 

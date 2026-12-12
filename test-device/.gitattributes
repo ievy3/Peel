@@ -1,3 +1,8 @@
 *.sh text eol=lf
 *.cpp text eol=lf
 *.c text eol=lf
+
+*.h text eol=lf
+*.ttf binary
+# Preserve upstream license notices byte for byte in the install ZIP.
+vendor/*.txt -text -whitespace

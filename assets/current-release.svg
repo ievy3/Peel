@@ -1,16 +1,16 @@
-<svg aria-label="Current Release: Unreleased" xmlns="http://www.w3.org/2000/svg" width="199" height="20" role="img">
-  <title>Current Release: Unreleased</title>
+<svg aria-label="Pre-release: v0.1.0" xmlns="http://www.w3.org/2000/svg" width="143" height="20" role="img">
+  <title>Pre-release: v0.1.0</title>
   <defs>
     <clipPath id="edges">
-      <rect width="199" height="20" rx="3" />
+      <rect width="143" height="20" rx="3" />
     </clipPath>
   </defs>
   <g clip-path="url(#edges)">
-    <rect width="117" height="20" fill="#555" />
-    <rect x="117" width="82" height="20" fill="#626d78" />
+    <rect width="89" height="20" fill="#555" />
+    <rect x="89" width="54" height="20" fill="#626d78" />
   </g>
   <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle" fill="white">
-    <text x="58.5" y="14">Current Release</text>
-    <text x="158.0" y="14">Unreleased</text>
+    <text x="44.5" y="14">Pre-release</text>
+    <text x="116.0" y="14">v0.1.0</text>
   </g>
 </svg>

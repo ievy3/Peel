@@ -1,0 +1,404 @@
+#pragma once
+#include <chrono>
+constexpr uint32_t gold = 0xffa334, paper = 0xf9f5ec, muted = 0xb5b4bd, ink = 0x121215;
+
+struct View {
+    int w, h;
+    float scale;
+    std::shared_ptr<rnds::Font> font;
+    rnds::Bitmap logo;
+    vector<uint32_t> panels[2];
+    int px(int value) const { return int(value * scale + .5f); }
+
+    void setLanguage(peel::Language lang) {
+        font=rnds::Font::load(lang==peel::KO ? "NotoSansKR-600.ttf" : "/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
+        if (!font) font=rnds::Font::load("/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
+        if (!font) throw std::runtime_error("Inter font unavailable");
+    }
+
+    View(int width, int height, peel::Language lang) : w(width), h(height), scale(width / 640.f),
+        logo(pngFile("../../tiles/media/box/Peel 3DS.png")) {
+        setLanguage(lang);
+        if (logo.empty()) logo=pngFile("icon.png");
+        if (logo.w>160) logo=rnds::resize(logo,160,160);
+        rnds::setFallbackFont(rnds::Font::load(
+            "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), 12, scale);
+        for (auto& p : panels) p.resize(w * h);
+    }
+
+    void draw(int screen, const rnds::Bitmap& b, int x, int y, uint32_t tint = 0, banana::Damage clip={}) {
+        if(clip.empty()) clip={0,0,w,h};
+        for (int j=std::max(0,clip.y0-y); j<std::min(b.h,clip.y1-y); ++j) {
+            for (int i=std::max(0,clip.x0-x); i<std::min(b.w,clip.x1-x); ++i) {
+                auto& dst = panels[screen][(y+j)*w + x+i];
+                auto p = &b.px[(j*b.w+i) * (b.alpha ? 1 : 4)];
+                uint32_t alpha = b.alpha ? p[0] : p[3];
+                uint32_t src = b.alpha ? tint : (p[0]<<16 | p[1]<<8 | p[2]);
+                if (alpha == 255) dst = src;
+                else if (alpha) {
+                    uint32_t out = 0;
+                    for (int shift : {0, 8, 16})
+                        out |= ((((src>>shift)&255)*alpha + ((dst>>shift)&255)*(255-alpha))/255) << shift;
+                    dst = out;
+                }
+            }
+        }
+    }
+
+    void label(int screen, const string& str, int x, int y, int size, uint32_t color, int width, bool center=false) {
+        rnds::TextStyle style{font, float(px(size))};
+        auto line = rnds::layoutEllipsis(rnds::utf8to32(str), style, px(width));
+        auto text = rnds::renderLine(line, style, 1, font->ascent(style.size));
+        int left = center ? int((w-line.width)/2) : px(x);
+        draw(screen, text.bmp, left-text.padX, px(y)-text.padY, color);
+    }
+
+    // Only the two strips of text need repainting while a long title scrolls.
+    struct Strip {
+        rnds::TextBitmap text;
+        banana::Damage area;
+        int overflow=0, offset=0, baseline=0;
+        uint32_t color=0, bg=0;
+    } strips[2];
+    static int64_t ticks() {
+        using namespace std::chrono;
+        return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+    int64_t selectedAt=0, nextTick=0;
+    int selection=-1;
+    void resetTitles(int id) {
+        for(auto& s:strips) s=Strip{};
+        if(selection!=id) selectedAt=ticks();
+        selection=id; nextTick=0;
+    }
+    void title(int screen,const string& name,int x,int y,int size,int width,uint32_t color,uint32_t bg) {
+        rnds::TextStyle style{font,float(px(size))};
+        auto line=rnds::layoutLine(rnds::utf8to32(name),style);
+        if (line.width<=px(width)) {
+            textAt(screen,name,x,y,size,color,width,screen==0);
+            return;
+        }
+        auto& s=strips[screen];
+        s.text=rnds::renderLine(line,style,1,font->ascent(style.size));
+        s.area={px(x),px(y-2),px(x)+px(width),px(y+size+7)};
+        s.overflow=int(line.width+.5f)-px(width);
+        s.baseline=px(y);
+        s.color=color; s.bg=bg; s.offset=-1;
+    }
+    void animate(int64_t now,banana::Damage damage[2]) {
+        nextTick=0;
+        for(int i=0;i<2;++i) {
+            auto& s=strips[i];
+            if(s.overflow<=0) continue;
+            double wake=-1;
+            bool moving=false;
+            int offset=int(rnds::marqueeOffset(now-selectedAt,s.overflow/scale,&moving,&wake)*scale+.5f);
+            auto due=now+(moving?30:std::max(1,int(wake+.99)));
+            if(!nextTick || due<nextTick) nextTick=due;
+            if(s.offset==offset) continue;
+            s.offset=offset;
+            auto a=s.area;
+            for(int y=a.y0;y<a.y1;++y)
+                std::fill_n(panels[i].begin()+y*w+a.x0,a.x1-a.x0,s.bg);
+            draw(i,s.text.bmp,a.x0-offset-s.text.padX,s.baseline-s.text.padY,s.color,a);
+            damage[i].add(a);
+        }
+    }
+    void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty) {
+        resetTitles(-1);
+        using peel::Text;
+        auto tr = [&](Text t) { return t.get(words.lang); };
+        for (auto& p : panels) std::fill(p.begin(), p.end(), ink);
+        const auto& opt = peel::options[prefs.row];
+        const int value = prefs.index(prefs.row, prefs.local);
+        const auto scope = prefs.local ? tr({"This game","이 게임","当前游戏","目前遊戲"})
+                                       : tr({"All games","전체 게임","所有游戏","所有遊戲"});
+        label(0, "Peel 3DS", 26, 19, 21, gold, 160);
+        label(0, prefs.local ? game.title.c_str() : scope, 195, 21, 18, muted, 418);
+        draw(0, rnds::paintMask(px(596), px(278), px(18)), px(22), px(85), 0x202126);
+        label(0, opt.name.get(words.lang), 0, 122, 23, paper, 524, true);
+        label(0, opt.choices[value].title.get(words.lang), 0, 171, 40, gold, 550, true);
+        rnds::TextStyle style{font, float(px(18))};
+        auto lines = rnds::layoutWrap(rnds::utf8to32(opt.help.get(words.lang)), style, px(514), 3);
+        int y = 252;
+        for (const auto& l : lines) {
+            auto t = rnds::renderLine(l, style, 1, font->ascent(style.size));
+            draw(0, t.bmp, int((w-l.width)/2)-t.padX, px(y)-t.padY, paper);
+            y += 31;
+        }
+        const char* hint = tr({"Saved automatically. Applies on launch.","자동 저장되며 게임을 시작할 때 적용됩니다.","自动保存，游戏启动时生效。","自動儲存，遊戲啟動時生效。"});
+        if (prefs.row==peel::interfaceRow)
+            hint = tr({"Applies immediately. X restores System Default.","즉시 적용됩니다. X를 누르면 시스템 언어로 돌아갑니다.","立即生效。按 X 恢复跟随系统。","立即生效。按 X 恢復跟隨系統。"});
+        if (prefs.local)
+            hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
+        if (prefs.failed) hint = tr({"Save failed. Check the card.","저장 실패. SD 카드를 확인하세요.","保存失败，请检查 SD 卡。","儲存失敗，請檢查 SD 卡。"});
+        label(0, hint, 0, 402, 18, prefs.failed ? 0xff7268 : muted, 598, true);
+        const char* sections[]={tr({"Quick settings","빠른 설정","快捷设置","快速設定"}),
+            tr({"Graphics","그래픽","图形","圖形"}),tr({"System","시스템","系统","系統"}),tr({"Controls","입력","输入","輸入"})};
+        const int group=prefs.section(), first=prefs.first(group);
+        label(1, sections[group], 24, 18, 20, gold, 181);
+        box(1,208,9,182,44,12,0x292a33);
+        arrow(222,23,14,false,gold); arrow(363,23,14,true,gold);
+        textAt(1,"L   "+std::to_string(group+1)+" / 4   R",239,20,15,paper,120,1);
+        if (!empty) label(1, prefs.local ? tr({"Y  All games","Y  전체 설정","Y  全局设置","Y  全域設定"})
+                              : tr({"Y  This game","Y  게임별 설정","Y  游戏设置","Y  遊戲設定"}), 400, 23, 17, paper, 218);
+        auto row = rnds::paintMask(px(596), px(52), px(12));
+        for (int i=first; i<peel::sections[group+1]; ++i) {
+            auto& o = peel::options[i];
+            bool active = i == prefs.row;
+            bool custom = prefs.local && prefs.game.count(o.key);
+            int y = 66 + (i-first)*60;
+            draw(1, row, px(22), px(y), active ? gold : 0x222328);
+            label(1, string(custom ? "* " : "") + o.name.get(words.lang), 42, y+12, 20, active ? ink : paper, 307);
+            auto title = o.choices[prefs.index(i,prefs.local)].title.get(words.lang);
+            arrow(358, y+17, 16, false, active ? ink : gold);
+            arrow(580, y+17, 16, true, active ? ink : gold);
+            textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
+        }
+        textAt(1,tr({"B  Back","B  뒤로","B  返回","B  返回"}),26,438,17,paper,161);
+        textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,438,17,muted,308,1);
+        textAt(1,tr({"X  Reset","X  초기화","X  重置","X  重設"}),455,438,17,paper,159,2);
+    }
+
+
+    Artwork artwork;
+    void box(int s,int x,int y,int width,int height,int radius,uint32_t color) {
+        auto mask=rnds::paintMask(px(width),px(height),px(radius));
+        draw(s,mask,px(x),px(y),color);
+    }
+    void picture(int s,const rnds::Bitmap& b,int x,int y,int side,int radius) {
+        if(b.empty()) return;
+        const int n=px(side);
+        auto image=b.w<=64 ? rnds::resizeNearest(b,n,n) : rnds::resize(b,n,n);
+        auto mask=rnds::paintMask(n,n,px(radius));
+        for (int i=0;i<n*n;i++) image.px[i*4+3]=image.px[i*4+3]*mask.px[i]/255;
+        draw(s,image,px(x),px(y));
+    }
+    void textAt(int s,const string& str,int x,int y,int size,uint32_t c,int width,int align=0) {
+        rnds::TextStyle style{font,float(px(size))};
+        auto line=rnds::layoutEllipsis(rnds::utf8to32(str),style,px(width));
+        auto text=rnds::renderLine(line,style,1,font->ascent(style.size));
+        int left=px(x)+int((px(width)-line.width)*align/2);
+        draw(s,text.bmp,left-text.padX,px(y)-text.padY,c);
+    }
+    // Filled paths in panel coordinates. Supersample the small controls only.
+    void shape(int s,int x,int y,int size,const vector<std::pair<float,float>>& vertices,uint32_t color) {
+        int n=px(size);
+        rnds::Bitmap b;
+        b.w=b.h=n; b.alpha=true; b.px.resize(n*n);
+        for (int j=0;j<n;j++) for (int i=0;i<n;i++) {
+            int count=0;
+            for(float fy:{.25f,.75f}) for(float fx:{.25f,.75f}) {
+                float u=(i+fx)/n, v=(j+fy)/n;
+                bool inside=false;
+                auto a=vertices.back();
+                for(auto z:vertices) {
+                    if ((a.second>v)!=(z.second>v) &&
+                        u<(z.first-a.first)*(v-a.second)/(z.second-a.second)+a.first) inside=!inside;
+                    a=z;
+                }
+                count+=inside;
+            }
+            b.px[j*n+i]=255*count/4;
+        }
+        draw(s,b,px(x),px(y),color);
+    }
+    void star(int s,int x,int y,int size,uint32_t c) {
+        shape(s,x,y,size,{{.5f,0},{.65f,.32f},{1,.37f},{.75f,.62f},{.81f,.98f},
+          {.5f,.81f},{.19f,.98f},{.25f,.62f},{0,.37f},{.35f,.32f}},c);
+    }
+    void arrow(int x,int y,int size,bool right,uint32_t c) {
+        vector<std::pair<float,float>> points={{.62f,.05f},{.77f,.2f},{.47f,.5f},{.77f,.8f},{.62f,.95f},{.17f,.5f}};
+        if (right) for(auto& p:points) p.first=1-p.first;
+        shape(1,x,y,size,points,c);
+    }
+    void badge(int s,int x,int y,const string& key) {
+        box(s,x,y,24,22,6,0x393b44);
+        textAt(s,key,x,y+2,14,paper,24,1);
+    }
+    void header(int total) {
+        picture(0,logo,24,16,40,10);
+        textAt(0,"Peel",75,21,25,paper,55);
+        textAt(0,"3DS",132,21,25,gold,68);
+        auto now=time(nullptr);
+        char clock[12]={};
+        std::strftime(clock,sizeof clock,"%H:%M",std::localtime(&now));
+        textAt(0,clock,500,26,17,paper,116,2);
+        std::error_code ec;
+        for(const auto& e:fs::directory_iterator("/sys/class/power_supply",ec)) {
+            string type;
+            int level;
+            if(std::ifstream(e.path()/"type")>>type && type=="Battery" &&
+               std::ifstream(e.path()/"capacity")>>level && level>=0 && level<=100) {
+                textAt(0,std::to_string(level)+"%",414,27,15,muted,75,2);
+                box(0,497,29,26,14,4,muted);
+                box(0,499,31,22,10,2,ink);
+                box(0,524,33,2,6,1,muted);
+                if(level>0) box(0,500,32,std::max(1,level/5),8,1,level<15?0xff7166:paper);
+                break;
+            }
+        }
+        if (total) {
+            const auto count=std::to_string(total);
+            box(0,202,25,54,23,11,0x303038);
+            textAt(0,count,202,27,14,muted,54,1);
+        }
+    }
+    void keyboard(const Labels& words,const Catalog& m) {
+        auto tr=[&](peel::Text t){return t.get(words.lang);};
+        auto& kb=m.search;
+        auto key=[&](int x,int y,int width,int height,const string& text,bool highlight=false,int size=17) {
+            box(1,x,y,width,height,12,highlight?gold:0x292a33);
+            textAt(1,text,x+3,y+(height-size)/2-3,size,highlight?ink:paper,width-6,1);
+        };
+        box(1,22,18,431,57,14,0x202128);
+        textAt(1,m.query.empty()?tr({"Search titles","제목 또는 초성 검색","搜索游戏名","搜尋遊戲名稱"}):m.query,
+               40,32,21,m.query.empty()?muted:paper,398);
+        key(464,18,154,57,tr({"X   Delete","X   지우기","X   退格","X   退格"}));
+        int pg=kb.cursor/TitleSearch::page;
+        if (kb.pages()>1) {
+            key(22,88,82,44,"L"); key(536,88,82,44,"R");
+            auto subtitle=pg==0?tr({"ABC / 123","영문 / 숫자","字母 / 数字","字母 / 數字"}):
+                tr({"Title characters","제목 글자 / 초성","标题字符","標題字元"});
+            textAt(1,string(subtitle)+"     "+std::to_string(pg+1)+" / "+std::to_string(kb.pages()),110,98,16,muted,420,1);
+        } else textAt(1,tr({"D-pad to move   A to type","방향키로 이동   A로 입력","方向键移动   A 输入","方向鍵移動   A 輸入"}),24,98,16,muted,592,1);
+        for(int i=0;i<TitleSearch::page;++i) {
+            int j=pg*TitleSearch::page+i;
+            if(j>=int(kb.alphabet.size())) break;
+            key(25+i%9*65,146+i/9*58,59,51,TitleSearch::utf8(kb.alphabet.substr(j,1)),j==kb.cursor,21);
+        }
+        key(22,391,158,65,tr({"B   Cancel","B   취소","B   取消","B   取消"}));
+        key(190,391,152,65,tr({"Y   Clear","Y   전체 삭제","Y   清空","Y   清除"}));
+        bool valid=!m.empty() || m.query.empty();
+        key(352,391,266,65,valid?tr({"START   Show results","START   결과 보기","START   查看结果","START   查看結果"}):
+            tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),valid);
+    }
+    void render(const Labels& words, const Item& probe, const Catalog& m) {
+        auto tr=[&](peel::Text t){return t.get(words.lang);};
+        const char* tabs[]={tr({"All games","전체 게임","全部游戏","全部遊戲"}),
+            tr({"Recent","최근 실행","最近运行","最近執行"}),tr({"Favorites","즐겨찾기","收藏","收藏"})};
+        const int n=int(m.visible.size());
+        const int start=m.cursor/Catalog::page*Catalog::page;
+        constexpr uint32_t card=0x24252d,ca=0x30313a;
+        for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ink);
+        resetTitles(m.searching?-1:m.index());
+        header(int(m.games.size()));
+        auto heading=string(tabs[m.tab]);
+        if(m.searching || !m.query.empty()) heading+="   /   "+std::to_string(n)+"   "+m.query;
+        textAt(0,heading,25,78,22,paper,402);
+        badge(0,444,82,"L");
+        badge(0,474,82,"R");
+        textAt(0,m.searching?tr({"Keys","문자 전환","键盘","鍵盤"}):tr({"Switch tab","탭 이동","切换标签","切換標籤"}),509,83,15,muted,110);
+        box(0,24,116,592,2,1,0x313138);
+        box(0,24,115,64,3,1,gold);
+        if (m.empty()) {
+            picture(0,logo,277,181,86,20);
+            const char* blank[]={tr({"Your library is empty","게임을 추가해 주세요","还没有游戏","還沒有遊戲"}),
+                tr({"Nothing launched yet","최근 실행한 게임이 없습니다","暂无记录","暫無記錄"}),
+                tr({"No favorites yet","즐겨찾기가 비어 있습니다","暂无收藏","暫無收藏"})};
+            textAt(0,m.query.empty()?blank[m.tab]:tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),24,290,23,paper,592,1);
+            textAt(0,!m.query.empty()?tr({"Try another title.","다른 검색어를 입력하세요.","请更换搜索词。","請更換搜尋詞。"}):m.tab==0 ? words.hint : m.tab==2 ? tr({"Press Y on a game to add it.","게임을 선택하고 Y를 눌러 추가하세요.","选择游戏后按 Y 收藏。","選擇遊戲後按 Y 收藏。"}) :
+                tr({"Launch a game to see it here.","게임을 실행하면 여기에 표시됩니다.","启动的游戏会显示在这里。","啟動的遊戲會顯示在這裡。"}),18,336,16,muted,604,1);
+        }
+        for(int i=start;i<std::min(start+Catalog::page,n);i++) {
+            int id=m.visible[i];
+            auto& game=m.games[id];
+            int x=40+150*((i-start)%4)+(n<4?(4-n)*75:0), y=139+146*((i-start)/4)+(n<=4?72:0);
+            bool sel=i==m.cursor;
+            if(sel) {
+                box(0,x-6,y-6,122,122,24,gold);
+                box(0,x-3,y-3,116,116,21,ink);
+            }
+            picture(0,artwork.get(id,game,m.keys[id]),x,y,110,18);
+            if(m.star(id)) {
+                box(0,x+79,y+5,26,26,13,0x191a20);
+                star(0,x+84,y+10,16,0xffc44d);
+            }
+            if(sel && !m.searching) title(0,game.title,x-14,y+116,15,138,gold,ink);
+            else textAt(0,game.title,x-14,y+116,15,sel?gold:paper,138,1);
+        }
+        if(n) {
+            int pages=(n+7)/8, current=start/8;
+            if(pages>1 && pages<=12) {
+                int x=320-(pages*14+12)/2;
+                for(int i=0;i<pages;i++) {
+                    box(0,x,450,i==current?22:7,7,3,i==current?gold:0x474852);
+                    x+=i==current?29:14;
+                }
+            }
+            if(!m.searching) textAt(0,tr({"D-pad   Select","방향키   게임 선택","方向键   选择","方向鍵   選擇"}),25,443,14,muted,206);
+            textAt(0,std::to_string(current+1)+" / "+std::to_string(pages),486,443,15,muted,128,2);
+        }
+
+        if(m.searching) { keyboard(words,m); return; }
+        // Touch panel: compact filter bar, selection, two per-game controls and launch.
+        box(1,22,18,56,56,16,card);
+        box(1,562,18,56,56,16,card);
+        box(1,87,18,466,56,16,0x202128);
+        arrow(43,36,20,false,muted); arrow(577,36,20,true,muted);
+        for(int i=0;i<3;i++) {
+            int x=88+i*155;
+            if(i==m.tab) box(1,x,24,152,44,12,0x483222);
+            textAt(1,tabs[i],x,35,17,i==m.tab?gold:muted,152,1);
+        }
+        auto& game=m.empty()?probe:m.games[m.index()];
+        if(m.empty() && m.tab) {
+            box(1,22,90,596,236,22,card);
+            if (m.tab==2) star(1,300,144,40,gold);
+            else picture(1,logo,298,142,44,10);
+            textAt(1,tabs[m.tab],27,207,24,paper,586,1);
+        } else {
+        box(1,22,90,596,128,22,card);
+        if(!m.empty()) picture(1,artwork.get(m.index(),game,m.keys[m.index()]),40,108,92,16);
+        else picture(1,logo,40,108,92,16);
+        string type=game.file.extension().string().substr(1);
+        for(auto& c:type) c=char(std::toupper((unsigned char)c));
+        auto origin=m.empty()?words.bundled:game.source.substr(0,4);
+        title(1,game.title,151,107,23,352,paper,card);
+        textAt(1,origin+"   /   "+type,152,144,15,gold,353);
+        auto folder=m.empty()?string("Peel 3DS"):(fs::path("roms/3ds")/fs::path(game.source.substr(9)).parent_path()).string();
+        textAt(1,folder,152,174,14,muted,355);
+        if(!m.empty()) {
+            box(1,538,125,58,58,18,ca);
+            star(1,552,139,30,m.star(m.index())?0xffc44d:0x82838d);
+        }
+        for(int i=0;i<2;i++) {
+            int x=22+i*306;
+            box(1,x,234,290,92,18,card);
+            auto& o=peel::options[i];
+            bool custom=!m.empty() && m.prefs.game.count(o.key);
+            textAt(1,string(custom?"* ":"")+o.name.get(words.lang),x+14,247,15,muted,262,1);
+            textAt(1,o.choices[m.prefs.index(i,!m.empty())].title.get(words.lang),x+35,277,22,paper,220,1);
+            if(!m.empty()) {
+                arrow(x+17,280,17,false,gold);
+                arrow(x+256,280,17,true,gold);
+            }
+        }
+        }
+        box(1,22,344,204,68,18,ca);
+        box(1,238,344,380,68,18,gold);
+        box(1,47,365,26,26,13,0x494b55);
+        textAt(1,"X",47,368,15,paper,26,1);
+        textAt(1,tr({"Settings","설정","设置","設定"}),76,365,20,paper,130,1);
+        shape(1,273,367,22,{{.18f,0},{.96f,.5f},{.18f,1}},ink);
+        auto action=m.empty()?(m.tab?tabs[0]:tr({"Test controls","입력 테스트","测试按键","測試按鍵"})):
+            tr({"Play","게임 실행","启动游戏","啟動遊戲"});
+        textAt(1,action,305,363,22,ink,246,1);
+        box(1,565,365,26,26,13,0x291c12);
+        textAt(1,"A",565,368,15,paper,26,1);
+        banana::Damage ignored[2]{};
+        animate(ticks(),ignored);
+        badge(1,26,438,"B");
+        textAt(1,m.query.empty()?tr({"Back","뒤로","返回","返回"}):tr({"Clear","해제","清除","清除"}),60,439,15,muted,94);
+        if(!m.failed && !m.prefs.failed) {
+            box(1,192,426,256,42,13,0x24252d);
+            textAt(1,tr({"SELECT   Search","SELECT   게임 검색","SELECT   搜索","SELECT   搜尋"}),192,436,15,paper,256,1);
+        }
+        if(m.failed || m.prefs.failed)
+            textAt(1,tr({"Save failed","저장 실패","保存失败","儲存失敗"}),160,439,15,0xff8270,450,2);
+        else if(!m.empty()) {
+            badge(1,489,438,"Y");
+            textAt(1,tabs[2],521,439,15,muted,115);
+        }
+    }
+};

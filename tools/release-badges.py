@@ -41,11 +41,16 @@ def main():
     releases = [r for page in api("releases?per_page=100", pages=True)
                 for r in page if not r["draft"]]
     has_stable = any(not r["prerelease"] for r in releases)
-    version = api("releases/latest")["tag_name"] if has_stable else "Unreleased"
+    version = "Unreleased"
+    if has_stable:
+        version = api("releases/latest")["tag_name"]
+    elif releases:
+        version = max(releases, key=lambda r: r["published_at"])["tag_name"]
     total = sum(asset["download_count"] for r in releases
                 for page in api(f"releases/{r['id']}/assets?per_page=100", pages=True)
                 for asset in page)
-    badge("current-release.svg", "Current Release", version, "#167645" if has_stable else "#626d78")
+    label = "Pre-release" if releases and not has_stable else "Current Release"
+    badge("current-release.svg", label, version, "#167645" if has_stable else "#626d78")
     badge("github-downloads.svg", "GitHub Downloads", f"{total:,}", "#176da3")
 
 

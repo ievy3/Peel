@@ -13,9 +13,9 @@
 
 <p align="center">一款独立运行的 Nintendo 3DS 模拟器，旨在让 RG DS Plus 等内存有限的设备也能高效运行 3DS 游戏。</p>
 
-<p align="center"><strong>开发中</strong> · 首发机型为 RG DS Plus，目前正在原版 BananaOS 0.7.0 环境下测试 Peel r20，尚未在应用商店发布。</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.0"><strong>v0.1.0 · 预发布版</strong></a> · 在 BananaOS 0.7.0 上手动安装</p>
 
-Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使用 OpenGL ES 渲染 3DS 的上下屏画面，并分别显示在掌机对应的屏幕上。
+Peel 3DS 采用 Azahar 模拟核心和 Peel 双屏前端。RG DS Plus 版本使用 OpenGL ES 渲染 3DS 的上下屏画面，并分别显示在掌机对应的屏幕上。
 
 <p align="center">
   <a href="assets/bananaos-home-mockup.png"><img src="assets/bananaos-home-mockup.png" width="46%" alt="BananaOS 双屏主界面，下屏已选中 Peel 3DS 应用"></a>
@@ -23,9 +23,17 @@ Peel 3DS 采用 Azahar 模拟核心和Peel 双屏前端。RG DS Plus 版本使�
   <em>界面示意图：左侧为 BananaOS 主界面，右侧为 Peel 3DS 游戏暂停菜单。</em>
 </p>
 
+## 安装方法
+
+1. 在 [Peel 3DS v0.1.0](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.0) 的 **Assets** 中下载 `Peel-3DS-v0.1.0-BananaOS-aarch64.zip`。
+2. 备份存档并关闭掌机，将 ZIP 解压到第一张 SD 卡的数据分区根目录。合并 `store` 文件夹，保留其他应用。
+3. 打开 **应用 → Peel 3DS**。按 **SELECT** 搜索游戏，按 **X** 打开设置。在设置中按两次 **R** 即可切换界面语言。
+
+**RG DS Plus** 已在原版 BananaOS 0.7.0 上进行实机测试。**RG DS** 为实验性支持。已通过软件检查 640×480 界面，游戏运行和触控仍需实机验证。
+
 ## 模拟器与发行版本
 
-首个独立应用原型基于 **Peel r20**，默认启用自动跳帧。
+Peel 3DS v0.1.0 基于 **Peel r20**，默认启用自动跳帧。
 
 在 RG DS Plus 上，r20 使用经过修改的 Azahar 核心，并在自身进程中加载打过补丁的 Mesa 26.3.1 Panfrost 用户态驱动。这些补丁支持复用顶点着色器，以及缓存的 GPU 缓冲区的 CPU 映射。
 
