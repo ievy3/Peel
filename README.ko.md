@@ -20,18 +20,19 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="게임 목록과 터치 조작부"></a>
-  <a href="assets/screenshots/quick-en.png"><img src="assets/screenshots/quick-en.png" width="46%" alt="내부 해상도가 1배로 설정된 빠른 설정"></a>
+  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="가상 게임 8개로 AI가 만든 라이브러리 예시"></a>
+  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="RG DS Plus에서 캡처한 v0.1.4 시스템 설정과 START 업데이트 버튼"></a>
 </p>
 
-<sub>QEMU에서 순정 BananaOS 0.7.0으로 실행한 게임 목록과 빠른 설정입니다. 목록에는 앱에 포함된 입력 테스트를 표시했습니다.</sub>
+<sub>왼쪽은 가상의 게임 8개를 넣어 AI로 만든 라이브러리 예시입니다. 표시된 게임은 포함되어 있지 않습니다. 오른쪽은 RG DS Plus에서 BananaOS 0.7.0과 Peel 3DS v0.1.4를 실행해 캡처한 시스템 설정입니다.</sub>
 
 ## v0.1.4 변경 사항
 
 앞으로 Peel 개발은 **Peel 3DS**에서 이어갑니다. [PeeledOS 펌웨어](https://github.com/ievy3/PeeledOS) 개발은 종료했습니다. 이 ZIP은 BananaOS 0.7.0용 독립 앱 설치 파일입니다.
 
 - **v0.1.4는 ZIP으로 직접 설치해 주세요.** 자체 업데이트 기능이 처음 포함된 공개 버전이라 이전 공개판에서는 앱 안에서 v0.1.4로 업데이트할 수 없습니다.
-- **다음 버전이 공개되면** 라이브러리에서 **X → R 두 번 → START → 업데이트 확인**을 선택하세요. 시작 시 확인과 프리릴리즈 포함은 기본으로 켜져 있으며, 설치하려면 직접 승인해야 합니다.
+- **[자체 업데이트](docs/guide.ko.md#자체-업데이트)** · 라이브러리에서 **X → R 두 번 → START**를 누르세요. 새 버전이 나오면 **다운로드 및 설치**를 선택하고 **A**를 두 번 누르세요.
+- **[이전 버전 복구](docs/guide.ko.md#이전-버전-복구)** · 앱 안에서 업데이트한 뒤에는 같은 메뉴에서 백업 버전을 확인하고 되돌릴 수 있습니다. ZIP으로 직접 설치하면 복구본이 생기지 않습니다.
 - **세이브 스테이트** · r24u 고정 배율과 자동 배율 모두 ROM당 수동 슬롯 한 개를 지원합니다. 게임 중 **F → 상태 저장 → A → A**로 저장하고 **F → 상태 불러오기 → A → A**로 복원합니다. 확인 화면에서 **B**를 누르면 취소됩니다.
 - 게임 목록에서 **F**로 플레이 카드를 열어 저장한 장면과 플레이 시간, 최근 기록을 보고 설정을 비교하세요. 추천을 직접 적용하고 되돌릴 수 있습니다.
 - **메뉴 메모리 회수**는 BananaOS 0.7.0을 쓰는 RG DS Plus에서 게임 실행 시 동작합니다. 홈 메뉴 복귀에 문제가 있으면 **X → 시스템**에서 끄세요.
@@ -65,7 +66,7 @@
 <summary>설치 파일 확인 · SHA-256</summary>
 
 ```text
-a6393b4c992c33332d14e349480588841ef2358d665eed20670a55062f0d3544
+97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
 ```
 
 </details>

@@ -20,18 +20,19 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="游戏库和触控面板"></a>
-  <a href="assets/screenshots/quick-en.png"><img src="assets/screenshots/quick-en.png" width="46%" alt="内部分辨率为 1 倍的快速设置"></a>
+  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="AI 生成的游戏库示意图，包含八款虚构游戏"></a>
+  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="RG DS Plus 实机上的 v0.1.4 系统设置和 START 更新按钮"></a>
 </p>
 
-<sub>在 QEMU 中运行原版 BananaOS 0.7.0 时截取的游戏库和快速设置画面。游戏库中显示的是随附的输入测试。</sub>
+<sub>左图为 AI 生成的游戏库示意图，图中的八款虚构游戏不随软件提供。右图为 RG DS Plus 在 BananaOS 0.7.0 上运行 Peel 3DS v0.1.4 时的系统设置实机截图。</sub>
 
 ## v0.1.4 更新内容
 
 今后 Peel 的开发工作将集中在 **Peel 3DS**。[PeeledOS 固件](https://github.com/ievy3/PeeledOS)已停止开发。此 ZIP 用于在 BananaOS 0.7.0 上安装独立应用。
 
 - **请使用 ZIP 手动安装 v0.1.4。** 这是首个支持应用内更新的公开版本。此前的公开版本无法在应用内升级至 v0.1.4。
-- **后续更新** · 新版本发布后，在游戏库按 **X → R 两次 → START**，选择 **检查更新**。默认开启启动时检查和预发布版，安装需要确认。
+- **[应用内更新](docs/guide.zh-CN.md#应用内更新)** · 在游戏库按 **X → R 两次 → START**。有新版本时，选择**下载并安装**，按两次 **A** 确认。
+- **[恢复上一版本](docs/guide.zh-CN.md#恢复上一版本)** · 通过应用内更新安装新版本后，可在同一菜单查看备份并恢复。手动安装 ZIP 不会创建备份。
 - **即时存档** · 固定和自动缩放两种 r24u 核心都支持每个 ROM 一个手动存档位。游戏中按 **F → 即时存档 → A → A** 保存，按 **F → 读取即时存档 → A → A** 恢复。按 **B** 可取消确认。
 - 在游戏库按 **F** 打开游戏卡，查看固定截图、游玩时间、最近记录并比较设置。可手动应用或撤销建议。
 - **回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上启动游戏时运行。如返回主菜单时出现问题，可在 **X → 系统** 中关闭。
@@ -53,7 +54,7 @@
 
 **RG DS Plus** 已测试菜单操作和短时间游戏。**RG DS** 仍处于实验阶段，仅在软件环境下验证了 640×480 布局。
 
-1. 下载 [v0.1.4 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-BananaOS-aarch64.zip)。从 旧版 升级时，请覆盖原有的应用文件。
+1. 下载 [v0.1.4 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-BananaOS-aarch64.zip)。从旧版升级时，请覆盖原有的应用文件。
 2. 关闭掌机并取出第一张 SD 卡。若已有 `peel/` 和 `3ds-dev/` 目录，请先备份。
 3. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，保留其他应用。确认 `store/tiles/Peel 3DS.sh` 存在。
 4. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含商业游戏或主机密钥。
@@ -65,7 +66,7 @@
 <summary>校验安装包 · SHA-256</summary>
 
 ```text
-a6393b4c992c33332d14e349480588841ef2358d665eed20670a55062f0d3544
+97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
 ```
 
 </details>

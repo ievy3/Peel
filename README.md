@@ -20,18 +20,19 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="Game library and touch controls"></a>
-  <a href="assets/screenshots/quick-en.png"><img src="assets/screenshots/quick-en.png" width="46%" alt="Quick settings with 1× internal resolution"></a>
+  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="AI-generated library mockup with eight fictional games"></a>
+  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="Peel 3DS v0.1.4 System settings on RG DS Plus showing START for Updates"></a>
 </p>
 
-<sub>Game library and quick settings on stock BananaOS 0.7.0 in QEMU. The library shows the bundled input test.</sub>
+<sub>Left — AI-generated library mockup with eight fictional games. The games shown are not included. Right — System settings captured on an RG DS Plus running Peel 3DS v0.1.4 on BananaOS 0.7.0.</sub>
 
 ## New in v0.1.4
 
 Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmware](https://github.com/ievy3/PeeledOS) has ended. This ZIP installs the standalone app on BananaOS 0.7.0.
 
 - **Install v0.1.4 manually from the ZIP.** This is the first public release with an in-app updater. Earlier public versions cannot install v0.1.4 from inside Peel.
-- **Future updates** · Once a newer version is published, press **X → R twice → START** in the library and choose **Check for updates**. Startup checks and pre-releases are enabled by default. Installation requires confirmation.
+- **[In-app updates](docs/guide.md#in-app-updates)** · From the library, press **X → R twice → START**. When a newer version is available, select **Download and install** and press **A** twice.
+- **[Restore a previous version](docs/guide.md#restore-a-previous-version)** · After an in-app update, select the backup in the same menu to switch back. A manual ZIP installation creates no backup.
 - **Save states** · Both r24u cores now support one manual slot per ROM. During play, press **F → Save state → A → A**. To resume from that point, use **F → Load state → A → A**. Press **B** to cancel confirmation.
 - **F** opens a Play Card with a pinned scene, play time, recent performance and settings comparisons. Review a suggestion before applying it and use Undo to restore previous overrides.
 - **Reclaim menu memory** runs at launch on RG DS Plus with BananaOS 0.7.0. Turn it off under **X → System** if the home menu has trouble resuming.
@@ -65,7 +66,7 @@ On **RG DS Plus**, testing covered menus and short game sessions. **RG DS** supp
 <summary>Verify the installation ZIP · SHA-256</summary>
 
 ```text
-a6393b4c992c33332d14e349480588841ef2358d665eed20670a55062f0d3544
+97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
 ```
 
 </details>

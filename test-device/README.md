@@ -4,6 +4,8 @@ This release targets the RG DS Plus running stock BananaOS 0.7.0. **Install v0.1
 
 ## Future in-app updates
 
+[Update instructions](../docs/guide.md#in-app-updates) · [Restore a previous version and view device tests](../docs/guide.md#restore-a-previous-version)
+
 Once a newer version is published, open **X → System (R twice) → START** in the library, or tap Updates in the System footer. Checking on startup and including pre-releases default to on. The app reads public GitHub releases for `ievy3/Peel-3DS` over HTTPS. A check never installs anything. Choose Download and install, then press A again to confirm. B cancels the prompt. Leave the handheld powered on until the library returns.
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Installing the ZIP manually does not create this backup.

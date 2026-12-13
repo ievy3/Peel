@@ -10,6 +10,42 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Test controls**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
+## In-app updates
+
+**v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos-070) first. Use these steps for later releases.
+
+1. Save in your game and press **F + START** to return to the library. Connect to Wi-Fi.
+2. Press **X** for settings, then press the **R** shoulder button twice to reach [System (3/5)](../assets/screenshots/system-en.png). Press **START** or tap **Updates** at the bottom.
+3. Highlight **Check for updates** and press **A**. Compare **Installed** and **Latest release** on the top screen. **No newer version** means there is no eligible upgrade with your current filters.
+4. When **Update available** appears, check the size beside **Download and install**. Select it with **A**, review the version and press **A** again to confirm. **B** cancels the prompt.
+5. Keep the device powered on and the SD card inserted while Peel downloads, verifies and installs the files. When the library reopens, check **Installed** in the same menu.
+
+**Check on startup** and **Include pre-releases** are on by default. The startup check leaves installation up to you. Turning off pre-releases limits checks to stable builds. If GitHub lists only pre-releases, no update will appear.
+
+### Restore a previous version
+
+1. Press **X → R twice → START** from the library. Highlight **Restore previous version**. The top screen now shows **Backup** in place of **Latest release**.
+2. Check the backup version and press **A**. At **Restore and restart?**, press **A** again to proceed or **B** to cancel. The backup is local, so you can restore offline.
+3. When the library reopens, check **Installed**. The build you just left becomes the backup. If both builds support the updater, you can use the same menu to switch back.
+
+**Seeing a dash (`—`)?** A manual ZIP install creates no backup. A successful in-app update keeps one selectable copy in `/data/peel/updates/previous`. If no backup is available or you cannot open Peel, manually install the BananaOS ZIP for the version you want from [Releases](https://github.com/ievy3/Peel-3DS/releases). On v0.1.3 and earlier, the next upgrade also requires a ZIP.
+
+**Saves and settings stay on the card.** Restoring the app leaves game progress unchanged. Save in the game before changing versions and load save states only with the version that created them.
+
+**If an update fails**, check Wi-Fi and free space on the first SD card. If the release changed or verification failed, start again with **Check for updates**. If the library never opens after installation, relaunch **Apps → Peel 3DS**. The launcher restores the backup if the new version failed to finish showing its first screen and a backup is available.
+
+<details>
+<summary>RG DS Plus test results and confirmation screens</summary>
+
+On BananaOS 0.7.0 we restored a private test build, then reinstalled v0.1.4 from GitHub. The library reopened automatically both times. All 81 files checked, including saves, save states and settings, retained their original SHA-256 hashes. All 40 installed app files matched the public ZIP. The v0.1.4-dev build shown below was used only for testing. You can start with the public v0.1.4 ZIP.
+
+<p align="center">
+  <a href="../assets/screenshots/update-install-test-en.png"><img src="../assets/screenshots/update-install-test-en.png" width="46%" alt="Install confirmation during the device test"></a>
+  <a href="../assets/screenshots/update-restore-test-en.png"><img src="../assets/screenshots/update-restore-test-en.png" width="46%" alt="Restore confirmation during the device test"></a>
+</p>
+
+</details>
+
 ## Find and play games
 
 Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx` and `.zcci` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
@@ -54,7 +90,7 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | --- | --- |
 | [Quick settings](../assets/screenshots/quick-en.png) | Internal resolution, top-screen fit, SGSR upscaling, automatic frame skip and FPS counter |
 | [Graphics](../assets/screenshots/graphics-en.png) | SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared shader cache limit |
-| [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model and emulated CPU clock and menu memory reclamation |
+| [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Controls | Right stick mode, dead zone and microphone noise |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log and title-specific mods |
 
