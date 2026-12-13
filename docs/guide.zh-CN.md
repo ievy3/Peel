@@ -46,9 +46,11 @@
 | --- | --- |
 | [快速设置](../assets/screenshots/quick-en.png) | 内部分辨率、上屏显示、SGSR 放大、自动跳帧、帧率显示 |
 | [图形](../assets/screenshots/graphics-en.png) | SGSR 锐度、纹理采样、30 FPS 节奏、着色器编译、精确乘法、共享着色器缓存上限 |
-| [系统](../assets/screenshots/system-en.png) | 界面语言、3DS 语言和地区、主机型号、模拟 CPU 频率 |
+| [系统](../assets/screenshots/system-en.png) | 界面语言、3DS 语言和地区、主机型号、模拟 CPU 频率、回收菜单内存 |
 | 操作 | 右摇杆模式、摇杆死区、麦克风噪声 |
 | 画面与模组 | 顶点着色器去重、顶点 W 深度、下屏分辨率、复用下屏、着色器日志、游戏模组 |
+
+**回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上默认开启。启动游戏时会短暂暂停系统主菜单，回收空闲内存。如返回菜单时出现卡顿，可在 **X → 系统** 中关闭。可单独为游戏设置。回收量因情况而异，最近一次记录在 `peel/menu-trim.log`。
 
 游戏库和暂停菜单提供移动、选择、保存、操作不可用和返回五种音效，跟随 BananaOS 菜单声音设置。
 

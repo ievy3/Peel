@@ -33,11 +33,13 @@ In the game list press **X** for the defaults. Press **Y** there to edit only th
 - **Internal resolution** changes 3D rendering from 0.75× to 2× in 0.25× steps. The bundled core starts at 1×. **Top screen fit** changes only how the image fills the panel.
 - **Upscaling** applies SGSR to the rendered image. **Auto frame skip** and **FPS counter** are separate switches.
 - **Graphics** includes SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared driver cache limit.
-- **System** includes console language, region, model and emulated CPU clock. **Controls** includes right stick mode, dead zone and microphone noise.
+- **System** includes console language, region, model, emulated CPU clock and Reclaim menu memory. **Controls** includes right stick mode, dead zone and microphone noise.
 - The r24u defaults turn accurate multiplication and mods off, set the Mesa shader cache limit to 2 GB, keep automatic frame skipping on and render pacing on Auto. Skipping can improve emulation speed at the cost of fewer distinct images. Frame generation stays off. Existing overrides take priority.
 - Game settings take effect on launch. While playing, F opens the existing pause menu, F + L3 cycles the top screen fit and F + Y toggles the FPS counter.
 
 Open **Graphics & mods** with **X → L** in the library or **F → X** during play. The five graphics rows share `peel-gles.cfg` in the active save directory. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. X resets a row. The scope of each row on this page is fixed. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
+
+On RG DS Plus with BananaOS 0.7.0, the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
 
 The library and pause menu synthesize five 48 kHz cues for navigation, selection, back, save and unavailable actions. BananaOS `sounds = off` silences them. The ALSA stream closes before gameplay.
 

@@ -82,6 +82,7 @@ inline string context(const Preferences& p,const fs::path& rom) {
     };
     if (!stamp(rom) || !stamp("runtime/azahar_libretro.so") || !stamp("runtime/peel")) return {};
     stamp("run-peel");
+    stamp("runtime/menutrim");
     stamp("runtime/core-options.cfg");
     stamp("/data/3ds-dev/core-options.cfg");
     stamp("/data/peel/core-options.cfg");

@@ -32,6 +32,7 @@ Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmw
 
 - **Peel r24u and Mesa 26.3.1** reduce first-visit shader stalls. The driver starts a fresh shader cache. Previously visited areas can pause again. Saves are unaffected. Pauses around one second remain in the two games tested.
 - **F** opens a Play Card with a pinned scene, play time, recent performance and settings comparisons. Review a suggestion before applying it and use Undo to restore previous overrides.
+- **Reclaim menu memory** runs at launch on RG DS Plus with BananaOS 0.7.0. Turn it off under **X → System** if the home menu has trouble resuming.
 - **Auto scale** is experimental and off by default. At 1×, press **F → Select** in the library to enable it for a game. The library and pause menu share visual cues and five sounds.
 - **Defaults** are accurate multiplication off, mods off and a 2 GB driver cache limit. Existing choices take priority.
 

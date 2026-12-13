@@ -4,7 +4,7 @@
   "zest_variant": "light",
   "core_sha256": "008917c282746dd1bb236b53170dc5c167f15da7dfe1430c02adc6595f54d3c6",
   "frontend_sha256": {
-    "light": "4a7c4048caf8b2a22ea0526a5e410d68b17f0c66b742ee2d6f916f52f4f17e3f"
+    "light": "707588b3d8bf0588b697825a88741d75ee90f18c604db6ab4318cb84ff3ebcca"
   },
   "shader_cache_version_pin": "b82e1fb660199119d9179f90487cd2f9",
   "builtin_keyblob": false,
@@ -72,6 +72,10 @@
       "fixed",
       "bottom",
       "dual"
+    ],
+    "peel_menu_trim": [
+      "off",
+      "on"
     ]
   },
   "launcher_environment": {
@@ -118,7 +122,8 @@
     "PEEL_GL_GENERAL_FS": "1",
     "PEEL_GL_SHADER_AHEAD": "1",
     "PEEL_GLSL_TIDY_VS": "1",
-    "PEEL_DYNAMIC_CORE": "runtime/azahar_dynamic_libretro.so"
+    "PEEL_DYNAMIC_CORE": "runtime/azahar_dynamic_libretro.so",
+    "PEEL_MENU_TRIM": "0 disables home menu memory reclamation"
   },
   "mesa": {
     "libgallium_sha256": "9193b36368b4e3c19d5dc65b2d62045fc2874a5465b4746b757cedc5fcb39536",
@@ -213,8 +218,9 @@
   },
   "core_note": "Fixed uses r24u. Per-game Auto scale at 1x uses r24u with the dynamic patch. Both use the same Mesa build.",
   "standalone_sha256": {
-    "../library": "7d3da3af7d491c99324bb3f93a3dc9689d4b72f41fd4f7f08242dacb0d9723c0",
-    "../run-peel": "46fdd6c14a74f3050d8548358b8802b8525c0b34327fe6c27bb92a0997f4e746",
+    "../library": "d6200df9bd1c8f9bae0422cb7fe60534e3a50fe9721decc28f809377275845db",
+    "../run-peel": "cd17a287cc3a9895fbdd034cb68a2851d63c14f75a980e1cb60967549e05397c",
+    "menutrim": "81ae1d55eac59e137d582cdf0c437da6d3bc50b1824e528d2b0ce162511a5c79",
     "core-options.cfg": "e2a7081974b5306249d0098eecc45b345fb3fc14a5c39d35c46d2110b15509da"
   },
   "standalone_defaults": {
@@ -222,7 +228,8 @@
     "mods": "off",
     "bottom_scale": "inherit",
     "shader_cache_limit": "2G",
-    "dynamic_scale": "fixed"
+    "dynamic_scale": "fixed",
+    "menu_trim": "on for RG DS Plus on BananaOS 0.7.0"
   },
   "release": "v0.1.2",
   "dynamic_core": {

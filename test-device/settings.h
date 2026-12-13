@@ -29,7 +29,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,25> options{{
+inline const array<Setting,26> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -77,6 +77,9 @@ inline const array<Setting,25> options{{
     {"peel_cpu_clock", {"Emulated CPU clock","에뮬레이션 CPU 클럭","模拟 CPU 频率","模擬 CPU 時脈"},
      {"Changes the virtual 3DS clock. Lower values can affect timing.","가상 3DS의 CPU 클럭입니다. 낮추면 게임 타이밍이 달라질 수 있습니다.","降低虚拟 3DS 的频率可能影响游戏时序。","降低虛擬 3DS 的時脈可能影響遊戲時序。"},
      {Choice("50","50%"),Choice("75","75%"),Choice("100","100%"),Choice("125","125%"),Choice("150","150%")},2},
+    {"peel_menu_trim", {"Reclaim menu memory","메뉴 메모리 회수","回收菜单内存","回收選單記憶體"},
+     {"On RG DS Plus with BananaOS 0.7.0, return unused home menu memory at launch.","RG DS Plus의 BananaOS 0.7.0에서 게임 실행 시 홈 메뉴의 빈 메모리를 돌려받습니다.","在 RG DS Plus 的 BananaOS 0.7.0 上，启动游戏时回收主菜单空闲内存。","在 RG DS Plus 的 BananaOS 0.7.0 上，啟動遊戲時回收主選單閒置記憶體。"},
+     {off,on},1},
     {"peel_right_stick", {"Right stick","오른쪽 스틱","右摇杆","右搖桿"},
      {"Use the right stick for the C-Stick, touch pointer, or both.","오른쪽 스틱으로 C 스틱과 터치 포인터를 조작합니다.","使用右摇杆控制 C 摇杆、触控指针或两者。","使用右搖桿控制 C 搖桿、觸控游標或兩者。"},
      {{"c_stick_and_touchscreen",{"Both","둘 다","两者","兩者"}},{"touchscreen_pointer",{"Touch pointer","터치 포인터","触控指针","觸控游標"}},Choice("c_stick","C-Stick")},0},
@@ -101,7 +104,7 @@ inline const array<Setting,25> options{{
      {"Select a mod profile for this title. X turns mods off.","이 게임의 모드 프로필을 선택합니다. X로 모드를 끕니다.","选择此游戏的模组。按 X 关闭。","選擇此遊戲的模組。按 X 關閉。"}, {off},0},
 }};
 
-inline constexpr int sections[]={0,5,11,16,19,25};
+inline constexpr int sections[]={0,5,11,17,20,26};
 inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+5;
 inline constexpr int interfaceRow=sections[2];
 static_assert(sections[5]==int(options.size()));

@@ -31,6 +31,7 @@ aarch64-linux-gnu-strip -s -o build/azahar_dynamic_libretro.so "$tmp/build/bin/R
 bash standalone/play-card/build.sh "$src" "$src/mesa" "$src/build/runtime/mesa" "$tmp/ui"
 cp "$tmp/ui/library" build/library
 cp "$tmp/ui/runtime/peel" build/peel
+aarch64-linux-gnu-gcc -O2 -Wall -s -o build/menutrim standalone/menutrim/menutrim.c
 sh -n standalone/run-peel
 bash r22/test-launcher.sh
 bash standalone/play-card/test-launch.sh

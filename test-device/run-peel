@@ -250,6 +250,18 @@ export PEEL_GL_GENERAL_FS="${PEEL_GL_GENERAL_FS:-1}" PEEL_GL_SHADER_AHEAD="${PEE
 mkdir -p "$state" "$PEEL_SAVE" "$PEEL_SYSTEM" "$MESA_SHADER_CACHE_DIR" /data/screenshots || exit 1
 [ ! -f "$PEEL_LOG" ] || mv -f "$PEEL_LOG" "$state/last.1.log"
 
+# The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
+# the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
+trim=$(peel_setting peel_menu_trim)
+[ "$trim" = off ] && trim=0 || trim=1
+if [ "${PEEL_MENU_TRIM:-$trim}" = 1 ] && [ -x "$runtime/menutrim" ] &&
+   [ "$(cat /etc/banana/board 2>/dev/null)" = rgds-plus ] &&
+   [ "$(cat /etc/banana/version 2>/dev/null)" = 0.7.0 ]; then
+    for menu_pid in $(pidof banana-ui 2>/dev/null); do
+        setsid "$runtime/menutrim" "$menu_pid" </dev/null >"$state/menu-trim.log" 2>&1 &
+    done
+fi
+
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
 (
     [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1

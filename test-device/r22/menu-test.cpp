@@ -13,8 +13,14 @@ int main(int argc,char** argv) {
     peel::Preferences p;
     p.shared.load(dir,0x0004000e12345678ULL);
     assert(p.shared.titleId=="0004000012345678" && p.shared.profile==".off");
+    const int trim=peel::sections[3]-1;
+    assert(peel::options[trim].key=="peel_menu_trim" && p.index(trim,true)==1);
+    p.global["peel_menu_trim"]="off";
+    assert(p.index(trim,true)==0);
+    p.game["peel_menu_trim"]="on";
+    assert(p.index(trim,true)==1 && p.index(trim,false)==0);
     p.page(-1);
-    assert(p.row==19 && p.section()==4);
+    assert(p.row==peel::graphicsRow && p.section()==4);
     p.toggleScope();
     assert(!p.local);
     p.move(1); p.move(1);

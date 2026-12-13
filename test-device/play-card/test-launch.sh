@@ -50,3 +50,29 @@ sh ./play.sh Demo.3dsx 0 123 ""
 test -f picker-returned
 cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
 echo "PASS launch context, five game overrides, intact base options and return to picker"
+
+# Simulate the platform and use an inert helper. Never access the real home menu.
+mkdir -p platform bin
+printf '%s\n' rgds-plus > platform/board
+printf '%s\n' 0.7.0 > platform/version
+sed -i "s|/etc/banana/|$tmp/platform/|g" run-peel
+printf '%s\n' '#!/bin/sh' 'echo 1234' > bin/pidof
+printf '%s\n' '#!/bin/sh' 'echo "$1" >> "$PWD/attempts"' > runtime/menutrim
+chmod +x bin/pidof runtime/menutrim
+export PATH="$PWD/bin:$PATH"
+unset PEEL_MENU_TRIM
+sh ./run-peel Demo.3dsx
+grep -Fxq 1234 attempts
+echo 'peel_menu_trim = off' >> data/peel/settings.conf
+sh ./run-peel Demo.3dsx
+test "$(wc -l < attempts)" = 1
+echo 'peel_menu_trim = on' >> "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
+echo 'other' > platform/board
+sh ./run-peel Demo.3dsx
+echo rgds-plus > platform/board
+echo 0.8.0 > platform/version
+sh ./run-peel Demo.3dsx
+test "$(wc -l < attempts)" = 2
+echo "PASS menu memory default, global, game, environment, model and OS guards"

@@ -45,6 +45,7 @@ def package(base, src, dest, rebuilt=False):
         "run-peel": src / "standalone/run-peel",
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
+        "runtime/menutrim": src / "build/menutrim",
         "runtime/azahar_dynamic_libretro.so": src / "build/azahar_dynamic_libretro.so",
         "runtime/azahar_libretro.so": src / "build/bin/Release/azahar_libretro.so",
         "runtime/licenses/THIRD-PARTY-NOTICES.txt": HERE / "vendor/THIRD-PARTY-NOTICES.txt",
@@ -68,10 +69,11 @@ def package(base, src, dest, rebuilt=False):
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),
         "../run-peel": sha(files[APP + "run-peel"]),
+        "menutrim": sha(files[RUNTIME + "menutrim"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),
     }
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
-    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", "store/tiles/Peel 3DS.sh"}
+    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", "store/tiles/Peel 3DS.sh"}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):

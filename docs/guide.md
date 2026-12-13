@@ -46,9 +46,11 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | --- | --- |
 | [Quick settings](../assets/screenshots/quick-en.png) | Internal resolution, top-screen fit, SGSR upscaling, automatic frame skip and FPS counter |
 | [Graphics](../assets/screenshots/graphics-en.png) | SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared shader cache limit |
-| [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model and emulated CPU clock |
+| [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model and emulated CPU clock and menu memory reclamation |
 | Controls | Right stick mode, dead zone and microphone noise |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log and title-specific mods |
+
+**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
 The library and pause menu use five cues for movement, selection, saving, unavailable actions and going back. BananaOS controls the sound preference.
 
