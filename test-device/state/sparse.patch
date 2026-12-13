@@ -1,0 +1,125 @@
+--- a/src/common/memory_view.h
++++ b/src/common/memory_view.h
+@@ -59,6 +59,10 @@
+ 
+     u8* base = nullptr;
+     std::size_t size = 0;
++    int state_fd = -1;
++
++public:
++    int StateFd() const { return state_fd; }
+ };
+ 
+ /**
+--- a/src/common/memory_view.cpp
++++ b/src/common/memory_view.cpp
+@@ -29,9 +29,20 @@
+         size_ % EMULATED_PAGE_SIZE != 0) {
+         return;
+     }
+-    // Shared, so that it can be mapped a second time, and of nothing that has a descriptor
+-    void* const memory =
+-        mmap(nullptr, size_, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
++    // Reading an untouched MAP_SHARED page through the mapping allocates RAM.
++    // Keep the sparse shmem descriptor so a state can pread holes as zeroes.
++    void* memory = MAP_FAILED;
++    state_fd = memfd_create("peel-ram", MFD_CLOEXEC);
++    if (state_fd >= 0) {
++        if (ftruncate(state_fd, size_) == 0)
++            memory = mmap(nullptr, size_, PROT_READ | PROT_WRITE, MAP_SHARED, state_fd, 0);
++        if (memory == MAP_FAILED) {
++            close(state_fd);
++            state_fd = -1;
++        }
++    }
++    if (memory == MAP_FAILED)
++        memory = mmap(nullptr, size_, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+     if (memory == MAP_FAILED) {
+         return;
+     }
+@@ -43,6 +54,7 @@
+     if (base != nullptr) {
+         munmap(base, size);
+     }
++    if (state_fd >= 0) close(state_fd);
+ }
+ 
+ void SharedBacking::Zero(u8* pointer, std::size_t length, bool only_whole_pages) const {
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -1464,8 +1464,27 @@
+         bool save_n3ds_ram = Settings::values.is_new_3ds.GetValue();
+         ar & save_n3ds_ram;
+         ar& boost::serialization::make_binary_object(vram.get(), Memory::VRAM_SIZE);
+-        ar& boost::serialization::make_binary_object(
+-            fcram.get(), save_n3ds_ram ? Memory::FCRAM_N3DS_SIZE : Memory::FCRAM_SIZE);
++        // Preserve the binary archive layout. Touch only nonzero FCRAM on restore.
++        constexpr std::size_t chunk = 64 * 1024;
++        static constexpr std::array<u8, chunk> zero{};
++        const auto bytes = save_n3ds_ram ? Memory::FCRAM_N3DS_SIZE : Memory::FCRAM_SIZE;
++        static_assert(Memory::FCRAM_N3DS_SIZE % chunk == 0 && Memory::FCRAM_SIZE % chunk == 0);
++        std::array<u8, chunk> block;
++        for (std::size_t offset = 0; offset < bytes; offset += chunk) {
++            u8* const ram = fcram.get() + offset;
++            if constexpr (Archive::is_saving::value) {
++                // Never assume a nonresident page is empty. pread also sees swapped data.
++                const bool read_ok = backing && backing->StateFd() >= 0 &&
++                    pread(backing->StateFd(), block.data(), chunk, BACKING_FCRAM + offset) == chunk;
++                ar & boost::serialization::make_binary_object(read_ok ? block.data() : ram, chunk);
++            } else {
++                ar & boost::serialization::make_binary_object(block.data(), chunk);
++                if (backing && std::memcmp(block.data(), zero.data(), chunk) == 0)
++                    backing->Zero(ram, chunk);
++                else
++                    std::memcpy(ram, block.data(), chunk);
++            }
++        }
+         ar& boost::serialization::make_binary_object(
+             n3ds_extra_ram.get(), save_n3ds_ram ? Memory::N3DS_EXTRA_RAM_SIZE : 0);
+         ar& boost::serialization::make_binary_object(dsp_ram.get(), Memory::DSP_RAM_SIZE);
+--- a/src/core/hle/kernel/vm_manager.cpp
++++ b/src/core/hle/kernel/vm_manager.cpp
+@@ -54,14 +54,18 @@
+ SERIALIZE_IMPL(VirtualMemoryArea)
+ 
+ VMManager::VMManager(Memory::MemorySystem& memory, Kernel::Process& proc)
+-    : page_table(std::make_shared<Memory::PageTable>()), memory(memory), process(proc) {
+-    Reset();
++    : memory(memory), process(proc) {
++    // A restored process receives the page table already in MemorySystem's archive.
++    // Allocating another one here leaves a large, unused table in page_table_list.
++    if (Core::System::GetInstance().GetSaveStateStatus() != Core::System::SaveStateStatus::LOADING)
++        Reset();
+ }
+ 
+ VMManager::~VMManager() = default;
+ 
+ void VMManager::Reset() {
+     ASSERT(!is_locked);
++    if (!page_table) page_table = std::make_shared<Memory::PageTable>();
+ 
+     vma_map.clear();
+ 
+--- a/src/core/hle/kernel/process.cpp
++++ b/src/core/hle/kernel/process.cpp
+@@ -105,6 +105,11 @@
+ std::shared_ptr<Process> KernelSystem::CreateProcess(std::shared_ptr<CodeSet> code_set) {
+     auto process{std::make_shared<Process>(*this)};
+ 
++    // A fresh process still needs a table if a service starts it during restore.
++    if (!process->vm_manager.page_table) {
++        process->vm_manager.Reset();
++        memory.RegisterPageTable(process->vm_manager.page_table);
++    }
+     process->codeset = std::move(code_set);
+     process->flags.raw = 0;
+     process->flags.memory_region.Assign(MemoryRegion::APPLICATION);
+@@ -687,7 +692,7 @@
+ 
+ Kernel::Process::Process(KernelSystem& kernel)
+     : Object(kernel), handle_table(kernel), vm_manager(kernel.memory, *this), kernel(kernel) {
+-    kernel.memory.RegisterPageTable(vm_manager.page_table);
++    if (vm_manager.page_table) kernel.memory.RegisterPageTable(vm_manager.page_table);
+ }
+ Kernel::Process::~Process() {
+     LOG_INFO(Kernel, "Cleaning up process {}", process_id);

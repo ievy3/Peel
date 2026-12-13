@@ -36,7 +36,15 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 For [a guided comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. Advice needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r24u variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core. The new Mesa build starts a fresh shader cache. Your saves remain in place.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r24u variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+
+## Save states
+
+Both r24u cores now support one manual slot per ROM. During play, press **F → Save state → A → A**. To resume from that point, use **F → Load state → A → A**. Press **B** to cancel confirmation.
+
+The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
+
+`/data/peel/states/r24u/<key>.ps1`
 
 ## Tune one game or the whole library
 

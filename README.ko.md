@@ -13,10 +13,10 @@
 
 <p align="center">RG DS Plus에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.2"><strong>v0.1.2 · 정식 릴리즈</strong></a> · BananaOS 0.7.0 수동 설치</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.3"><strong>v0.1.3 · 프리릴리즈</strong></a> · BananaOS 0.7.0 수동 설치</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 34.6 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 34.6 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
 </p>
 
 <p align="center">
@@ -26,17 +26,18 @@
 
 <sub>QEMU에서 순정 BananaOS 0.7.0으로 실행한 게임 목록과 빠른 설정입니다. 목록에는 앱에 포함된 입력 테스트를 표시했습니다.</sub>
 
-## v0.1.2 변경 사항
+## v0.1.3 변경 사항
 
 앞으로 Peel 개발은 **Peel 3DS**에서 이어갑니다. [PeeledOS 펌웨어](https://github.com/ievy3/PeeledOS) 개발은 종료했습니다. 이 ZIP은 BananaOS 0.7.0용 독립 앱 설치 파일입니다.
 
-- **r24u와 Mesa 26.3.1**을 함께 적용해 첫 방문 셰이더 끊김을 줄였습니다. 드라이버 캐시가 새로 시작되므로 가 본 곳에서도 처음엔 다시 끊길 수 있습니다. 세이브는 유지됩니다. 시험한 두 게임에서 1초 안팎의 멈춤은 남았습니다.
+- **세이브 스테이트** · r24u 고정 배율과 자동 배율 모두 ROM당 수동 슬롯 한 개를 지원합니다. 게임 중 **F → 상태 저장 → A → A**로 저장하고 **F → 상태 불러오기 → A → A**로 복원합니다. 확인 화면에서 **B**를 누르면 취소됩니다.
+- 메뉴 이동음과 저장음을 키웠습니다. v0.1.2의 Mesa 26.3.1 드라이버와 캐시 설정을 유지합니다.
 - 게임 목록에서 **F**로 플레이 카드를 열어 저장한 장면과 플레이 시간, 최근 기록을 보고 설정을 비교하세요. 추천을 직접 적용하고 되돌릴 수 있습니다.
 - **메뉴 메모리 회수**는 BananaOS 0.7.0을 쓰는 RG DS Plus에서 게임 실행 시 동작합니다. 홈 메뉴 복귀에 문제가 있으면 **X → 시스템**에서 끄세요.
 - **자동 배율**은 기본으로 꺼져 있는 실험 기능입니다. 내부 해상도 1배에서 **F → Select**로 게임별로 켭니다. 목록과 일시정지 메뉴에 공통 아이콘과 효과음 5종을 적용했습니다.
 - **기본값**은 정밀 곱셈 끔, 모드 끔, 드라이버 캐시 한도 2GB입니다. 기존 설정은 유지됩니다.
 
-[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-source.tar.gz)
+[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz)
 
 ## Peel은 무엇이 다른가요?
 
@@ -51,7 +52,7 @@
 
 **RG DS Plus**에서는 메뉴 조작과 짧은 게임 플레이를 확인했습니다. **RG DS**는 640×480 화면 배치만 소프트웨어로 확인했으며, 실기에서는 아직 테스트하지 않았습니다.
 
-1. [v0.1.2 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
+1. [v0.1.3 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
 2. 기기 전원을 끄고 첫 번째 SD 카드를 꺼내세요. 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 3. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 다른 앱은 유지한 채 기존 `store/` 폴더와 병합하고 `store/tiles/Peel 3DS.sh`가 있는지 확인하세요.
 4. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 상용 게임과 본체 키가 없습니다.

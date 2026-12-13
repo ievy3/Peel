@@ -2,6 +2,10 @@
 
 The [complete source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-source.tar.gz) includes the patched core, Mesa 26.3.1, dependencies, menu, build scripts and notices. The core uses Azahar RF at 249b6c58e719dddc5a4aad1b5d2d432047e42320 as its upstream base. See [credits](../../THIRD_PARTY.md) for earlier work.
 
+## v0.1.3 pre-release
+
+The checksums and manifest here describe the v0.1.2 base. The [state build](../state/build-core.sh) now adds save states to both core variants. The v0.1.3 source archive includes an updated top-level runtime manifest and preserves the base manifest under r24u/.
+
 ## Release inputs
 
 - Apply the core patch once to the v0.1.1 source archive's core directory. The Mesa patch starts from Peel's modified v0.1.1 driver sources. Both are already applied in the v0.1.2 archive.

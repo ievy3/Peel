@@ -1,10 +1,10 @@
-# Peel 3DS · v0.1.2 · BananaOS
+# Peel 3DS · v0.1.3 · BananaOS
 
 This release targets the RG DS Plus running stock BananaOS 0.7.0. Install it manually from the ZIP. The ZIP contains the r24u frontend, modified Azahar RF core, patched Mesa, a standalone picker and a small 3DSX input test. It contains no commercial games.
 
 ## Try it on a handheld
 
-1. Back up any existing `peel` and `3ds-dev` data on the system card. The r24u launcher reuses existing saves and settings. The new driver starts with a fresh shader cache.
+1. Back up any existing `peel` and `3ds-dev` data on the system card. The r24u launcher reuses existing saves and settings. This pre-release retains the v0.1.2 Mesa driver and cache settings.
 2. With the device off, extract the ZIP into the root of the **data partition** on the first card. Merge the `store` folder with the existing one. Keep all other apps. The tile should be at `store/tiles/Peel 3DS.sh`.
 3. Optionally place your own decrypted games or homebrew in `roms/3ds` on either card. The picker scans that folder and up to seven levels of subfolders when it opens. It ignores hidden files, symlinks and Pocket Native scripts.
 4. Open **Apps → Peel 3DS**. Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A or Start to play and B to exit. With no games on the card, **Test controls** opens the bundled 3DSX test. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
@@ -12,9 +12,13 @@ This release targets the RG DS Plus running stock BananaOS 0.7.0. Install it man
 
 To remove this build, delete only `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png` and `store/apps/peel3ds/`. Keep `peel/` and `3ds-dev/` for your saves.
 
+## Save states
+
+During play press **F → Save state → A → A** or **F → Load state → A → A**. Press B to cancel a pending confirmation. Keep regular game saves. The [state guide](state/README.md) covers compatibility, storage and testing. Both r24u variants and the frontend must be updated together.
+
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r24u build supports automatic scaling at 1×. Select Fixed and restart to load the original r24u core.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r24u build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 
@@ -47,12 +51,12 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-Download the [v0.1.2 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+Download the [v0.1.3 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
-On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, and GNU patch. Use the v0.1.2 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From this repository run
+On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, and GNU patch. Use the v0.1.3 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From this repository run
 
 ```sh
-bash test-device/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.1.2-BananaOS-aarch64.zip ../Peel-3DS-local.zip
+bash test-device/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.1.3-BananaOS-aarch64.zip ../Peel-3DS-local.zip
 ```
 
 The script builds the binaries, runs the launcher checks and writes a new ZIP. Choose an unused output path. From the extracted tree, use `python3 r22/build.py --check-only` to verify sources. The historical renderer tests are described in `r22/README.md`. To check the menu and sound synthesis on Linux with host ALSA development headers, run
@@ -67,7 +71,7 @@ g++ -std=c++17 -Istandalone r22/menu-test.cpp -l:libasound.so.2 -pthread -o menu
 An optional integration test uses a **disposable stock QEMU fixture** with files named `Image`, `card.img` and `ssh-key`. The fixture needs a configured 0.7.0 data partition with no games, root SSH access using that key and two virtual outputs. The test uses snapshot mode, installs the ZIP inside the VM, runs the stock Store launcher and drives the picker through virtual key presses. It writes screen captures and logs to a temporary directory.
 
 ```sh
-bash test-device/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.2-BananaOS-aarch64.zip
+bash test-device/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.3-BananaOS-aarch64.zip
 ```
 
 A simulated normal game exit tests return to the picker and checks the active r24u environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.

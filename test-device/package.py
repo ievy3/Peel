@@ -22,8 +22,8 @@ def package(base, src, dest, rebuilt=False):
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] != "v0.1.2":
-        raise SystemExit("Expected the v0.1.2 r24u source bundle")
+    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] != "v0.1.3":
+        raise SystemExit("Expected the v0.1.3 r24u source bundle")
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -55,12 +55,15 @@ def package(base, src, dest, rebuilt=False):
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()
     files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
-    manifest["core_sha256"] = sha(files[RUNTIME + "azahar_libretro.so"])
+    fixed = files[RUNTIME + "azahar_libretro.so"]
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
-    manifest["dynamic_core"]["sha256"] = sha(dynamic)
-    if not rebuilt and (manifest["core_sha256"] != "008917c282746dd1bb236b53170dc5c167f15da7dfe1430c02adc6595f54d3c6"
-                        or sha(dynamic) != json.loads((src / "peel-runtime.json").read_text())["dynamic_core"]["sha256"]):
+    if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
+        raise SystemExit("Missing save state support")
+    if not rebuilt and (sha(fixed) != manifest["core_sha256"] or
+                        sha(dynamic) != manifest["dynamic_core"]["sha256"]):
         raise SystemExit("Wrong release core")
+    manifest["core_sha256"] = sha(fixed)
+    manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
     if rebuilt:

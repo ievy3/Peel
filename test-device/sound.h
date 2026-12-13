@@ -18,9 +18,12 @@ enum class Cue { Silent, Move, Select, Back, Saved, Unavailable };
 using Samples = std::vector<int16_t>;
 
 // Original 48 kHz tones. Each note has a soft attack and a short, damped overtone.
-// Gains match the loudness of the BananaOS menu sounds (A-weighted, loudest 50 ms).
-inline Samples synth(Cue cue) {
+// The pause menu keeps its base levels. Only the library boosts Move and Saved.
+enum class SoundMix { Pause, Library };
+inline Samples synth(Cue cue, SoundMix mix=SoundMix::Pause) {
     Samples out;
+    const double moveGain=mix==SoundMix::Library ? std::pow(10.0,3.0/20.0) : 1.0;
+    const double savedGain=mix==SoundMix::Library ? std::pow(10.0,5.0/20.0) : 1.0;
     auto note=[&](int start,int duration,double hz,double gain) {
         out.resize(std::max(out.size(),size_t((start+duration)*48)));
         for (int i=0;i<duration*48;++i) {
@@ -32,14 +35,18 @@ inline Samples synth(Cue cue) {
         }
     };
     switch (cue) {
-        case Cue::Move: note(0,46,830.61,6950); break;
+        case Cue::Move: note(0,46,830.61,6950*moveGain); break;
         case Cue::Select: note(0,86,659.25,15850); note(46,109,987.77,14240); break;
         case Cue::Back: note(0,69,739.99,14700); note(39,92,493.88,14350); break;
-        case Cue::Saved: note(0,54,783.99,8900); note(33,75,1174.66,8800); break;
+        case Cue::Saved: note(0,54,783.99,8900*savedGain); note(33,75,1174.66,8800*savedGain); break;
         case Cue::Unavailable: note(0,69,369.99,8200); note(41,71,311.13,7900); break;
         default: break;
     }
     return out;
+}
+
+inline Samples libraryTone(Cue cue) {
+    return synth(cue,SoundMix::Library);
 }
 
 class MenuAudio {
@@ -55,8 +62,8 @@ class MenuAudio {
         return s.st_mtim.tv_sec*1000000000LL+s.st_mtim.tv_nsec+static_cast<long long>(s.st_ino);
     }
     void run() {
-        std::array<Samples,6> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back),
-                                      synth(Cue::Saved),synth(Cue::Unavailable)}};
+        std::array<Samples,6> tones{{{},libraryTone(Cue::Move),libraryTone(Cue::Select),libraryTone(Cue::Back),
+                                      libraryTone(Cue::Saved),libraryTone(Cue::Unavailable)}};
         snd_pcm_t* pcm=nullptr;
         auto closeStream=[&] {
             if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); pcm=nullptr; }

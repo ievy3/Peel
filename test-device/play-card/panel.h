@@ -27,10 +27,11 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_text(left+27,23,16,1,ink,tabs[i]);
     }
     for (int i=0;i<v->n;++i) {
-        double y=PM_ROW_Y0+i*(PM_ROW_H+PM_ROW_GAP);
+        double y=pm_row_y(v->n,i), h=pm_row_h(v->n,i);
         int on=i==v->sel;
-        pm_box(PM_ROW_X,y,PM_ROW_W,PM_ROW_H,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
+        pm_box(PM_ROW_X,y,PM_ROW_W,h,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
         uint32_t ink=on?0x1B1410:PM_INK, dim=on?0x392A18:0xCEC9C2;
+        y+=(h-44)/2;
         if (v->page==1) {
             static const int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,MARK_SLIDERS};
             peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,

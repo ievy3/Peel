@@ -2,12 +2,36 @@
 // Exercise the actual menu loop with in-memory panels. Only hardware and input are stubbed.
 static const unsigned char* source;
 static unsigned event_i;
-static int pauses,resumes,scale_check;
+static int pauses,resumes,scale_check,state_check;
 static void simulate_press(void) {
     // The first poll drops keys pressed before display commit.
     static const int events[]={0,1<<1,1<<11,1<<6,1<<7,1<<2,1<<2,1,1<<9,1,-1,-2,-3,-4};
     assert(event_i<sizeof events/sizeof events[0]);
     int ev=events[event_i++];
+    if (state_check) {
+        if (event_i==1) return;
+        if (state_check==1) {
+            // Up wraps to Quit, then Load and Save. Confirm with two presses.
+            assert(event_i<=6);
+            if (PW==640 && event_i==5) {
+                char name[48];
+                snprintf(name,sizeof name,"states-%s.rgb",getenv("PEEL_MENU_LANGUAGE"));
+                FILE* f=fopen(name,"wb");
+                assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
+                fclose(f);
+            }
+            pad_hit=event_i<=4 ? 1<<4 : 1<<8;
+        } else if (state_check==2) {
+            // Touch Save once, then Load twice. Changing rows disarms Save.
+            assert(event_i<=4);
+            t_x=150; t_y=pm_row_y(M_N,event_i==2?M_SAVE:M_LOAD)+15; t_tap=1;
+        } else {
+            assert(event_i<=4);
+            if (event_i==2) { t_x=150; t_y=pm_row_y(M_N,M_SAVE)+15; t_tap=1; }
+            else pad_hit=1;
+        }
+        return;
+    }
     if (scale_check) {
         // Jump to the last Quick row, change it by D-pad, touch, A, then reset with Y.
         switch (event_i) {
@@ -91,6 +115,19 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     simulate_menu();
     assert(event_i==2 && meter.phase==TR_ARMED);
     trial_available=0;
+    const char* languages[]={"en","ko","zh-cn","zh-hant"};
+    for (int lang=0;lang<4;++lang) for (int i=1;i<=3;++i) {
+        PW=i==1?640:1024; PH=PW*3/4;
+        setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
+        state_check=i; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(!quit_req && !m_px && !pm_ft.lib);
+        assert(state_action==(i==1?M_SAVE:i==2?M_LOAD:0));
+        assert(event_i==(i==1?6:4));
+    }
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    state_check=0;
+    puts("PASS save, load, row change, touch confirmation and B cancellation");
     assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
     card_close();
     scale_check=1;
