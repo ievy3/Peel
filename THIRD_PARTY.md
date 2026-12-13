@@ -1,15 +1,16 @@
-# Peel 3DS v0.1.3 · Credits and source guide
+# Peel 3DS v0.1.4 · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.3) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.4) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.1.3 · Peel r24u
+## Peel 3DS v0.1.4 · Peel r24u
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
 - The [r21 patch notes](test-device/changes/README.md) trace the AArch64 PICA JIT, Dynarmic, scheduler and save I/O backports.
 - Peel adapted the RF [vertex shader key](https://github.com/rfandango/azahar-rf/commit/5fc2a8a3322c7ec23bc0670575b52579e3102288) and [W depth](https://github.com/rfandango/azahar-rf/commit/f708dbf09b93a729e93661dc4fc88e0458bd6953) changes for its GLES renderer. The [r22 notes](test-device/r22/README.md) describe the changes and tests.
 - Peel added bottom-screen tracking and composition reuse, diagnostic counters and profile selection on top of Azahar’s existing mod readers. [RF also has a mod manager](https://github.com/rfandango/azahar-rf/commit/19994baa14639c14492835c72a918df89d46738f). Peel’s picker reads the same settings as the pause menu. Its tones are synthesized by [sound.h](test-device/sound.h). The audio output follows BananaLinux’s ALSA routing and speaker startup behavior.
 
+- The [in-app updater](test-device/update.py) uses BananaOS Python 3 and curl to check GitHub releases. The r24u cores and Mesa libraries are unchanged from v0.1.3.
 - The [save state port](test-device/state) adapts Peel’s experimental r20 streaming format to r24u. It uses the existing Azahar RF serialization hooks, Boost archives, Zstandard and xxHash. The archive contains the implementation and notices.
 - The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The source archive includes the modified Mesa tree and both patch files. The driver build ID is unchanged from v0.1.2.
 - Peel's [Play Card](test-device/play-card) adds local history, manual A/B tests and reversible recommendations. The optional automatic scale variant adds the dynamic patch and controller to the same r24u source. Fixed mode uses the state-enabled r24u core.
@@ -85,7 +86,7 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 
 ## Finding the sources for the release
 
-Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.1.3 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz) and [v0.1.3 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.3/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
+Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.1.4 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz) and [v0.1.4 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.4/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
 
 The following source chain documents the earlier r20 runtime and the Mesa base used before the r24u patch. Start with the base and apply the incremental updates in order.
 

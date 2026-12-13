@@ -13,10 +13,10 @@
 
 <p align="center">一款独立运行的双屏 Nintendo 3DS 模拟器，针对 RG DS Plus 优化了模拟核心和图形驱动。</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.3"><strong>v0.1.3 · 预发布版</strong></a> · 在 BananaOS 0.7.0 上手动安装</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.4"><strong>v0.1.4 · 预发布版</strong></a> · BananaOS 0.7.0</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 34.6 MiB</strong></a> · <a href="#安装到-bananaos-070">安装方法</a> · <a href="THIRD_PARTY.md">致谢与源码</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 34.6 MiB</strong></a> · <a href="#安装到-bananaos-070">安装方法</a> · <a href="THIRD_PARTY.md">致谢与源码</a>
 </p>
 
 <p align="center">
@@ -26,18 +26,19 @@
 
 <sub>在 QEMU 中运行原版 BananaOS 0.7.0 时截取的游戏库和快速设置画面。游戏库中显示的是随附的输入测试。</sub>
 
-## v0.1.3 更新内容
+## v0.1.4 更新内容
 
 今后 Peel 的开发工作将集中在 **Peel 3DS**。[PeeledOS 固件](https://github.com/ievy3/PeeledOS)已停止开发。此 ZIP 用于在 BananaOS 0.7.0 上安装独立应用。
 
+- **应用内更新** · 在游戏库按 **X → R 两次 → START**，选择 **检查更新 → 下载并安装**，按 A 确认。
+- 默认启用启动时检查和预发布版。安装需要确认。首次安装或从 v0.1.3 及更早版本升级时，请使用 ZIP。
 - **即时存档** · 固定和自动缩放两种 r24u 核心都支持每个 ROM 一个手动存档位。游戏中按 **F → 即时存档 → A → A** 保存，按 **F → 读取即时存档 → A → A** 恢复。按 **B** 可取消确认。
-- 提高了菜单移动和保存提示音的音量。沿用 v0.1.2 的 Mesa 26.3.1 驱动和缓存设置。
 - 在游戏库按 **F** 打开游戏卡，查看固定截图、游玩时间、最近记录并比较设置。可手动应用或撤销建议。
 - **回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上启动游戏时运行。如返回主菜单时出现问题，可在 **X → 系统** 中关闭。
 - **自动缩放**为实验功能，默认关闭。内部渲染分辨率设为 1× 后，按 **F → Select** 为单个游戏启用。游戏库和暂停菜单共用图标和五种音效。
 - **默认设置**为关闭精确乘法和模组，驱动缓存上限为 2 GB。保留已有设置。
 
-[画面与游戏模组](docs/guide.zh-CN.md#画面与游戏模组) · [运行时源码包](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz)
+[画面与游戏模组](docs/guide.zh-CN.md#画面与游戏模组) · [运行时源码包](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz)
 
 ## Peel 有哪些不同？
 
@@ -52,7 +53,7 @@
 
 **RG DS Plus** 已测试菜单操作和短时间游戏。**RG DS** 仍处于实验阶段，仅在软件环境下验证了 640×480 布局。
 
-1. 下载 [v0.1.3 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-BananaOS-aarch64.zip)。从 旧版 升级时，请覆盖原有的应用文件。
+1. 下载 [v0.1.4 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-BananaOS-aarch64.zip)。从 旧版 升级时，请覆盖原有的应用文件。
 2. 关闭掌机并取出第一张 SD 卡。若已有 `peel/` 和 `3ds-dev/` 目录，请先备份。
 3. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，保留其他应用。确认 `store/tiles/Peel 3DS.sh` 存在。
 4. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含商业游戏或主机密钥。

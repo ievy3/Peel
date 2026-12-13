@@ -2,7 +2,7 @@
 # Build only the two app frontends. The core and the driver belong to the caller.
 set -euo pipefail
 td=$(cd "$(dirname "$0")/.." && pwd)
-base=$(realpath "${1:?extracted v0.1.3 source directory}")
+base=$(realpath "${1:?extracted v0.1.4 source directory}")
 mesa=$(realpath "${2:?Mesa sources}")
 libs=$(realpath "${3:?target Mesa libraries}")
 out=$(realpath -m "${4:?new output directory}")

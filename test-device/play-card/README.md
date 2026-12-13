@@ -1,4 +1,4 @@
-# Peel 3DS v0.1.3 · Play Card
+# Peel 3DS v0.1.4 · Play Card
 
 Fixed mode uses the state-enabled r24u core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
 
@@ -78,17 +78,17 @@ Use `$out/azahar_libretro.so` as `runtime/azahar_dynamic_libretro.so` with the t
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.1.3 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.1.4 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.3 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r24u cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r24u cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.1.3 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.1.4 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.3
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.4
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.

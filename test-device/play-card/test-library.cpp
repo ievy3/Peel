@@ -9,6 +9,41 @@ int main() {
                         {"Other.3dsx","Other","SD 2  /  Demo.3dsx"}};
     Catalog m(games);
     assert(!m.cardOpen);
+    {
+        Catalog menu(games);
+        menu.key(Key::X); menu.key(Key::R); menu.key(Key::R);
+        assert(menu.editing && menu.prefs.section()==2);
+        menu.key(Key::START);
+        auto& u=menu.updates;
+        assert(u.open && u.startup && u.previews);
+        menu.key(Key::DOWN); menu.key(Key::A);
+        assert(!u.startup && !Updates{}.startup);
+        menu.key(Key::A);
+        u.current="v0.1.4-dev"; u.previous="v0.1.3";
+        u.message("available v0.1.4 36305235 testdigest");
+        menu.tap(215,285); assert(u.confirm && u.row==3 && u.worker<0);
+        menu.key(Key::B); assert(!u.confirm && u.open);
+        menu.tap(215,345); assert(u.confirm && u.row==4);
+        menu.key(Key::UP); assert(!u.confirm && u.row==3);
+        for (auto lang:{"ko","en","zh-cn","zh-hant"}) {
+            auto words=language(lang);
+            for (int w:{640,1024}) {
+                View v(w,w*3/4,words.lang);
+                v.software(words,u);
+                if (w==640) for (int i=0;i<2;++i) {
+                    std::ofstream f("update-"+string(lang)+std::to_string(i)+".rgb",std::ios::binary);
+                    f.write(reinterpret_cast<char*>(v.panels[i].data()),640*480*4);
+                }
+            }
+        }
+        menu.key(Key::B); assert(!u.open && menu.editing);
+        menu.tap(310,440); assert(u.open);
+        u.message("progress 43"); menu.key(Key::B);
+        assert(u.open && u.busy() && u.percent==43);
+        u.message("error invalid"); assert(!u.busy() && u.error=="invalid");
+        menu.tap(96,428); assert(!u.open);
+        puts("PASS Update settings, confirmation, cancel, toggle, touch and progress lock");
+    }
     auto path=m.prefs.path;
     card_record rec{};
     assert(card_read(path.replace_extension(".play").c_str(),&rec));

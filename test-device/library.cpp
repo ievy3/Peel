@@ -101,14 +101,17 @@ struct Feedback {
     int tab, cursor, row, letter, revision;
     bool lab, confirmed;
     int labPage;
+    bool updating; int updateRevision;
     bool editing, searching, local, favorite, card;
     string query, value;
     explicit Feedback(const Catalog& m)
-        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page),
+        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if (updating!=m.updates.open) return updating?Cue::Back:Cue::Select;
+        if (updating) return updateRevision!=m.updates.revision?Cue::Move:Cue::Silent;
         if (m.launch) return Cue::Select;
         if (lab!=m.lab.open) return m.lab.open ? Cue::Select : Cue::Back;
         if (lab && revision!=m.lab.revision) {
@@ -139,6 +142,8 @@ static Launch choose(int argc, char** argv) {
     Item probe{fs::absolute("probe.3dsx"), words.test, words.bundled};
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
+    auto& updates=model.updates;
+    if (updates.startup && argc==1) updates.start("check");
     banana::Display display;
     string error;
     if (!display.open(env("BANANA_TOP", "DSI-2"), error)) throw std::runtime_error(error);
@@ -147,9 +152,9 @@ static Launch choose(int argc, char** argv) {
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
     open();
     int downX=-1, downY=-1;
-    bool redraw=true;
+    bool redraw=true, acknowledge=argc==2 && string(argv[1])=="--updated";
     time_t minute=0;
-    while (!model.launch && !model.back) {
+    while (!model.launch && !model.back && updates.state!=Updates::Restart) {
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
         if (redraw && !display.flipPending()) {
             minute=time(nullptr)/60;
@@ -161,7 +166,9 @@ static Launch choose(int argc, char** argv) {
                 probe.title=words.test;
                 probe.source=words.bundled;
             }
-            if (model.editing) {
+            if (updates.open) {
+                view.software(words,updates);
+            } else if (model.editing) {
                 auto& prefs=model.prefs;
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty());
                 auto& o = peel::options[prefs.row];
@@ -177,6 +184,10 @@ static Launch choose(int argc, char** argv) {
             banana::Damage full{0,0,view.w,view.h};
             banana::Damage damage[] = {full,full};
             if (!display.present(screens, damage)) throw std::runtime_error("Display update failed");
+            if (acknowledge) {
+                unlink("/data/peel/updates/pending");
+                acknowledge=false;
+            }
             redraw = false;
         }
         if(!redraw && !display.flipPending() && view.nextTick && View::ticks()>=view.nextTick) {
@@ -188,16 +199,21 @@ static Launch choose(int argc, char** argv) {
         }
         int fds[32];
         int n = input.fds(fds, 32);
-        pollfd events[33] = {{display.pollFd(), POLLIN, 0}};
+        pollfd events[34] = {{display.pollFd(), POLLIN, 0}};
         for (int i=0; i<n; ++i) events[i+1] = {fds[i], POLLIN, 0};
         int timeout=model.editing?-1:int((60-time(nullptr)%60)*1000);
         if(view.nextTick && !display.flipPending())
             timeout=std::min(timeout,std::max(0,int(view.nextTick-View::ticks())));
-        if (poll(events, n+1, timeout) < 0) {
+        events[n+1]={updates.fd,POLLIN,0};
+        if (poll(events, n+2, timeout) < 0) {
             if (errno == EINTR) continue;
             throw std::runtime_error("Input polling failed");
         }
         if (events[0].revents & POLLIN) display.handleEvents();
+        if (events[n+1].revents) {
+            updates.drain();
+            redraw=true;
+        }
         for (int i=0; i<n; ++i) {
             if (!events[i+1].revents) continue;
             input.read(fds[i], [&](const InputEvent& e) {
@@ -225,6 +241,7 @@ static Launch choose(int argc, char** argv) {
         }
         if (input.rescanDue()) open();
     }
+    if (updates.state==Updates::Restart) return {{},"restart",{},{}};
     if (model.back) return {};
     const Item& chosen=model.empty()?probe:items[model.index()];
     if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
@@ -241,7 +258,17 @@ static Launch choose(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) try {
+    if (argc==2 && string(argv[1])=="--update-test") {
+        View probe(640,480,peel::EN);
+        return Updates::release(".").empty() || !fs::exists("runtime/peel");
+    }
     auto [file,tab,id,query] = choose(argc,argv);
+    if (tab=="restart") {
+        if (chdir("/data/store/apps/peel3ds")==0)
+            execl("./library","./library","--updated",(char*)nullptr);
+        perror("Update restart");
+        return 1;
+    }
     if (file.empty()) return 0;
     fprintf(stderr, "Launching %s\n", file.c_str());
     execl("/bin/sh", "sh", "./play.sh", file.c_str(), tab.c_str(), id.c_str(), query.c_str(), (char*)nullptr);

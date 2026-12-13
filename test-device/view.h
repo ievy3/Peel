@@ -195,7 +195,8 @@ struct View {
             textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
         }
         cardButton(22,424,143,46,"B",tr({"Back","뒤로","返回","返回"}));
-        textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
+        if (group==2) cardButton(173,424,294,46,"START",tr({"Updates","업데이트","更新","更新"}),true);
+        else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
         cardButton(475,424,143,46,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
         peel_aim(&motion,0,80+60*(prefs.row-first),now);
@@ -316,6 +317,7 @@ struct View {
             tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),valid);
     }
     #include "play-card/library-card.h"
+    #include "updates-view.h"
 
     void render(const Labels& words, const Item& probe, const Catalog& m) {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
@@ -329,6 +331,10 @@ struct View {
         if (m.cardOpen && !m.empty()) { playCard(words,m); return; }
         resetTitles(m.searching?-1:m.index());
         header(int(m.games.size()));
+        if (m.updates.state==Updates::Available) {
+            box(0,267,19,167,36,12,0x503420);
+            textAt(0,string(tr({"Update ","업데이트 ","更新 ","更新 "}))+m.updates.latest,271,27,15,gold,159,1);
+        }
         auto heading=string(tabs[m.tab]);
         if(m.searching || !m.query.empty()) heading+="   /   "+std::to_string(n)+"   "+m.query;
         textAt(0,heading,25,78,22,paper,402);

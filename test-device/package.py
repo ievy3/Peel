@@ -22,8 +22,8 @@ def package(base, src, dest, rebuilt=False):
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] != "v0.1.3":
-        raise SystemExit("Expected the v0.1.3 r24u source bundle")
+    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] not in ("v0.1.4-dev", "v0.1.4"):
+        raise SystemExit("Expected a v0.1.4 r24u manifest")
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -42,6 +42,7 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Wrong Mesa metadata")
     inputs = {
         "library": src / "build/library",
+        "update.py": src / "standalone/update.py",
         "run-peel": src / "standalone/run-peel",
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
@@ -66,15 +67,19 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
+    manifest["core_source_path"] = "Peel-3DS-v0.1.4-source.tar.gz"
+    manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),
+        "../update.py": sha(files[APP + "update.py"]),
         "../run-peel": sha(files[APP + "run-peel"]),
         "menutrim": sha(files[RUNTIME + "menutrim"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),
     }
+    files[APP + "VERSION"] = (manifest["release"][1:] + "\n").encode()
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
     executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", "store/tiles/Peel 3DS.sh"}
     dest.parent.mkdir(parents=True, exist_ok=True)

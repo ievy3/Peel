@@ -1,11 +1,13 @@
 #pragma once
 #include "search.h"
+#include "updates.h"
 #include "play-card/controls.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 struct Catalog {
     static constexpr int columns=4, page=8;
     const vector<Item>& games;
+    Updates updates;
     TitleSearch search;
     bool searching=false;
     string query, savedQuery;
@@ -89,6 +91,7 @@ struct Catalog {
         if (!peel::save(state,history)) std::perror("Peel history");
     }
     void key(Key k) {
+        if (updates.open) { updates.key(k); return; }
         if (launch || back) return;
         if (cardOpen) {
             if (lab.open) { lab.key(prefs,k); return; }
@@ -107,6 +110,7 @@ struct Catalog {
         if (searching) { searchKey(k); return; }
         if (editing) {
             switch (k) {
+                case Key::START: if (prefs.section()==2) updates.show(); break;
                 case Key::L: prefs.page(-1); break;
                 case Key::R: prefs.page(1); break;
                 case Key::UP: prefs.move(-1); break;
@@ -150,6 +154,7 @@ struct Catalog {
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
+        if (updates.open) { updates.tap(x,y); return; }
         if (launch || back) return;
         if (cardOpen) {
             if (lab.open) { lab.tap(prefs,x,y); return; }
@@ -182,6 +187,7 @@ struct Catalog {
             else if (y>=424 && y<470) {
                 if (x>=22 && x<165) key(Key::B);
                 else if (x>=475 && x<618) key(Key::X);
+                else if (x>=173 && x<467) key(Key::START);
             }
             else if (y>=66 && y<426 && x>=22 && x<618 && (y-66)%60<52) {
                 int section=prefs.section();

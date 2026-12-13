@@ -1,6 +1,19 @@
-# Peel 3DS · v0.1.3 · BananaOS
+# Peel 3DS · v0.1.4 · BananaOS
 
-This release targets the RG DS Plus running stock BananaOS 0.7.0. Install it manually from the ZIP. The ZIP contains the r24u frontend, modified Azahar RF core, patched Mesa, a standalone picker and a small 3DSX input test. It contains no commercial games.
+This release targets the RG DS Plus running stock BananaOS 0.7.0. For a first installation or an upgrade from v0.1.3 or earlier, use the ZIP. The ZIP contains the r24u frontend, modified Azahar RF core, patched Mesa, a standalone picker and a small 3DSX input test. It contains no commercial games.
+
+## In-app updates
+
+Open **X → System (R twice) → START** in the library, or tap Updates in the System footer. Checking on startup and including pre-releases default to on. The app reads public GitHub releases for `ievy3/Peel-3DS` over HTTPS. A check never installs anything. Choose Download and install, then press A again to confirm. B cancels the prompt. Leave the handheld powered on until the library returns.
+
+Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The dev build accepts the corresponding numbered release. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. Restore previous version uses `/data/peel/updates/previous`. Restoring v0.1.3 removes the in-app updater and requires a manual upgrade.
+
+On Linux, use the cross-build dependencies below. The quick build reuses the v0.1.3 runtime, including both cores and Mesa.
+
+```sh
+python3 -B test-device/test-update.py
+bash test-device/build-updater.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-v0.1.3-source /path/to/Peel-3DS-v0.1.3-BananaOS-aarch64.zip ../Peel-3DS-v0.1.4-BananaOS-aarch64.zip
+```
 
 ## Try it on a handheld
 
@@ -51,12 +64,12 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-Download the [v0.1.3 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.3/Peel-3DS-v0.1.3-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+Download the [v0.1.4 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
-On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, and GNU patch. Use the v0.1.3 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From this repository run
+On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, and GNU patch. Use the v0.1.4 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From this repository run
 
 ```sh
-bash test-device/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.1.3-BananaOS-aarch64.zip ../Peel-3DS-local.zip
+bash test-device/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.1.4-BananaOS-aarch64.zip ../Peel-3DS-local.zip
 ```
 
 The script builds the binaries, runs the launcher checks and writes a new ZIP. Choose an unused output path. From the extracted tree, use `python3 r22/build.py --check-only` to verify sources. The historical renderer tests are described in `r22/README.md`. To check the menu and sound synthesis on Linux with host ALSA development headers, run
@@ -71,7 +84,7 @@ g++ -std=c++17 -Istandalone r22/menu-test.cpp -l:libasound.so.2 -pthread -o menu
 An optional integration test uses a **disposable stock QEMU fixture** with files named `Image`, `card.img` and `ssh-key`. The fixture needs a configured 0.7.0 data partition with no games, root SSH access using that key and two virtual outputs. The test uses snapshot mode, installs the ZIP inside the VM, runs the stock Store launcher and drives the picker through virtual key presses. It writes screen captures and logs to a temporary directory.
 
 ```sh
-bash test-device/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.3-BananaOS-aarch64.zip
+bash test-device/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.4-BananaOS-aarch64.zip
 ```
 
 A simulated normal game exit tests return to the picker and checks the active r24u environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.
