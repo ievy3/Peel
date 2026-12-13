@@ -14,7 +14,7 @@ int main(int argc,char** argv) {
     p.shared.load(dir,0x0004000e12345678ULL);
     assert(p.shared.titleId=="0004000012345678" && p.shared.profile==".off");
     p.page(-1);
-    assert(p.row==20 && p.section()==4);
+    assert(p.row==19 && p.section()==4);
     p.toggleScope();
     assert(!p.local);
     p.move(1); p.move(1);
@@ -44,13 +44,13 @@ int main(int argc,char** argv) {
     p.page(1);
     assert(p.row==0);
     p.toggleScope(); p.page(1); p.page(1);
-    assert(p.row==13);
+    assert(p.row==12);
     for (auto cue:{peel::Cue::Move,peel::Cue::Select,peel::Cue::Back}) {
         auto audio=peel::synth(cue);
         assert(audio.front()==0 && audio.back()==0);
         int peak=0;
         for (auto v:audio) peak=std::max(peak,std::abs(int(v)));
-        assert(peak>2500 && peak<8000);
+        assert(peak>5000 && peak<16384);
         std::ofstream out(dir/(std::to_string(int(cue))+".pcm"),std::ios::binary);
         out.write(reinterpret_cast<char*>(audio.data()),audio.size()*2);
         printf("Cue %d, %zu ms, peak %d\n",int(cue),audio.size()/48,peak);

@@ -1,5 +1,6 @@
 #pragma once
 #include "search.h"
+#include "play-card/controls.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 struct Catalog {
@@ -10,12 +11,13 @@ struct Catalog {
     string query, savedQuery;
     int savedCursor=0;
     peel::Preferences prefs;
+    peel::lab::Controls lab;
     const fs::path state="/data/peel/library.conf";
     peel::Values history;
     vector<string> keys;
     vector<int> visible;
     int tab=0, cursor=0;
-    bool editing=false, failed=false, launch=false, back=false;
+    bool cardOpen=false, editing=false, failed=false, launch=false, back=false;
     explicit Catalog(const vector<Item>& items) : games(items), search(items), history(peel::read(state)) {
         for (auto& game:games) keys.push_back(peel::profile(game.source).stem().string());
         filter(0);
@@ -88,6 +90,20 @@ struct Catalog {
     }
     void key(Key k) {
         if (launch || back) return;
+        if (cardOpen) {
+            if (lab.open) { lab.key(prefs,k); return; }
+            if (k==Key::X || k==Key::Y || k==Key::SELECT) {
+                lab.start(prefs,games[index()].file);
+                lab.go(k==Key::Y?2:k==Key::SELECT?3:0,prefs);
+                return;
+            }
+            const int n=int(visible.size());
+            if (k==Key::B || k==Key::MENU) cardOpen=false;
+            else if (k==Key::A || k==Key::START) launch=true;
+            else if (k==Key::L || k==Key::LEFT) select((cursor+n-1)%n);
+            else if (k==Key::R || k==Key::RIGHT) select((cursor+1)%n);
+            return;
+        }
         if (searching) { searchKey(k); return; }
         if (editing) {
             switch (k) {
@@ -114,6 +130,7 @@ struct Catalog {
                 cursor+((n-1-cursor)/columns)*columns); break;
             case Key::DOWN: if(n) select(cursor+columns<n ? cursor+columns :
                 ((cursor/columns+1)*columns<n ? n-1 : cursor%columns)); break;
+            case Key::MENU: if (n) cardOpen=true; break;
             case Key::X: prefs.prepare(empty()?fs::path{}:games[index()].file); editing=true; break;
             case Key::SELECT:
                 savedQuery=query; savedCursor=cursor; searching=true; search.cursor=0; break;
@@ -134,6 +151,20 @@ struct Catalog {
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
         if (launch || back) return;
+        if (cardOpen) {
+            if (lab.open) { lab.tap(prefs,x,y); return; }
+            if (y>=330 && y<379 && x>=22 && x<618) {
+                if (x<218) key(Key::X);
+                else if (x>=226 && x<408) key(Key::Y);
+                else if (x>=416) key(Key::SELECT);
+                return;
+            }
+            if (y>=388 && y<456 && x>=22 && x<618) {
+                if (x<226) key(Key::B);
+                else if (x>=238) key(Key::A);
+            } else if (y>=12 && y<64 && x>=320 && x<618) key(x<470?Key::L:Key::R);
+            return;
+        }
         if (searching) {
             if (x<22 || x>=618) return;
             if (y>=18 && y<75 && x>460) key(Key::X);
@@ -148,7 +179,10 @@ struct Catalog {
         if (editing) {
             if (y<60 && x>=395) key(Key::Y);
             else if (y<60 && x>=208) key(x<298?Key::L:Key::R);
-            else if (y>=425) { if (x<210) key(Key::B); else if (x>430) key(Key::X); }
+            else if (y>=424 && y<470) {
+                if (x>=22 && x<165) key(Key::B);
+                else if (x>=475 && x<618) key(Key::X);
+            }
             else if (y>=66 && y<426 && x>=22 && x<618 && (y-66)%60<52) {
                 int section=prefs.section();
                 int next=prefs.first(section)+(y-66)/60;
@@ -163,6 +197,7 @@ struct Catalog {
             else if (x>552) key(Key::RIGHT);
             else { query.clear(); filter(std::clamp((x-88)/155,0,2)); }
         } else if (y>=90 && y<218 && x>=510) favorite();
+        else if (y>=90 && y<218 && x>=22 && x<510 && !empty()) cardOpen=true;
         else if (y>=235 && y<326 && x>=22 && x<618 && !empty()) {
             int col=x>=320;
             prefs.local=!empty();

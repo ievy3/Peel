@@ -1,0 +1,238 @@
+{
+  "version": "r24u",
+  "base": "r22.1",
+  "zest_variant": "light",
+  "core_sha256": "008917c282746dd1bb236b53170dc5c167f15da7dfe1430c02adc6595f54d3c6",
+  "frontend_sha256": {
+    "light": "4a7c4048caf8b2a22ea0526a5e410d68b17f0c66b742ee2d6f916f52f4f17e3f"
+  },
+  "shader_cache_version_pin": "b82e1fb660199119d9179f90487cd2f9",
+  "builtin_keyblob": false,
+  "core_build_date": "2026-12-13",
+  "core_source_path": "Peel-3DS-v0.1.2-source.tar.gz",
+  "core_patches": [
+    "peel-native-downscale.patch",
+    "peel-box-downscale.patch",
+    "peel-smtiv-kr-ghosting.patch",
+    "sgsr/peel-sgsr.patch",
+    "r14/r13-to-r14.patch",
+    "patches/core-r14-to-8.1.patch (= ringskip-vs-cand1, ultra1-vs-ringskip, cand2-bundle, cand3-shader-freeze, cand4-index-single-read, in that order)",
+    "patches/core/core-8.1-to-8.2.patch (= 06-present-pipeline-and-vertex-copy, 07-draw-timers, 08-uniform-vertex-switches, 09-draw-staging-and-resolution-steps, 10-text-upload-and-exit-fixes, 11-fs-config-hoist, in that order)",
+    "patches/core/core-8.2-to-8.3.patch (= 12-vs-uniforms-and-keep-attachments, 13-vertex-cache, 14-vs-straight-jumps, 15-render-pace, in that order)",
+    "patches/core/core-8.3-to-8.4.patch (= 16-gl-relayout: another layout of the same memory is converted on the GPU)",
+    "patches/core/core-8.4-to-8.6.patch",
+    "changes/01-pica-stack.patch",
+    "changes/02-dynarmic.patch",
+    "changes/03-reschedule.patch",
+    "changes/04-save-io.patch",
+    "r22/05-gles-mods.patch",
+    "r24u/core-r22.1-to-r24u.patch"
+  ],
+  "frontend_patches": [
+    "peel-menu-language.patch",
+    "zest/peel-framegen.patch",
+    "patches/peel/peel-screen-fit.patch (screen fit: aspect, stretch, crop, half; F + L3 cycles)",
+    "patches/peel/peel-speed-percent.patch (the F + Y overlay also shows the speed in percent)",
+    "patches/peel/peel-settings.patch (PEEL_FPS; pause menu rows: screen fit, FPS display, fast-forward)",
+    "patches/peel/peel-pause-menu-os-style.patch + src pmenu.h (pause menu drawn at panel resolution in the style of the PeeledOS settings)",
+    "r22/06-menu.patch",
+    "r22/07-standalone.patch",
+    "standalone/play-card/front.patch"
+  ],
+  "menu_languages": [
+    "en",
+    "ko",
+    "zh-cn",
+    "zh-hant"
+  ],
+  "menu_language_fallback": "en",
+  "menu_settings": {
+    "peel_upscaling": [
+      "default",
+      "off",
+      "sgsr1",
+      "sgsr1_edge"
+    ],
+    "peel_resolution": [
+      "default",
+      "0.75",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "peel_screen_fit": [
+      "aspect",
+      "stretch",
+      "crop",
+      "half"
+    ],
+    "peel_dynamic_scale": [
+      "fixed",
+      "bottom",
+      "dual"
+    ]
+  },
+  "launcher_environment": {
+    "PEEL_TOP_FRAMEGEN": "0",
+    "PEEL_GL_STREAM_RING": "1",
+    "PEEL_GL_DIRECT_FS_UNIFORMS": "1",
+    "AZAHAR_GL_HALF_SCALE_TARGETS": "1",
+    "AZAHAR_GL_INVALIDATE_MEMO": "1",
+    "AZAHAR_GL_ASYNC_SHADERS": "2 (wait), or 3 with settings.conf peel_shader_freeze = skip",
+    "PAN_BO_KEEP_MAP": "1",
+    "PAN_BO_CACHE_NO_LABEL": "1",
+    "PAN_GLTHREAD_SAFE": "1",
+    "mesa_glthread": "true",
+    "PEEL_GL_RING_FENCE_SKIP": "1",
+    "PAN_GLTHREAD_KEEP_RANGE": "1",
+    "PEEL_SCREEN_FIT": "peel_screen_fit from the menu, else the caller, else aspect",
+    "PEEL_GL_FS_CONFIG_HOIST": "1 unless settings.conf peel_fs_hoist = off (or the caller sets another value); unset when off",
+    "PAN_JM_OVERLAP": "1 in the Peel process only, unless settings.conf peel_gpu_overlap = off (or the caller sets another value); unset when off",
+    "PEEL_GL_VS_DIRECT_UNIFORMS": "1 unless settings.conf peel_vs_uniforms = off (or the caller sets another value); unset when off",
+    "PEEL_GL_KEEP_ATTACHMENTS": "1 unless settings.conf peel_keep_attachments = off (or the caller sets another value); unset when off",
+    "PEEL_GL_VERTEX_CACHE": "1 unless settings.conf peel_vertex_cache = off (or the caller sets another value); unset when off",
+    "PEEL_GL_VS_STRAIGHT_JUMPS": "1 unless settings.conf peel_straight_jumps = off (or the caller sets another value); unset when off",
+    "PEEL_GL_VERTEX_CACHE_MB": "4 when PEEL_GL_VERTEX_CACHE is set",
+    "PEEL_GL_RENDER_PACE": "auto unless settings.conf peel_render_pace = off or 2 (or the caller sets a value); unset when off",
+    "MESA_DISK_CACHE_DATABASE": "1 unless the caller sets another value",
+    "MESA_SHADER_CACHE_MAX_SIZE": "512M, 1G or 2G from settings.conf peel_shader_cache (or the caller), 2G by default",
+    "PEEL_FPS": "1 when settings.conf peel_fps = on (or the caller sets 1); unset otherwise",
+    "AZAHAR_GL_RELAYOUT": "not set by the launcher; 0 turns the GPU layout conversion off",
+    "PEEL_GL_FRAMESKIP": "1 by default. Set peel_frameskip = off in settings.conf to disable.",
+    "PEEL_FS_KEEP_FILLS": "1 when automatic frame skipping is enabled",
+    "PEEL_GLTHREAD_BATCHES": "64",
+    "PEEL_PICA_SW_VERTEX_MEMO": "1",
+    "PEEL_PICA_VS_WORKERS": "1",
+    "PEEL_WORK_RULES_DORMANT": "1",
+    "PEEL_GL_APPLY_LEAN": "1",
+    "PEEL_GL_VERTEX_BINDING": "1",
+    "PEEL_GL_FLUSH_FAST_NEG": "1",
+    "PEEL_GL_INDEX_ONE_PASS": "1",
+    "PEEL_GL_FBH_INVALIDATE_SKIP": "1",
+    "PEEL_GL_COMPOSE_NODRAIN": "1",
+    "PAN_GLTHREAD_ASYNC_FENCE": "1",
+    "PEEL_PICA_GS_FASTEMIT": "1",
+    "PEEL_GL_SMALL_DRAWS": "6",
+    "PEEL_GL_GENERAL_FS": "1",
+    "PEEL_GL_SHADER_AHEAD": "1",
+    "PEEL_GLSL_TIDY_VS": "1",
+    "PEEL_DYNAMIC_CORE": "runtime/azahar_dynamic_libretro.so"
+  },
+  "mesa": {
+    "libgallium_sha256": "9193b36368b4e3c19d5dc65b2d62045fc2874a5465b4746b757cedc5fcb39536",
+    "patches": [
+      "mesa-26.3.1-panfrost.patch",
+      "r14/mesa-bocache-glthread.patch",
+      "mesa26-glthread-keep-index-range.patch",
+      "mesa26-panfrost-jm-overlap.patch (switch PAN_JM_OVERLAP: second tiler heap, reduced vertex/tiler BO list)",
+      "patches/mesa/mesa26-glthread-queue-size.patch",
+      "patches/mesa/mesa26-glthread-async-fence-q2.patch",
+      "r24u/mesa-r22.1-to-r24u.patch"
+    ],
+    "build_id": "7079c2e718ed15602c902e85e9c3b2f1588737f9"
+  },
+  "core_upstream": "Azahar RF by rfandango (https://github.com/rfandango/azahar-rf), based on Azahar and Citra. See licenses/Azahar.txt, licenses/THIRD-PARTY-NOTICES.txt and individual source headers.",
+  "menu_patches": [
+    "patches/menu/01-resolution-steps-ui.patch",
+    "patches/menu/02-screen-fit-ui.patch"
+  ],
+  "settings_conf_keys_without_menu_row": {
+    "peel_fs_hoist": [
+      "on",
+      "off"
+    ],
+    "peel_gpu_overlap": [
+      "on",
+      "off"
+    ],
+    "missing": "on",
+    "peel_vs_uniforms": [
+      "on",
+      "off"
+    ],
+    "peel_keep_attachments": [
+      "on",
+      "off"
+    ],
+    "peel_vertex_cache": [
+      "on",
+      "off"
+    ],
+    "peel_straight_jumps": [
+      "on",
+      "off"
+    ],
+    "peel_frameskip": [
+      "on",
+      "off"
+    ]
+  },
+  "menu_added_in_8_3": {
+    "keys": [
+      "peel_sharpness",
+      "peel_render_pace",
+      "peel_fps",
+      "peel_shader_cache",
+      "peel_region",
+      "peel_model",
+      "peel_cpu_clock",
+      "peel_texture_sampling",
+      "peel_right_stick",
+      "peel_deadzone",
+      "peel_mic"
+    ],
+    "action": "Delete shader cache = /usr/libexec/banana/peel-shader-clear"
+  },
+  "menu_added_in_8_4": {
+    "keys": [
+      "peel_shader_freeze",
+      "peel_accurate_mul"
+    ],
+    "per_game": "peel-per-game-accmul.conf (precise multiplication for one game, on the game page)",
+    "changed_default": {
+      "peel_render_pace": "auto"
+    }
+  },
+  "frontend_pause_menu": {
+    "style": "PEEL_MENU_STYLE=classic keeps the old menu; it is also the fallback when fonts or buffers fail",
+    "fonts_used_from_the_system": [
+      "banana/fonts/Inter-Medium.ttf",
+      "banana/fonts/Inter-SemiBold.ttf",
+      "rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"
+    ],
+    "freetype": "dlopen while the menu is open",
+    "languages": [
+      "en",
+      "ko",
+      "zh-cn",
+      "zh-hant"
+    ],
+    "options": "R for Quick settings, X for Graphics & mods, Y on Pause to pin both screens."
+  },
+  "core_note": "Fixed uses r24u. Per-game Auto scale at 1x uses r24u with the dynamic patch. Both use the same Mesa build.",
+  "standalone_sha256": {
+    "../library": "7d3da3af7d491c99324bb3f93a3dc9689d4b72f41fd4f7f08242dacb0d9723c0",
+    "../run-peel": "46fdd6c14a74f3050d8548358b8802b8525c0b34327fe6c27bb92a0997f4e746",
+    "core-options.cfg": "e2a7081974b5306249d0098eecc45b345fb3fc14a5c39d35c46d2110b15509da"
+  },
+  "standalone_defaults": {
+    "accurate_multiplication": "off",
+    "mods": "off",
+    "bottom_scale": "inherit",
+    "shader_cache_limit": "2G",
+    "dynamic_scale": "fixed"
+  },
+  "release": "v0.1.2",
+  "dynamic_core": {
+    "file": "azahar_dynamic_libretro.so",
+    "sha256": "9138a4269b07466b4d55781ed0a4059f9639e17a0aa0be435243b7f463dd8a81",
+    "base": "r24u",
+    "patches": [
+      "standalone/play-card/dynamic-core.patch",
+      "standalone/play-card/peel_dynamic.h"
+    ],
+    "experimental": true
+  }
+}

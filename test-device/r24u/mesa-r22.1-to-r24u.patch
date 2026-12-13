@@ -1,0 +1,407 @@
+diff -ruN a/src/compiler/glsl/gl_nir_linker.c b/src/compiler/glsl/gl_nir_linker.c
+--- a/src/compiler/glsl/gl_nir_linker.c	2026-12-13 15:17:58.928298127 +0900
++++ b/src/compiler/glsl/gl_nir_linker.c	2026-12-13 15:17:58.931917128 +0900
+@@ -26,6 +26,10 @@
+ #include "nir_xfb_info.h"
+ #include "gl_nir.h"
+ #include "gl_nir_linker.h"
++#include "glsl_to_nir.h"
++#include "util/os_time.h"
++#include "util/simple_mtx.h"
++#include "c11/threads.h"
+ #include "gl_nir_link_varyings.h"
+ #include "linker_util.h"
+ #include "string_to_uint_map.h"
+@@ -205,6 +209,226 @@
+    nir_validate_shader(shader, "after function inlining and return lowering");
+ }
+ 
++/* rgds-plus: whether the calls reachable from `impl` end */
++static bool
++calls_end(nir_function_impl *impl, struct set *done, unsigned depth)
++{
++   if (_mesa_set_search(done, impl))
++      return true;
++   if (depth > 128)
++      return false;
++   nir_foreach_block(block, impl) {
++      nir_foreach_instr(instr, block) {
++         if (instr->type == nir_instr_type_call &&
++             !calls_end(nir_instr_as_call(instr)->callee->impl, done, depth + 1))
++            return false;
++      }
++   }
++   _mesa_set_add(done, impl);
++   return true;
++}
++
++/* rgds-plus: A vertex shader is often linked with one fragment shader after
++ * another. What linking does to it before it meets the other stage is the
++ * same every time, and most of the work for a shader of many functions and
++ * global variables. Done here once, on the shader object: functions inlined,
++ * variables turned into SSA values, optimized. The linker goes over it again,
++ * and finds little left to do.
++ *
++ * Only for a shader that is whole: one that calls a function defined in
++ * another shader object is left as it is.
++ */
++static void
++tidy_compiled_shader(const struct pipe_screen *screen, nir_shader *nir)
++{
++   nir_function_impl *main_func = nir_shader_get_entrypoint(nir);
++   if (!main_func)
++      return;
++
++   /* Every call gets the one function of that name with a body */
++   nir_foreach_function_impl(impl, nir) {
++      nir_foreach_block(block, impl) {
++         nir_foreach_instr(instr, block) {
++            if (instr->type != nir_instr_type_call)
++               continue;
++            nir_call_instr *call = nir_instr_as_call(instr);
++            if (call->callee->impl)
++               continue;
++            nir_function *found = NULL;
++            unsigned count = 0;
++            nir_foreach_function(func, nir) {
++               if (func->impl && strcmp(func->name, call->callee->name) == 0) {
++                  found = func;
++                  count++;
++               }
++            }
++            if (count != 1 || found->num_params != call->callee->num_params)
++               return;
++            call->callee = found;
++         }
++      }
++   }
++   struct set *done = _mesa_pointer_set_create(NULL);
++   bool ends = true;
++   nir_foreach_function_impl(impl, nir) {
++      ends = ends && calls_end(impl, done, 0);
++   }
++   _mesa_set_destroy(done, NULL);
++   if (!ends)
++      return;
++
++   /* As link_intrastage_shaders */
++   nir_builder b = nir_builder_create(main_func);
++   nir_foreach_function_impl(impl, nir) {
++      if (strncmp(impl->function->name, "gl_mesa_tmp", 11) == 0) {
++         nir_call_instr *call = nir_call_instr_create(nir, impl->function);
++         b.cursor = nir_before_block(nir_start_block(main_func));
++         nir_builder_instr_insert(&b, &call->instr);
++      }
++   }
++   gl_nir_inline_functions(&screen->caps, nir);
++
++   /* As preprocess_shader */
++   const nir_variable_mode temps = nir_var_function_temp | nir_var_shader_temp;
++   NIR_PASS(_, nir, nir_split_var_copies);
++   NIR_PASS(_, nir, nir_lower_global_vars_to_local);
++   NIR_PASS(_, nir, nir_lower_var_copies);
++   NIR_PASS(_, nir, nir_remove_dead_variables, temps, NULL);
++   if (nir->options->lower_to_scalar) {
++      NIR_PASS(_, nir, nir_opt_copy_prop_vars);
++      NIR_PASS(_, nir, nir_lower_alu_to_scalar,
++               nir->options->lower_to_scalar_filter, NULL);
++   }
++   NIR_PASS(_, nir, nir_opt_constant_folding);
++   gl_nir_opts(nir);
++   NIR_PASS(_, nir, nir_remove_dead_variables, temps, NULL);
++   nir_sweep(nir);
++}
++
++/* Tidied vertex shaders by source, for every context of the process: the
++ * threads that make programs each have a context of their own. A shader being
++ * tidied by another thread is waited for. The least recently used goes.
++ */
++#define TIDIED_MAX 48
++static struct {
++   uint8_t source[BLAKE3_OUT_LEN];
++   const nir_shader_compiler_options *options;
++   nir_shader *nir;
++   uint64_t used;
++   enum { TIDIED_FREE, TIDIED_MAKING, TIDIED_THERE } state;
++} tidied[TIDIED_MAX];
++static uint64_t tidied_clock;
++static simple_mtx_t tidied_lock = SIMPLE_MTX_INITIALIZER;
++static once_flag tidied_once = ONCE_FLAG_INIT;
++static bool tidied_enabled;
++
++static void
++tidied_init(void)
++{
++   const char *value = getenv("PEEL_GLSL_TIDY_VS");
++   tidied_enabled = value != NULL && value[0] == '1';
++   /* The kept shaders point to types, which go with their last user */
++   if (tidied_enabled)
++      glsl_type_singleton_init_or_ref();
++}
++
++/* The branches of a shader that says so (by a uniform called peel_general) go
++ * one way for a whole draw. Skipping what is not needed is worth far more
++ * there than the branch costs.
++ */
++static void
++keep_branches(nir_shader *nir)
++{
++   nir_foreach_uniform_variable(var, nir) {
++      if (!var->name || strcmp(var->name, "peel_general") != 0)
++         continue;
++      nir_foreach_function_impl(impl, nir) {
++         nir_foreach_block(block, impl) {
++            nir_if *nif = nir_block_get_following_if(block);
++            if (nif)
++               nif->control = nir_selection_control_dont_flatten;
++         }
++      }
++      return;
++   }
++}
++
++/* Only the state and the key of an entry being made are touched by others */
++nir_shader *
++gl_nir_from_vertex_ir(const struct pipe_screen *screen, struct gl_shader *shader,
++                      const uint8_t *source_blake3)
++{
++   const nir_shader_compiler_options *options = screen->nir_options[shader->Stage];
++
++   call_once(&tidied_once, tidied_init);
++   if (shader->Stage != MESA_SHADER_VERTEX) {
++      nir_shader *other = glsl_to_nir(shader, options, source_blake3);
++      if (other && shader->Stage == MESA_SHADER_FRAGMENT)
++         keep_branches(other);
++      return other;
++   }
++   if (!tidied_enabled)
++      return glsl_to_nir(shader, options, source_blake3);
++
++   int slot;
++   for (;;) {
++      bool making = false;
++      slot = -1;
++      simple_mtx_lock(&tidied_lock);
++      for (unsigned i = 0; i < TIDIED_MAX; i++) {
++         if (tidied[i].state == TIDIED_FREE || tidied[i].options != options ||
++             memcmp(tidied[i].source, source_blake3, BLAKE3_OUT_LEN) != 0)
++            continue;
++         if (tidied[i].state == TIDIED_MAKING) {
++            making = true;
++            break;
++         }
++         tidied[i].used = ++tidied_clock;
++         nir_shader *nir = nir_shader_clone(NULL, tidied[i].nir);
++         simple_mtx_unlock(&tidied_lock);
++         ralloc_free(shader->ir);
++         shader->ir = NULL;
++         return nir;
++      }
++      if (!making) {
++         for (unsigned i = 0; i < TIDIED_MAX; i++) {
++            if (tidied[i].state == TIDIED_MAKING)
++               continue;
++            if (tidied[i].state == TIDIED_FREE) {
++               slot = i;
++               break;
++            }
++            if (slot < 0 || tidied[i].used < tidied[slot].used)
++               slot = i;
++         }
++         if (slot >= 0) {
++            ralloc_free(tidied[slot].nir);
++            tidied[slot].nir = NULL;
++            tidied[slot].state = TIDIED_MAKING;
++            tidied[slot].options = options;
++            memcpy(tidied[slot].source, source_blake3, BLAKE3_OUT_LEN);
++         }
++      }
++      simple_mtx_unlock(&tidied_lock);
++      if (!making)
++         break;
++      os_time_sleep(2000);
++   }
++
++   nir_shader *nir = glsl_to_nir(shader, options, source_blake3);
++   tidy_compiled_shader(screen, nir);
++   if (slot >= 0) {
++      nir_shader *kept = nir_shader_clone(NULL, nir);
++      simple_mtx_lock(&tidied_lock);
++      tidied[slot].nir = kept;
++      tidied[slot].used = ++tidied_clock;
++      tidied[slot].state = TIDIED_THERE;
++      simple_mtx_unlock(&tidied_lock);
++   }
++   return nir;
++}
++
++
+ static void
+ array_length_to_const(nir_shader *shader)
+ {
+diff -ruN a/src/compiler/glsl/gl_nir_linker.h b/src/compiler/glsl/gl_nir_linker.h
+--- a/src/compiler/glsl/gl_nir_linker.h	2026-12-13 15:17:58.941958624 +0900
++++ b/src/compiler/glsl/gl_nir_linker.h	2026-12-13 15:17:58.945089873 +0900
+@@ -60,6 +60,9 @@
+ 
+ void gl_nir_opts(nir_shader *nir);
+ 
++/* rgds-plus */
++nir_shader *gl_nir_from_vertex_ir(const struct pipe_screen *screen, struct gl_shader *shader, const uint8_t *source_blake3);
++
+ void gl_nir_detect_recursion_linked(struct gl_shader_program *prog,
+                                     nir_shader *shader);
+ 
+diff -ruN a/src/compiler/glsl/glsl_parser_extras.cpp b/src/compiler/glsl/glsl_parser_extras.cpp
+--- a/src/compiler/glsl/glsl_parser_extras.cpp	2026-12-13 15:17:58.954879054 +0900
++++ b/src/compiler/glsl/glsl_parser_extras.cpp	2026-12-13 15:17:58.958216610 +0900
+@@ -40,6 +40,7 @@
+ #include "glsl_parser_extras.h"
+ #include "glsl_parser.h"
+ #include "glsl_to_nir.h"
++#include "gl_nir_linker.h"
+ #include "ir_optimization.h"
+ #include "builtin_functions.h"
+ #include "pipe/p_screen.h"
+@@ -2558,8 +2559,7 @@
+    if (shader->CompileStatus == COMPILE_SUCCESS) {
+       memcpy(shader->compiled_source_blake3, source_blake3, BLAKE3_OUT_LEN);
+ 
+-      shader->nir = glsl_to_nir(shader, ctx->screen->nir_options[shader->Stage],
+-                                source_blake3);
++      shader->nir = gl_nir_from_vertex_ir(ctx->screen, shader, source_blake3);
+    }
+ 
+    delete state->symbols;
+diff -ruN a/src/gallium/drivers/panfrost/pan_disk_cache.c b/src/gallium/drivers/panfrost/pan_disk_cache.c
+--- a/src/gallium/drivers/panfrost/pan_disk_cache.c	2026-12-13 15:17:58.975808068 +0900
++++ b/src/gallium/drivers/panfrost/pan_disk_cache.c	2026-12-13 15:17:58.978828907 +0900
+@@ -18,11 +18,92 @@
+ 
+ #include "pan_context.h"
+ #include "pan_trace.h"
++#include "util/simple_mtx.h"
+ 
+ #ifdef ENABLE_SHADER_CACHE
+ static bool debug = false;
+ #endif
+ 
++#ifdef ENABLE_SHADER_CACHE
++/* rgds-plus. disk_cache_put writes later, on a thread of its own. A program
++ * that one context compiles for another (glGetProgramBinary there,
++ * glProgramBinary here) is asked for before that, and was compiled a second
++ * time by the context that draws. So what is put is also kept here, until it
++ * has been asked for once or there is too much of it.
++ */
++#define RECENT_BYTES (6u << 20)
++#define RECENT_ENTRIES 512
++
++struct recent_entry {
++   cache_key key;
++   void *data;
++   size_t size;
++};
++
++static simple_mtx_t recent_lock = SIMPLE_MTX_INITIALIZER;
++static struct recent_entry recent[RECENT_ENTRIES];
++static unsigned recent_next; /* the oldest, and the next to be written */
++static size_t recent_bytes;
++
++static void
++recent_drop(struct recent_entry *e)
++{
++   recent_bytes -= e->size;
++   free(e->data);
++   e->data = NULL;
++   e->size = 0;
++}
++
++static void
++put_recent(struct disk_cache *cache, const cache_key key, const void *data,
++           size_t size)
++{
++   void *copy = size <= RECENT_BYTES / 4 ? malloc(size) : NULL;
++   if (copy) {
++      memcpy(copy, data, size);
++      simple_mtx_lock(&recent_lock);
++      struct recent_entry *e = &recent[recent_next];
++      if (e->data)
++         recent_drop(e);
++      memcpy(e->key, key, sizeof(cache_key));
++      e->data = copy;
++      e->size = size;
++      recent_bytes += size;
++      recent_next = (recent_next + 1) % RECENT_ENTRIES;
++      for (unsigned i = 0; i < RECENT_ENTRIES && recent_bytes > RECENT_BYTES; i++) {
++         struct recent_entry *old = &recent[(recent_next + i) % RECENT_ENTRIES];
++         if (old->data && old != e)
++            recent_drop(old);
++      }
++      simple_mtx_unlock(&recent_lock);
++   }
++   disk_cache_put(cache, key, data, size, NULL);
++}
++
++/* The caller frees what it gets, as with disk_cache_get */
++static void *
++get_recent(struct disk_cache *cache, const cache_key key, size_t *size)
++{
++   void *data = NULL;
++   simple_mtx_lock(&recent_lock);
++   if (recent_bytes) {
++      for (unsigned i = 0; i < RECENT_ENTRIES; i++) {
++         struct recent_entry *e = &recent[i];
++         if (e->data && memcmp(e->key, key, sizeof(cache_key)) == 0) {
++            data = e->data;
++            *size = e->size;
++            recent_bytes -= e->size;
++            e->data = NULL;
++            e->size = 0;
++            break;
++         }
++      }
++   }
++   simple_mtx_unlock(&recent_lock);
++   return data ? data : disk_cache_get(cache, key, size);
++}
++#endif
++
+ /**
+  * Compute a disk cache key for the given uncompiled shader and shader key.
+  */
+@@ -82,7 +163,7 @@
+    blob_write_bytes(&blob, &binary->info, sizeof(binary->info));
+    blob_write_bytes(&blob, &binary->sysvals, sizeof(binary->sysvals));
+ 
+-   disk_cache_put(cache, cache_key, blob.data, blob.size, NULL);
++   put_recent(cache, cache_key, blob.data, blob.size);
+    blob_finish(&blob);
+ #endif
+ }
+@@ -112,7 +193,7 @@
+    }
+ 
+    size_t size;
+-   void *buffer = disk_cache_get(cache, cache_key, &size);
++   void *buffer = get_recent(cache, cache_key, &size);
+ 
+    if (debug)
+       fprintf(stderr, "%s\n", buffer ? "found" : "missing");
+@@ -179,7 +260,7 @@
+    blob_write_uint32(&blob, uncompiled->noperspective_varyings);
+    nir_serialize(&blob, nir, true);
+    if (!blob.out_of_memory)
+-      disk_cache_put(cache, cache_key, blob.data, blob.size, NULL);
++      put_recent(cache, cache_key, blob.data, blob.size);
+    blob_finish(&blob);
+ #endif
+ }
+@@ -199,7 +280,7 @@
+    panfrost_disk_cache_compute_nir_key(cache, uncompiled, cache_key);
+ 
+    size_t size;
+-   void *buffer = disk_cache_get(cache, cache_key, &size);
++   void *buffer = get_recent(cache, cache_key, &size);
+    if (!buffer)
+       return NULL;
+ 

@@ -1,0 +1,92 @@
+# Peel 3DS v0.1.2 · Play Card
+
+Fixed mode uses the original r24u binary. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
+
+## On the handheld
+
+- In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. A starts the selected game normally.
+- The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
+- In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
+- Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
+- **F → X** opens the existing Graphics & mods page. Five graphics settings are global. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. B returns to Pause, then resumes the game. Start resumes directly.
+- The normal panel-resolution menu uses the app's Korean font when available. The classic fallback retains the older menu if the device cannot prepare the full-size display.
+
+## Visual and audio feedback
+
+The library and pause menu draw a common set of small icons at native panel resolution. Tab and row indicators ease into place over 140 ms. Only narrow strips update while the indicators move. No animation timer runs during play. The original movement, selection and back tones are joined by two distinct short tones for successful saves and unavailable actions. The pause menu reuses the existing nonblocking PCM device. Both follow the system sounds preference.
+
+**Y** toggles the summary and detailed figures in History and Advice. The A/B chart compares the medians of total held time on one scale. Speed differences are in percentage points. The resolution line compares the configured internal scales. Image quality still needs human review. Auto scale illustrates the saved range for the next launch, with the latest session shown separately below it.
+
+## History, comparison and advice
+
+Open a game's card and press **X**. Switch pages with **L/R** or tap a tab.
+
+1. **History** shows the last two normal exits, including untested play. The presenter counts intervals between new top-panel frames using the DRM flip timestamp. A hold is a gap of at least 100 ms. Its full duration counts toward total held time. Display FPS counts these intervals. Emulation speed estimates guest frames relative to the core's declared rate. Pausing breaks the interval. Initial loading ends at the first top flip. In-game loading can still contribute to holds. Shader blocking comes from this launch's final core report when Shader log is enabled and may overlap holds. A dash means no measurement.
+2. **Compare** saves the current five display settings as A. Use Left/Right on a row to change the copy B. Touch the B column to step a value. Touching the name or A column only moves focus. Highlighted rows with a side marker differ from A. **Y** compares the top-screen fit on one pinned image. Check rendering quality in the game. Select Restore A or Use B and confirm to apply on the next launch. B is a per-game override. A restores inheritance wherever the inherited value still matches the baseline. Creating a new A clears the comparison. Re-editing B clears B's samples.
+3. With distinct A and B, launch one of them. Keep the power mode, route, save and cache conditions the same. Warm up first. At the start of that route open **F** and press **L2** on Pause or touch the test button. Play for 180 uninterrupted seconds. Opening Pause early interrupts the sample and permits a retry. Quit normally. Review the sample in History before testing again. Count only matching runs with clean visuals. Discard a cold run or a different route. Report any rendering errors. Scene, power and warm-cache checks are manual. Skip-draw shader mode requires a shader log with zero skipped draws.
+4. **Advice** uses the medians of the latest three accepted tests per side. B qualifies with at least 30% less total held time, no slower emulation or display FPS and no increase in the longest gap. The card shows the measured difference. It never applies a suggestion automatically. A visual issue or skipped draw blocks recommendations until a new comparison. Use Undo to restore the previous five game overrides after applying a setting. Later changes to those controls disable stale undo.
+
+The comparison checks the game, frontend, core and bundled Mesa file metadata, relevant preferences and mod selection. This is a local comparison guard based on metadata. Record SHA-256 separately for release benchmarks. Keep the bundled launch scripts and runtime directory layout together.
+
+## Dynamic dual-screen resolution (experimental)
+
+Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay and select the last row. Set internal resolution to 1× first. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
+
+| Mode | What the renderer does |
+| --- | --- |
+| Fixed (default) | Leaves both scales under the previous controls. |
+| Bottom only | Starts at 1× on both displays. Can reduce independent bottom targets to 0.75×. |
+| Both | Reduces the bottom first. Can then reduce a separate upper 3D target to 0.75×. Restores upper quality first. |
+
+The renderer learns which addresses feed each LCD from complete display transfers. It excludes shared addresses, shadows and multisampled surfaces. A target must have been seen with depth to qualify as upper 3D. The outer display layout, user interface and touch coordinates stay unchanged. Automatic mode temporarily takes precedence over a fixed bottom override. Pause shows the current target levels in top / bottom order. Auto scale shows the previous session's lowest requested levels and transition count.
+
+A nonblocking GL fence probes queued GPU work roughly every 80 ms. The renderer starts voting after 4 seconds. A reduction needs 16 outstanding fences at least 16 ms old out of 24 samples, repeated lower-target observations and fresh evidence. The upper step also requires upper 3D activity. Recovery needs 22 early completions and no late fences. Transitions have an 8 second cooldown. Large time gaps and measured shader waits of at least 1 ms reset the vote. This is a queue-delay heuristic. It does not measure GPU utilization directly. Each scale change flushes cached surfaces and may cause a visible hitch. Test on the handheld before enabling for a title. No game performance claim is implied.
+
+## Data
+
+The library supplies a profile path based on SD slot and relative game path. Beside `/data/peel/games/<key>.conf` the frontend can create three files.
+
+| File | Contents |
+| --- | --- |
+| `<key>.pin.png` | One 400 × 480 composite in portrait order, top and bottom. Only written at the user's request. The library displays the center 320 × 240 area of the bottom half. |
+| `<key>.play` | `play1 total_seconds last_seconds sessions`. Time starts at the first displayed frame and stops in the pause menu. A normal exit records sessions of at least one second. A crash can lose the latest session. |
+| `<key>.lab` | Two session summaries, one pending test, the A/B settings, up to three reviewed tests per side, review status and the last undo record. |
+
+These files are local. They contain no emulator memory state. Moving a game or switching card slots changes the profile key. Back up and restore these files with the profile. Removing only the PNG clears the picture. If a picture is absent or unreadable, the card displays the title artwork.
+
+## Build the dynamic core and test its controller
+
+Use a matching Ubuntu r24u Ninja checkout with the original objects and dependencies. The script checks the unstripped r24u ARM64 core hash, patches source copies, rebuilds affected objects, links an isolated archive and verifies the exported symbols. It refuses a different baseline. Use a fresh output directory.
+
+```sh
+td="$PWD/test-device/play-card"
+base=/path/to/r24u-workspace
+out=/var/tmp/peel-dynamic-new
+python3 "$td/build-dynamic.py" "$base" "$out"
+g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
+    -I"$out/overlay/src" -I"$base/core/src" -I"$base/core/externals/fmt/include" \
+    "$td/test-scale.cpp" -o "$out/test-scale"
+UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
+```
+
+Use `$out/azahar_libretro.so` as `runtime/azahar_dynamic_libretro.so` with the two frontends below. The controller tests use synthetic fence outcomes and the patched target classifier.
+
+## Build and check
+
+Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
+
+```sh
+bash test-device/play-card/build.sh /path/to/extracted-0.1.2 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+```
+
+Use the [v0.1.2 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.2/Peel-3DS-v0.1.2-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r24u cores. The full source archive also supports a fresh build without the original Ninja checkout.
+
+For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
+
+```sh
+bash test-device/play-card/test.sh /path/to/extracted-0.1.2 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test-launch.sh
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.2
+```
+
+The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.

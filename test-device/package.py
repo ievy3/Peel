@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the verified v0.1.0 Store layout and driver."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r24u Mesa set."""
 import argparse
 import hashlib
 import json
@@ -16,21 +16,36 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def package(base, src, dest):
+def package(base, src, dest, rebuilt=False):
     if sha(base.read_bytes()) != BASE:
         raise SystemExit("Expected the original Peel 3DS v0.1.0 BananaOS ZIP")
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r22.1":
-        raise SystemExit("Expected the v0.1.1 source bundle")
-    if sha(files[RUNTIME + "mesa/libgallium-26.3.1.so"]) != manifest["mesa"]["libgallium_sha256"]:
-        raise SystemExit("Mesa mismatch")
+    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] != "v0.1.2":
+        raise SystemExit("Expected the v0.1.2 r24u source bundle")
+    hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
+    for name, expected in hashes.items():
+        if name.startswith("source/"):
+            data = (src / "r24u" / Path(name).name).read_bytes()
+        elif name.startswith("runtime/mesa/"):
+            data = (src / "build" / name).read_bytes()
+            files[APP + name] = data
+        else:
+            continue
+        if sha(data) != expected:
+            raise SystemExit("Wrong r24u input: " + name)
+    driver = files[RUNTIME + "mesa/libgallium-26.3.1.so"]
+    if sha(driver) != "9193b36368b4e3c19d5dc65b2d62045fc2874a5465b4746b757cedc5fcb39536":
+        raise SystemExit("Wrong Mesa driver")
+    if manifest["mesa"]["libgallium_sha256"] != sha(driver) or manifest["mesa"]["build_id"] != "7079c2e718ed15602c902e85e9c3b2f1588737f9":
+        raise SystemExit("Wrong Mesa metadata")
     inputs = {
         "library": src / "build/library",
         "run-peel": src / "standalone/run-peel",
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
+        "runtime/azahar_dynamic_libretro.so": src / "build/azahar_dynamic_libretro.so",
         "runtime/azahar_libretro.so": src / "build/bin/Release/azahar_libretro.so",
         "runtime/licenses/THIRD-PARTY-NOTICES.txt": HERE / "vendor/THIRD-PARTY-NOTICES.txt",
         "runtime/licenses/Dynarmic-LICENSE.txt": src / "licenses/Dynarmic-LICENSE.txt",
@@ -40,6 +55,15 @@ def package(base, src, dest):
         files[APP + name] = path.read_bytes()
     files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
     manifest["core_sha256"] = sha(files[RUNTIME + "azahar_libretro.so"])
+    dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
+    manifest["dynamic_core"]["sha256"] = sha(dynamic)
+    if not rebuilt and (manifest["core_sha256"] != "008917c282746dd1bb236b53170dc5c167f15da7dfe1430c02adc6595f54d3c6"
+                        or sha(dynamic) != json.loads((src / "peel-runtime.json").read_text())["dynamic_core"]["sha256"]):
+        raise SystemExit("Wrong release core")
+    if b"peel_dynamic_status\0" not in dynamic:
+        raise SystemExit("Dynamic scale support missing")
+    if rebuilt:
+        manifest["release"] += "+local"
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),
@@ -51,7 +75,7 @@ def package(base, src, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 12, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 13, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
@@ -66,5 +90,6 @@ if __name__ == "__main__":
     parser.add_argument("base_zip", type=Path)
     parser.add_argument("source_dir", type=Path)
     parser.add_argument("output_zip", type=Path)
+    parser.add_argument("--rebuilt", action="store_true", help="Mark locally rebuilt core binaries")
     args = parser.parse_args()
-    package(args.base_zip, args.source_dir, args.output_zip)
+    package(args.base_zip, args.source_dir, args.output_zip, args.rebuilt)

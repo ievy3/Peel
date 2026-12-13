@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Exercise the real supervisor and option layering with isolated data and a stub game.
+set -euo pipefail
+td=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir -p runtime/mesa data/peel/games data/banana run
+cp "$td/play.sh" .
+sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
+cp "$td/runtime/core-options.cfg" runtime/
+touch runtime/azahar_libretro.so Demo.3dsx
+export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
+export BANANA_DATA="$tmp/data/banana"
+echo 'peel_screen_fit = aspect' > data/banana/settings.conf
+echo 'peel_resolution = 2' > data/peel/settings.conf
+cat > "$PEEL_GAME_SETTINGS" <<'SETTINGS'
+peel_resolution = 0.75
+peel_screen_fit = crop
+peel_upscaling = sgsr1
+peel_sharpness = 150
+peel_texture_sampling = Linear
+SETTINGS
+cat > runtime/peel <<'GAME'
+#!/bin/sh
+set -eu
+test "$PEEL_LAB_CONTEXT" = 18645
+test "$1" = "$PWD/runtime/azahar_libretro.so"
+test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
+test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
+test -f "$PEEL_GAME_SETTINGS"
+test "$PEEL_SCREEN_FIT" = crop
+grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
+grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
+grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
+grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
+test "$(grep -c '^citra_resolution_factor ' "$PEEL_OPTS")" = 1
+touch game-ran
+GAME
+cat > library <<'PICKER'
+#!/bin/sh
+set -eu
+test "$1" = --return
+test "$3" = 123
+test -f game-ran
+touch picker-returned
+PICKER
+chmod +x runtime/peel library
+sh ./play.sh Demo.3dsx 0 123 ""
+test -f picker-returned
+cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
+echo "PASS launch context, five game overrides, intact base options and return to picker"

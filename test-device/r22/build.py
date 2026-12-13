@@ -38,12 +38,17 @@ def main():
         for name, patch in [("core", "05-gles-mods.patch"), ("front", "06-menu.patch")]:
             subprocess.run(["patch", "-p1", "--batch", "--forward", "--fuzz=0",
                             "-i", HERE / patch], cwd=work / name, check=True)
-    for name in ["core", "front"]:
-        check(work / name, HERE / f"{name}-after.sha256")
+    r24u = work / "r24u"
+    if r24u.is_dir():
+        check(work / "core", r24u / "core-after.sha256")
+        check(work / "front", HERE / "front-after.sha256")
+    else:
+        for name in ["core", "front"]:
+            check(work / name, HERE / f"{name}-after.sha256")
     if (work / "checks/r22-src.sha256").exists():
         check(work / "core", work / "checks/r22-src.sha256")
     if args.check_only:
-        print("Verified r22 core and frontend sources")
+        print("Verified core and base frontend sources")
         return
     settings = json.loads((HERE / "rt11-build-command.json").read_text())
     opts = dict(settings["cache"], CMAKE_TOOLCHAIN_FILE=str(work / "r22/aarch64.cmake"))

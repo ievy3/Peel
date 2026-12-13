@@ -6,16 +6,19 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <system_error>
+#include <chrono>
 #include <thread>
 #include <vector>
 #include <alsa/asoundlib.h>
 #include <sys/stat.h>
 
 namespace peel {
-enum class Cue { Silent, Move, Select, Back };
+enum class Cue { Silent, Move, Select, Back, Saved, Unavailable };
 using Samples = std::vector<int16_t>;
 
 // Original 48 kHz tones. Each note has a soft attack and a short, damped overtone.
+// Gains match the loudness of the BananaOS menu sounds (A-weighted, loudest 50 ms).
 inline Samples synth(Cue cue) {
     Samples out;
     auto note=[&](int start,int duration,double hz,double gain) {
@@ -29,9 +32,11 @@ inline Samples synth(Cue cue) {
         }
     };
     switch (cue) {
-        case Cue::Move: note(0,46,830.61,3400); break;
-        case Cue::Select: note(0,86,659.25,4900); note(46,109,987.77,4400); break;
-        case Cue::Back: note(0,69,739.99,4200); note(39,92,493.88,4100); break;
+        case Cue::Move: note(0,46,830.61,6950); break;
+        case Cue::Select: note(0,86,659.25,15850); note(46,109,987.77,14240); break;
+        case Cue::Back: note(0,69,739.99,14700); note(39,92,493.88,14350); break;
+        case Cue::Saved: note(0,54,783.99,8900); note(33,75,1174.66,8800); break;
+        case Cue::Unavailable: note(0,69,369.99,8200); note(41,71,311.13,7900); break;
         default: break;
     }
     return out;
@@ -50,7 +55,8 @@ class MenuAudio {
         return s.st_mtim.tv_sec*1000000000LL+s.st_mtim.tv_nsec+static_cast<long long>(s.st_ino);
     }
     void run() {
-        std::array<Samples,4> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back)}};
+        std::array<Samples,6> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back),
+                                      synth(Cue::Saved),synth(Cue::Unavailable)}};
         snd_pcm_t* pcm=nullptr;
         auto closeStream=[&] {
             if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); pcm=nullptr; }

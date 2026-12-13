@@ -10,6 +10,7 @@ fi
 runtime=$(CDPATH= cd -- "$(dirname -- "$0")/runtime" && pwd) || exit 1
 frontend=$runtime/peel
 core=$runtime/azahar_libretro.so
+export PEEL_DYNAMIC_CORE="$runtime/azahar_dynamic_libretro.so"
 if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     echo "Peel runtime is missing" >&2
     exit 1
@@ -30,7 +31,8 @@ PEEL_OPTS=$runtime/core-options.cfg
 # Apply menu overrides to a per-launch copy. The selected Peel options file stays intact.
 settings=${BANANA_DATA:-/data/banana}/settings.conf
 menu_language=en
-# Zest frame generation for the top screen: off unless the menu (or the caller) turns it on.
+# Zest frame generation is not offered until it is finished (it shook the bottom screen and cost speed).
+# A saved peel_framegen line is ignored. Only the environment can turn it on, for tests.
 framegen=${PEEL_TOP_FRAMEGEN:-0}
 # Screen fit: keep the 3DS aspect unless the menu (or the caller) picks another fit (stretch, crop, half).
 screen_fit=${PEEL_SCREEN_FIT:-aspect}
@@ -80,7 +82,6 @@ if [ -r "$settings" ]; then
     }
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
-    case $(peel_setting peel_framegen) in on) framegen=1 ;; off) framegen=0 ;; esac
     case $(peel_setting peel_screen_fit) in aspect|stretch|crop|half) screen_fit=$(peel_setting peel_screen_fit) ;; esac
     case $(peel_setting peel_fs_hoist) in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
     case $(peel_setting peel_gpu_overlap) in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
@@ -240,6 +241,11 @@ export PAN_GLTHREAD_KEEP_RANGE="${PAN_GLTHREAD_KEEP_RANGE:-1}"
 # Peel Mesa: keep buffer mappings cached and run GL on its own thread (environment, not drirc, so the shader cache keys stay).
 export PAN_BO_KEEP_MAP="${PAN_BO_KEEP_MAP:-1}" PAN_BO_CACHE_NO_LABEL="${PAN_BO_CACHE_NO_LABEL:-1}"
 export PAN_GLTHREAD_SAFE="${PAN_GLTHREAD_SAFE:-1}" mesa_glthread="${mesa_glthread:-true}"
+
+# First visits (user decision 2026-12-13: on). Needs the core and the Mesa driver that go with it, others ignore these.
+#   GENERAL_FS: draw at once with a general shader while the exact one is compiled. SHADER_AHEAD: look ahead in the
+#   command lists and compile early. TIDY_VS: shorter vertex shaders. Each can be turned off from the environment (0).
+export PEEL_GL_GENERAL_FS="${PEEL_GL_GENERAL_FS:-1}" PEEL_GL_SHADER_AHEAD="${PEEL_GL_SHADER_AHEAD:-1}" PEEL_GLSL_TIDY_VS="${PEEL_GLSL_TIDY_VS:-1}"
 
 mkdir -p "$state" "$PEEL_SAVE" "$PEEL_SYSTEM" "$MESA_SHADER_CACHE_DIR" /data/screenshots || exit 1
 [ ! -f "$PEEL_LOG" ] || mv -f "$PEEL_LOG" "$state/last.1.log"

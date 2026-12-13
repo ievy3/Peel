@@ -98,22 +98,34 @@ struct Launch {
 
 // Compare visible state once per key or completed gesture, including touch shortcuts.
 struct Feedback {
-    int tab, cursor, row, letter;
-    bool editing, searching, local, favorite;
+    int tab, cursor, row, letter, revision;
+    bool lab, confirmed;
+    int labPage;
+    bool editing, searching, local, favorite, card;
     string query, value;
     explicit Feedback(const Catalog& m)
-        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor),
+        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
-          favorite(m.star(m.index())), query(m.query), value(m.prefs.value(row,peel::EN)) {}
+          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if (m.launch) return Cue::Select;
+        if (lab!=m.lab.open) return m.lab.open ? Cue::Select : Cue::Back;
+        if (lab && revision!=m.lab.revision) {
+            if (m.lab.error) return Cue::Unavailable;
+            if (m.lab.saved) return Cue::Saved;
+            if (m.lab.confirm || labPage!=m.lab.page) return Cue::Select;
+            if (confirmed) return Cue::Back;
+            return Cue::Move;
+        }
+        if (card!=m.cardOpen) return m.cardOpen ? Cue::Select : Cue::Back;
         if (m.back || (editing && !m.editing) || (searching && !m.searching && query!=m.query)
             || (!searching && !m.searching && query!=m.query)) return Cue::Back;
         if (editing!=m.editing || searching!=m.searching || favorite!=m.star(m.index())
             || (editing && local!=m.prefs.local) || query!=m.query) return Cue::Select;
         if (cursor!=m.cursor || tab!=m.tab || row!=m.prefs.row || letter!=m.search.cursor) return Cue::Move;
-        return value!=m.prefs.value(row,peel::EN) ? Cue::Select : Cue::Silent;
+        if (editing && m.prefs.failed) return Cue::Unavailable;
+        return value!=m.prefs.value(row,peel::EN) ? Cue::Saved : Cue::Silent;
     }
 };
 
@@ -179,7 +191,7 @@ static Launch choose(int argc, char** argv) {
         pollfd events[33] = {{display.pollFd(), POLLIN, 0}};
         for (int i=0; i<n; ++i) events[i+1] = {fds[i], POLLIN, 0};
         int timeout=model.editing?-1:int((60-time(nullptr)%60)*1000);
-        if(!model.editing && view.nextTick && !display.flipPending())
+        if(view.nextTick && !display.flipPending())
             timeout=std::min(timeout,std::max(0,int(view.nextTick-View::ticks())));
         if (poll(events, n+1, timeout) < 0) {
             if (errno == EINTR) continue;
@@ -202,7 +214,7 @@ static Launch choose(int argc, char** argv) {
                     if (e.type==InputEvent::TOUCH_UP && downX>=0) {
                         Feedback before(model);
                         if (abs(x-downX)<16 && abs(y-downY)<16) model.tap(downX,downY);
-                        else if (!model.editing && !model.searching && abs(x-downX)>72 && abs(y-downY)<60)
+                        else if (!model.editing && !model.searching && !model.lab.open && abs(x-downX)>72 && abs(y-downY)<60)
                             model.key(x<downX?Key::RIGHT:Key::LEFT);
                         audio.play(before.after(model));
                         downX=-1;
@@ -218,6 +230,12 @@ static Launch choose(int argc, char** argv) {
     if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
     if (setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
+    unsetenv("PEEL_LAB_CONTEXT");
+    try {
+        model.prefs.prepare(chosen.file);
+        auto ctx=peel::lab::context(model.prefs,chosen.file);
+        if (!ctx.empty()) setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
+    } catch (...) { /* Optional display tests must not prevent launching a title. */ }
     model.markLaunch();
     return {chosen.file,std::to_string(model.tab),model.empty()?"":model.keys[model.index()],model.query};
 }

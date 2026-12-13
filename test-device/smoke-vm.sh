@@ -57,7 +57,7 @@ test -s probe.3dsx
 if grep -Eq "zram|/proc/sys/|/usr/lib/peel" run-peel; then exit 1; fi
 /lib/ld-linux-aarch64.so.1 --list ./library
 export LD_LIBRARY_PATH=$PWD/runtime/mesa
-for f in peel azahar_libretro.so mesa/gbm/dri_gbm.so; do
+for f in peel azahar_libretro.so azahar_dynamic_libretro.so mesa/gbm/dri_gbm.so; do
     /lib/ld-linux-aarch64.so.1 --list "./runtime/$f" >/dev/null
 done' < "$archive"
 # Simulate the Store yielding the displays. All changes disappear on exit.
@@ -154,6 +154,9 @@ expect_log "Returning to Peel library"
 vm 'set -e
 grep -Fx PEEL_MENU_LANGUAGE=en /run/peel-test-env
 grep -Fx PEEL_GL_FRAMESKIP=1 /run/peel-test-env
+grep -Fx PEEL_GL_GENERAL_FS=1 /run/peel-test-env
+grep -Fx PEEL_GL_SHADER_AHEAD=1 /run/peel-test-env
+grep -Fx PEEL_GLSL_TIDY_VS=1 /run/peel-test-env
 grep -Fx PEEL_GL_RENDER_PACE=auto /run/peel-test-env
 grep -Fx PEEL_SCREEN_FIT=stretch /run/peel-test-env
 cd /data/store/apps/peel3ds/runtime

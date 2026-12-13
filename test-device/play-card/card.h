@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+
+// Each game has its own history next to its path-based settings. No save data here.
+struct card_record {
+    unsigned long long seconds, last, sessions;
+};
+static inline int card_read(const char* path, struct card_record* out) {
+    FILE* f=fopen(path,"r");
+    if (!f) return 0;
+    struct card_record r;
+    int ok=fscanf(f,"play1 %12llu %10llu %10llu",&r.seconds,&r.last,&r.sessions)==3 &&
+           r.last<=r.seconds && r.sessions>0;
+    fclose(f);
+    if (ok) *out=r;
+    return ok;
+}
+static inline void card_time(char* dst,size_t capacity,unsigned long long secs) {
+    snprintf(dst,capacity,"%llu:%02llu:%02llu",secs/3600,secs/60%60,secs%60);
+}
+struct play_clock {
+    double start, elapsed;
+    int running;
+};
+static inline void card_start(struct play_clock* c,double now) {
+    if (!c->running) { c->start=now; c->running=1; }
+}
+static inline void card_pause(struct play_clock* c,double now) {
+    if (c->running && now>c->start) c->elapsed+=now-c->start;
+    c->running=0;
+}
+enum { QUICK_SCALE=5, QUICK_COUNT=6 };
+struct card_row {
+    const char* label;
+    const char* help;
+    const char* value;
+    int index, custom;
+};
+#ifdef __cplusplus
+extern "C" {
+#endif
+enum { CARD_MOVE=1, CARD_SELECT, CARD_BACK, CARD_SAVED, CARD_ERROR };
+size_t card_tone(int cue,const int16_t** stereo);
+int card_open(const char* profile);
+void card_close(void);
+int card_scale_ready(void);
+int card_get(int i,int lang,struct card_row* row);
+int card_change(int i,int step,int live);
+const char* card_live_value(int i,int idx,int lang);
+int card_commit(const char* profile,unsigned long long seconds);
+#ifdef __cplusplus
+}
+#endif

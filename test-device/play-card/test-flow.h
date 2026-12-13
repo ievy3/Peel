@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Exercise the actual menu loop with in-memory panels. Only hardware and input are stubbed.
+static const unsigned char* source;
+static unsigned event_i;
+static int pauses,resumes,scale_check;
+static void simulate_press(void) {
+    // The first poll drops keys pressed before display commit.
+    static const int events[]={0,1<<1,1<<11,1<<6,1<<7,1<<2,1<<2,1,1<<9,1,-1,-2,-3,-4};
+    assert(event_i<sizeof events/sizeof events[0]);
+    int ev=events[event_i++];
+    if (scale_check) {
+        // Jump to the last Quick row, change it by D-pad, touch, A, then reset with Y.
+        switch (event_i) {
+        case 1: return;
+        case 2: pad_hit=1<<11; return;
+        case 3: pad_hit=1<<4; return;
+        case 4: pad_hit=1<<6; return;
+        case 5:
+            assert(card_scale_mode(card_profile)==2);
+            if (PW==640) {
+                FILE* f=fopen("quick-auto-ko.rgb","wb");
+                assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
+                fclose(f);
+            }
+            t_x=580; t_y=338; t_tap=1; return;
+        case 6: assert(card_scale_mode(card_profile)==0); pad_hit=1<<8; return;
+        case 7: assert(card_scale_mode(card_profile)==1); pad_hit=1<<1; return;
+        case 8: assert(card_scale_mode(card_profile)==0); pad_hit=1; return;
+        case 9: pad_hit=1; return;
+        default: assert(0);
+        }
+    }
+    if (trial_available && event_i==2) {
+        assert(meter.phase==TR_IDLE);
+        if (trial_available==1) pad_hit=1<<12;
+        else { t_x=491; t_y=88; t_tap=1; }
+        return;
+    }
+    if (ev>=0) { pad_hit=ev; return; }
+    // Quick tab, set FPS, Back, Resume. The final touch remains down until released.
+    const int positions[][2]={{300,30},{580,288},{50,445},{80,88}};
+    t_x=positions[-ev-1][0]; t_y=positions[-ev-1][1];
+    t_tap=1; t_down=ev==-4;
+}
+static int make_panel(int w,int h) {
+    m_pitch=w;
+    m_px=calloc((size_t)w*h,4);
+    assert(m_px);
+    return 0;
+}
+#define glBindFramebuffer(...) ((void)0)
+#define glReadPixels(x,y,w,h,fmt,type,target) memcpy(target,source,(size_t)(w)*(h)*4)
+#define volume(x) 50
+#define bright(x) 50
+#define battery_pct() 70
+#define m_make_wh(w,h) make_panel(w,h)
+#define m_make() make_panel(FW,FH)
+#define m_free() do { free(m_px); m_px=NULL; } while (0)
+#define audio_pause(on) do { if (on) pauses++; else resumes++; } while (0)
+#define commit_menu_hires(f) 0
+#define commit_game(b) ((void)0)
+#define commit_fb(b) ((void)0)
+#define input_poll() simulate_press()
+#define stdin_poll() ((void)0)
+#define poll(...) ((void)0)
+#define menu_run simulate_menu
+#include "menu-loop.inc"
+#undef menu_run
+
+static void test_flow(const char* profile,const char* fonts,const unsigned char* pixels) {
+    source=pixels;
+    b_front=0; FW=400; FH=480;
+    t_maxx=640; t_maxy=480;
+    game_path="Demo.3ds"; card_profile=profile;
+    setenv("PEEL_MENU_FONTS",fonts,1);
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    unsetenv("PEEL_MENU_STYLE");
+    unsetenv("PEEL_MENU_DUMP");
+    for (int i=0;i<10;i++) {
+        PW=i==9?1024:640; PH=PW*3/4;
+        event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==14 && !quit_req && pad_block && menu_touch_block);
+        assert(pauses==i+1 && resumes==i+1 && !m_px && !pm_ft.lib);
+        assert(fps_on==(i+1)%2);
+    }
+    trial_available=1; meter.invalid=0; event_i=0; t_down=menu_touch_block=0;
+    simulate_menu();
+    assert(event_i==2 && meter.phase==TR_ARMED);
+    trial_available=2; meter.phase=TR_IDLE; event_i=0; t_down=menu_touch_block=0;
+    simulate_menu();
+    assert(event_i==2 && meter.phase==TR_ARMED);
+    trial_available=0;
+    assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
+    card_close();
+    scale_check=1;
+    for (int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==9 && !quit_req && card_scale_mode(profile)==0);
+    }
+    assert(card_open(profile) && card_adjust(0,1));
+    puts("PASS sixth Quick row, D-pad wrap, touch step, A change, Y restore and next-launch persistence");
+    card_close();
+    puts("PASS 10 simulated pause cycles, pin, L/R, X, Select, B, touch and input suppression");
+}

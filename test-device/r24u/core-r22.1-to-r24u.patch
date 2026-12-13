@@ -1,0 +1,2782 @@
+diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
+index 8a81ac9..a9d4f60 100644
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -14,6 +14,7 @@
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
++#include <boost/container/small_vector.hpp>
+ #include "video_core/gl_timeline.h"
+ #include "common/archives.h"
+ #include "common/hash.h"
+@@ -36,6 +37,7 @@
+ #include "video_core/gpu.h"
+ #include "video_core/gpu_debugger.h"
+ #include "video_core/gpu_impl.h"
++#include "video_core/peel_gles.h"
+ #include "video_core/peel_frameskip.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/pica/regs_lcd.h"
+@@ -345,6 +347,28 @@ inline void SpinPause() {
+ void GPU::DecoderLoop() {
+     Common::SetCurrentThreadName("GpuDecoder");
+     impl->decoder_id.store(std::this_thread::get_id());
++    if (PeelGL::ShaderAhead()) {
++        // Only this thread takes from the queue, and it is the one that asks: what is in it
++        // stays where it is while it is read (the other end only adds)
++        impl->pica.SetAheadQueue([this](u64& last, const Pica::PicaCore::AheadListFn& give) {
++            boost::container::small_vector<const Impl::QueuedCommand*, 32> waiting;
++            {
++                std::scoped_lock queue_lock{impl->decoder_mutex};
++                for (const Impl::QueuedCommand& item : impl->queued) {
++                    if (item.seq > last && !item.list_copy.empty() &&
++                        item.command.id == Service::GSP::CommandId::SubmitCmdList) {
++                        waiting.push_back(&item);
++                    }
++                }
++            }
++            for (const Impl::QueuedCommand* const item : waiting) {
++                last = item->seq;
++                give(item->list_copy.data(), item->command.submit_gpu_cmdlist.size,
++                     item->has_called_lists ? &item->called_lists : nullptr,
++                     item->called_bytes.data());
++            }
++        });
++    }
+     std::unique_lock lock{impl->decoder_mutex};
+     // Work that can wait (programs made ahead of their first draw, see
+     // OpenGL::ShaderProgramManager::DoIdleWork) is done when nothing is queued and the VBlank
+diff --git a/src/video_core/peel_gles.h b/src/video_core/peel_gles.h
+index 431de58..2ae493f 100644
+--- a/src/video_core/peel_gles.h
++++ b/src/video_core/peel_gles.h
+@@ -21,6 +21,44 @@ inline bool Reuse() {
+     static const bool enabled = Flag("PEEL_GL_BOTTOM_REUSE", true);
+     return enabled;
+ }
++/// While a draw waits for its program, the programs of the draws behind it are found in the
++/// command lists already handed over, and compiled at the same time (see PicaCore::LookAhead).
++/// PEEL_GL_GENERAL_FS=1: a draw whose program is not there yet is drawn with a general one, whose
++/// fragment shader reads the combiner, texture level, alpha test, fog and light setup from
++/// uniforms: the same picture, slower. The draw's own program is made meanwhile.
++inline bool GeneralFs() {
++    static const bool on = [] {
++        const char* const value = std::getenv("PEEL_GL_GENERAL_FS");
++        return value != nullptr && value[0] >= '1' && value[0] <= '4';
++    }();
++    return on;
++}
++inline bool GeneralFsCheck() {
++    static const bool on = [] {
++        const char* const value = std::getenv("PEEL_GL_GENERAL_FS");
++        return value != nullptr && (value[0] == '3' || value[0] == '4');
++    }();
++    return on;
++}
++/// The check of the programs for any texture against those for one-level textures
++inline bool SharedFsCheck() {
++    static const bool on = [] {
++        const char* const value = std::getenv("PEEL_GL_GENERAL_FS");
++        return value != nullptr && value[0] == '4';
++    }();
++    return on;
++}
++inline bool GeneralFsAlways() {
++    static const bool on = [] {
++        const char* const value = std::getenv("PEEL_GL_GENERAL_FS");
++        return value != nullptr && value[0] == '2';
++    }();
++    return on;
++}
++inline bool ShaderAhead() {
++    static const bool enabled = Flag("PEEL_GL_SHADER_AHEAD", false);
++    return enabled;
++}
+ inline bool Metrics() {
+     static const bool enabled = Flag("PEEL_GL_METRICS", false);
+     return enabled;
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index 1990dd1..133522a 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -510,6 +510,7 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
+         if (cmd_list.current_index % 2 != 0) {
+             cmd_list.current_index++;
+         }
++        command_start = cmd_list.current_index;
+ 
+         // Early path that processes commands in batches of 4. If any of the commands
+         // needs special handling or has extra length it stops and falls back to the
+@@ -5229,6 +5230,152 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
+     return all;
+ }
+ 
++u32 PicaCore::WalkAhead(const u32* head, u32 length, u32 index,
++                        const std::vector<CalledListCopy>* lists, const u8* list_bytes,
++                        std::size_t next_list, const AheadDrawFn& on_draw) {
++    auto& reg = ahead->regs;
++    auto& vs = ahead->vs;
++    u32 draws = 0;
++    u32 jumps = 0;
++    bool stop = false;
++
++    const auto draw = [&](bool immediate) {
++        const auto& pipeline = reg.pipeline;
++        if (!immediate && pipeline.num_vertices == 0) {
++            return;
++        }
++        // As DrawArrays decides it
++        const auto topology = pipeline.triangle_topology.Value();
++        const bool triangles = topology == PipelineRegs::TriangleTopology::Shader ||
++                               topology == PipelineRegs::TriangleTopology::List;
++        const bool host = !immediate && Settings::values.use_hw_shader.GetValue() &&
++                          pipeline.use_gs == PipelineRegs::UseGS::No &&
++                          (!triangles || pipeline.num_vertices % 3 == 0);
++        draws++;
++        on_draw(reg, vs, host);
++    };
++    const auto handle = [&](u32 id, u32 value, u32 mask) {
++        if (id >= RegsInternal::NUM_REGS) {
++            return;
++        }
++        const u32 write_mask = ExpandBitsToBytes[mask];
++        u32& word = reg.reg_array[id];
++        word = (word & ~write_mask) | (value & write_mask);
++        if (!reg_impl_flags_lut[id].NeedsSpecialHandling()) [[likely]] {
++            return;
++        }
++        constexpr u32 code = PICA_REG_INDEX(vs.program.set_word[0]);
++        constexpr u32 swizzle = PICA_REG_INDEX(vs.swizzle_patterns.set_word[0]);
++        constexpr u32 attribute = PICA_REG_INDEX(pipeline.vs_default_attributes_setup.set_value[0]);
++        if (id >= code && id < code + 8) {
++            if (u32& offset = reg.vs.program.offset; offset < 512) {
++                vs.UpdateProgramCode(offset++, value);
++            }
++        } else if (id >= swizzle && id < swizzle + 8) {
++            if (u32& offset = reg.vs.swizzle_patterns.offset; offset < MAX_SWIZZLE_DATA_LENGTH) {
++                vs.UpdateSwizzleData(offset++, value);
++            }
++        } else if (id == PICA_REG_INDEX(vs.bool_uniforms)) {
++            vs.WriteUniformBoolReg(reg.vs.bool_uniforms.Value());
++        } else if (id == PICA_REG_INDEX(pipeline.vs_default_attributes_setup.index)) {
++            ahead->immediate_words = 0;
++        } else if (id >= attribute && id < attribute + 3) {
++            auto& setup = reg.pipeline.vs_default_attributes_setup;
++            if (++ahead->immediate_words < 3) {
++                return;
++            }
++            ahead->immediate_words = 0;
++            if (setup.index < 0xF) {
++                setup.index++;
++            } else if (setup.index == 0xF) {
++                draw(true);
++            }
++        } else if (id == PICA_REG_INDEX(pipeline.trigger_draw) ||
++                   id == PICA_REG_INDEX(pipeline.trigger_draw_indexed)) {
++            draw(false);
++        } else if (id == PICA_REG_INDEX(irq_request)) {
++            stop |= any_byte_match(word, reg.irq_compare) && reg.irq_autostop;
++        } else if (id == PICA_REG_INDEX(pipeline.command_buffer.trigger[0]) ||
++                   id == PICA_REG_INDEX(pipeline.command_buffer.trigger[1])) {
++            const u32 which = id - PICA_REG_INDEX(pipeline.command_buffer.trigger[0]);
++            const PAddr addr = reg.pipeline.command_buffer.GetPhysicalAddress(which);
++            const u32 size = reg.pipeline.command_buffer.GetSize(which);
++            const u8* to = nullptr;
++            if (lists != nullptr) {
++                // (The one before once more: a jump written several times over)
++                const auto is = [&](std::size_t at) {
++                    return at < lists->size() && (*lists)[at].addr == addr &&
++                           (*lists)[at].size == size;
++                };
++                if (is(next_list)) {
++                    to = list_bytes + (*lists)[next_list++].offset;
++                } else if (next_list != 0 && is(next_list - 1)) {
++                    to = list_bytes + (*lists)[next_list - 1].offset;
++                }
++            } else if (size != 0 && memory.PhysicalBytesFrom(addr) >= size) {
++                to = memory.GetPhysicalPointer(addr);
++            }
++            if (to == nullptr || ++jumps > 32768) {
++                stop = true;
++                return;
++            }
++            head = reinterpret_cast<const u32*>(to);
++            length = size / sizeof(u32);
++            index = 0;
++        }
++    };
++
++    while (!stop) {
++        index += index % 2;
++        if (index + 1 >= length) {
++            break;
++        }
++        const u32 value = head[index];
++        const CommandHeader header{head[index + 1]};
++        index += 2;
++        const u32 first = index;
++        const u32 count = header.extra_data_length;
++        const u32* const extra = head + first;
++        const u32 have = first < length ? std::min(count, length - first) : 0;
++        index += count;
++        handle(header.cmd_id, value, header.parameter_mask);
++        for (u32 i = 0; i < have && !stop; i++) {
++            handle(header.cmd_id + (header.group_commands ? i + 1 : 0), extra[i],
++                   header.parameter_mask);
++        }
++    }
++    return draws;
++}
++
++u32 PicaCore::LookAhead(bool start, const AheadDrawFn& on_draw) {
++    if (debug_context || !on_draw) {
++        return 0;
++    }
++    u32 draws = 0;
++    if (start) {
++        if (!ahead) {
++            ahead = std::make_unique<AheadState>();
++        }
++        std::memcpy(static_cast<void*>(&ahead->regs), &regs.internal, sizeof(ahead->regs));
++        ahead->vs.CopyProgram(vs_setup);
++        ahead->last_seq = 0;
++        ahead->immediate_words = 0;
++        if (cmd_list.head != nullptr) {
++            draws += WalkAhead(cmd_list.head, cmd_list.length, command_start, called_lists,
++                               called_bytes, called_next, on_draw);
++        }
++    }
++    if (ahead && ahead_queue) {
++        ahead_queue(ahead->last_seq, [&](const u8* bytes, u32 size,
++                                         const std::vector<CalledListCopy>* lists,
++                                         const u8* list_bytes) {
++            draws += WalkAhead(reinterpret_cast<const u32*>(bytes), size / sizeof(u32), 0, lists,
++                               list_bytes, 0, on_draw);
++        });
++    }
++    return draws;
++}
++
+ const u8* PicaCore::TakenCalledList(PAddr addr, u32 size) {
+     if (called_lists == nullptr) {
+         return nullptr;
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index d5c9e48..88830e1 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <array>
+ #include <atomic>
+ #include <utility>
+@@ -280,6 +281,23 @@ public:
+                 called_another.exchange(0, std::memory_order_relaxed)};
+     }
+ 
++    /// Told of each draw found ahead: the registers and the vertex shader memory it will have,
++    /// and whether the host shades its vertices
++    using AheadDrawFn = std::function<void(const RegsInternal&, ShaderSetup&, bool)>;
++    /// Gives every command list waiting in the queue whose number is above the one given, in
++    /// order, and leaves the number of the last: its bytes, its size and the lists it jumps to
++    using AheadListFn =
++        std::function<void(const u8*, u32, const std::vector<CalledListCopy>*, const u8*)>;
++    using AheadQueueFn = std::function<void(u64&, const AheadListFn&)>;
++    void SetAheadQueue(AheadQueueFn queue) {
++        ahead_queue = std::move(queue);
++    }
++    /// Reads on from the command being carried out, on a copy of the registers, through what
++    /// is left of its list and the lists queued behind it, and reports their draws. Nothing is
++    /// carried out. With `start` false: goes on with lists queued since the last call.
++    /// Returns the number of draws found.
++    u32 LookAhead(bool start, const AheadDrawFn& on_draw);
++
+     [[nodiscard]] u64 CommandSite() const {
+         return (static_cast<u64>(cmd_list.addr) << 32) | cmd_list.current_index;
+     }
+@@ -772,6 +790,19 @@ private:
+     /// null if there is none
+     const u8* TakenCalledList(PAddr addr, u32 size);
+     VideoCore::WorkRules* work_rules{};
++    struct AheadState {
++        RegsInternal regs;
++        ShaderSetup vs;
++        u64 last_seq{};
++        u32 immediate_words{};
++    };
++    std::unique_ptr<AheadState> ahead;
++    AheadQueueFn ahead_queue;
++    /// Where in the list the command being carried out begins
++    u32 command_start{};
++    u32 WalkAhead(const u32* head, u32 length, u32 index,
++                  const std::vector<CalledListCopy>* lists, const u8* list_bytes,
++                  std::size_t next_list, const AheadDrawFn& on_draw);
+     std::unique_ptr<ShaderEngine> shader_engine;
+     /// Shades a few vertices while `shader_engine` does not have their shader ready
+     std::unique_ptr<ShaderEngine> few_vertices_engine;
+diff --git a/src/video_core/pica/shader_setup.h b/src/video_core/pica/shader_setup.h
+index b81cdbf..deb1a76 100644
+--- a/src/video_core/pica/shader_setup.h
++++ b/src/video_core/pica/shader_setup.h
+@@ -180,6 +180,19 @@ public:
+         MakeSwizzleDataDirty();
+     }
+ 
++    /// Takes the program (and the bool uniforms) of another setup, not what was derived from it
++    void CopyProgram(const ShaderSetup& other) {
++        uniforms.b = other.uniforms.b;
++        program_code = other.program_code;
++        swizzle_data = other.swizzle_data;
++        program_code_hash_dirty = other.program_code_hash_dirty;
++        swizzle_data_hash_dirty = other.swizzle_data_hash_dirty;
++        biggest_program_size = other.biggest_program_size;
++        biggest_swizzle_size = other.biggest_swizzle_size;
++        program_code_hash = other.program_code_hash;
++        swizzle_data_hash = other.swizzle_data_hash;
++    }
++
+     const ProgramCode& GetProgramCode() const {
+         // return (has_fixup) ? program_code_fixup : program_code;
+         return program_code;
+diff --git a/src/video_core/rasterizer_accelerated.cpp b/src/video_core/rasterizer_accelerated.cpp
+index 7a3a0e7..53eccf7 100644
+--- a/src/video_core/rasterizer_accelerated.cpp
++++ b/src/video_core/rasterizer_accelerated.cpp
+@@ -9,6 +9,7 @@
+ #include "common/settings.h"
+ #include "common/trace_markers.h"
+ #include "core/memory.h"
++#include "video_core/peel_gles.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/rasterizer_accelerated.h"
+ 
+@@ -357,7 +358,11 @@ void RasterizerAccelerated::SyncDrawUniforms() {
+         const auto pica_textures = regs.texturing.GetTextures();
+         for (u32 tex_index = 0; tex_index < 3; tex_index++) {
+             const auto& config = pica_textures[tex_index].config;
+-            fs_data.tex_lod_bias[tex_index] = config.lod.bias / 256.0f;
++            // (With one level there is no choice. A shared program works one out all the same:
++            // far below zero it is that level, magnified, as `textureLod(.., 0.0)` has it)
++            fs_data.tex_lod_bias[tex_index] = PeelGL::GeneralFs() && config.lod.max_level == 0
++                                                  ? -32.0f
++                                                  : config.lod.bias / 256.0f;
+             fs_data.tex_border_color[tex_index] = ColorRGBA8(config.border_color.raw);
+         }
+         fs_data_dirty = true;
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index 7c7ec64..c867965 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -18,6 +18,7 @@
+ #include "common/microprofile.h"
+ #include "core/core.h"
+ #include "core/loader/loader.h"
++#include "video_core/peel_gles.h"
+ #include "video_core/frame_liveness.h"
+ #include "video_core/gl_timeline.h"
+ #include "video_core/gl_render_thread.h"
+@@ -818,10 +819,24 @@ void RasterizerOpenGL::LoadDefaultDiskResources(
+     shader_managers.clear();
+     curr_shader_manager = shader_managers.emplace_back(std::make_shared<ShaderProgramManager>(
+         render_window, driver, program_id, UseSeparablePrograms(driver)));
++    SetUpLookAhead();
+ 
+     curr_shader_manager->LoadDiskCache(stop_loading, callback, accurate_mul);
+ }
+ 
++void RasterizerOpenGL::SetUpLookAhead() {
++    if (!PeelGL::ShaderAhead()) {
++        return;
++    }
++    ShaderProgramManager* const manager = curr_shader_manager.get();
++    manager->SetAhead([this, manager](bool start) {
++        pica.LookAhead(start, [this, manager](const Pica::RegsInternal& draw_regs,
++                                              Pica::ShaderSetup& setup, bool host_vertices) {
++            manager->QueueAhead(draw_regs, setup, user_config, accurate_mul, host_vertices);
++        });
++    });
++}
++
+ void RasterizerOpenGL::SwitchDiskResources(u64 title_id) {
+     GL_THREAD_HOP(SwitchDiskResources(title_id));
+     // NOTE: curr_shader_manager can be null if emulation restarted without calling
+@@ -865,6 +880,7 @@ void RasterizerOpenGL::SwitchDiskResources(u64 title_id) {
+     bool prev_applet = curr_shader_manager ? is_applet(curr_shader_manager->GetProgramID()) : false;
+     bool new_applet = is_applet(shader_managers[new_pos]->GetProgramID());
+     curr_shader_manager = shader_managers[new_pos];
++    SetUpLookAhead();
+ 
+     if (prev_applet) {
+         // If we came from an applet, clean up all other applets
+@@ -1784,6 +1800,14 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+         VideoCore::Timeline::DrawMark(VideoCore::Timeline::DVtx);
+         } // one_pass
+ 
++        if (PeelGL::GeneralFsCheck()) [[unlikely]] {
++            CheckGeneralDraw([&] {
++                glDrawElementsBaseVertex(primitive_mode, regs.pipeline.num_vertices,
++                                         index_u16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE,
++                                         reinterpret_cast<const void*>(buffer_offset),
++                                         -static_cast<GLint>(vertex_array_info.vs_input_index_min));
++            });
++        }
+         glDrawRangeElementsBaseVertex(primitive_mode, vertex_array_info.vs_input_index_min,
+                                       vertex_array_info.vs_input_index_max,
+                                       regs.pipeline.num_vertices,
+@@ -1797,12 +1821,119 @@ bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {
+         }
+     } else {
+         VideoCore::Timeline::DrawMark(VideoCore::Timeline::DVtx);
++        if (PeelGL::GeneralFsCheck()) [[unlikely]] {
++            CheckGeneralDraw([&] { glDrawArrays(primitive_mode, 0, regs.pipeline.num_vertices); });
++        }
+         glDrawArrays(primitive_mode, 0, regs.pipeline.num_vertices);
+         VideoCore::Timeline::DrawMark(VideoCore::Timeline::DGl);
+     }
+     return true;
+ }
+ 
++void RasterizerOpenGL::CheckGeneralDraw(const std::function<void()>& draw) {
++    const s32 x = std::max(state.viewport.x, 0);
++    const s32 y = std::max(state.viewport.y, 0);
++    const s32 width = std::min<s32>(state.viewport.width, 2048);
++    const s32 height = std::min<s32>(state.viewport.height, 2048);
++    GLint attached = GL_NONE;
++    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++                                          GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &attached);
++    if (attached == GL_NONE || width <= 0 || height <= 0 ||
++        !(state.color_mask.red_enabled || state.color_mask.green_enabled ||
++          state.color_mask.blue_enabled || state.color_mask.alpha_enabled)) {
++        return;
++    }
++    const GLuint exact = state.draw.shader_program;
++    const GLuint old_pipeline = state.draw.program_pipeline;
++    if (!curr_shader_manager->GeneralProgramForCheck(state)) {
++        return;
++    }
++    const GLuint pipeline = state.draw.program_pipeline;
++    const GLuint other = state.draw.shader_program;
++    const GLuint target = state.draw.draw_framebuffer;
++    GLint active = 0;
++    glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
++    if (x + width > general_check_width || y + height > general_check_height) {
++        general_check_width = std::max(general_check_width, x + width);
++        general_check_height = std::max(general_check_height, y + height);
++        general_check_texture.Release();
++        general_check_fb.Release();
++        general_check_texture.Create();
++        general_check_fb.Create();
++        GLint bound = 0;
++        glActiveTexture(GL_TEXTURE0);
++        glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
++        glBindTexture(GL_TEXTURE_2D, general_check_texture.handle);
++        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, general_check_width, general_check_height);
++        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(bound));
++        glActiveTexture(static_cast<GLenum>(active));
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, general_check_fb.handle);
++        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
++                               general_check_texture.handle, 0);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
++    }
++    const auto copy = [&](GLuint from, GLuint to) {
++        glDisable(GL_SCISSOR_TEST);
++        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
++        glBlitFramebuffer(x, y, x + width, y + height, x, y, x + width, y + height,
++                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
++        glColorMask(state.color_mask.red_enabled, state.color_mask.green_enabled,
++                    state.color_mask.blue_enabled, state.color_mask.alpha_enabled);
++        if (state.scissor.enabled) {
++            glEnable(GL_SCISSOR_TEST);
++        }
++    };
++    const auto read = [&] {
++        std::vector<u32> pixels(static_cast<std::size_t>(width) * height);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
++        glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++        return pixels;
++    };
++    GLint pack_buffer = 0;
++    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
++    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
++    glDepthMask(GL_FALSE);
++    glStencilMask(0);
++    const auto now = [] { return std::chrono::steady_clock::now(); };
++    copy(target, general_check_fb.handle);
++    (void)read();
++    const auto t0 = now();
++    const auto before = read();
++    const auto t1 = now();
++    draw();
++    const auto with_exact = read();
++    const auto t2 = now();
++    copy(general_check_fb.handle, target);
++    glUseProgram(other);
++    glBindProgramPipeline(pipeline);
++    curr_shader_manager->UploadDirectFSUniforms(fs_data, state);
++    curr_shader_manager->UploadDirectVSUniforms(vs_direct_f.data(), vs_direct_generation, state,
++                                                nullptr);
++    if (read() != before) {
++        LOG_ERROR(Render_OpenGL, "GENERAL_FS check: the pixels were not put back");
++    }
++    const auto t3 = now();
++    draw();
++    const auto with_general = read();
++    const auto t4 = now();
++    copy(general_check_fb.handle, target);
++    state.draw.shader_program = exact;
++    state.draw.program_pipeline = old_pipeline;
++    glBindProgramPipeline(old_pipeline);
++    glUseProgram(exact);
++    glDepthMask(state.depth.write_mask);
++    glStencilMask(state.stencil.write_mask);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, state.draw.read_framebuffer);
++    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack_buffer));
++    curr_shader_manager->NoteGeneralCheck(
++        before, with_exact, with_general,
++        std::chrono::duration<double, std::milli>((t2 - t1) - (t1 - t0)).count(),
++        std::chrono::duration<double, std::milli>((t4 - t3) - (t1 - t0)).count());
++}
++
+ void RasterizerOpenGL::DrawTriangles() {
+     if (vertex_batch.empty())
+         return;
+@@ -2029,6 +2160,12 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+             vertex_buffer.Unmap(vertex_size);
+             VideoCore::Timeline::DrawMark(VideoCore::Timeline::DVtx);
+ 
++            if (PeelGL::GeneralFsCheck()) [[unlikely]] {
++                CheckGeneralDraw([&] {
++                    glDrawArrays(GL_TRIANGLES, static_cast<GLint>(offset / sizeof(HardwareVertex)),
++                                 static_cast<GLsizei>(vertices));
++                });
++            }
+             glDrawArrays(GL_TRIANGLES, static_cast<GLint>(offset / sizeof(HardwareVertex)),
+                          static_cast<GLsizei>(vertices));
+             VideoCore::Timeline::DrawMark(VideoCore::Timeline::DGl);
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
+index 258fbb6..60cab60 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.h
++++ b/src/video_core/renderer_opengl/gl_rasterizer.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <atomic>
+ #include <cstdlib>
+ #include <memory>
+@@ -47,6 +48,8 @@ public:
+     void LoadDefaultDiskResources(const std::atomic_bool& stop_loading,
+                                   const VideoCore::DiskResourceLoadCallback& callback) override;
+     void SwitchDiskResources(u64 title_id) override;
++    /// PEEL_GL_SHADER_AHEAD: has the shader manager in use look for the draws to come
++    void SetUpLookAhead();
+ 
+     void DrawTriangles() override;
+     void FlushAll() override;
+@@ -146,6 +149,13 @@ private:
+     /// Internal implementation for AccelerateDrawBatch
+     bool AccelerateDrawBatchInternal(bool is_indexed);
+ 
++    /// PEEL_GL_GENERAL_FS=3: draws with the general program too and compares the pixels
++    void CheckGeneralDraw(const std::function<void()>& draw);
++    OGLTexture general_check_texture;
++    OGLFramebuffer general_check_fb;
++    s32 general_check_width = 0;
++    s32 general_check_height = 0;
++
+     /// Notes a read of vertex data for the decoder that works behind the game's back
+     void NoteVertexRead(PAddr addr, u32 size);
+ 
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index dc50667..bb80dd1 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -3,6 +3,10 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include "video_core/peel_gles.h"
++#include <fstream>
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -28,6 +32,7 @@
+ #include "common/file_util.h"
+ #include "common/common_paths.h"
+ #include "common/hash.h"
++#include "common/zstd_compression.h"
+ #include "common/settings.h"
+ #include "core/frontend/emu_window.h"
+ #include "video_core/gl_render_thread.h"
+@@ -209,7 +214,8 @@ static std::string DiskCacheFileSuffix(const Driver& driver) {
+                        TevReroundSkip(driver) ? "-reround" : "",
+                        DirectVSUniforms(driver) != 0 ? "-directvs1" : "",
+                        StraightJumps() ? "-straight" : "") +
+-           (PeelGL::Reachable() ? "-reach1" : "") + (PeelGL::VertexW() ? "-vertexw1" : "");
++           (PeelGL::Reachable() ? "-reach1" : "") + (PeelGL::VertexW() ? "-vertexw1" : "") +
++           (PeelGL::GeneralFs() ? "-unitfold1" : "");
+ }
+ 
+ static u64 GetUniqueIdentifier(const Pica::RegsInternal& regs, const ProgramCode& code) {
+@@ -570,6 +576,77 @@ static u32 AsyncMemAvailableKb() {
+     return available;
+ }
+ 
++static std::vector<u8> Packed(std::span<const u8> bytes) {
++    std::vector<u8> packed = Common::Compression::CompressDataZSTD(bytes, 1);
++    packed.shrink_to_fit();
++    return packed;
++}
++
++static std::vector<u8> Unpacked(std::span<const u8> packed) {
++    return packed.empty() ? std::vector<u8>{} : Common::Compression::DecompressDataZSTD(packed);
++}
++
++/// The text of a shader, packed: there are over a thousand of 9 KiB, read once or twice
++class ShaderText {
++public:
++    explicit ShaderText(std::string&& text_)
++        : hash{Common::ComputeHash64(text_.data(), text_.size())}, size{text_.size()},
++          text{std::move(text_)} {}
++
++    static std::shared_ptr<const ShaderText> Make(std::string&& text) {
++        auto made = std::make_shared<const ShaderText>(std::move(text));
++        std::scoped_lock lock{unpacked_mutex};
++        unpacked.push_back(made);
++        return made;
++    }
++
++    /// Packs one that is not yet. False: there is none.
++    static bool PackOne() {
++        std::shared_ptr<const ShaderText> next;
++        {
++            std::scoped_lock lock{unpacked_mutex};
++            while (!next && !unpacked.empty()) {
++                next = unpacked.front().lock();
++                unpacked.pop_front();
++            }
++        }
++        if (!next) {
++            return false;
++        }
++        // (The text only changes here, where one thread at a time comes)
++        std::vector<u8> bytes = Packed({reinterpret_cast<const u8*>(next->text.data()), next->size});
++        if (!bytes.empty()) {
++            std::scoped_lock lock{next->mutex};
++            next->packed = std::move(bytes);
++            std::string{}.swap(next->text);
++        }
++        return true;
++    }
++
++    std::string Text() const {
++        std::scoped_lock lock{mutex};
++        if (packed.empty()) {
++            return text;
++        }
++        const std::vector<u8> bytes = Unpacked(packed);
++        return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
++    }
++    bool Is(const std::string& text) const {
++        return size == text.size() && Text() == text;
++    }
++
++    /// Of the text as it was
++    const u64 hash;
++
++private:
++    const std::size_t size;
++    mutable std::mutex mutex;
++    mutable std::string text;
++    mutable std::vector<u8> packed;
++    static inline std::mutex unpacked_mutex;
++    static inline std::deque<std::weak_ptr<const ShaderText>> unpacked;
++};
++
+ /// Compiles and links programs on a thread and a context of its own, one at a time, and hands
+ /// back their binaries: the context that draws loads those, which is all it ever holds of a
+ /// program. No object is shared between the two contexts. What the compiler leaves behind in
+@@ -578,13 +655,14 @@ static u32 AsyncMemAvailableKb() {
+ /// from the same queue; a third one works only while the system has memory to spare.
+ class AsyncCompiler {
+ public:
+-    using Source = std::shared_ptr<const std::string>;
++    using Source = std::shared_ptr<const ShaderText>;
+     struct Result {
+         u64 unique_identifier{};
+         GLenum binary_format{};
+         std::vector<u8> binary;
+         bool accurate_mul{};
+         double milliseconds{};
++        bool stage{}; // a separable program of one shader
+     };
+ 
+     explicit AsyncCompiler(u32 workers = 1, u32 third_worker_floor_kb = 0)
+@@ -603,14 +681,27 @@ public:
+         }
+     }
+ 
+-    void Queue(u64 unique_identifier, Source vs, Source fs, bool accurate_mul) {
++    /// `urgent`: before all that are not
++    /// `lazy`: after all others, one at a time
++    void Queue(u64 unique_identifier, Source vs, Source fs, bool accurate_mul,
++               bool urgent = false, bool lazy = false) {
+         {
+             std::scoped_lock lock{mutex};
+-            jobs.push_back({unique_identifier, std::move(vs), std::move(fs), accurate_mul});
++            auto at = lazy ? jobs.end()
++                           : std::find_if(jobs.begin(), jobs.end(),
++                                          [](const Job& job) { return job.lazy; });
++            if (urgent) {
++                last_urgent = std::chrono::steady_clock::now();
++                at = std::find_if(jobs.begin(), jobs.end(),
++                                  [](const Job& job) { return !job.urgent; });
++            }
++            jobs.insert(at, {unique_identifier, std::move(vs), std::move(fs), accurate_mul, urgent, lazy});
+             // (A thread more while there are more jobs than threads at work or waiting)
+-            if (threads.size() < max_workers &&
++            if (threads.size() < max_workers && (!lazy || threads.empty()) &&
+                 (threads.empty() || jobs.size() + busy > threads.size()) &&
+-                (threads.size() < 2 || AsyncMemAvailableKb() > third_worker_floor_kb)) {
++                (threads.size() < 2 ||
++                 AsyncMemAvailableKb() > (urgent && PeelGL::GeneralFs() ? URGENT_FLOOR_KB
++                                                                        : third_worker_floor_kb))) {
+                 const u32 index = static_cast<u32>(threads.size());
+                 threads.emplace_back([this, index] { Loop(index); });
+             }
+@@ -618,32 +709,90 @@ public:
+         wake.notify_all();
+     }
+ 
++    /// A draw has been done without it
++    void Want(u64 unique_identifier) {
++        std::scoped_lock lock{mutex};
++        for (Job& job : jobs) {
++            if (job.unique_identifier == unique_identifier) {
++                job.wanted++;
++                break;
++            }
++        }
++    }
++
+     [[nodiscard]] bool HasResults() const {
+         return has_results.load(std::memory_order_relaxed);
+     }
+ 
+-    std::vector<Result> TakeResults() {
++    /// The stand-ins and the program waited for; without any of them, one other
++    std::vector<Result> TakeWaitedFor(u64 unique_identifier) {
++        std::vector<Result> taken;
++        std::scoped_lock lock{mutex};
++        for (auto it = results.begin(); it != results.end();) {
++            if (it->stage || it->unique_identifier == unique_identifier) {
++                taken.push_back(std::move(*it));
++                it = results.erase(it);
++            } else {
++                ++it;
++            }
++        }
++        if (taken.empty() && !results.empty()) {
++            taken.push_back(std::move(results.front()));
++            results.erase(results.begin());
++        }
++        has_results.store(!results.empty(), std::memory_order_relaxed);
++        wake.notify_all();
++        return taken;
++    }
++
++    std::vector<Result> TakeResults(std::size_t most = SIZE_MAX) {
+         std::vector<Result> taken;
+         {
+             std::scoped_lock lock{mutex};
+-            taken.swap(results);
+-            has_results.store(false, std::memory_order_relaxed);
++            if (results.size() <= most) {
++                taken.swap(results);
++            } else {
++                const auto end = results.begin() + static_cast<std::ptrdiff_t>(most);
++                taken.assign(std::make_move_iterator(results.begin()),
++                             std::make_move_iterator(end));
++                results.erase(results.begin(), end);
++            }
++            has_results.store(!results.empty(), std::memory_order_relaxed);
+         }
+         // (The threads wait while too many lie here)
+         wake.notify_all();
+         return taken;
+     }
+ 
++    /// Has the program made next
++    void Prioritize(u64 unique_identifier) {
++        std::scoped_lock lock{mutex};
++        const auto it = std::find_if(jobs.begin(), jobs.end(), [&](const Job& job) {
++            return job.unique_identifier == unique_identifier;
++        });
++        if (it != jobs.end()) {
++            it->urgent = it->urgent || PeelGL::GeneralFs();
++            it->lazy = false;
++            if (it != jobs.begin()) {
++                std::rotate(jobs.begin(), it, it + 1);
++            }
++        }
++        wake.notify_all();
++    }
++
+     /// Returns when the program has been handed back (it is among the results then), or, with a
+     /// limit, when that has passed: true if the program is there. Without a limit the program
+     /// goes to the front of the queue. A thread waited for is never held back by results that
+     /// nobody has taken.
++    /// `either`: another that ends the wait too
+     bool WaitFor(u64 unique_identifier,
+-                 std::chrono::microseconds limit = std::chrono::microseconds::max()) {
++                 std::chrono::microseconds limit = std::chrono::microseconds::max(),
++                 u64 either = 0) {
+         std::unique_lock lock{mutex};
+         const auto handed_back_now = [&] {
+             return std::any_of(results.begin(), results.end(), [&](const Result& result) {
+-                return result.unique_identifier == unique_identifier;
++                return result.unique_identifier == unique_identifier ||
++                       (either != 0 && result.unique_identifier == either);
+             });
+         };
+         if (handed_back_now()) {
+@@ -675,6 +824,9 @@ private:
+         Source vs;
+         Source fs;
+         bool accurate_mul{};
++        bool urgent{};
++        bool lazy{};   // (these are the last in the queue)
++        u32 wanted{}; // draws that have been done with a stand-in meanwhile
+     };
+     static constexpr std::size_t MOST_RESULTS = 8;
+ 
+@@ -682,14 +834,25 @@ private:
+         void* const context = VideoCore::GlRenderThread::MakeLoneContextCurrent();
+         if (!context) {
+             LOG_ERROR(Render_OpenGL, "Compiler thread: without a context, no program is made");
++            if (index > 0) {
++                return; // (the first one does it all)
++            }
++        }
++        if (PeelGL::GeneralFs()) {
++            // The game runs on while its programs are made
++            setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), index < 2 ? 10 : 0);
+         }
+         bool worked = false;
+         for (;;) {
+             Job job;
+             {
+                 std::unique_lock lock{mutex};
+-                if (jobs.empty() && worked && busy == 0) {
++                if (const auto now = std::chrono::steady_clock::now();
++                    worked && ((jobs.empty() && busy == 0) ||
++                               (PeelGL::GeneralFs() && now - last_trim > std::chrono::seconds{3} &&
++                                AsyncMemAvailableKb() < 170 * 1024))) {
+                     worked = false;
++                    last_trim = now;
+                     lock.unlock();
+ #if defined(__GLIBC__)
+                     // The compiler's working memory, hundreds of times what a program keeps
+@@ -697,16 +860,41 @@ private:
+ #endif
+                     lock.lock();
+                 }
+-                wake.wait(lock, [this, index] {
++                const auto ready = [this, index] {
+                     return quit || (!jobs.empty() &&
++                                    (index != 0 || !PeelGL::GeneralFs() || jobs.front().urgent ||
++                                     std::chrono::steady_clock::now() - last_urgent >
++                                         std::chrono::milliseconds{120}) &&
++                                    (!jobs.front().lazy ||
++                                     (index == 0 && busy == 0 && results.empty() &&
++                                      AsyncMemAvailableKb() > LAZY_FLOOR_KB)) &&
+                                     (results.size() < MOST_RESULTS || waiters > 0) &&
+-                                    (index < 2 || AsyncMemAvailableKb() > third_worker_floor_kb));
+-                });
++                                    (index < 2 ||
++                                     (PeelGL::GeneralFs() && jobs.front().urgent &&
++                                      AsyncMemAvailableKb() > URGENT_FLOOR_KB) ||
++                                     ((waiters > 0 || !PeelGL::GeneralFs()) &&
++                                      AsyncMemAvailableKb() > third_worker_floor_kb)));
++                };
++                while (!ready()) {
++                    if (jobs.empty() || !PeelGL::GeneralFs()) {
++                        wake.wait(lock);
++                    } else {
++                        wake.wait_for(lock, std::chrono::milliseconds{50}); // (time, memory)
++                    }
++                }
+                 if (quit) {
+                     break;
+                 }
+-                job = std::move(jobs.front());
+-                jobs.pop_front();
++                auto next = jobs.begin();
++                if (!next->urgent) {
++                    next = std::max_element(
++                        jobs.begin(), jobs.end(),
++                        [](const Job& a, const Job& b) {
++                            return a.lazy != b.lazy ? a.lazy : a.wanted < b.wanted;
++                        });
++                }
++                job = std::move(*next);
++                jobs.erase(next);
+                 busy++;
+             }
+             worked = true;
+@@ -732,9 +920,10 @@ private:
+ 
+     static void Compile(const Job& job, Result& result) {
+         // CAND3_TEST_HOOK
+-        const GLuint vs = LoadShader(*job.vs, GL_VERTEX_SHADER, "");
+-        const GLuint fs = LoadShader(*job.fs, GL_FRAGMENT_SHADER, "");
+-        const GLuint program = LoadProgram(false, std::array{vs, GLuint{0}, fs}, "");
++        const GLuint vs = job.vs ? LoadShader(job.vs->Text(), GL_VERTEX_SHADER, "") : 0;
++        const GLuint fs = job.fs ? LoadShader(job.fs->Text(), GL_FRAGMENT_SHADER, "") : 0;
++        result.stage = vs == 0 || fs == 0;
++        const GLuint program = LoadProgram(result.stage, std::array{vs, GLuint{0}, fs}, "");
+         GLint linked = GL_FALSE;
+         glGetProgramiv(program, GL_LINK_STATUS, &linked);
+         if (linked == GL_TRUE) {
+@@ -747,12 +936,20 @@ private:
+             result.binary.resize(static_cast<std::size_t>(std::max(written, 0)));
+         }
+         glDeleteProgram(program);
+-        glDeleteShader(vs);
+-        glDeleteShader(fs);
++        if (vs != 0) {
++            glDeleteShader(vs);
++        }
++        if (fs != 0) {
++            glDeleteShader(fs);
++        }
+         // (Nothing of this context is ever drawn with; what it queued goes now)
+         glFlush();
+     }
+ 
++    static constexpr u32 URGENT_FLOOR_KB = 135 * 1024;
++    static constexpr u32 LAZY_FLOOR_KB = 120 * 1024;
++    std::chrono::steady_clock::time_point last_trim{};
++    std::chrono::steady_clock::time_point last_urgent{};
+     const u32 max_workers;
+     const u32 third_worker_floor_kb;
+     std::mutex mutex;
+@@ -802,7 +999,7 @@ public:
+         if (AsyncShadersWanted() != 0 && !separable && !driver.HasGeometryShader() &&
+             VideoCore::GlRenderThread::Active()) {
+             async_mode = AsyncShadersWanted();
+-            async_trivial_vs = std::make_shared<const std::string>(
++            async_trivial_vs = ShaderText::Make(
+                 GLSL::GenerateTrivialVertexShader(driver.HasClipCullDistance(), separable));
+             if (async_mode == 3) {
+                 async_budget_us = AsyncEnvNumber("AZAHAR_GL_ASYNC_BUDGET_MS", 40, 0, 1000) * 1000;
+@@ -815,7 +1012,14 @@ public:
+                          "them {} ms at most, only draws to screen-sized targets are left out",
+                          workers, async_budget_us / 1000);
+             } else {
+-                async_compiler = std::make_unique<AsyncCompiler>();
++                const u32 workers =
++                    PeelGL::ShaderAhead() && async_mode == 2
++                        ? AsyncEnvNumber("PEEL_GL_SHADER_AHEAD_WORKERS", 3, 1, 4)
++                        : 1;
++                async_compiler = std::make_unique<AsyncCompiler>(
++                    workers, AsyncEnvNumber("AZAHAR_GL_ASYNC_WORKER3_FLOOR_MB",
++                                            PeelGL::GeneralFs() ? 160 : 200, 0, 100000) *
++                                 1024);
+                 LOG_INFO(Render_OpenGL, "Programs are compiled on a thread of their own{}",
+                          async_mode == 2 ? ", and waited for"
+                                          : "; draws without one are left out");
+@@ -934,7 +1138,11 @@ public:
+         if (found != fs_reads_by_key.end()) {
+             fs_read_current = found->second;
+         } else if (config != nullptr) {
+-            fs_read_current = GLSL::DirectFSUniformReads(*config);
++            FSConfig any_levels = *config;
++            if (PeelGL::GeneralFs()) {
++                any_levels.texture.single_level.Assign(0); // (a shared program may draw it)
++            }
++            fs_read_current = GLSL::DirectFSUniformReads(any_levels);
+             fs_reads_by_key.emplace(key, fs_read_current);
+         } else {
+             // Not known (the draw memo set a key without its config): everything
+@@ -1076,6 +1284,25 @@ public:
+     };
+     std::unordered_map<u64, LiveProgram> program_cache;
+     std::unordered_map<u64, ShaderDiskCacheDump> program_binaries;
++    /// Those of them not packed yet
++    std::unordered_set<u64> unpacked_binaries;
++    std::chrono::steady_clock::time_point last_begin{};
++    /// In a frame with time to spare: packs some of what is kept and seldom read
++    void PackSome() {
++        for (int i = 0; i < 3 && ShaderText::PackOne(); i++) {
++        }
++        if (!unpacked_binaries.empty()) {
++            const auto first = unpacked_binaries.begin();
++            if (const auto found = program_binaries.find(*first); found != program_binaries.end()) {
++                if (std::vector<u8> bytes = Packed(found->second.binary); !bytes.empty()) {
++                    found->second.binary = std::move(bytes);
++                    unpacked_binaries.erase(first);
++                }
++            } else {
++                unpacked_binaries.erase(first);
++            }
++        }
++    }
+     u64 program_tick = 0;
+     u32 programs_live = 0;
+     u32 program_cap = [] {
+@@ -1285,12 +1512,23 @@ public:
+     ~Impl() {
+         if (PeelGL::Metrics()) {
+             std::fprintf(stderr, "peel-gl mode=%d reach=%d w=%d vs_keys=%llu vs_sources=%llu "
+-                         "waits=%llu blocked_us=%llu max_us=%llu over16ms=%llu skipped_draws=%llu\n",
++                         "waits=%llu blocked_us=%llu max_us=%llu over16ms=%llu skipped_draws=%llu "
++                         "ahead_looks=%llu ahead_queued=%llu ahead_draws=%llu ahead_us=%llu "
++                         "general_draws=%llu general_waits=%llu general_shaders=%llu "
++                         "shared_draws=%llu own_queued=%llu shared_retired=%llu stand_ins_dropped=%llu eased=%llu\n",
+                          int(async_mode), int(PeelGL::Reachable()), int(PeelGL::VertexW()),
+                          (unsigned long long)new_vs_keys, (unsigned long long)new_vs_sources,
+                          (unsigned long long)wait_count, (unsigned long long)blocked_us,
+                          (unsigned long long)worst_us, (unsigned long long)long_waits,
+-                         (unsigned long long)skipped_total);
++                         (unsigned long long)skipped_total, (unsigned long long)ahead_looks,
++                         (unsigned long long)ahead_queued, (unsigned long long)ahead_draws,
++                         (unsigned long long)ahead_us, (unsigned long long)general_draws,
++                         (unsigned long long)general_waits,
++                         (unsigned long long)general_by_config.size(),
++                         (unsigned long long)shared_draws, (unsigned long long)own_queued,
++                         (unsigned long long)shared_retired,
++                         (unsigned long long)stand_ins_dropped,
++                         (unsigned long long)programs_eased);
+         }
+         SaveUsage();
+     }
+@@ -1304,8 +1542,11 @@ public:
+         }
+         const Common::FrameTrace::ProfileRegion profile;
+         const GLuint handle = glCreateProgram();
+-        glProgramBinary(handle, found->second.binary_format, found->second.binary.data(),
+-                        static_cast<GLsizei>(found->second.binary.size()));
++        const std::vector<u8> binary = unpacked_binaries.contains(unique_identifier)
++                                           ? found->second.binary
++                                           : Unpacked(found->second.binary);
++        glProgramBinary(handle, found->second.binary_format, binary.data(),
++                        static_cast<GLsizei>(binary.size()));
+         GLint linked = GL_FALSE;
+         glGetProgramiv(handle, GL_LINK_STATUS, &linked);
+         if (linked == GL_FALSE) {
+@@ -1314,6 +1555,7 @@ public:
+                      unique_identifier);
+             glDeleteProgram(handle);
+             program_binaries.erase(found);
++            unpacked_binaries.erase(unique_identifier);
+             return 0;
+         }
+         return handle;
+@@ -1374,6 +1616,10 @@ public:
+                 MemAvailableKb() + 16 * 1024 < mem_floor_kb) {
+                 DeleteUnusedPrograms(true);
+             }
++            if (PeelGL::GeneralFs() && async_mode == 2 && programs_live > KEPT_WHEN_SHORT &&
++                MemAvailableKb() < SHORT_KB) {
++                DeleteLongUnused();
++            }
+             if (usage_dirty && now - usage_saved_at >= std::chrono::seconds{30}) {
+                 SaveUsage();
+             }
+@@ -1507,8 +1753,7 @@ public:
+                     return 0;
+                 }
+                 if (async_mode) {
+-                    const auto& source = *reinterpret_cast<const std::string*>(name);
+-                    return Common::ComputeHash64(source.data(), source.size());
++                    return reinterpret_cast<const ShaderText*>(name)->hash;
+                 }
+                 return stage_sources.at(static_cast<GLuint>(name));
+             };
+@@ -1576,6 +1821,7 @@ public:
+         if (!binary.empty()) {
+             program_binaries.insert_or_assign(
+                 unique_identifier, ShaderDiskCacheDump{binary_format, std::move(binary)});
++            unpacked_binaries.insert(unique_identifier);
+         }
+         LiveProgram& live = program_cache[unique_identifier];
+         if (live.program.handle == 0) {
+@@ -1588,6 +1834,35 @@ public:
+         DeleteUnusedPrograms(false);
+     }
+ 
++    static constexpr u32 SHORT_KB = 130 * 1024;
++    static constexpr u32 KEPT_WHEN_SHORT = 80;
++    u64 programs_eased = 0;
++    void DeleteLongUnused() {
++        static constexpr u64 LONG_UNUSED = 32768; // draws
++        static constexpr std::size_t AT_ONCE = 8;
++        std::vector<std::pair<u64, u64>> candidates;
++        for (const auto& [unique_identifier, live] : program_cache) {
++            if (live.program.handle != 0 && live.used + LONG_UNUSED < program_tick &&
++                program_binaries.contains(unique_identifier)) {
++                candidates.emplace_back(live.drawn ? live.used : 0, unique_identifier);
++            }
++        }
++        const std::size_t count = std::min<std::size_t>(
++            {AT_ONCE, candidates.size(), static_cast<std::size_t>(programs_live - KEPT_WHEN_SHORT)});
++        std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end());
++        for (std::size_t i = 0; i < count; i++) {
++            const auto live = program_cache.find(candidates[i].second);
++            if (live->second.drawn) {
++                deleted_used.insert_or_assign(live->first, live->second.used);
++            }
++            program_cache.erase(live);
++            program_erase_epoch++;
++            programs_live--;
++            programs_eased++;
++        }
++        program_deleted += static_cast<u32>(count);
++    }
++
+     void DeleteUnusedPrograms(bool short_of_memory) {
+         if (program_cap == 0 || programs_live <= program_cap) {
+             return;
+@@ -1654,6 +1929,416 @@ public:
+     std::unordered_map<u64, AsyncCompiler::Source> async_vs_by_source;
+     std::unordered_map<u64, AsyncCompiler::Source> async_fs_by_key;
+     std::unordered_set<u64> async_pending;
++
++    /// PEEL_GL_GENERAL_FS: for a fragment shader's key, the source of the general shader that
++    /// can stand in for it (none: it has to be waited for) and the uniforms that make it do so
++    struct GeneralFs {
++        AsyncCompiler::Source source;
++        GLSL::GeneralFsValues values{};
++        AsyncCompiler::Source wider; // the one with an alpha test, if `source` has none
++    };
++    std::unordered_map<u64, u32> wider_draws; // by the stage that was wanted
++    static constexpr u32 OWN_STAGE_DRAWS = 400;
++
++    /// Which fragment stage the draw's stand-in is made with
++    const AsyncCompiler::Source& GeneralStage(const GeneralFs& general, bool draws) {
++        if (!general.wider) {
++            return general.source;
++        }
++        const u64 own = StageId(general.source);
++        if (stage_programs.contains(own) || async_failed.contains(StageId(general.wider))) {
++            return general.source;
++        }
++        if (draws && ++wider_draws[own] == OWN_STAGE_DRAWS && async_pending.insert(own).second) {
++            async_compiler->Queue(own, nullptr, StageSource(general.source, false), false);
++        }
++        return general.wider;
++    }
++    AsyncCompiler::Source GeneralSource(const FSConfig& config,
++                                        const Pica::Shader::UserConfig& user) {
++        auto [source, is_new] = general_by_config.try_emplace(config.Hash());
++        if (is_new) {
++            std::string code = GLSL::GenerateGeneralFragmentShader(config, user, profile);
++            code.shrink_to_fit();
++            source->second = ShaderText::Make(std::move(code));
++            const auto& light = config.lighting;
++            LOG_INFO(Render_OpenGL,
++                     "Stand-in {}: framebuffer {:x}, logic {}, texture {:x}, lights {}, bump {} of "
++                     "{} renorm {}, shadow {} inverted {} of {}",
++                     general_by_config.size(), config.framebuffer.raw,
++                     static_cast<u32>(config.framebuffer.requested_logic_op), config.texture.raw,
++                     static_cast<u32>(light.enable), static_cast<u32>(light.bump_mode.Value()),
++                     static_cast<u32>(light.bump_selector), static_cast<u32>(light.bump_renorm),
++                     static_cast<u32>(light.enable_shadow), static_cast<u32>(light.shadow_invert),
++                     static_cast<u32>(light.shadow_selector));
++        }
++        return source->second;
++    }
++    std::unordered_map<u64, GeneralFs> general_by_key;
++    std::unordered_map<u64, AsyncCompiler::Source> general_by_config;
++    struct GeneralProgram {
++        GLint location = -1;
++        bool sent = false;
++        GLSL::GeneralFsValues values{};
++    };
++    std::unordered_map<GLuint, GeneralProgram> general_programs;
++    u32 general_deletions = 0;
++    u64 general_draws = 0;
++    std::unordered_map<u64, u32> check_counts;
++    std::unordered_map<u64, u32> check_logged;
++    u64 check_draws = 0, check_drawn = 0, check_differ = 0, check_beyond = 0, check_without = 0;
++    double check_ms[2]{};
++    u64 general_waits = 0;
++    std::chrono::steady_clock::time_point last_taken{};
++    u64 frame_count = 1;
++    std::chrono::steady_clock::time_point frame_from{};
++    u64 frame_waited_us = 0;
++    double frame_load_ms = 0.0;
++    u64 frame_general = 0;
++
++    void NoteFrame() {
++        const auto now = std::chrono::steady_clock::now();
++        const double ms = std::chrono::duration<double, std::milli>(now - frame_from).count();
++        if (ms > 100.0 && frame_from.time_since_epoch().count() != 0) {
++            LOG_INFO(Render_OpenGL,
++                     "Long frame: {:.0f} ms, {} waiting, {:.0f} loading (part of it waiting), {} "
++                     "draws with a stand-in, {} pending",
++                     ms, frame_waited_us / 1000, frame_load_ms, general_draws - frame_general,
++                     async_pending.size());
++        }
++        frame_from = now;
++        frame_waited_us = 0;
++        frame_load_ms = 0.0;
++        frame_general = general_draws;
++    }
++    std::chrono::steady_clock::time_point last_general{};
++
++    /// The stand-ins are let go when none has been needed for a while: the driver keeps some
++    /// hundred kilobytes for each, and has them in its disk cache should they be needed again
++    void DropStandIns() {
++        const auto now = std::chrono::steady_clock::now();
++        if (stage_programs.size() < 12 || PeelGL::GeneralFsAlways() || PeelGL::GeneralFsCheck() ||
++            now - last_drop_look < std::chrono::seconds{1}) {
++            return;
++        }
++        last_drop_look = now;
++        const u32 available = AsyncMemAvailableKb();
++        if (available > 160 * 1024) {
++            return;
++        }
++        const u64 LONG_UNUSED = available > 120 * 1024 ? 300 : 60; // frames
++        // (The fragment shaders are few, and take the longest to make)
++        std::unordered_set<u64> kept;
++        for (const auto& [config, source] : general_by_config) {
++            kept.insert(StageId(source));
++        }
++        const auto gone = [&](u64 id) {
++            return !kept.contains(id) && stage_used[id] + LONG_UNUSED < frame_count;
++        };
++        std::erase_if(stage_pipelines, [&](const auto& entry) { return gone(entry.first.vs); });
++        if (std::erase_if(stage_programs, [&](const auto& entry) { return gone(entry.first); })) {
++            stand_ins_dropped++;
++        }
++    }
++    std::chrono::steady_clock::time_point last_drop_look{};
++    u64 stand_ins_dropped = 0;
++
++    void NoteGeneralFs(u64 key, const FSConfig& config, const Pica::Shader::UserConfig& user) {
++        if (!PeelGL::GeneralFs() || async_mode != 2) {
++            return;
++        }
++        const auto general = GLSL::GeneralizeFSConfig(config, user, profile);
++        if (!general) {
++            std::string stages;
++            for (const auto& raw : config.texture.tev_stages) {
++                stages += fmt::format(" {:08x}/{:08x}/{:08x}/{:08x}", raw.sources_raw,
++                                      raw.modifiers_raw, raw.ops_raw, raw.scales_raw);
++            }
++            LOG_INFO(Render_OpenGL,
++                     "No stand-in for {:016x}: user {:x}, colour unused {}, shadow {}, fog {}, "
++                     "alpha test {}, lights {}, stages{}",
++                     key, user.raw, config.framebuffer.color_unused.Value(),
++                     config.framebuffer.shadow_rendering.Value(),
++                     static_cast<u32>(config.texture.fog_mode.Value()),
++                     static_cast<u32>(config.framebuffer.alpha_test_func.Value()),
++                     config.lighting.src_num.Value(), stages);
++            return;
++        }
++        GeneralFs made{GeneralSource(general->first, user), general->second, {}};
++        if (general->first.framebuffer.alpha_test_func ==
++            Pica::FramebufferRegs::CompareFunc::Always) {
++            FSConfig wider = general->first;
++            wider.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::NotEqual);
++            made.wider = GeneralSource(wider, user);
++        }
++        general_by_key.insert_or_assign(key, std::move(made));
++    }
++
++    const GeneralFs* GeneralOfCurrent() const {
++        if (!PeelGL::GeneralFs()) {
++            return nullptr;
++        }
++        const auto found = general_by_key.find(current.fs_hash);
++        return found != general_by_key.end() ? &found->second : nullptr;
++    }
++
++    // The stand-ins are not linked as pairs: each vertex shader and each general fragment
++    // shader is made once, as a separable program, and a pipeline puts two of them together.
++    std::unordered_map<const void*, AsyncCompiler::Source> stage_source;
++    std::unordered_map<u64, OGLProgram> stage_programs;
++    std::unordered_map<u64, u64> stage_used; // the frame they were last drawn or made in
++    std::unordered_map<ShaderNames, OGLPipeline, ShaderNamesHash> stage_pipelines;
++
++    static u64 StageId(const AsyncCompiler::Source& source) {
++        return Common::HashCombine(u64{0x73746167655F3031},
++                                   static_cast<u64>(reinterpret_cast<std::uintptr_t>(source.get())));
++    }
++
++    /// The same source with places for what goes from one stage to the other
++    AsyncCompiler::Source StageSource(const AsyncCompiler::Source& source, bool vertex,
++                                      bool alone = true) {
++        AsyncCompiler::Source made;
++        if (vertex) {
++            if (const auto found = stage_source.find(source.get()); found != stage_source.end()) {
++                return found->second;
++            }
++        }
++        if (!made) {
++            using namespace Pica::Shader::Generator;
++            constexpr std::array<std::pair<std::string_view, u32>, 8> VARIABLES{{
++                {"vec4 primary_color;", ATTRIBUTE_COLOR},
++                {"vec2 texcoord0;", ATTRIBUTE_TEXCOORD0},
++                {"vec2 texcoord1;", ATTRIBUTE_TEXCOORD1},
++                {"vec2 texcoord2;", ATTRIBUTE_TEXCOORD2},
++                {"float texcoord0_w;", ATTRIBUTE_TEXCOORD0_W},
++                {"vec4 normquat;", ATTRIBUTE_NORMQUAT},
++                {"vec3 view;", ATTRIBUTE_VIEW},
++                {"highp float w_depth;", ATTRIBUTE_W_DEPTH},
++            }};
++            std::string text = source->Text();
++            for (const auto& [variable, location] : VARIABLES) {
++                const std::string line = fmt::format("\n{} {}", vertex ? "out" : "in", variable);
++                const std::size_t at = text.find(line);
++                if (at != std::string::npos) {
++                    text.insert(at + 1, fmt::format("layout (location = {}) ", location));
++                }
++            }
++            if (alone && PeelGL::VertexW() && !vertex && text.find("in highp float w_depth;") == std::string::npos) {
++                // (Between programs each output must have its input)
++                const std::size_t at = text.find("layout (location = 0) out vec4 color;");
++                if (at != std::string::npos) {
++                    text.insert(at, fmt::format("layout (location = {}) in highp float w_depth;\n",
++                                                static_cast<u32>(ATTRIBUTE_W_DEPTH)));
++                }
++            }
++            made = ShaderText::Make(std::move(text));
++            if (vertex) {
++                stage_source.emplace(source.get(), made);
++            }
++        }
++        return made;
++    }
++
++    /// For the key of a fragment shader made for one-level textures: the one that works for any
++    std::unordered_map<u64, AsyncCompiler::Source> shared_by_key;
++    std::unordered_map<u64, AsyncCompiler::Source> shared_by_config;
++    /// Draws done with a shared program since its own was asked for, by the own one's identifier
++    std::unordered_map<u64, u32> shared_draws_of;
++    u64 shared_draws = 0;
++    /// The own programs whose draws a shared one does, and which that is
++    std::unordered_map<u64, std::unordered_set<u64>> shared_users;
++    std::unordered_map<u64, u64> shared_of;
++
++    /// The own program has come: without another user the shared one goes (it has its binary)
++    void RetireShared(u64 own) {
++        const auto found = shared_of.find(own);
++        if (found == shared_of.end()) {
++            return;
++        }
++        const u64 shared = found->second;
++        shared_of.erase(found);
++        const auto users = shared_users.find(shared);
++        if (users == shared_users.end()) {
++            return;
++        }
++        users->second.erase(own);
++        if (!users->second.empty()) {
++            return;
++        }
++        shared_users.erase(users);
++        const auto live = program_cache.find(shared);
++        if (live == program_cache.end() || live->second.program.handle == 0 ||
++            !program_binaries.contains(shared)) {
++            return;
++        }
++        program_cache.erase(live);
++        program_erase_epoch++;
++        programs_live--;
++        shared_retired++;
++    }
++    u64 shared_retired = 0;
++    u64 own_queued = 0;
++    static constexpr u32 OWN_PROGRAM_DRAWS = 600;
++
++    struct SharedWanted {
++        FSConfig config;
++        Pica::Shader::UserConfig user;
++    };
++    std::unordered_map<u64, SharedWanted> shared_wanted; // (not looked for yet)
++
++    void MakeShared(u64 key, const FSConfig& config, const Pica::Shader::UserConfig& user,
++                    const std::string& own) {
++        FSConfig shared = config;
++        shared.texture.single_level.Assign(0);
++        const u64 shared_key = shared.Hash();
++        // (Not in `async_fs_by_key`: what is there has its stand-in and is in the disk cache)
++        auto& source = shared_by_config[shared_key];
++        if (const auto known = async_fs_by_key.find(shared_key);
++            !source && known != async_fs_by_key.end()) {
++            source = known->second;
++        }
++        if (!source) {
++            std::string code = GLSL::GenerateFragmentShader(shared, user, profile);
++            code.shrink_to_fit();
++            source = ShaderText::Make(std::move(code));
++        }
++        if (!source->Is(own)) {
++            shared_by_key.insert_or_assign(key, source);
++        }
++    }
++
++    const AsyncCompiler::Source* SharedOfCurrent() {
++        if (const auto wanted = shared_wanted.find(current.fs_hash);
++            wanted != shared_wanted.end()) {
++            MakeShared(current.fs_hash, wanted->second.config, wanted->second.user,
++                       async_fs_by_key.at(current.fs_hash)->Text());
++            shared_wanted.erase(wanted);
++        }
++        const auto found = shared_by_key.find(current.fs_hash);
++        return found != shared_by_key.end() ? &found->second : nullptr;
++    }
++
++    ProgramIdentity& SharedProgram(const AsyncCompiler::Source& fs, bool accurate_mul) {
++        return ProgramOfShaders(
++            ShaderNames{.vs = reinterpret_cast<std::uintptr_t>(async_current_vs.get()),
++                        .gs = 0,
++                        .fs = reinterpret_cast<std::uintptr_t>(fs.get())},
++            Common::HashCombine(current.GetConfigHash(), u64{0x7368617265645F31}), accurate_mul);
++    }
++
++    void QueuePair(u64 id, const AsyncCompiler::Source& fs, bool accurate_mul, bool lazy = false) {
++        // (Without a stand-in the draw waits for it)
++        const bool urgent = !lazy && GeneralOfCurrent() == nullptr;
++        if (PeelGL::GeneralFs() && async_mode == 2) {
++            async_compiler->Queue(id, StageSource(async_current_vs, true),
++                                  StageSource(fs, false, false), accurate_mul, urgent, lazy);
++        } else {
++            async_compiler->Queue(id, async_current_vs, fs, accurate_mul);
++        }
++    }
++
++    /// Has the stage made before all that nobody waits for, unless it is there or being made.
++    /// False if it cannot be.
++    bool QueueStage(u64 id, const AsyncCompiler::Source& source, bool vertex) {
++        if (async_failed.contains(id)) {
++            return false;
++        }
++        if (!stage_programs.contains(id) && async_pending.insert(id).second) {
++            const auto text = StageSource(source, vertex);
++            async_compiler->Queue(id, vertex ? text : nullptr, vertex ? nullptr : text, false,
++                                  true);
++        }
++        return true;
++    }
++
++    /// Draws with the stand-in: waits for its stages if they are not there, or until the draw's
++    /// own program (`exact`) is. False: it is not to be had, or not needed any more.
++    bool UseGeneral(const GeneralFs& general, u64 exact, OpenGLState& state, bool unforeseen) {
++        const u64 vs = StageId(async_current_vs);
++        const AsyncCompiler::Source& fs_source = GeneralStage(general, true);
++        const u64 fs = StageId(fs_source);
++        const auto missing = [&] {
++            return async_pending.contains(vs) ? vs : async_pending.contains(fs) ? fs : u64{0};
++        };
++        if (!QueueStage(vs, async_current_vs, true) || !QueueStage(fs, fs_source, false)) {
++            return false;
++        }
++        if (missing() != 0) {
++            general_waits++;
++            // (The fragment shader first: it takes the longest)
++            async_compiler->Prioritize(vs);
++            async_compiler->Prioritize(fs);
++            if (async_look_ahead) {
++                ahead_looks++;
++                async_look_ahead(true);
++                // (The look put its own in front)
++                async_compiler->Prioritize(vs);
++                async_compiler->Prioritize(fs);
++            }
++            while (missing() != 0 && async_pending.contains(exact)) {
++                async_compiler->WaitFor(missing(), std::chrono::microseconds{8000}, exact);
++                TakeCompiled(SIZE_MAX, exact);
++                if (missing() != 0 && async_look_ahead) {
++                    async_look_ahead(false);
++                    async_compiler->Prioritize(vs);
++                    async_compiler->Prioritize(fs);
++                }
++            }
++            if (FindProgram(exact) != 0) {
++                return false;
++            }
++        }
++        const auto vs_program = stage_programs.find(vs);
++        const auto fs_program = stage_programs.find(fs);
++        if (vs_program == stage_programs.end() || fs_program == stage_programs.end()) {
++            return false;
++        }
++        OGLPipeline& pipeline = stage_pipelines[ShaderNames{.vs = vs, .gs = 0, .fs = fs}];
++        if (pipeline.handle == 0) {
++            pipeline.Create();
++            // (The name may have been another's, which the state still has as the bound one)
++            OpenGLState::GetCurState().ResetPipeline(pipeline.handle);
++            glUseProgramStages(pipeline.handle, GL_VERTEX_SHADER_BIT, vs_program->second.handle);
++            glUseProgramStages(pipeline.handle, GL_FRAGMENT_SHADER_BIT,
++                               fs_program->second.handle);
++            glValidateProgramPipeline(pipeline.handle);
++            GLint valid = GL_FALSE;
++            glGetProgramPipelineiv(pipeline.handle, GL_VALIDATE_STATUS, &valid);
++            if (valid == GL_FALSE) {
++                std::array<char, 400> text{};
++                glGetProgramPipelineInfoLog(pipeline.handle, static_cast<GLsizei>(text.size()),
++                                            nullptr, text.data());
++                LOG_ERROR(Render_OpenGL, "No stand-in, the stages do not fit: {}", text.data());
++                async_failed.insert(vs);
++                return false;
++            }
++        }
++        general_draws++;
++        stage_used[vs] = frame_count;
++        const GLuint handle = fs_program->second.handle;
++        if (const u32 deletions = OGLProgram::Deletions(); deletions != general_deletions) {
++            general_programs.clear();
++            general_deletions = deletions;
++        }
++        auto [program, is_new] = general_programs.try_emplace(handle);
++        GeneralProgram& held = program->second;
++        if (is_new) {
++            held.location = glGetUniformLocation(handle, "peel_general[0]");
++        }
++        if (!held.sent || held.values != general.values) {
++            glProgramUniform4uiv(handle, held.location,
++                                 static_cast<GLsizei>(general.values.size() / 4),
++                                 general.values.data());
++            held.values = general.values;
++            held.sent = true;
++        }
++        // (The uniforms of the draw go to these, see UploadDirectFSUniforms)
++        current.vs = vs_program->second.handle;
++        current.fs = handle;
++        state.draw.shader_program = 0;
++        state.draw.program_pipeline = pipeline.handle;
++        return true;
++    }
+     std::unordered_set<u64> async_failed;
+     u32 async_made = 0;
+     u32 async_draws_left_out = 0;
+@@ -1708,8 +2393,11 @@ public:
+     }
+ 
+     /// Makes programs of the binaries the compiler thread has handed back
+-    void TakeCompiled() {
+-        for (AsyncCompiler::Result& result : async_compiler->TakeResults()) {
++    void TakeCompiled(std::size_t most = SIZE_MAX, u64 waited_for = 0) {
++        std::vector<AsyncCompiler::Result> taken =
++            waited_for != 0 && PeelGL::GeneralFs() ? async_compiler->TakeWaitedFor(waited_for)
++                                                   : async_compiler->TakeResults(most);
++        for (AsyncCompiler::Result& result : taken) {
+             const u64 unique_identifier = result.unique_identifier;
+             async_pending.erase(unique_identifier);
+             async_compile_ms += result.milliseconds;
+@@ -1718,6 +2406,9 @@ public:
+             OGLProgram program;
+             if (!result.binary.empty()) {
+                 program.handle = glCreateProgram();
++                if (result.stage) {
++                    glProgramParameteri(program.handle, GL_PROGRAM_SEPARABLE, GL_TRUE);
++                }
+                 glProgramBinary(program.handle, result.binary_format, result.binary.data(),
+                                 static_cast<GLsizei>(result.binary.size()));
+                 GLint linked = GL_FALSE;
+@@ -1726,9 +2417,11 @@ public:
+                     program.Release();
+                 }
+             }
+-            async_load_ms += std::chrono::duration<double, std::milli>(
+-                                 std::chrono::steady_clock::now() - start)
+-                                 .count();
++            const double loading = std::chrono::duration<double, std::milli>(
++                                       std::chrono::steady_clock::now() - start)
++                                       .count();
++            async_load_ms += loading;
++            frame_load_ms += loading;
+             if (program.handle == 0) {
+                 LOG_ERROR(Render_OpenGL, "Program {:016x} could not be made: its draws are "
+                                          "left out",
+@@ -1736,12 +2429,21 @@ public:
+                 async_failed.insert(unique_identifier);
+                 continue;
+             }
++            if (result.stage) {
++                LOG_INFO(Render_OpenGL, "Stand-in stage made in {:.0f} ms", result.milliseconds);
++                stage_programs.insert_or_assign(unique_identifier, std::move(program));
++                stage_used[unique_identifier] = frame_count;
++                async_made++;
++                continue;
++            }
+             disk_cache.SaveDumpBinaryToFile(unique_identifier, result.binary_format, result.binary,
+                                             result.accurate_mul);
+             KeepProgram(unique_identifier, std::move(program), result.binary_format,
+                         std::move(result.binary));
+             async_made++;
++            RetireShared(unique_identifier);
+         }
++        last_taken = std::chrono::steady_clock::now();
+         if (async_pending.empty() && async_made != 0) {
+             LOG_INFO(Render_OpenGL,
+                      "Compiler thread: {} programs in {:.0f} ms ({:.0f} ms of compiling, {:.0f} "
+@@ -1769,14 +2471,102 @@ public:
+         }
+     }
+ 
++    std::function<void(bool)> async_look_ahead;
++    u64 ahead_looks = 0;
++    u64 ahead_queued = 0;
++    u64 ahead_draws = 0;
++    u64 ahead_us = 0;
++
++    /// Waits for the program. Meanwhile the programs of the draws behind this one, in the lists
++    /// that are there and those that come, go to the other threads, and what is done is loaded.
++    void WaitLookingAhead(u64 unique_identifier, bool unforeseen) {
++        const auto look = [&](bool start) {
++            const auto from = std::chrono::steady_clock::now();
++            async_look_ahead(start);
++            ahead_us += std::chrono::duration_cast<std::chrono::microseconds>(
++                            std::chrono::steady_clock::now() - from)
++                            .count();
++            async_compiler->Prioritize(unique_identifier);
++        };
++        async_compiler->Prioritize(unique_identifier);
++        if (unforeseen || PeelGL::GeneralFs()) {
++            // (What was seen at an earlier look may be many lists old)
++            ahead_looks++;
++            look(true);
++        }
++        while (async_pending.contains(unique_identifier)) {
++            async_compiler->WaitFor(unique_identifier, std::chrono::microseconds{8000});
++            TakeCompiled(SIZE_MAX, unique_identifier);
++            if (async_pending.contains(unique_identifier)) {
++                look(false);
++            }
++        }
++    }
++
++    /// Has the program of the current sources made, unless it is there or being made
++    void QueueCurrent(bool accurate_mul) {
++        ahead_draws++;
++        if (!async_current_vs || !async_current_fs) {
++            return;
++        }
++        auto& identity = ProgramOfShaders(
++            ShaderNames{.vs = reinterpret_cast<std::uintptr_t>(async_current_vs.get()),
++                        .gs = 0,
++                        .fs = reinterpret_cast<std::uintptr_t>(async_current_fs.get())},
++            current.GetConfigHash(), accurate_mul);
++        if (HasProgram(identity.owner) || HasProgram(identity.source)) {
++            return;
++        }
++        const AsyncCompiler::Source* const shared = SharedOfCurrent();
++        u64 wanted = identity.source;
++        if (shared != nullptr) {
++            const auto& other = SharedProgram(*shared, accurate_mul);
++            if (HasProgram(other.owner) || HasProgram(other.source)) {
++                return;
++            }
++            wanted = other.source;
++        }
++        if (const GeneralFs* const general = GeneralOfCurrent()) {
++            const AsyncCompiler::Source& fragment_source = GeneralStage(*general, false);
++            const u64 fragment_stage = StageId(fragment_source);
++            const bool first = !async_pending.contains(fragment_stage);
++            QueueStage(fragment_stage, fragment_source, false);
++            if (first && async_pending.contains(fragment_stage)) {
++                async_compiler->Prioritize(fragment_stage);
++            }
++            QueueStage(StageId(async_current_vs), async_current_vs, true);
++        }
++        if (async_failed.contains(wanted) || !async_pending.insert(wanted).second) {
++            return;
++        }
++        ahead_queued++;
++        QueuePair(wanted, shared != nullptr ? *shared : async_current_fs, accurate_mul);
++    }
++
+     /// The program of the current sources, if it is there
++    bool draw_accurate_mul = false;
+     bool ApplyAsync(OpenGLState& state, bool accurate_mul, bool may_skip) {
++        draw_accurate_mul = accurate_mul;
+         if (async_compiler->HasResults()) {
+-            TakeCompiled();
++            if (!PeelGL::GeneralFs() || async_mode != 2) {
++                TakeCompiled();
++            } else if (std::chrono::steady_clock::now() - last_taken >
++                       std::chrono::milliseconds{6}) {
++                // (Each takes some milliseconds, and nothing waits for it)
++                TakeCompiled(1);
++            }
+         }
+         if (!async_current_vs || !async_current_fs) {
+             return false;
+         }
++        if (PeelGL::GeneralFsAlways()) [[unlikely]] {
++            if (const GeneralFs* const general = GeneralOfCurrent()) {
++                async_pending.insert(0);
++                if (UseGeneral(*general, 0, state, false)) {
++                    return true;
++                }
++            }
++        }
+         const u64 own_identifier = current.GetConfigHash();
+         // PEEL_GL_DRAW_MEMO: the program found for the same sources and identifier before,
+         // while no program has been deleted since (program_erase_epoch)
+@@ -1798,6 +2588,9 @@ public:
+                 counts.hits++;
+                 if (memo_mode == 1) {
+                     state.draw.shader_program = TouchLive(*memo->live);
++                    if (PeelGL::GeneralFs()) {
++                        state.draw.program_pipeline = 0;
++                    }
+                     return true;
+                 }
+                 counts.checked++;
+@@ -1813,24 +2606,67 @@ public:
+             own_identifier, accurate_mul);
+         GLuint handle = FindProgram(identity.owner);
+         if (handle == 0) {
+-            const u64 unique_identifier = identity.owner = identity.source;
++            const AsyncCompiler::Source* const shared =
++                PeelGL::GeneralFsCheck() ? nullptr : SharedOfCurrent();
++            if (shared != nullptr) {
++                auto& other = SharedProgram(*shared, accurate_mul);
++                handle = FindProgram(other.owner);
++                if (handle != 0) {
++                    shared_draws++;
++                    state.draw.shader_program = handle;
++                    state.draw.program_pipeline = 0;
++                    const u64 own = identity.source;
++                    u32& draws = shared_draws_of[own];
++                    if (++draws == 1) {
++                        shared_users[other.owner].insert(own);
++                        shared_of.insert_or_assign(own, other.owner);
++                    }
++                    if (draws == OWN_PROGRAM_DRAWS) {
++                        identity.owner = own;
++                        if (!async_failed.contains(own) && async_pending.insert(own).second) {
++                            own_queued++;
++                            QueuePair(own, async_current_fs, accurate_mul, true);
++                        }
++                    }
++                    return true;
++                }
++                other.owner = other.source;
++            } else {
++                identity.owner = identity.source;
++            }
++            const u64 unique_identifier =
++                shared != nullptr ? SharedProgram(*shared, accurate_mul).source : identity.source;
+             if (async_failed.contains(unique_identifier)) {
+                 return false;
+             }
+-            if (async_pending.insert(unique_identifier).second) {
++            const bool unforeseen = async_pending.insert(unique_identifier).second;
++            if (unforeseen) {
+                 if (async_pending.size() == 1 && async_made == 0) {
+                     async_burst_start = std::chrono::steady_clock::now();
+                 }
+-                async_compiler->Queue(unique_identifier, async_current_vs, async_current_fs,
+-                                      accurate_mul);
++                QueuePair(unique_identifier, shared != nullptr ? *shared : async_current_fs,
++                          accurate_mul);
+             }
+             const bool timed = PeelGL::Metrics() && async_mode >= 2;
+             const auto start = timed ? std::chrono::steady_clock::now()
+                                      : std::chrono::steady_clock::time_point{};
+-            if (async_mode == 2 || (async_mode == 3 && !may_skip)) {
++            bool general_used = false;
++            if (const GeneralFs* const general = GeneralOfCurrent();
++                general != nullptr && !PeelGL::GeneralFsCheck()) {
++                general_used = UseGeneral(*general, unique_identifier, state, unforeseen);
++            }
++            if (general_used) {
++                // (Nothing to wait for)
++            } else if (async_mode == 2 || (async_mode == 3 && !may_skip)) {
+                 async_full_waits++;
+-                async_compiler->WaitFor(unique_identifier);
+-                TakeCompiled();
++                if (async_look_ahead) {
++                    WaitLookingAhead(unique_identifier, unforeseen);
++                } else {
++                    while (async_pending.contains(unique_identifier)) {
++                        async_compiler->WaitFor(unique_identifier);
++                        TakeCompiled();
++                    }
++                }
+             } else if (async_mode == 3) {
+                 // A draw to a screen-sized target waits as long as the frame has left; what it
+                 // lacks then it does without (it is drawn again in the next frame)
+@@ -1841,12 +2677,24 @@ public:
+             if (timed) {
+                 const u64 us = std::chrono::duration_cast<std::chrono::microseconds>(
+                     std::chrono::steady_clock::now() - start).count();
+-                ++wait_count;
++                wait_count += !general_used || us >= 1000;
+                 blocked_us += us;
+                 worst_us = std::max(worst_us, us);
+                 long_waits += us >= 16667;
++                frame_waited_us += us;
++                if (us >= 16667) {
++                    LOG_INFO(Render_OpenGL,
++                             "Waited {} ms for {:016x}: stand-in {}, used {}, unforeseen {}, pending {}",
++                             us / 1000, unique_identifier, GeneralOfCurrent() != nullptr,
++                             general_used, unforeseen, async_pending.size());
++                }
+             }
+             handle = FindProgram(unique_identifier);
++            if (handle == 0 && general_used) {
++                async_compiler->Want(unique_identifier);
++                last_general = std::chrono::steady_clock::now();
++                return true;
++            }
+             if (handle == 0) {
+                 async_draws_left_out++;
+                 ++skipped_total;
+@@ -1854,6 +2702,9 @@ public:
+             }
+         }
+         state.draw.shader_program = handle;
++        if (PeelGL::GeneralFs()) {
++            state.draw.program_pipeline = 0; // (a stand-in's, which may go)
++        }
+         if (memo != nullptr) [[unlikely]] {
+             if (memo_handle != 0 && memo_handle != handle &&
+                 DrawMemo::NoteMismatch(DrawMemo::PROG)) {
+@@ -1997,7 +2848,7 @@ bool ShaderProgramManager::UseProgrammableVertexShader(const Pica::RegsInternal&
+                     ++impl->new_vs_sources;
+                     // (The generator reserves megabytes for it)
+                     code.shrink_to_fit();
+-                    known->second = std::make_shared<const std::string>(std::move(code));
++                    known->second = ShaderText::Make(std::move(code));
+                     const auto& program_code = setup.GetProgramCode();
+                     const auto& swizzle_data = setup.GetSwizzleData();
+                     ProgramCode new_program_code{program_code.begin(), program_code.end()};
+@@ -2094,13 +2945,24 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+         const u64 key_hash = fs_config.Hash();
+         auto found = impl->async_fs_by_key.find(key_hash);
+         if (found == impl->async_fs_by_key.end()) {
+-            std::string code = GLSL::GenerateFragmentShader(fs_config, user, impl->profile);
+-            // (The generator reserves megabytes for it)
+-            code.shrink_to_fit();
+-            impl->CheckFsReadSource(code, fs_config);
+-            found = impl->async_fs_by_key
+-                        .emplace(key_hash, std::make_shared<const std::string>(std::move(code)))
+-                        .first;
++            AsyncCompiler::Source source;
++            if (const auto made = impl->shared_by_config.find(key_hash);
++                made != impl->shared_by_config.end()) {
++                source = made->second;
++            } else {
++                std::string code = GLSL::GenerateFragmentShader(fs_config, user, impl->profile);
++                // (The generator reserves megabytes for it)
++                code.shrink_to_fit();
++                source = ShaderText::Make(std::move(code));
++            }
++            impl->CheckFsReadSource(source->Text(), fs_config);
++            found = impl->async_fs_by_key.emplace(key_hash, std::move(source)).first;
++            impl->NoteGeneralFs(key_hash, fs_config, user);
++            if (PeelGL::GeneralFs() && impl->async_mode == 2 &&
++                fs_config.texture.single_level != 0) {
++                impl->shared_wanted.insert_or_assign(key_hash,
++                                                     Impl::SharedWanted{fs_config, user});
++            }
+             const u64 unique_identifier = GetUniqueIdentifier(regs, {});
+             const ShaderDiskCacheRaw raw{unique_identifier, ProgramType::FS, regs, {}};
+             impl->disk_cache.SaveRaw(raw);
+@@ -2297,11 +3159,162 @@ u64 ShaderProgramManager::CurrentFragmentShader() const {
+     return impl->current.fs_hash;
+ }
+ 
++void ShaderProgramManager::SetAhead(std::function<void(bool)> look) {
++    if (PeelGL::ShaderAhead() && impl->async_mode == 2) {
++        impl->async_look_ahead = std::move(look);
++        LOG_INFO(Render_OpenGL, "Programs of the draws to come are made while one is waited for");
++    }
++}
++
++void ShaderProgramManager::QueueAhead(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup,
++                                      const Pica::Shader::UserConfig& user, bool accurate_mul,
++                                      bool host_vertices) {
++    const auto vs = impl->async_current_vs;
++    const auto fs = impl->async_current_fs;
++    const auto current = impl->current;
++    const auto reads = impl->fs_read_current;
++    const u64 read_key = impl->fs_read_key;
++    const bool read_key_known = impl->fs_read_key_known;
++    if (!host_vertices || !UseProgrammableVertexShader(regs, setup, accurate_mul)) {
++        UseTrivialVertexShader();
++    }
++    UseTrivialGeometryShader();
++    UseFragmentShader(regs, user);
++    impl->QueueCurrent(accurate_mul);
++    impl->async_current_vs = vs;
++    impl->async_current_fs = fs;
++    impl->current = current;
++    impl->fs_read_current = reads;
++    impl->fs_read_key = read_key;
++    impl->fs_read_key_known = read_key_known;
++}
++
++bool ShaderProgramManager::GeneralProgramForCheck(OpenGLState& state) {
++    if (PeelGL::SharedFsCheck()) {
++        const auto* const shared = impl->async_mode == 2 ? impl->SharedOfCurrent() : nullptr;
++        if (shared == nullptr) {
++            impl->check_without++;
++            return false;
++        }
++        auto& counts = impl->check_counts[impl->current.fs_hash];
++        if (++counts > 4 && counts % 61 != 0) {
++            return false;
++        }
++        const u64 id = impl->SharedProgram(*shared, impl->draw_accurate_mul).source;
++        if (impl->async_failed.contains(id)) {
++            return false;
++        }
++        if (!impl->HasProgram(id) && impl->async_pending.insert(id).second) {
++            impl->QueuePair(id, *shared, impl->draw_accurate_mul);
++        }
++        while (impl->async_pending.contains(id)) {
++            impl->async_compiler->WaitFor(id);
++            impl->TakeCompiled();
++        }
++        const GLuint handle = impl->FindProgram(id);
++        if (handle == 0) {
++            return false;
++        }
++        state.draw.shader_program = handle;
++        state.draw.program_pipeline = 0;
++        return true;
++    }
++    const auto* const general = impl->async_mode == 2 ? impl->GeneralOfCurrent() : nullptr;
++    if (general == nullptr) {
++        impl->check_without++;
++        return false;
++    }
++    auto& counts = impl->check_counts[impl->current.fs_hash];
++    if (++counts > 4 && counts % 61 != 0) {
++        return false;
++    }
++    impl->async_pending.insert(0);
++    return impl->UseGeneral(*general, 0, state, false);
++}
++
++void ShaderProgramManager::NoteGeneralCheck(const std::vector<u32>& before,
++                                            const std::vector<u32>& exact,
++                                            const std::vector<u32>& other, double exact_ms,
++                                            double other_ms) {
++    if (exact.size() >= 96000) {
++        impl->check_ms[0] += exact_ms;
++        impl->check_ms[1] += other_ms;
++    }
++    u32 most = 0;
++    u32 differ = 0;
++    u32 beyond = 0;
++    u32 drawn = 0;
++    for (std::size_t i = 0; i < exact.size(); i++) {
++        drawn += exact[i] != before[i];
++        if (exact[i] == other[i]) {
++            continue;
++        }
++        differ++;
++        u32 here = 0;
++        for (u32 shift = 0; shift < 32; shift += 8) {
++            const int a = (exact[i] >> shift) & 255;
++            const int b = (other[i] >> shift) & 255;
++            here = std::max(here, static_cast<u32>(std::abs(a - b)));
++        }
++        most = std::max(most, here);
++        beyond += here > 3;
++    }
++    impl->check_draws++;
++    impl->check_drawn += drawn;
++    impl->check_differ += differ;
++    impl->check_beyond += beyond;
++    if (most > 1 && impl->check_logged[impl->current.fs_hash]++ < 2) {
++        const auto general = PeelGL::SharedFsCheck()
++                                 ? Impl::GeneralFs{*impl->SharedOfCurrent(), {}}
++                                 : impl->general_by_key.at(impl->current.fs_hash);
++        std::string values;
++        for (const u32 value : general.values) {
++            values += fmt::format(" {:x}", value);
++        }
++        LOG_ERROR(Render_OpenGL,
++                  "GENERAL_FS check: shader {:016x} differs by {} at most, {} of {} drawn pixels, "
++                  "{} by more than 3; values{}",
++                  impl->current.fs_hash, most, differ, drawn, beyond, values);
++        if (const char* dir = std::getenv("PEEL_GL_GENERAL_FS_DUMP"); dir != nullptr) {
++            const auto write = [&](const char* what, const std::string& text) {
++                std::ofstream file{fmt::format("{}/{:016x}.{}", dir, impl->current.fs_hash, what)};
++                file << text;
++            };
++            write("exact.frag", impl->async_current_fs->Text());
++            write("general.frag", general.source->Text());
++        }
++    }
++    if (impl->check_draws % 500 == 0) {
++        LOG_INFO(Render_OpenGL,
++                 "GENERAL_FS check: {} draws of {} shaders compared ({} draws without a general "
++                 "one), {} pixels drawn, {} differ, {} by more than 3, {} shaders by more than 1; "
++                 "{:.0f} ms of drawing, {:.0f} with the general",
++                 impl->check_draws, impl->check_counts.size(), impl->check_without,
++                 impl->check_drawn, impl->check_differ, impl->check_beyond,
++                 impl->check_logged.size(), impl->check_ms[0], impl->check_ms[1]);
++    }
++}
++
+ bool ShaderProgramManager::SkipsDrawsWhenBusy() const {
+     return impl->async_mode == 3;
+ }
+ 
+ void ShaderProgramManager::BeginFrame() {
++    // (Whether or not anything is measured)
++    if (impl->async_mode != 0) {
++        const auto now = std::chrono::steady_clock::now();
++        if (now - impl->last_begin < std::chrono::milliseconds{40}) {
++            impl->PackSome();
++        }
++        impl->last_begin = now;
++    }
++    if (PeelGL::Metrics() && impl->async_mode == 2) [[unlikely]] {
++        impl->NoteFrame();
++    }
++    if (PeelGL::GeneralFs() && impl->async_mode == 2) {
++        impl->frame_count++;
++        impl->DropStandIns();
++    }
+     if (impl->async_mode == 3) {
+         impl->BeginFrame();
+     }
+@@ -2998,6 +4011,7 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+             }
+             const u64 hash = Common::ComputeHash64(image.binary.data(), image.binary.size());
+             const auto [owner, first] = by_content.try_emplace(hash, unique_identifier);
++            image.binary = Packed(image.binary);
+             bool identical = false;
+             if (!first) {
+                 const auto& previous = impl->program_binaries.at(owner->second);
+@@ -3028,6 +4042,7 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+         impl->program_cache.clear();
+         impl->program_erase_epoch++;
+         impl->program_binaries.clear();
++        impl->unpacked_binaries.clear();
+         impl->program_of_shaders.clear();
+         impl->programs_live = 0;
+         disk_cache.InvalidatePrecompiled();
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.h b/src/video_core/renderer_opengl/gl_shader_manager.h
+index 8f2f9fd..9735850 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.h
++++ b/src/video_core/renderer_opengl/gl_shader_manager.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <memory>
+ #include "common/vector_math.h"
+ #include "video_core/rasterizer_interface.h"
+@@ -78,6 +79,20 @@ public:
+     /// be left out once the wait of this frame is used up (anything else is always waited for)
+     [[nodiscard]] bool ApplyTo(OpenGLState& state, bool accurate_mul, bool may_skip = false);
+ 
++    /// PEEL_GL_GENERAL_FS=3: sets the stand-in if the draw is to be compared;
++    /// and the pixels before the draw, after it, and after it with the general program
++    bool GeneralProgramForCheck(OpenGLState& state);
++    void NoteGeneralCheck(const std::vector<u32>& before, const std::vector<u32>& exact,
++                          const std::vector<u32>& other, double exact_ms, double other_ms);
++
++    /// PEEL_GL_SHADER_AHEAD: called when a draw has to wait for a program nobody had asked for
++    /// (true), and again and again while it waits (false): the caller looks for the draws to
++    /// come and gives them to QueueAhead
++    void SetAhead(std::function<void(bool)> look);
++    /// Has the program of a draw to come compiled, if it is not there. The shaders in use stay.
++    void QueueAhead(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup,
++                    const Pica::Shader::UserConfig& user, bool accurate_mul, bool host_vertices);
++
+     /// With AZAHAR_GL_ASYNC_SHADERS=3: true (draws to screen-sized targets may be left out)
+     [[nodiscard]] bool SkipsDrawsWhenBusy() const;
+ 
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+index aba3ff5..786f85d 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "video_core/peel_gles.h"
+ #include <cstddef>
++#include <cstring>
+ #include "common/trace_markers.h"
+ #include "video_core/shader/generator/shader_uniforms.h"
+ #include "video_core/shader/generator/glsl_fs_shader_gen.h"
+@@ -182,9 +183,249 @@ layout (binding = 2, std140) uniform fs_data {
+ };
+ )";
+ 
++constexpr static std::string_view GeneralUniforms = R"(
++uniform highp uvec4 peel_general[14];
++#define PG_TEV(i) (peel_general[i])
++#define PG_TEV_COUNT (int(peel_general[6].x))
++#define PG_TEX (peel_general[6].y)
++#define PG_ALPHA_PASS (peel_general[6].z)
++#define PG_LIGHT_COUNT (int(peel_general[6].w))
++#define PG_FLAGS (peel_general[9].x)
++#define PG_LUT(i) (peel_general[10 + ((i) >> 1)])
++uvec2 PgLut(int i) { uvec4 v = peel_general[10 + (i >> 1)]; return (i & 1) == 0 ? v.xy : v.zw; }
++)";
++
++constexpr static std::string_view GeneralLightFunctions = R"(
++float PgInput(uint type, vec3 a, vec3 b) {
++    if (type < 3u) return type == 0u ? a.x : type == 1u ? a.y : a.z;
++    return type == 3u ? b.x : type == 4u ? b.y : b.z;
++}
++float PgLookup(uvec2 lut, int sampler_index, bool two_sided, vec3 a, vec3 b) {
++    float pos = PgInput((lut.x >> 2) & 7u, a, b);
++    bool unsigned_index = (lut.x & 2u) != 0u;
++    if (unsigned_index) pos = two_sided ? abs(pos) : max(pos, 0.0);
++    float scaled = pos * (unsigned_index ? 256.0 : 128.0);
++    float low = clamp(floor(scaled), unsigned_index ? 0.0 : -128.0, unsigned_index ? 255.0 : 127.0);
++    int index = int(low);
++    float delta = scaled - float(index);
++    if (index < 0) index += 256;
++    return uintBitsToFloat(lut.y) * LookupLightingLUT(sampler_index, index, delta);
++}
++)";
++
++constexpr static std::string_view GeneralLights = R"(
++for (int slot = 0; slot < PG_LIGHT_COUNT; slot++) {
++    uint bits = peel_general[7 + (slot >> 2)][slot & 3];
++    int num = int(bits & 7u);
++    bool two_sided_input = (bits & 0x10000u) != 0u;
++    bool fresnel = (bits & 0x20000u) != 0u;
++    if ((bits & 8u) != 0u) {
++        light_vector = PeelLight(num).position;
++        light_distance = PeelLight(num).position_length;
++    } else {
++        light_vector = PeelLight(num).position + view;
++        light_distance = length(light_vector);
++        light_vector = normalize(light_vector);
++    }
++    float attenuation = 1.0;
++    if ((bits & 0x20u) != 0u) {
++        float dist_coord = clamp(PeelLight(num).dist_atten_scale * light_distance + PeelLight(num).dist_atten_bias, 0.0, 1.0);
++        if (dist_coord >= PeelLight(num).dist_zero_from && !fresnel) continue;
++        attenuation = LookupLightingLUTUnsigned(16 + num, dist_coord);
++    }
++    spot_dir = PeelLight(num).spot_direction;
++    half_vector = normalize(view) + light_vector;
++    float ln = dot(light_vector, normal);
++    dot_product = (bits & 0x10u) != 0u ? abs(ln) : max(ln, 0.0);
++    if ((PG_FLAGS & 1u) != 0u) clamp_highlights = sign(dot_product);
++    if ((bits & 0x180u) != 0u) {
++        geo_factor = dot(half_vector, half_vector);
++        geo_factor = geo_factor == 0.0 ? 0.0 : min(dot_product / geo_factor, 1.0);
++    }
++    uint wanted = (PG_FLAGS >> 16) & 0x7Fu;
++    if ((bits & 0x40u) == 0u) wanted &= 0x7Bu;
++    if ((bits & 0x400u) != 0u) wanted &= 0x7Eu;
++    if ((bits & 0x800u) != 0u) wanted &= 0x0Du;
++    if (!fresnel) wanted &= 0x77u;
++    float dist_0 = 1.0, dist_1 = 1.0;
++    refl_value = vec3(1.0);
++    if (wanted != 0u) {
++    vec3 half_normal = normalize(half_vector);
++    float nh = dot(normal, half_normal);
++    vec3 in_a = vec3(nh, dot(normalize(view), half_normal), dot(normal, normalize(view)));
++    vec3 in_b = vec3(ln, dot(light_vector, spot_dir), 0.0);
++    if ((PG_FLAGS & 2u) != 0u) in_b.z = dot(half_normal - normal * nh, tangent);
++    for (int t = 0; (wanted >> t) != 0u; t++) {
++        if (((wanted >> t) & 1u) != 0u) {
++            int table = t < 2 ? t : t == 2 ? 8 + num : t == 3 ? 3 : 10 - t;
++            float value = PgLookup(PgLut(t), table, two_sided_input, in_a, in_b);
++            if (t < 2) {
++                if (t == 0) dist_0 = value;
++                else dist_1 = value;
++            } else if (t < 4) {
++                if (t == 2) {
++                    attenuation *= value;
++                } else {
++                    if ((PG_FLAGS & 4u) != 0u) diffuse_sum.a = value;
++                    if ((PG_FLAGS & 8u) != 0u) specular_sum.a = value;
++                }
++            } else {
++                if (t == 4) refl_value = vec3(value);
++                else if (t == 5) refl_value.g = value;
++                else refl_value.b = value;
++            }
++        }
++    }
++    }
++    vec3 specular = vec3(0.0);
++    if ((bits & 0x400u) == 0u) {
++        specular = PeelLight(num).specular_0 * dist_0;
++        if ((bits & 0x80u) != 0u) specular *= geo_factor;
++    }
++    if ((bits & 0x800u) == 0u) {
++        vec3 reflected = PeelLight(num).specular_1 * dist_1 * refl_value;
++        if ((bits & 0x100u) != 0u) reflected *= geo_factor;
++        specular += reflected;
++    }
++    bool shadowed = (bits & 0x200u) != 0u;
++    vec3 lit = (bits & 0x1000u) != 0u ? vec3(0.0) : PeelLight(num).diffuse * dot_product;
++    if (shadowed && (PG_FLAGS & 16u) != 0u) lit *= shadow.rgb;
++    diffuse_sum.rgb += (lit + PeelLight(num).ambient) * attenuation;
++    specular *= clamp_highlights * attenuation;
++    if (shadowed && (PG_FLAGS & 32u) != 0u) specular *= shadow.rgb;
++    specular_sum.rgb += specular;
++}
++)";
++
++constexpr static std::string_view GeneralCombinerFunctions = R"(
++vec4 pg_primary, pg_light_p, pg_light_s, pg_tex0, pg_tex1, pg_tex2, pg_tex3, pg_buffer, pg_constant, pg_previous;
++vec4 pg_source;
++void PgFetch(uint k) {
++    if (k == 15u) {
++        pg_source = pg_previous;
++    } else if (k == 3u) {
++        pg_source = pg_tex0;
++    } else if (k < 3u) {
++        if (k == 0u) pg_source = pg_primary;
++        else if (k == 1u) pg_source = pg_light_p;
++        else pg_source = pg_light_s;
++    } else if (k < 7u) {
++        if (k == 4u) pg_source = pg_tex1;
++        else if (k == 5u) pg_source = pg_tex2;
++        else pg_source = pg_tex3;
++    } else {
++        if (k == 14u) pg_source = pg_constant;
++        else pg_source = pg_buffer;
++    }
++}
++)";
++
++constexpr static std::string_view GeneralCombiners = R"(
++pg_primary = rounded_primary_color;
++pg_light_p = primary_fragment_color;
++pg_light_s = secondary_fragment_color;
++pg_tex0 = pg_tex1 = pg_tex2 = pg_tex3 = vec4(0.0);
++if ((PG_TEX & 1u) != 0u) pg_tex0 = sampleTexUnit0();
++if ((PG_TEX & 2u) != 0u) pg_tex1 = sampleTexUnit1();
++if ((PG_TEX & 4u) != 0u) pg_tex2 = sampleTexUnit2();
++if ((PG_TEX & 8u) != 0u) pg_tex3 = sampleTexUnit3();
++for (int i = 0; i < PG_TEV_COUNT; i++) {
++    uvec4 stage = PG_TEV(i);
++    pg_previous = combiner_output;
++    pg_buffer = combiner_buffer;
++    combiner_buffer = next_combiner_buffer;
++    if ((stage.w & 0x1000000u) == 0u) {
++        pg_constant = PeelConstColor(i);
++        uint s = stage.x;
++        uint m = stage.y;
++        uint op = stage.z & 15u;
++        uint alpha_op = (stage.z >> 16) & 15u;
++        vec4 a, b, c;
++        a = b = c = vec4(0.0);
++        for (uint j = 0u; j < ((stage.w >> 8) & 3u); j++) {
++            uint k = s >> (j * 4u);
++            uint cm = (m >> (j * 4u)) & 15u;
++            uint am = (m >> (j * 4u + 12u)) & 7u;
++            PgFetch(k & 15u);
++            vec4 v = pg_source;
++            if (cm > 1u) {
++                if (cm < 4u) v.rgb = pg_source.aaa;
++                else if (cm < 6u) v.rgb = pg_source.rrr;
++                else if (cm < 10u) v.rgb = pg_source.ggg;
++                else v.rgb = pg_source.bbb;
++            }
++            if (((k ^ (k >> 16)) & 15u) != 0u) {
++                PgFetch((k >> 16) & 15u);
++                v.a = pg_source.a;
++            }
++            if (am > 1u) {
++                if (am < 4u) v.a = pg_source.r;
++                else if (am < 6u) v.a = pg_source.g;
++                else v.a = pg_source.b;
++            }
++            if (((cm | am) & 1u) != 0u) v = abs(vec4(vec3(float(cm & 1u)), float(am & 1u)) - v);
++            if (j == 0u) a = v;
++            else if (j == 1u) b = v;
++            else c = v;
++        }
++        vec3 color_r = a.rgb;
++        if (op != 0u) {
++            if (op == 1u) {
++                color_r *= b.rgb;
++            } else if (op < 4u) {
++                color_r += b.rgb;
++                if (op == 3u) color_r -= vec3(0.5);
++            } else if (op < 8u) {
++                if (op == 4u) color_r = mix(b.rgb, color_r, c.rgb);
++                else if (op == 5u) color_r -= b.rgb;
++                else color_r = vec3(dot(color_r - vec3(0.5), b.rgb - vec3(0.5)) * 4.0);
++            } else {
++                if (op == 8u) color_r = fma(color_r, b.rgb, c.rgb);
++                else color_r = min(color_r + b.rgb, vec3(1.0)) * c.rgb;
++            }
++        }
++        float alpha_r = a.a;
++        if (op == 7u) {
++            alpha_r = color_r.r;
++        } else if (alpha_op != 0u) {
++            if (alpha_op == 1u) {
++                alpha_r *= b.a;
++            } else if (alpha_op < 4u) {
++                alpha_r += b.a;
++                if (alpha_op == 3u) alpha_r -= 0.5;
++            } else if (alpha_op < 8u) {
++                if (alpha_op == 4u) alpha_r = mix(b.a, alpha_r, c.a);
++                else alpha_r -= b.a;
++            } else {
++                if (alpha_op == 8u) alpha_r = fma(alpha_r, b.a, c.a);
++                else alpha_r = min(alpha_r + b.a, 1.0) * c.a;
++            }
++        }
++        if (op != 0u || (s & 15u) != 15u || (m & 1u) != 0u) color_r = byteround(clamp(color_r, vec3(0.0), vec3(1.0)));
++        if (alpha_op != 0u || (s & 0xF0000u) != 0xF0000u || (m & 0x1000u) != 0u) alpha_r = byteround(clamp(alpha_r, 0.0, 1.0));
++        combiner_output = vec4(color_r, alpha_r);
++        if ((stage.w & 0x30003u) != 0u) {
++            float scale = float(1u << (stage.w & 3u));
++            float alpha_scale = float(1u << ((stage.w >> 16) & 3u));
++            combiner_output = clamp(combiner_output * vec4(scale, scale, scale, alpha_scale), vec4(0.0), vec4(1.0));
++        }
++    }
++    if ((stage.w & 0x2000000u) != 0u) next_combiner_buffer.rgb = combiner_output.rgb;
++    if ((stage.w & 0x4000000u) != 0u) next_combiner_buffer.a = combiner_output.a;
++}
++)";
++
++constexpr static std::string_view GeneralAlphaTest = R"(
++if (PG_ALPHA_PASS != 7u) {
++    int tested = int(combiner_output.a * 255.0);
++    uint order = tested < alphatest_ref ? 1u : tested == alphatest_ref ? 2u : 4u;
++    if ((PG_ALPHA_PASS & order) == 0u) discard;
++}
++)";
++
+ FragmentModule::FragmentModule(const FSConfig& config_, const UserConfig& user_,
+-                               const Profile& profile_)
+-    : config{config_}, user{user_}, profile{profile_} {
++                               const Profile& profile_, bool general_)
++    : config{config_}, user{user_}, profile{profile_}, general{general_} {
+     config.ApplyProfile(profile_);
+     out.reserve(RESERVE_SIZE);
+     DefineExtensions();
+@@ -208,6 +449,13 @@ FragmentModule::FragmentModule(const FSConfig& config_, const UserConfig& user_,
+     DefineShadowHelpers();
+     DefineLightingHelpers();
+     DefineProcTexSampler();
++    if (general) {
++        out += GeneralUniforms;
++        if (config.lighting.enable) {
++            out += GeneralLightFunctions;
++        }
++        out += GeneralCombinerFunctions;
++    }
+     for (u32 i = 0; i < 4; i++) {
+         DefineTexUnitSampler(i);
+     }
+@@ -262,13 +510,18 @@ std::string FragmentModule::Generate() {
+                        "{0}float alpha_results_3 = 0.0;\n",
+                        half);
+ 
++    if (general) {
++        WriteGeneralCombiners();
++    }
+     // Write shader source to emulate PICA TEV stages
+-    for (u32 index = 0; index < config.texture.tev_stages.size(); index++) {
++    for (u32 index = 0; !general && index < config.texture.tev_stages.size(); index++) {
+         WriteTevStage(index);
+     }
+ 
+     // Append the alpha test condition
+-    WriteAlphaTestCondition(config.framebuffer.alpha_test_func);
++    if (!general) {
++        WriteAlphaTestCondition(config.framebuffer.alpha_test_func);
++    }
+ 
+     // Emulate the fog
+     switch (config.texture.fog_mode) {
+@@ -292,7 +545,7 @@ std::string FragmentModule::Generate() {
+         // Round the final fragment color to maintain the PICA's 8 bits of precision
+         // (Profile::gl_tev_reround_skip: not again when the last stage left it rounded and
+         // nothing changed it since, as fog would)
+-        const bool already_rounded = profile.gl_tev_reround_skip &&
++        const bool already_rounded = !general && profile.gl_tev_reround_skip &&
+                                      config.texture.fog_mode != TexturingRegs::FogMode::Fog &&
+                                      output_is_byte[0] && output_is_byte[1] &&
+                                      output_is_byte[2] && output_is_byte[3];
+@@ -782,6 +1035,13 @@ void FragmentModule::WriteLighting() {
+         }
+     };
+ 
++    if (general) {
++        out += GeneralLights;
++        if (lighting.enable_shadow) {
++            out += "if ((PG_FLAGS & 64u) != 0u) diffuse_sum.a *= shadow.a;\n"
++                   "if ((PG_FLAGS & 128u) != 0u) specular_sum.a *= shadow.a;\n";
++        }
++    }
+     // Write the code to emulate each enabled light
+     for (u32 light_index = 0; light_index < lighting.src_num; ++light_index) {
+         const auto& light_config = lighting.lights[light_index];
+@@ -2042,7 +2302,9 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+     case 0:
+         switch (config.texture.texture0_type) {
+         case TexturingRegs::TextureConfig::Texture2D:
+-            if (config.texture.single_level & 1u) {
++            if (general) {
++                out += fmt::format("if ((PG_TEX & 16u) != 0u) return textureLod(tex0, texcoord0, 0.0);\n{}", config.texture.hardware_lod ? "return texture(tex0, texcoord0, tex_lod_bias[0]);" : "return textureLod(tex0, texcoord0, getLod(texcoord0 * vec2(textureSize(tex0, 0))) + tex_lod_bias[0]);");
++            } else if (config.texture.single_level & 1u) {
+                 out += "return textureLod(tex0, texcoord0, 0.0);";
+             } else if (config.texture.hardware_lod) {
+                 out += "return texture(tex0, texcoord0, tex_lod_bias[0]);";
+@@ -2073,7 +2335,9 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+         }
+         break;
+     case 1:
+-        if (config.texture.single_level & 2u) {
++        if (general) {
++            out += fmt::format("if ((PG_TEX & 32u) != 0u) return textureLod(tex1, texcoord1, 0.0);\n{}", config.texture.hardware_lod ? "return texture(tex1, texcoord1, tex_lod_bias[1]);" : "return textureLod(tex1, texcoord1, getLod(texcoord1 * vec2(textureSize(tex1, 0))) + tex_lod_bias[1]);");
++        } else if (config.texture.single_level & 2u) {
+             out += "return textureLod(tex1, texcoord1, 0.0);";
+         } else if (config.texture.hardware_lod) {
+             out += "return texture(tex1, texcoord1, tex_lod_bias[1]);";
+@@ -2084,7 +2348,14 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+         break;
+     case 2: {
+         const char* texcoord = config.texture.texture2_use_coord1 ? "texcoord1" : "texcoord2";
+-        if (config.texture.single_level & 4u) {
++        if (general) {
++            out += fmt::format("vec2 uv = (PG_TEX & 128u) != 0u ? texcoord1 : texcoord2;\n"
++                               "if ((PG_TEX & 64u) != 0u) return textureLod(tex2, uv, 0.0);\n{}",
++                               config.texture.hardware_lod
++                                   ? "return texture(tex2, uv, tex_lod_bias[2]);"
++                                   : "return textureLod(tex2, uv, getLod(uv * "
++                                     "vec2(textureSize(tex2, 0))) + tex_lod_bias[2]);");
++        } else if (config.texture.single_level & 4u) {
+             out += fmt::format("return textureLod(tex2, {}, 0.0);", texcoord);
+         } else if (config.texture.hardware_lod) {
+             out += fmt::format("return texture(tex2, {}, tex_lod_bias[2]);", texcoord);
+@@ -2113,7 +2384,260 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+ std::string GenerateFragmentShader(const FSConfig& config, const UserConfig& user,
+                                    const Profile& profile) {
+     FragmentModule module{config, user, profile};
++    std::string code = module.Generate();
++    if (!profile.is_vulkan && PeelGL::GeneralFs()) {
++        // A unit nothing reads: the same text whatever its texture is
++        for (u32 unit = 0; unit < 3; unit++) {
++            const std::string name = fmt::format("sampleTexUnit{}()", unit);
++            const std::size_t head = code.find("vec4 " + name + " {\n");
++            if (head == std::string::npos) {
++                continue;
++            }
++            const std::size_t body = head + 5 + name.size() + 3;
++            const std::size_t end = code.find("\n}", body);
++            if (end != std::string::npos && code.find(name, end) == std::string::npos) {
++                code.replace(body, end - body, "return vec4(0.0);");
++            }
++        }
++    }
++    return code;
++}
++
++std::optional<std::pair<FSConfig, GeneralFsValues>> GeneralizeFSConfig(const FSConfig& config_,
++                                                                       const UserConfig& user,
++                                                                       const Profile& profile) {
++    using Stage = TexturingRegs::TevStageConfig;
++    using Source = Stage::Source;
++    using Operation = Stage::Operation;
++    FSConfig config = config_;
++    config.ApplyProfile(profile);
++    auto& framebuffer = config.framebuffer;
++    auto& texture = config.texture;
++    auto& lighting = config.lighting;
++    if (user.raw != 0 || profile.is_vulkan || profile.gl_half_combiners ||
++        !profile.gl_direct_fs_uniforms || !profile.gl_light_bounds ||
++        !profile.has_custom_border_color || framebuffer.color_unused ||
++        framebuffer.shadow_rendering || texture.fog_mode == TexturingRegs::FogMode::Gas ||
++        framebuffer.alpha_test_func == FramebufferRegs::CompareFunc::Never ||
++        (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyStageRounding) != 0) {
++        return std::nullopt;
++    }
++    GeneralFsValues values{};
++
++    // The combiner stages
++    u32 stage_count = 0;
++    u32 units = 0;
++    for (u32 i = 0; i < 6; i++) {
++        const Stage stage = texture.tev_stages[i];
++        const bool updates_rgb = config.TevStageUpdatesCombinerBufferColor(i);
++        const bool updates_a = config.TevStageUpdatesCombinerBufferAlpha(i);
++        u32* const out = &values[i * 4];
++        out[3] = (updates_rgb ? 0x2000000u : 0u) | (updates_a ? 0x4000000u : 0u);
++        if (IsPassThroughTevStage(stage)) {
++            out[3] |= 0x1000000u;
++            continue;
++        }
++        stage_count = i + 1;
++        const bool dot3_rgba = stage.color_op == Operation::Dot3_RGBA;
++        const auto operands = [](Operation op) -> u32 {
++            switch (op) {
++            case Operation::Replace:
++                return 1;
++            case Operation::Lerp:
++            case Operation::MultiplyThenAdd:
++            case Operation::AddThenMultiply:
++                return 3;
++            default:
++                return 2;
++            }
++        };
++        std::array<Source, 6> sources{stage.color_source1, stage.color_source2,
++                                      stage.color_source3, stage.alpha_source1,
++                                      stage.alpha_source2, stage.alpha_source3};
++        if (static_cast<u32>(stage.color_op.Value()) > 9 ||
++            (!dot3_rgba && (static_cast<u32>(stage.alpha_op.Value()) > 9 ||
++                            stage.alpha_op == Operation::Dot3_RGB ||
++                            stage.alpha_op == Operation::Dot3_RGBA))) {
++            return std::nullopt;
++        }
++        for (u32 j = 0; j < 6; j++) {
++            if (j >= 3 && dot3_rgba) {
++                sources[j] = Source::PrimaryColor;
++                continue;
++            }
++            if (i == 0 && sources[j] == Source::Previous) {
++                sources[j] = sources[j < 3 ? 2 : 5];
++            }
++            const u32 source = static_cast<u32>(sources[j]);
++            if (source > 6 && source < 13) {
++                return std::nullopt;
++            }
++            if (j % 3 < operands(j < 3 ? stage.color_op.Value() : stage.alpha_op.Value()) &&
++                source >= 3 && source <= 6) {
++                units |= 1u << (source - 3);
++            }
++        }
++        for (const u32 modifier : {static_cast<u32>(stage.color_modifier1.Value()),
++                                   static_cast<u32>(stage.color_modifier2.Value()),
++                                   static_cast<u32>(stage.color_modifier3.Value())}) {
++            if (modifier >= 6 && (modifier & 2) != 0) {
++                return std::nullopt;
++            }
++        }
++        const auto at = [&](u32 j, u32 shift) { return static_cast<u32>(sources[j]) << shift; };
++        out[0] = at(0, 0) | at(1, 4) | at(2, 8) | at(3, 16) | at(4, 20) | at(5, 24);
++        out[1] = stage.modifiers_raw;
++        out[2] = stage.ops_raw;
++        const u32 color_operands = operands(stage.color_op.Value());
++        const u32 alpha_operands = dot3_rgba ? 1 : operands(stage.alpha_op.Value());
++        out[3] |= std::max(color_operands, alpha_operands) << 8;
++        out[3] |= (stage.color_scale < 3 ? stage.color_scale.Value() : 0u) |
++                  (stage.alpha_scale < 3 ? stage.alpha_scale.Value() : 0u) << 16;
++    }
++    values[6 * 4 + 0] = stage_count;
++    if (texture.texture0_type == TextureType::Disabled) {
++        units &= ~1u;
++        // (Unless the lighting reads it by itself)
++        if (!lighting.enable ||
++            !((lighting.bump_mode != LightingRegs::LightingBumpMode::None &&
++               lighting.bump_selector == 0) ||
++              (lighting.enable_shadow && lighting.shadow_selector == 0))) {
++            texture.texture0_type.Assign(TextureType::Texture2D);
++        }
++    }
++    values[6 * 4 + 1] = units | texture.single_level << 4 | texture.texture2_use_coord1 << 7;
++    // (bit 0: passes if less than the reference, 1: if equal, 2: if greater)
++    constexpr std::array<u32, 8> ALPHA_PASS{0, 7, 2, 5, 1, 3, 4, 6};
++    values[6 * 4 + 2] = ALPHA_PASS[static_cast<u32>(framebuffer.alpha_test_func.Value()) & 7];
++    u32 flags = 0;
++    u32 lut_mask = 0;
++    if (texture.fog_mode == TexturingRegs::FogMode::Fog) {
++        flags |= 0x100u | (texture.fog_flip ? 0x200u : 0u);
++    }
++
++    // The lights
++    if (lighting.enable) {
++        const auto supported = [&](LightingRegs::LightingSampler sampler) {
++            return LightingRegs::IsLightingSamplerSupported(lighting.config, sampler);
++        };
++        using Sampler = LightingRegs::LightingSampler;
++        const std::array<std::pair<const LutConfig*, Sampler>, 7> luts{{
++            {&lighting.lut_d0, Sampler::Distribution0},
++            {&lighting.lut_d1, Sampler::Distribution1},
++            {&lighting.lut_sp, Sampler::SpotlightAttenuation},
++            {&lighting.lut_fr, Sampler::Fresnel},
++            {&lighting.lut_rr, Sampler::ReflectRed},
++            {&lighting.lut_rg, Sampler::ReflectGreen},
++            {&lighting.lut_rb, Sampler::ReflectBlue},
++        }};
++        for (u32 i = 0; i < luts.size(); i++) {
++            const auto& [lut, sampler] = luts[i];
++            // (The spot light's is used wherever a light asks for it)
++            if ((!lut->enable && i != 2) || !supported(sampler)) {
++                continue;
++            }
++            if (static_cast<u32>(lut->type.Value()) > 5) {
++                return std::nullopt;
++            }
++            values[10 * 4 + i * 2] = 1u | (lut->abs_input ? 2u : 0u) |
++                                     static_cast<u32>(lut->type.Value()) << 2;
++            values[10 * 4 + i * 2 + 1] = lut->scale_bits;
++            lut_mask |= 1u << i;
++        }
++        flags |= lut_mask << 16;
++        const u32 count = lighting.src_num;
++        if (count > 8) {
++            return std::nullopt;
++        }
++        values[6 * 4 + 3] = count;
++        const bool alpha = lighting.enable_primary_alpha || lighting.enable_secondary_alpha;
++        for (u32 i = 0; i < count; i++) {
++            const auto& light = lighting.lights[i];
++            u32 bits = light.raw;
++            if (!supported(Sampler::SpotlightAttenuation)) {
++                bits &= ~0x40u;
++            }
++            if (lighting.lights[light.num].two_sided_diffuse) {
++                bits |= 0x10000u;
++            }
++            if (i + 1 == count && (values[10 * 4 + 3 * 2] & 1u) != 0 && alpha) {
++                bits |= 0x20000u;
++            }
++            values[7 * 4 + i] = bits;
++        }
++        flags |= (lighting.clamp_highlights ? 1u : 0u) |
++                 (lighting.config == LightingRegs::LightingConfig::Config7 ? 2u : 0u) |
++                 (lighting.enable_primary_alpha ? 4u : 0u) |
++                 (lighting.enable_secondary_alpha ? 8u : 0u) |
++                 (lighting.shadow_primary ? 16u : 0u) | (lighting.shadow_secondary ? 32u : 0u) |
++                 (lighting.shadow_alpha && lighting.enable_primary_alpha ? 64u : 0u) |
++                 (lighting.shadow_alpha && lighting.enable_secondary_alpha ? 128u : 0u);
++    }
++    values[9 * 4] = flags;
++
++    // What stays in the shader
++    const LightConfig lights = lighting;
++    std::memset(static_cast<void*>(&lighting), 0, sizeof(lighting));
++    if (lights.enable) {
++        lighting.enable.Assign(1);
++        lighting.bump_mode.Assign(lights.bump_mode);
++        if (lights.bump_mode != LightingRegs::LightingBumpMode::None) {
++            lighting.bump_selector.Assign(lights.bump_selector);
++            lighting.bump_renorm.Assign(lights.bump_renorm);
++        }
++        lighting.enable_shadow.Assign(lights.enable_shadow);
++        lighting.shadow_invert.Assign(lights.shadow_invert);
++        lighting.shadow_selector.Assign(lights.shadow_selector);
++    }
++    // A shader that may discard keeps the GPU from passing over what is hidden: one of its own for
++    // the draws that have an alpha test (NotEqual stands for all of them)
++    if (framebuffer.alpha_test_func != FramebufferRegs::CompareFunc::Always) {
++        framebuffer.alpha_test_func.Assign(FramebufferRegs::CompareFunc::NotEqual);
++    }
++    if (!framebuffer.requested_rgb_blend.RequiresMinMaxEmulation() &&
++        !framebuffer.requested_alpha_blend.RequiresMinMaxEmulation()) {
++        framebuffer.requested_rgb_blend = {};
++        framebuffer.requested_alpha_blend = {};
++        if (framebuffer.logic_op == FramebufferRegs::LogicOp::Copy) {
++            framebuffer.alphablend_enable.Assign(0);
++            framebuffer.requested_logic_op = FramebufferRegs::LogicOp::Copy;
++        }
++    }
++    texture.tev_stages = {};
++    texture.combiner_buffer_input.Assign(0);
++    texture.fog_mode.Assign(TexturingRegs::FogMode::None);
++    texture.fog_flip.Assign(0);
++    texture.single_level.Assign(0);
++    texture.texture2_use_coord1.Assign(0);
++    if (texture.texture0_type != TextureType::Shadow2D &&
++        texture.texture0_type != TextureType::ShadowCube) {
++        texture.shadow_texture_orthographic.Assign(0);
++    }
++    texture.requested_wrap = {};
++    return std::pair{config, values};
++}
++
++std::string GenerateGeneralFragmentShader(const FSConfig& config, const UserConfig& user,
++                                          const Profile& profile) {
++    FragmentModule module{config, user, profile, true};
+     return module.Generate();
+ }
+ 
++void FragmentModule::WriteGeneralCombiners() {
++    out += GeneralCombiners;
++    if (config.framebuffer.alpha_test_func != FramebufferRegs::CompareFunc::Always) {
++        out += GeneralAlphaTest;
++    }
++    out += "if ((PG_FLAGS & 0x100u) != 0u) {\n"
++           "float fog_index = ((PG_FLAGS & 0x200u) != 0u ? 1.0 - depth : depth) * 128.0;\n"
++           "float fog_i = clamp(floor(fog_index), 0.0, 127.0);\n"
++           "float fog_f = fog_index - fog_i;\n"
++           "vec2 fog_lut_entry = texelFetch(texture_buffer_lut_lf, int(fog_i) + "
++           "fog_lut_offset).rg;\n"
++           "float fog_factor = fog_lut_entry.r + fog_lut_entry.g * fog_f;\n"
++           "fog_factor = clamp(fog_factor, 0.0, 1.0);\n"
++           "combiner_output.rgb = mix(fog_color.rgb, combiner_output.rgb, fog_factor);\n"
++           "}\n";
++}
++
+ } // namespace Pica::Shader::Generator::GLSL
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.h b/src/video_core/shader/generator/glsl_fs_shader_gen.h
+index bb86b57..c96a29f 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.h
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.h
+@@ -5,6 +5,8 @@
+ #pragma once
+ 
+ #include <array>
++#include <optional>
++#include <utility>
+ 
+ #include "video_core/shader/generator/pica_fs_config.h"
+ 
+@@ -15,9 +17,23 @@ namespace Pica::Shader::Generator::GLSL {
+ /// A superset is always safe; the source itself does not depend on it.
+ std::array<u64, 2> DirectFSUniformReads(const FSConfig& config);
+ 
++/// What a general fragment shader needs to know of a configuration (its peel_general uniforms)
++using GeneralFsValues = std::array<u32, 14 * 4>;
++
++/// The configuration whose general shader can draw `config`, and the values that make it do so.
++/// Nothing if there is none: the shader generated for `config` itself is needed then.
++std::optional<std::pair<FSConfig, GeneralFsValues>> GeneralizeFSConfig(const FSConfig& config,
++                                                                       const UserConfig& user,
++                                                                       const Profile& profile);
++
++/// The general shader of a configuration returned by GeneralizeFSConfig
++std::string GenerateGeneralFragmentShader(const FSConfig& config, const UserConfig& user,
++                                          const Profile& profile);
++
+ class FragmentModule {
+ public:
+-    explicit FragmentModule(const FSConfig& config, const UserConfig& user, const Profile& profile);
++    explicit FragmentModule(const FSConfig& config, const UserConfig& user, const Profile& profile,
++                            bool general = false);
+     ~FragmentModule();
+ 
+     /// Emits GLSL source corresponding to the provided pica fragment configuration
+@@ -71,6 +87,9 @@ private:
+     /// Writes the code to emulate the specified TEV stage
+     void WriteTevStage(u32 index);
+ 
++    /// GenerateGeneralFragmentShader: all stages, the alpha test and the fog, by the uniforms
++    void WriteGeneralCombiners();
++
+     void AppendProcTexShiftOffset(std::string_view v, Pica::TexturingRegs::ProcTexShift mode,
+                                   Pica::TexturingRegs::ProcTexClamp clamp_mode);
+ 
+@@ -93,6 +112,7 @@ private:
+     FSConfig config;
+     const UserConfig& user;
+     const Profile& profile;
++    const bool general;
+     std::string out;
+     bool use_blend_fallback{};
+     bool use_fragment_shader_interlock{};

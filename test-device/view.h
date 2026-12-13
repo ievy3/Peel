@@ -1,5 +1,7 @@
 #pragma once
 #include <chrono>
+#include "play-card/card.h"
+#include "play-card/marks.h"
 constexpr uint32_t gold = 0xffa334, paper = 0xf9f5ec, muted = 0xb5b4bd, ink = 0x121215;
 
 struct View {
@@ -85,8 +87,33 @@ struct View {
         s.baseline=px(y);
         s.color=color; s.bg=bg; s.offset=-1;
     }
+    PeelMotion motion{};
+    void mark(int screen,int x,int y,int side,int kind,uint32_t color) {
+        if (px(x)<0 || px(y)<0 || px(x)+px(side)>w || px(y)+px(side)>h) return;
+        peel_mark(panels[screen].data()+px(y)*w+px(x),w,px(side),kind,color);
+    }
+    void labMotion(int64_t now,banana::Damage* dirty=nullptr) {
+        if (!motion.initialized) return;
+        auto cursor=[&](int a,int b,int offset,int width,int height,bool vertical) {
+            if (dirty && a==b) return;
+            int pos=peel_position(a,b,now-motion.start);
+            int lo=std::min(a,b), hi=std::max(a,b);
+            int x=vertical?offset:lo,y=vertical?lo:offset;
+            int right=px(vertical?offset:hi)+px(width),bottom=px(vertical?hi:offset)+px(height);
+            if (dirty) {
+                for (int j=px(y);j<bottom;++j)
+                    std::fill(panels[1].begin()+j*w+px(x),panels[1].begin()+j*w+right,ink);
+                dirty->add(banana::Damage{px(x),px(y),right,bottom});
+            }
+            box(1,vertical?offset:pos,vertical?pos:offset,width,height,2,gold);
+        };
+        if (motion.toX>0) cursor(motion.fromX,motion.toX,60,48,3,false);
+        cursor(motion.fromY,motion.toY,9,4,23,true);
+        if (peel_moving(&motion,now)) nextTick=now+17;
+    }
     void animate(int64_t now,banana::Damage damage[2]) {
         nextTick=0;
+        labMotion(now,&damage[1]);
         for(int i=0;i<2;++i) {
             auto& s=strips[i];
             if(s.overflow<=0) continue;
@@ -105,6 +132,7 @@ struct View {
         }
     }
     void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty) {
+        if (motion.toX>0) motion={};
         resetTitles(-1);
         using peel::Text;
         auto tr = [&](Text t) { return t.get(words.lang); };
@@ -140,7 +168,9 @@ struct View {
             tr({"Graphics","그래픽","图形","圖形"}),tr({"System","시스템","系统","系統"}),tr({"Controls","입력","输入","輸入"}),
             tr({"Graphics & mods","그래픽 및 모드","画面与模组","畫面與模組"})};
         const int group=prefs.section(), first=prefs.first(group);
-        label(1, sections[group], 24, 18, 20, gold, 181);
+        static constexpr int symbols[]={MARK_SLIDERS,MARK_SPARK,MARK_LIST,MARK_PLAY,MARK_CUBE};
+        mark(1,21,20,20,symbols[group],gold);
+        label(1,sections[group],50,18,17,gold,155);
         box(1,208,9,182,44,12,0x292a33);
         arrow(222,23,14,false,gold); arrow(363,23,14,true,gold);
         textAt(1,"L   "+std::to_string(group+1)+" / 5   R",239,20,15,paper,120,1);
@@ -164,9 +194,12 @@ struct View {
             arrow(580, y+17, 16, true, active ? ink : gold);
             textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
         }
-        textAt(1,tr({"B  Back","B  뒤로","B  返回","B  返回"}),26,438,17,paper,161);
-        textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,438,17,muted,308,1);
-        textAt(1,tr({"X  Reset","X  초기화","X  重置","X  重設"}),455,438,17,paper,159,2);
+        cardButton(22,424,143,46,"B",tr({"Back","뒤로","返回","返回"}));
+        textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
+        cardButton(475,424,143,46,"X",tr({"Reset","초기화","重置","重設"}));
+        auto now=ticks();
+        peel_aim(&motion,0,80+60*(prefs.row-first),now);
+        labMotion(now);
     }
 
 
@@ -282,6 +315,8 @@ struct View {
         key(352,391,266,65,valid?tr({"START   Show results","START   결과 보기","START   查看结果","START   查看結果"}):
             tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),valid);
     }
+    #include "play-card/library-card.h"
+
     void render(const Labels& words, const Item& probe, const Catalog& m) {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
         const char* tabs[]={tr({"All games","전체 게임","全部游戏","全部遊戲"}),
@@ -290,6 +325,8 @@ struct View {
         const int start=m.cursor/Catalog::page*Catalog::page;
         constexpr uint32_t card=0x24252d,ca=0x30313a;
         for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ink);
+        if (!m.lab.open || !m.cardOpen || m.empty()) motion={};
+        if (m.cardOpen && !m.empty()) { playCard(words,m); return; }
         resetTitles(m.searching?-1:m.index());
         header(int(m.games.size()));
         auto heading=string(tabs[m.tab]);
@@ -364,7 +401,11 @@ struct View {
         for(auto& c:type) c=char(std::toupper((unsigned char)c));
         auto origin=m.empty()?words.bundled:game.source.substr(0,4);
         title(1,game.title,151,107,23,352,paper,card);
-        textAt(1,origin+"   /   "+type,152,144,15,gold,353);
+        textAt(1,origin+"   /   "+type,152,144,15,gold,160);
+        if (!m.empty()) {
+            box(1,317,138,182,32,10,0x493322);
+            textAt(1,tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,144,15,gold,182,1);
+        }
         auto folder=m.empty()?string("Peel 3DS"):(fs::path("roms/3ds")/fs::path(game.source.substr(9)).parent_path()).string();
         textAt(1,folder,152,174,14,muted,355);
         if(!m.empty()) {

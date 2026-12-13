@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Compile the selection block from the patched game frontend against two tiny native fixtures.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cp -R "$1/front" "$tmp/"
+cd "$tmp"
+patch --fuzz=0 -s -p1 -d front < "$here/front.patch"
+echo 'unsigned peel_dynamic_status(void) { return 42; }' | cc -x c - -fPIC -shared -o dynamic.so
+echo 'unsigned fixed(void) { return 0; }' | cc -x c - -fPIC -shared -o fixed.so
+cat >check.c <<'C'
+#include <assert.h>
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    assert(argc == 4);
+    unsigned (*scale_status)(void) = NULL;
+    struct { int scale_mode; } meter = {atoi(argv[2])};
+C
+sed -n '/setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode/,/core=dlopen(argv\[1\], RTLD_NOW);/{p; /core=dlopen(argv\[1\], RTLD_NOW);/{n;p;}}' front/peel.c >> check.c
+cat >>check.c <<'C'
+    assert(core && meter.scale_mode == atoi(argv[3]));
+    assert(!strcmp(getenv("PEEL_DYNAMIC_SCALE"),argv[3]));
+    if (meter.scale_mode) assert(scale_status && scale_status() == 42);
+    else assert(!scale_status && dlsym(core,"fixed"));
+    dlclose(core);
+}
+C
+cc -Wall -Werror check.c -ldl -o check
+export PEEL_DYNAMIC_CORE=./dynamic.so
+for mode in 0 1 2; do ./check ./fixed.so "$mode" "$mode"; done
+PEEL_DYNAMIC_CORE=./missing.so ./check ./fixed.so 1 0
+PEEL_DYNAMIC_CORE=./fixed.so ./check ./fixed.so 2 0
+echo 'PASS fixed, bottom, dual, missing dynamic file and missing status symbol'

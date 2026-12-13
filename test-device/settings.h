@@ -29,7 +29,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,26> options{{
+inline const array<Setting,25> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -42,8 +42,6 @@ inline const array<Setting,26> options{{
      {off,Choice("sgsr1","SGSR 1"),Choice("sgsr1_edge","SGSR 1 Edge")}, 0},
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
-    {"peel_framegen", {"Frame generation","프레임 생성","帧生成","影格生成"},
-     {"Adds intermediate frames on the top screen for 30 fps games.","30 FPS 게임의 위 화면에 중간 프레임을 추가합니다.","为 30 FPS 游戏的上屏添加中间帧。","為 30 FPS 遊戲的上螢幕新增中間影格。"}, {off,on}, 0},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
      {"Shows frame rate and speed. F + Y toggles it in game.","게임 속도와 FPS를 표시합니다. 게임 중에는 F + Y로 바꿉니다.","显示速度和帧率。游戏中按 F + Y 切换。","顯示速度和幀率。遊戲中按 F + Y 切換。"}, {off,on}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
@@ -103,7 +101,7 @@ inline const array<Setting,26> options{{
      {"Select a mod profile for this title. X turns mods off.","이 게임의 모드 프로필을 선택합니다. X로 모드를 끕니다.","选择此游戏的模组。按 X 关闭。","選擇此遊戲的模組。按 X 關閉。"}, {off},0},
 }};
 
-inline constexpr int sections[]={0,6,12,17,20,26};
+inline constexpr int sections[]={0,5,11,16,19,25};
 inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+5;
 inline constexpr int interfaceRow=sections[2];
 static_assert(sections[5]==int(options.size()));

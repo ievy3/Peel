@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build only the two app frontends. The core and the driver belong to the caller.
+set -euo pipefail
+td=$(cd "$(dirname "$0")/.." && pwd)
+base=$(realpath "${1:?extracted v0.1.2 source directory}")
+mesa=$(realpath "${2:?Mesa sources}")
+libs=$(realpath "${3:?target Mesa libraries}")
+out=$(realpath -m "${4:?new output directory}")
+includes=${TARGET_INCLUDE:-/usr/include}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+(cd "$base/front"; sha256sum -c "$base/r22/front-after.sha256")
+cp -R "$base/front" "$tmp/"
+patch -s -d "$tmp/front" -p1 < "$td/play-card/front.patch"
+cd "$tmp"
+ln -s "$base/core" core
+ln -s "$base/zest" zest
+ln -s "$base/banana" banana
+ln -s "$td" standalone
+mkdir -p build/zest
+for src in zest/light/*.comp; do
+    file=$(basename "$src" .comp)
+    python3 -c 'import json,pathlib,sys; print(json.dumps(pathlib.Path(sys.argv[1]).read_text()))' "$src" > "build/zest/$file.inc"
+done
+aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -c "$td/play-card/card.cpp" -o build/card.o
+aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o \
+    -I"$td/play-card" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
+    -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
+    -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -ldrm -lasound -ldl -lm -lpthread -lstdc++
+aarch64-linux-gnu-strip build/peel
+bash "$td/r22/build-library.sh" banana build/library
+mkdir -p "$(dirname "$out")"
+mkdir "$out"
+mkdir "$out/runtime"
+install -m755 build/peel "$out/runtime/peel"
+install -m755 build/library "$out/library"
+(cd "$out"; sha256sum library runtime/peel)

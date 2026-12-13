@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <cassert>
+#include <cstdio>
+#include "video_core/rasterizer_cache/peel_bottom.h"
+
+using namespace PeelGL;
+struct Screen {
+    u32 address_left1{},address_left2{},address_right1{},address_right2{},width{},height{};
+};
+struct Image {
+    u32 addr{},width{},height{},stride{},pixel_format{};
+    bool is_tiled{},reduced_scale{},half_scale_x{},half_scale_y{};
+    Common::ResolutionScale res_scale{};
+};
+
+static void targets() {
+    BottomTargets b;
+    Screen top{1,2,3,4,240,400},bottom{5,6,0,0,240,320};
+    assert(b.SetScreens(top,bottom));
+    assert(!b.SetScreens(top,bottom));
+    Image lo{20,240,320,240,1,true},hi{21,240,400,240,1,true};
+    Image dst{5,240,320,240,1},upper{1,240,400,240,1};
+    bool changed=false;
+    assert(!b.Matches(lo) && !b.Upper3D(hi,true));
+    assert(b.Transfer(lo,dst,changed) && changed && b.Matches(lo));
+    assert(!b.Transfer(hi,upper,changed));
+    assert(!b.Matches(hi) && !b.Upper3D(hi,false) && b.Upper3D(hi,true));
+    assert(b.Upper3D(hi,false)); // later UI pass into same 3D surface
+    assert(!b.Transfer(lo,upper,changed));
+    assert(!b.Matches(lo) && !b.Upper3D(lo,true)); // shared, bottom to top
+    assert(b.Transfer(hi,dst,changed));
+    assert(!b.Matches(hi) && !b.Upper3D(hi,true)); // shared, top to bottom
+    for (int i=0;i<5;i++) b.Tick();
+    assert(b.Transfer(lo,dst,changed) && b.Matches(lo));
+    bottom.address_left1=1;
+    assert(b.SetScreens(top,bottom));
+    assert(!b.IsOutput(1) && !b.Matches(lo));
+    assert(!b.Transfer(lo,upper,changed) && !b.Upper3D(lo,true));
+    lo.half_scale_x=lo.half_scale_y=true;
+    ApplyBottomScale(lo,0.75f);
+    assert(lo.reduced_scale && !lo.half_scale_x && !lo.half_scale_y);
+    ApplyBottomScale(lo,1.f);
+    assert(!lo.reduced_scale);
+    puts("PASS separate targets, depth persistence, both sharing orders, expiry and alias guard");
+}
+
+int main() {
+    targets();
+    auto& c=dynamicScale;
+    uint64_t now=100;
+    auto frames=[&](int n,bool pending,unsigned age=17000,bool lower=true,bool upper=true) {
+        for (int i=0;i<n;++i) {
+            now+=84000;
+            if (lower) c.bottom(now);
+            c.upperWork=upper;
+            c.sample(now,age,pending);
+        }
+    };
+    setenv("PEEL_BOTTOM_SCALE","1.5",1);
+    c.begin(0,now,true);
+    assert(BottomScale()==1.5f && !c.mode);
+    c.begin(2,now,false);
+    assert(c.status()==16 && BottomScale()==1.5f);
+    c.begin(2,now,true);
+    assert(BottomScale()==1.f);
+    frames(40,true);
+    assert(!c.level); // launch grace
+    frames(200,true,17000,false);
+    assert(!c.level); // no independent evidence
+    frames(200,false,35000);
+    assert(!c.level); // CPU late, GPU done
+    for (int i=0;i<150;++i) {
+        c.blocked=i%10==0;
+        frames(1,true);
+    }
+    assert(!c.level); // shader delays
+    frames(150,true,75000);
+    assert(!c.level); // oversized gaps
+    frames(55,true);
+    assert(c.level==1 && BottomScale()==0.75f && c.changes==1);
+    frames(40,true);
+    assert(c.level==1); // cooldown
+    frames(180,true,18000,true,false);
+    assert(c.level==1); // no eligible upper 3D
+    frames(50,true);
+    assert(c.level==2 && (c.status()&12)==12 && c.changes==2);
+    frames(127,false);
+    assert(c.level==1);
+    frames(132,false);
+    assert(!c.level && c.changes==4 && (c.status()>>16)==4 && BottomScale()==1.f);
+    c.begin(1,now,true);
+    frames(500,true);
+    assert(c.level==1 && c.changes==1);
+    c.begin(0,now,true);
+    assert(BottomScale()==1.5f);
+    puts("PASS fixed fallback, CPU and shader holds, warmup, 1/1 -> 1/.75 -> .75/.75, recovery and lower-only cap");
+}

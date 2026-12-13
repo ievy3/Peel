@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The library and the running game both use a 640 x 480 touch coordinate space.
+#pragma once
+#include "card.h"
+#include "marks.h"
+static void card_center(double x,double y,double size,int bold,uint32_t ink,const char* text) {
+    pm_text(x-pm_textw(size,bold,text)/(2*pm_X),y,size,bold,ink,text);
+}
+
+static void pm_draw_bottom(const struct pm_view* v,int ph) {
+    pm_oy=ph;
+    const int l=v->lang;
+    const char* tabs[]={
+        pm_pick(l,"Pause","일시정지","暂停","暫停"),
+        pm_pick(l,"Quick settings","빠른 설정","快捷设置","快速設定"),
+        pm_pick(l,"Graphics & mods","그래픽 및 모드","画面与模组","畫面與模組")
+    };
+    pm_box(20,12,600,44,13,0x202128,255,0,0);
+    for (int i=0;i<3;++i) {
+        int x=20+200*i;
+        if (i==v->page) pm_box(x+3,15,194,38,10,0x523522,255,0,0);
+        uint32_t ink=i==v->page?PM_ACCENT:PM_INK;
+        if (i==1 && !v->profile) ink=PM_DIM;
+        int left=x+100-(int)(pm_textw(16,1,tabs[i])/pm_X+27)/2;
+        peel_mark(pm_px+(size_t)(pm_oy+pm_u(24))*pm_pitch+pm_u(left),pm_pitch,pm_u(19),
+                  i==0?MARK_PAUSE:i==1?MARK_SLIDERS:MARK_CUBE,ink);
+        pm_text(left+27,23,16,1,ink,tabs[i]);
+    }
+    for (int i=0;i<v->n;++i) {
+        double y=PM_ROW_Y0+i*(PM_ROW_H+PM_ROW_GAP);
+        int on=i==v->sel;
+        pm_box(PM_ROW_X,y,PM_ROW_W,PM_ROW_H,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
+        uint32_t ink=on?0x1B1410:PM_INK, dim=on?0x392A18:0xCEC9C2;
+        if (v->page==1) {
+            static const int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,MARK_SLIDERS};
+            peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
+                      pm_u(21),symbols[i],on?ink:0xc6c4ce);
+        }
+        pm_text(v->page==1?69:38,y+12,18,on,ink,v->label[i]);
+        if (v->stepper[i]) {
+            char value[96];
+            snprintf(value,sizeof value,"%s",v->value[i]);
+            pm_fit(value,17,0,160);
+            pm_arrow(411,y+22,6,0,dim);
+            card_center(504,y+12,17,0,ink,value);
+            pm_arrow(591,y+22,6,1,dim);
+        } else if (!v->page && i==0) {
+            if (v->scale_mode) {
+                unsigned status=v->scale_status;
+                pm_rtext(365,y+13,16,1,dim,v->played);
+                char text[80];
+                if (!(status&1) || (status&16))
+                    snprintf(text,sizeof text,"%s",pm_pick(l,"Auto unavailable","자동 배율 미지원","自动不可用","自動不可用"));
+                else snprintf(text,sizeof text,"%s  %s / %s",pm_pick(l,"Auto","자동","自动","自動"),
+                              status&8?"0.75x":"1x",status&4?"0.75x":"1x");
+                pm_rtext(598,y+13,16,1,dim,text);
+            } else if (!v->trial) pm_rtext(598,y+13,16,1,dim,v->played);
+            else {
+                pm_rtext(365,y+13,16,1,dim,v->played);
+                pm_box(387,y+4,222,36,10,PM_HERO,255,0,0);
+                card_center(498,y+13,15,1,PM_ACCENT,v->trial==TR_DONE+1?
+                    pm_pick(l,"Test complete","측정 완료","测试完成","測試完成"):v->trial==TR_INTERRUPTED+1?
+                    pm_pick(l,"L2   Retry 180 s","L2   180초 다시 측정","L2   重测 180 秒","L2   重測 180 秒"):
+                    pm_pick(l,"L2   Test 180 s","L2   180초 측정","L2   测试 180 秒","L2   測試 180 秒"));
+            }
+        }
+        if (v->page==2 && i<6)
+            pm_rtext(387,y+15,13,0,dim,i==5?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
+                         pm_pick(l,"All games","전체 게임","所有游戏","所有遊戲"));
+    }
+    if (v->page==1) {
+        const int live=v->sel==1 || v->sel==4;
+        pm_box(20,366,600,57,12,PM_HERO,245,0,0);
+        pm_text(38,370,15,1,PM_ACCENT,live?
+            pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
+            pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
+        pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
+        char detail[384];
+        snprintf(detail,sizeof detail,"%s",v->help[v->sel]);
+        pm_fit(detail,15,0,560);
+        pm_text(38,395,15,0,PM_INK,detail);
+    }
+    pm_chip(20,PM_FOOT_Y,"B",pm_pick(l,"Back","뒤로","返回","返回"),0);
+    pm_chip(144,PM_FOOT_Y,"SELECT",v->details?pm_pick(l,"Scene","장면","画面","畫面"):
+                                                   pm_pick(l,"Info","정보","详情","詳情"),0);
+    if (v->notice) card_center(402,441,15,1,PM_ACCENT,v->notice);
+    else if (v->page==2) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
+    else if (v->profile) pm_chip(328,PM_FOOT_Y,"Y",v->page==1 && v->sel==QUICK_SCALE?
+        pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page==1?
+        pm_pick(l,"Use default","전체값 복원","恢复默认","還原預設"):
+        pm_pick(l,"Pin scene","장면 기록","记录画面","記錄畫面"),0);
+    pm_chip(620,PM_FOOT_Y,"A",v->stepper[v->sel]?
+        pm_pick(l,"Change","변경","更改","變更"):pm_pick(l,"OK","확인","确定","確定"),1);
+}

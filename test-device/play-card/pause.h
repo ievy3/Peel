@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included by peel.c after pmenu.h and the PNG writer.
+#pragma once
+#include "card.h"
+static struct play_clock playtime;
+static const char* card_profile;
+enum { PAGE_PAUSE, PAGE_QUICK, PAGE_GRAPHICS };
+static int card_tab(double x,double y) {
+    return x>=20 && x<620 && y>=12 && y<56 ? (int)((x-20)/200) : -1;
+}
+static int card_footer(double x,double y) {
+    if (y<PM_FOOT_Y || y>PM_FOOT_Y+34) return 0;
+    if (x>=138 && x<316) return 1; // Select
+    if (x>=324 && x<480) return 2; // Y
+    return 0;
+}
+
+// Keep both panels in one 400 x 480 PNG, independent of resolution and screen fit.
+// Write a replacement beside the old card so a failed write leaves the old picture intact.
+static int card_pin(const char* profile,const unsigned char* bg,int w,int h) {
+    if (!profile || !bg || w<1 || h<1) return 0;
+    const char* ext=strrchr(profile,'.');
+    if (!ext || strcmp(ext,".conf")) return 0;
+    char path[512],tmp[544];
+    if (snprintf(path,sizeof path,"%.*s.pin.png",(int)(ext-profile),profile)>=(int)sizeof path)
+        return 0;
+    char* slash=strrchr(path,'/');
+    if (!slash) return 0;
+    *slash=0;
+    if (mkdir(path,0777) && errno!=EEXIST) return 0;
+    *slash='/';
+    snprintf(tmp,sizeof tmp,"%s.XXXXXX",path);
+    unsigned char* small=malloc(400*480*4);
+    if (!small) return 0;
+    for (int y=0;y<480;++y) {
+        const unsigned char* row=bg+4*(size_t)w*((2*y+1)*h/960);
+        for (int x=0;x<400;++x)
+            memcpy(small+4*(y*400+x),row+4*((2*x+1)*w/800),4);
+    }
+    int fd=mkstemp(tmp);
+    int ok=fd>=0 && !png_write(tmp,small,400,480) && !fsync(fd);
+    if (fd>=0) {
+        if (close(fd) || !ok || rename(tmp,path)) { unlink(tmp); ok=0; }
+    }
+    free(small);
+    return ok;
+}
+
+// GL readback starts at the lower left. The pause framebuffer starts at the upper left.
+static void card_preview(uint32_t* dst,int pw,int ph,const unsigned char* frame,int fw,int fh,
+                         int height,int cut,int dx,int dy,int dw,int dh) {
+    memset(dst,0,(size_t)pw*ph*4);
+    if (!frame || height<=0 || height>fh || fw<=2*cut || dw<=0 || dh<=0 ||
+        dx<0 || dy<0 || dx+dw>pw || dy+dh>ph) return;
+    for (int y=0;y<dh;++y) {
+        int sy=fh-1-(2*y+1)*height/(2*dh);
+        const unsigned char* row=frame+4*(size_t)sy*fw;
+        uint32_t* out=dst+(size_t)(dy+y)*pw+dx;
+        for (int x=0;x<dw;++x) {
+            int sx=cut+(2*x+1)*(fw-2*cut)/(2*dw);
+            const unsigned char* p=row+4*sx;
+            out[x]=((uint32_t)p[0]<<16)|(p[1]<<8)|p[2];
+        }
+    }
+}
+static int card_live(int i) {
+    return i==1 ? fit_pick : i==4 ? fps_on : -1;
+}
+static void card_quick_view(struct pm_view* v) {
+    v->n=QUICK_COUNT;
+    for (int i=0;i<v->n;++i) {
+        struct card_row row;
+        if (!card_get(i,v->lang,&row)) continue;
+        int live=card_live(i);
+        if (live>=0 && live!=row.index) {
+            row.value=card_live_value(i,live,v->lang);
+            row.custom=0;
+        }
+        v->label[i]=row.label;
+        v->help[i]=row.help;
+        v->stepper[i]=1;
+        snprintf(v->value[i],sizeof v->value[i],"%s%s",row.custom?"* ":"",row.value);
+    }
+}
+static int card_adjust(int i,int delta) {
+    struct card_row r;
+    if (!card_change(i,delta,card_live(i)) || !card_get(i,0,&r)) return 0;
+    if (i==1) screen_fit_set(r.index);
+    if (i==4) fps_on=r.index;
+    return 1;
+}
+
+// The game stream is nonblocking, stereo S16 at 48 kHz and has been dropped by
+// audio_pause(1). A new cue replaces the old one. Resume discards any cue tail.
+static void play_card_cue(int cue) {
+    const int16_t* samples=NULL;
+    if (!pcm || !cue) return;
+    size_t n=card_tone(cue,&samples);
+    if (!n) return;
+    snd_pcm_drop(pcm);
+    if (snd_pcm_prepare(pcm)>=0) (void)snd_pcm_writei(pcm,samples,n);
+}
+static int pause_cursor(const struct PeelMotion* motion,uint32_t* back,uint32_t* target,int pitch,int64_t time_ms) {
+    int x=peel_position(motion->fromX,motion->toX,time_ms-motion->start);
+    int y=peel_position(motion->fromY,motion->toY,time_ms-motion->start);
+    // Restore just the two gutters of the bottom panel from the composited menu.
+    for (int j=PH+pm_u(58);j<PH+pm_u(65);++j)
+        memcpy(target+(size_t)j*pitch,back+(size_t)j*PW,(size_t)PW*4);
+    for (int j=PH+pm_u(65);j<PH+pm_u(420);++j)
+        memcpy(target+(size_t)j*pitch+pm_u(7),back+(size_t)j*PW+pm_u(7),(size_t)pm_u(9)*4);
+    pm_px=target; pm_pitch=pitch; pm_oy=PH;
+    pm_box(x,60,48,3,1,PM_ACCENT,255,0,0);
+    pm_box(9,y,4,23,2,PM_ACCENT,255,0,0);
+    pm_px=back; pm_pitch=PW;
+    return peel_moving(motion,time_ms);
+}

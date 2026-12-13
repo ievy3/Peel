@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Use the library's setting names, layer precedence and atomic writer inside the running game.
+#include <memory>
+#include <stdexcept>
+#include "../settings.h"
+#include "../sound.h"
+#include "card.h"
+#include "lab.h"
+
+namespace {
+std::unique_ptr<peel::Preferences> menu;
+static_assert(peel::sections[1]==QUICK_SCALE, "Update quick controls when the library changes");
+}
+
+extern "C" int card_open(const char* profile) {
+    menu.reset();
+    if (!profile || !*profile) return 0;
+    try {
+        auto p=std::make_unique<peel::Preferences>();
+        p->path=profile;
+        p->game=peel::read(p->path);
+        p->local=true;
+        menu=std::move(p);
+        return 1;
+    } catch (...) { return 0; }
+}
+extern "C" void card_close() { menu.reset(); }
+
+extern "C" int card_scale_ready() {
+    return menu && peel::lab::scaleReady(*menu);
+}
+// Pause owns the existing PCM stream. Never create a competing audio device.
+extern "C" size_t card_tone(int cue,const int16_t** stereo) {
+    static_assert(int(peel::Cue::Unavailable)==CARD_ERROR);
+    if (!menu || !stereo || cue<CARD_MOVE || cue>CARD_ERROR) return 0;
+    try {
+        if (peel::lab::field(menu->system,"sounds")=="off") return 0;
+        static std::array<peel::Samples,CARD_ERROR+1> clips;
+        auto& clip=clips[cue];
+        if (clip.empty()) {
+            auto mono=peel::synth(static_cast<peel::Cue>(cue));
+            clip.resize(mono.size()*2);
+            for (size_t i=0;i<mono.size();++i) clip[i*2]=clip[i*2+1]=mono[i];
+        }
+        *stereo=clip.data();
+        return clip.size()/2;
+    } catch (...) { return 0; }
+}
+
+extern "C" int card_get(int i,int lang,card_row* row) {
+    if (!menu || !row || i<0 || i>=QUICK_COUNT) return 0;
+    auto locale=static_cast<peel::Language>(lang);
+    if (i==QUICK_SCALE) {
+        static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
+        static constexpr peel::Text help{"At 1×, lower the bottom first. Fixed restores A/B tests.",
+            "1배에서 하단부터 낮춥니다. 고정 배율로 A/B 측정을 켭니다.",
+            "1× 时优先降低下屏。固定模式可测试。","1× 時優先降低下螢幕。固定模式可測試。"};
+        static constexpr peel::Text need{"Set internal resolution to 1× for auto scale.",
+            "자동 배율을 쓰려면 내부 해상도를 1배로 바꾸세요.",
+            "自动模式需要 1× 内部分辨率。","自動模式需要 1× 內部解析度。"};
+        int mode=peel::lab::scaleMode(*menu);
+        *row={title.get(locale),(card_scale_ready()?help:need).get(locale),
+              peel::lab::modeTitles[mode].get(locale),mode,int(mode!=0)};
+        return 1;
+    }
+    const auto& o=peel::options[i];
+    const int idx=menu->index(i,true);
+    *row={o.name.get(locale),o.help.get(locale),o.choices[idx].title.get(locale),
+          idx,int(menu->game.count(o.key))};
+    return 1;
+}
+extern "C" int card_change(int i,int step,int live) {
+    if (!menu || i<0 || i>=QUICK_COUNT || step < -1 || step > 1) return 0;
+    try {
+        if (i==QUICK_SCALE) {
+            int mode=peel::lab::scaleMode(*menu);
+            if (step && !card_scale_ready()) return 0;
+            return peel::lab::setScale(*menu,step?(mode+step+3)%3:0);
+        }
+        menu->row=i;
+        const auto& opt=peel::options[i];
+        if (step && live>=0 && live!=menu->index(i,true)) {
+            // Fit and FPS can have a temporary hotkey override. Step from the visible value.
+            if (live>=int(opt.choices.size())) return 0;
+            auto next=menu->game;
+            int n=int(opt.choices.size());
+            next[opt.key]=opt.choices[(live+n+step)%n].value;
+            if (!peel::save(menu->path,next)) return 0;
+            menu->game.swap(next);
+            return 1;
+        }
+        menu->change(step);
+        return !menu->failed;
+    } catch (...) { return 0; }
+}
+extern "C" const char* card_live_value(int i,int idx,int lang) {
+    if (i<0 || i>=peel::sections[1] || idx<0 || idx>=int(peel::options[i].choices.size())) return "";
+    return peel::options[i].choices[idx].title.get(static_cast<peel::Language>(lang));
+}
+extern "C" int card_commit(const char* profile,unsigned long long seconds) {
+    if (!seconds || !profile || !*profile) return 0;
+    try {
+        auto path=std::filesystem::path(profile).replace_extension(".play");
+        card_record r{};
+        if (std::filesystem::exists(path) && !card_read(path.c_str(),&r)) return 0;
+        std::filesystem::create_directories(path.parent_path());
+        auto tmp=path.string()+".XXXXXX";
+        int fd=mkstemp(tmp.data());
+        if (fd<0) return 0;
+        bool ok=dprintf(fd,"play1 %llu %llu %llu\n",r.seconds+seconds,seconds,r.sessions+1)>0 &&
+                fsync(fd)==0;
+        ok=close(fd)==0 && ok;
+        if (ok && rename(tmp.c_str(),path.c_str())==0) return 1;
+        unlink(tmp.c_str());
+    } catch (...) {}
+    return 0;
+}
+
+namespace {
+std::string reportPath, launchCode, launchContext;
+bool comparable=false, logRequired=false;
+bool specified[5];
+}
+extern "C" int card_scale_mode(const char* path) {
+    if (!path || !*path) return 0;
+    try {
+        peel::Preferences p;
+        p.game=peel::read(path);
+        return peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+    } catch (...) { return 0; }
+}
+extern "C" int lab_begin(const char* path,const char* ctx) {
+    using namespace peel::lab;
+    reportPath.clear();
+    comparable=false;
+    if (!path || !*path) return 0;
+    try {
+        peel::Preferences p;
+        p.path=path;
+        p.game=peel::read(p.path);
+        reportPath=file(p.path);
+        launchCode=snapshot(p);
+        for (size_t i=0;i<size(rows);++i) {
+            const auto& key=peel::options[rows[i]].key;
+            specified[i]=p.game.count(key) || p.global.count(key) || p.system.count(key);
+        }
+        launchContext=ctx?ctx:"";
+        auto d=peel::read(reportPath);
+        auto mode=getenv("AZAHAR_GL_ASYNC_SHADERS");
+        auto logging=getenv("PEEL_GL_METRICS");
+        logRequired=(mode && string(mode)!="2") || (logging && string(logging)=="1");
+        comparable=!scaleMode(p) && !launchContext.empty() && field(d,"context")==launchContext &&
+                   slot(d,launchCode)>=0 && !d.count("defect") && pending(d)<0;
+        return comparable;
+    } catch (...) { return 0; }
+}
+// Reject tests when the launcher failed to supply a requested override.
+extern "C" int lab_matches(int position,const char* loaded) {
+    using namespace peel::lab;
+    if (!comparable || position<0 || position>=int(size(rows))) return 0;
+    if (!loaded) return !specified[position];
+    return peel::options[rows[position]].choices[launchCode[position]-'0'].value==loaded;
+}
+extern "C" int lab_finish(const display_meter* m,shader_report shader) {
+    using namespace peel::lab;
+    if (reportPath.empty() || !m) return 0;
+    try {
+        auto d=peel::read(reportPath);
+        eraseGroup(d,"prev.");
+        for (auto& kv:d) if (kv.first.find("run.")==0) d["prev."+kv.first.substr(4)]=kv.second;
+        eraseGroup(d,"run.");
+        if (m->scale_mode) {
+            put(d,"run.auto",m->scale_mode);
+            put(d,"run.scale",m->scale_status);
+        }
+        if (m->startup) put(d,"run.load",m->startup);
+        put(d,"run.shader",shader.blocked);
+        put(d,"run.skipped",shader.skipped);
+        record(d,"run.",m->run,m->hz);
+        if (comparable && m->phase!=TR_IDLE && pending(d)<0 &&
+            field(d,"context")==launchContext && slot(d,launchCode)>=0) {
+            eraseGroup(d,"test.");
+            record(d,"test.",m->trial,m->hz);
+            if (m->phase==TR_DONE && !m->invalid && complete(d,"test.") &&
+                (shader.skipped==0 || (!logRequired && shader.skipped<0))) {
+                d["test.code"]=launchCode;
+            } else {
+                eraseGroup(d,"test.");
+                d["run.rejected"]=shader.skipped>0?"skip":logRequired && shader.skipped<0?"log":"interrupted";
+                if (shader.skipped>0) d["defect"]="1";
+            }
+        }
+        return peel::save(reportPath,d);
+    } catch (...) { return 0; }
+}
