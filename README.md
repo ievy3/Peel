@@ -30,8 +30,8 @@
 
 Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmware](https://github.com/ievy3/PeeledOS) has ended. This ZIP installs the standalone app on BananaOS 0.7.0.
 
-- **In-app updates** · Open **X → R twice → START** in the library. Choose **Check for updates**, then **Download and install** and confirm with A.
-- Startup checks and pre-releases are enabled by default. Installation requires confirmation. Use the ZIP for your first installation or when upgrading from v0.1.3 and earlier.
+- **Install v0.1.4 manually from the ZIP.** This is the first public release with an in-app updater. Earlier public versions cannot install v0.1.4 from inside Peel.
+- **Future updates** · Once a newer version is published, press **X → R twice → START** in the library and choose **Check for updates**. Startup checks and pre-releases are enabled by default. Installation requires confirmation.
 - **Save states** · Both r24u cores now support one manual slot per ROM. During play, press **F → Save state → A → A**. To resume from that point, use **F → Load state → A → A**. Press **B** to cancel confirmation.
 - **F** opens a Play Card with a pinned scene, play time, recent performance and settings comparisons. Review a suggestion before applying it and use Undo to restore previous overrides.
 - **Reclaim menu memory** runs at launch on RG DS Plus with BananaOS 0.7.0. Turn it off under **X → System** if the home menu has trouble resuming.

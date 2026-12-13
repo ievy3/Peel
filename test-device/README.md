@@ -1,12 +1,12 @@
 # Peel 3DS · v0.1.4 · BananaOS
 
-This release targets the RG DS Plus running stock BananaOS 0.7.0. For a first installation or an upgrade from v0.1.3 or earlier, use the ZIP. The ZIP contains the r24u frontend, modified Azahar RF core, patched Mesa, a standalone picker and a small 3DSX input test. It contains no commercial games.
+This release targets the RG DS Plus running stock BananaOS 0.7.0. **Install v0.1.4 manually from the ZIP**, including when upgrading from an earlier public version. This is the first public release with an in-app updater. The ZIP contains the r24u frontend, modified Azahar RF core, patched Mesa, a standalone picker and a small 3DSX input test. It contains no commercial games.
 
-## In-app updates
+## Future in-app updates
 
-Open **X → System (R twice) → START** in the library, or tap Updates in the System footer. Checking on startup and including pre-releases default to on. The app reads public GitHub releases for `ievy3/Peel-3DS` over HTTPS. A check never installs anything. Choose Download and install, then press A again to confirm. B cancels the prompt. Leave the handheld powered on until the library returns.
+Once a newer version is published, open **X → System (R twice) → START** in the library, or tap Updates in the System footer. Checking on startup and including pre-releases default to on. The app reads public GitHub releases for `ievy3/Peel-3DS` over HTTPS. A check never installs anything. Choose Download and install, then press A again to confirm. B cancels the prompt. Leave the handheld powered on until the library returns.
 
-Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The dev build accepts the corresponding numbered release. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. Restore previous version uses `/data/peel/updates/previous`. Restoring v0.1.3 removes the in-app updater and requires a manual upgrade.
+Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Installing the ZIP manually does not create this backup.
 
 On Linux, use the cross-build dependencies below. The quick build reuses the v0.1.3 runtime, including both cores and Mesa.
 
