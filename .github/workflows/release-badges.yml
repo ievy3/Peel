@@ -3,7 +3,7 @@ on:
   release:
     types: [published, edited, deleted, unpublished, released]
   schedule:
-    - cron: '23 3 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
