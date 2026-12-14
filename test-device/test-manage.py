@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import contextlib
+import io
+import os
+import struct
+import tempfile
+import unittest
+import manage as m
+
+
+class LibraryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        cwd = Path.cwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(temp.name)
+        m.ROOT = Path.cwd().resolve()
+        m.LEGACY = m.ROOT/"legacy"
+        m.INSTALLER = m.ROOT/"peel-cia"
+        self.key = "0123456789abcdef"
+        self.title = "0004000000123400"
+        Path("VERSION").write_text("0.1.5-dev")
+        out = contextlib.redirect_stdout(io.StringIO())
+        self.text = out.__enter__()
+        self.addCleanup(out.__exit__, None, None, None)
+
+    def action(self, op, slot=0):
+        m.save_action(op,self.title,self.key,slot)
+
+    def test_dsp(self):
+        asset = Path("runtime/opendsp.cdc")
+        asset.parent.mkdir()
+        asset.write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            m.install_dsp()
+        self.assertFalse((m.ROOT/"save").exists())
+        data = (Path(m.__file__).parent/"vendor/opendsp.cdc").read_bytes()
+        asset.write_bytes(data)
+        for base in [m.ROOT/"save", m.LEGACY]:
+            base.mkdir()
+            folder = base/"Azahar/sdmc/3ds"
+            m.main(["opendsp","","","0","",""])
+            self.assertTrue(self.text.getvalue().endswith("dsp new\n"))
+            for filename in ["dspfirm.cdc", "opendsp.cdc"]:
+                self.assertEqual((folder/filename).read_bytes(), data)
+            m.install_dsp()
+            self.assertTrue(self.text.getvalue().endswith("dsp ready\n"))
+            custom = folder/"dspfirm.cdc"
+            custom.write_bytes(b"custom")
+            other = folder/"opendsp.cdc"
+            other.unlink()
+            m.install_dsp()
+            self.assertEqual(custom.read_bytes(), b"custom")
+            self.assertEqual(other.read_bytes(), data)
+            self.assertTrue(self.text.getvalue().endswith("dsp kept\n"))
+            other.unlink()
+            other.symlink_to(m.ROOT/"outside")
+            with self.assertRaises(ValueError):
+                m.install_dsp()
+            self.assertFalse((m.ROOT/"outside").exists())
+
+    def test_cheat_switches(self):
+        path=m.cheat_file(self.title)
+        path.parent.mkdir(parents=True)
+        original=b"*notes\r\n[Same]\r\n*use with care\r\n00000000 00000000\r\n"*2
+        path.write_bytes(original)
+        digest=lambda: m.hashlib.sha256(path.read_bytes()).hexdigest()
+        old=digest()
+        m.cheat_action("cheat-toggle", self.title, 1, old)
+        self.assertEqual(path.read_bytes(), original[:len(original)//2]+original[len(original)//2:].replace(
+            b"[Same]\r\n",b"[Same]\r\n*citra_enabled\r\n"))
+        with self.assertRaisesRegex(ValueError,"changed"):
+            m.cheat_action("cheat-toggle", self.title, 0, old)
+        m.cheat_action("cheats-off",self.title,1,digest())
+        self.assertEqual(path.read_bytes(),original)
+        m.LEGACY.mkdir()
+        self.assertTrue(m.cheat_file(self.title).is_relative_to(m.LEGACY))
+
+    def test_core_record(self):
+        p=Path("record")
+        p.write_bytes(struct.pack("<6IiI",504,1,0x584c4550,42,3,6,14,1)+b"private name")
+        m.exit_summary(p,41)
+        self.assertEqual(self.text.getvalue(),"")
+        m.exit_summary(p,42)
+        s=self.text.getvalue()
+        self.assertNotIn("private",s)
+        self.assertEqual(m.session_summary(s)["termination"],"core_assert")
+        self.assertEqual(m.session_summary(s+"[launcher] exit=1 memory_guard=1")["termination"],"memory_guard")
+
+    def test_speed_samples(self):
+        r=m.capture_metrics("FF sample cap=2 frames=123 dupes=10 audio=5000 /private/game.3ds")
+        self.assertEqual(r["fast_forward"],[dict(cap="2",frames=123,dupes=10,audio=5000)])
+
+    def test_bad_cheats(self):
+        for name in ("../invalid","0"*16,"123"):
+            with self.assertRaises(ValueError):
+                m.cheat_file(name)
+        for data in (b"[x]\ninvalid\n", b"\0", b"[x]\n*citra_enabled\n[y]\n00000000 00000000\n",
+                     b"[broken\n", b"*citra_enabled\n[x]\n00000000 00000000\n"):
+            with self.assertRaises(ValueError):
+                m.cheat_sections(data)
+        path=m.cheat_file(self.title)
+        path.parent.mkdir(parents=True)
+        path.symlink_to(Path.cwd()/"VERSION")
+        with self.assertRaises(ValueError):
+            m.cheat_action("cheats",self.title,0,"")
+
+    def test_regular(self):
+        live, vault, _ = m.save_target(self.title,self.key,0)
+        data = live/"00000001"
+        data.mkdir(parents=True)
+        (data/"chapter").write_text("first")
+        (live/"00000001.metadata").write_text("meta")
+        self.action("backup")
+        (data/"chapter").write_text("second")
+        self.action("restore")
+        self.assertEqual((data/"chapter").read_text(),"first")
+        self.assertTrue(any(p.read_text()=="second" for p in vault.rglob("chapter")))
+        self.action("remove")
+        self.assertFalse(live.exists())
+        self.action("restore")
+        self.assertEqual((live/"00000001.metadata").read_text(),"meta")
+
+    def test_slots(self):
+        for slot in range(1,6):
+            live, vault, _ = m.save_target(self.title,self.key,slot)
+            live.parent.mkdir(parents=True,exist_ok=True)
+            live.write_bytes(bytes([slot]))
+            thumb = Path(str(live)+".thumb")
+            thumb.write_bytes(b"preview")
+            self.action("remove",slot)
+            self.assertFalse(live.exists() or thumb.exists())
+            self.action("restore",slot)
+            self.assertEqual(live.read_bytes(),bytes([slot]))
+            self.assertEqual(thumb.read_bytes(),b"preview")
+            pointer=(vault/"latest").read_text()
+            (vault/pointer/"files"/live.name).write_bytes(b"broken")
+            with self.assertRaises(ValueError):
+                self.action("restore",slot)
+            self.assertEqual(live.read_bytes(),bytes([slot]))
+
+    def test_unsafe(self):
+        with self.assertRaises(ValueError):
+            m.save_target("00040000../../xx",self.key,0)
+        with self.assertRaises(ValueError):
+            m.save_target(self.title,"../escape",1)
+        with self.assertRaises(ValueError):
+            self.action("remove",6)
+        with self.assertRaises(ValueError):
+            self.action("remove",0)
+
+    def test_session_endings(self):
+        prefix = ("[peel    2.500] FF start cap=2 frame=130 elapsed=0.00 frames=0 peak_ms=0.0\n"
+                  "[peel    7.500] FF sample cap=2 frames=558 dupes=0 audio=160000 elapsed=5.00 peak_ms=55.1\n")
+        result = m.capture_metrics(prefix)
+        self.assertEqual(result["termination"], "missing_end")
+        self.assertEqual(result["ff_sessions"][-1]["end"], "missing_stop")
+        self.assertEqual(result["ff_sessions"][-1]["frames"], 558)
+        end = ("[peel   10.500] FF stop cap=2 frame=1020 elapsed=8.00 frames=890 peak_ms=76.4\n"
+               "[peel   11.500] Load source=manual result=8\n"
+               "[peel   13.500] clean exit\n[launcher] exit=0 memory_guard=0\n")
+        result = m.capture_metrics(prefix+end)
+        self.assertEqual(result["ff_sessions"][-1]["end"], "stopped")
+        self.assertEqual(result["loads"][-1], {"source":"manual", "result":8})
+        self.assertEqual(result["termination"], "clean")
+        self.assertEqual(result["ff_sessions"][-1]["peak_ms"], 76.4)
+        self.assertEqual(m.capture_metrics(end)["ff_sessions"][-1]["start_seen"], False)
+        result=m.capture_metrics(prefix+end+prefix+"FF exit cap=2 elapsed=7.12 frames=600 peak_ms=55.1\n"
+                                 "clean exit\n[launcher] exit=0 memory_guard=1\n")
+        self.assertEqual(result["termination"], "memory_guard")
+        self.assertEqual(result["ff_sessions"][-1]["end"], "active_at_exit")
+        self.assertEqual(len(result["ff_sessions"]),2)
+        self.assertEqual(m.capture_metrics("[launcher] exit=139 memory_guard=0")["termination"],"nonzero_exit")
+        self.assertEqual(m.capture_metrics("State restore interrupted, stopping core\n[launcher] exit=74 memory_guard=0")["termination"],"restore_failed")
+        self.assertEqual(m.capture_metrics("[peel] FATAL: /secret")["termination"],"frontend_fatal")
+        from urllib.parse import unquote_plus
+        link=unquote_plus(m.issue_link("0.1.5-dev",{"runtime":result}))
+        self.assertIn("memory_guard",link)
+        self.assertIn("55.1 ms",link)
+        self.assertNotIn("/secret",link)
+
+    def test_export(self):
+        Path("last.log").write_text("/data/roms/secret.3ds title=private\nemu 59.3 fps\nclean exit")
+        m.diagnostics()
+        text=next(Path("diagnostics").glob("*.json")).read_text()
+        self.assertIn("59.3 fps",text)
+        self.assertNotIn("secret",text)
+        self.assertNotIn("private",text)
+
+        link = next(Path("diagnostics").glob("*.txt")).read_text()
+        self.assertTrue(link.startswith("https://github.com/ievy3/Peel-3DS/issues/new?"))
+        self.assertNotIn("secret",link)
+        self.assertNotIn("private",link)
+        self.assertNotIn("roms",link)
+        self.assertIn("exported",self.text.getvalue())
+        self.assertGreater(len(self.text.getvalue()),441)
+
+    def test_memory_report(self):
+        from urllib.parse import urlsplit, parse_qs
+        report=m.capture_metrics("State load result=0 1.59s RSS=124000 -> 141000 KiB  maxrss 498 MB")
+        self.assertEqual(report["states"][-1]["after"],141000)
+        link=m.issue_link("0.1.5-dev",{"runtime":report})
+        body=parse_qs(urlsplit(link).query)["body"][0]
+        self.assertIn("State load (0): 124000 to 141000 KiB",body)
+        self.assertIn("Peak RSS: 498 MB",body)
+        self.assertTrue(len(m.qr_bits(link))>441)
+
+    def cia(self,group="00040000",flag=0):
+        header = bytearray(0x2020)
+        tmd = bytearray(0x140+0x9c4+48)
+        struct.pack_into("<IHHIIIIQ",header,0,len(header),0,0,64,64,len(tmd),0,64)
+        header[32]=128
+        struct.pack_into(">I",tmd,0,0x10004)
+        tmd[0x18c:0x194]=bytes.fromhex(group+"00123400")
+        struct.pack_into(">HH",tmd,0x140+0x9c,32,1)
+        struct.pack_into(">HHQ",tmd,0x140+0x9c4+4,0,flag,64)
+        path=Path("Example Game.CIA")
+        path.write_bytes(header+bytes(32+128)+tmd+bytes((-len(tmd))%64+64))
+        return path
+
+    def test_cia(self):
+        for group,kind in (("00040000","game"),("0004000e","update"),("0004008c","dlc")):
+            path=self.cia(group)
+            self.assertEqual(m.package(path)[1:],(32,kind,64,False))
+            m.describe(path)
+            self.assertIn("missing",self.text.getvalue())
+        path=self.cia(flag=1)
+        with self.assertRaisesRegex(ValueError,"encrypted"):
+            m.describe(path,True)
+        path.write_bytes(path.read_bytes()[:-1])
+        with self.assertRaises(ValueError):
+            m.describe(path)
+        with self.assertRaises(ValueError):
+            m.describe(self.cia("00040138"))
+
+    @unittest.skipUnless(os.name=="posix","requires a shell")
+    def test_install_protocol(self):
+        path=self.cia()
+        m.INSTALLER.write_text('#!/bin/sh\nif [ "$1" = inspect ]; then echo \'{"status":0,"title_id":"0004000000123400","kind":"game","version":32,"bytes":64,"needed":64,"free":500}\'; exit 0; fi\ntest "$1" = install && test "$2" = "Example Game.CIA" || exit 1\necho progress 50\n')
+        m.INSTALLER.chmod(0o755)
+        with self.assertRaises(ValueError):
+            m.describe(path,True,"stale")
+        m.describe(path,True,self.title+"-32-64")
+        self.assertIn("progress 50\ninstalled",self.text.getvalue())
+
+
+if __name__=="__main__":
+    unittest.main()

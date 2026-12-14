@@ -12,30 +12,30 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     const int l=v->lang;
     const char* tabs[]={
         pm_pick(l,"Pause","일시정지","暂停","暫停"),
-        pm_pick(l,"Quick settings","빠른 설정","快捷设置","快速設定"),
-        pm_pick(l,"Graphics & mods","그래픽 및 모드","画面与模组","畫面與模組")
+        pm_pick(l,"Quick","빠른 설정","快捷设置","快速設定"),
+        pm_pick(l,"Graphics","그래픽","图形","圖形"),
+        pm_pick(l,"System","시스템","系统","系統"),
+        pm_pick(l,"Controls","입력","输入","輸入"),
+        pm_pick(l,"GFX + Mods","그래픽·모드","画面与模组","畫面與模組")
     };
-    pm_box(20,12,600,44,13,0x202128,255,0,0);
-    for (int i=0;i<3;++i) {
-        int x=20+200*i;
-        if (i==v->page) pm_box(x+3,15,194,38,10,0x523522,255,0,0);
+    pm_box(20,12,600,44,13,pm_light?0xffffff:0x202128,255,0,0);
+    for (int i=0;i<PAGE_COUNT;++i) {
+        int x=20+100*i;
+        if (i==v->page) pm_box(x+2,15,96,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
         uint32_t ink=i==v->page?PM_ACCENT:PM_INK;
-        if (i==1 && !v->profile) ink=PM_DIM;
-        int left=x+100-(int)(pm_textw(16,1,tabs[i])/pm_X+27)/2;
-        peel_mark(pm_px+(size_t)(pm_oy+pm_u(24))*pm_pitch+pm_u(left),pm_pitch,pm_u(19),
-                  i==0?MARK_PAUSE:i==1?MARK_SLIDERS:MARK_CUBE,ink);
-        pm_text(left+27,23,16,1,ink,tabs[i]);
+        if (i>0 && i<PAGE_GRAPHICS && !v->profile) ink=PM_DIM;
+        card_center(x+50,24,14,1,ink,tabs[i]);
     }
     for (int i=0;i<v->n;++i) {
         double y=pm_row_y(v->n,i), h=pm_row_h(v->n,i);
         int on=i==v->sel;
         pm_box(PM_ROW_X,y,PM_ROW_W,h,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
-        uint32_t ink=on?0x1B1410:PM_INK, dim=on?0x392A18:0xCEC9C2;
+        uint32_t ink=on?(pm_light?0xffffff:0x1B1410):PM_INK, dim=pm_light?(on?0xffebd6:PM_DIM):(on?0x392A18:0xCEC9C2);
         y+=(h-44)/2;
         if (v->page==1) {
             static const int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,MARK_SLIDERS};
             peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
-                      pm_u(21),symbols[i],on?ink:0xc6c4ce);
+                      pm_u(21),symbols[i],on?ink:(pm_light?PM_DIM:0xc6c4ce));
         }
         pm_text(v->page==1?69:38,y+12,18,on,ink,v->label[i]);
         if (v->stepper[i]) {
@@ -65,12 +65,13 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                     pm_pick(l,"L2   Test 180 s","L2   180초 측정","L2   测试 180 秒","L2   測試 180 秒"));
             }
         }
-        if (v->page==2 && i<6)
+        if (v->page==PAGE_GRAPHICS && i<6)
             pm_rtext(387,y+15,13,0,dim,i==5?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
                          pm_pick(l,"All games","전체 게임","所有游戏","所有遊戲"));
     }
-    if (v->page==1) {
-        const int live=v->sel==1 || v->sel==4;
+    if (v->page>0 && v->page<PAGE_GRAPHICS) {
+        const int live=(v->page==PAGE_QUICK && (v->sel==1 || v->sel==4)) ||
+                       (v->page==PAGE_INPUT && card_first(PAGE_INPUT)+v->sel==CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
         pm_text(38,370,15,1,PM_ACCENT,live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
@@ -82,14 +83,16 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_text(38,395,15,0,PM_INK,detail);
     }
     pm_chip(20,PM_FOOT_Y,"B",pm_pick(l,"Back","뒤로","返回","返回"),0);
-    pm_chip(144,PM_FOOT_Y,"SELECT",v->details?pm_pick(l,"Scene","장면","画面","畫面"):
+    if (!v->page && (v->sel==6 || v->sel==7))
+        card_center(218,441,15,1,PM_DIM,pm_pick(l,"←  Slot  →","←  슬롯  →","←  位置  →","←  位置  →"));
+    else pm_chip(144,PM_FOOT_Y,"SELECT",v->details?pm_pick(l,"Scene","장면","画面","畫面"):
                                                    pm_pick(l,"Info","정보","详情","詳情"),0);
     if (v->notice) card_center(402,441,15,1,PM_ACCENT,v->notice);
-    else if (v->page==2) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
+    else if (v->page==PAGE_GRAPHICS) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
     else if (v->profile) pm_chip(328,PM_FOOT_Y,"Y",v->page==1 && v->sel==QUICK_SCALE?
-        pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page==1?
+        pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page>0?
         pm_pick(l,"Use default","전체값 복원","恢复默认","還原預設"):
         pm_pick(l,"Pin scene","장면 기록","记录画面","記錄畫面"),0);
-    pm_chip(620,PM_FOOT_Y,"A",v->stepper[v->sel]?
+    pm_chip(620,PM_FOOT_Y,"A",v->stepper[v->sel] && (v->page || v->sel<6)?
         pm_pick(l,"Change","변경","更改","變更"):pm_pick(l,"OK","확인","确定","確定"),1);
 }

@@ -1,6 +1,6 @@
-# Peel 3DS v0.1.4 · Play Card
+# Peel 3DS v0.1.5 · Play Card
 
-Fixed mode uses the state-enabled r24u core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
+Fixed mode uses the state-enabled r25.2 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -10,6 +10,7 @@ Both variants support [manual save states](../state/README.md) from the Pause ta
 - The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
 - In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
 - Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
+- Continue with **R** for Graphics, System and Controls. These 14 additional rows use the same per-game values as the library. Changes apply at the next launch. Press **Y** to restore a row to its inherited value. The interface language stays in library settings.
 - **F → X** opens the existing Graphics & mods page. Five graphics settings are global. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. B returns to Pause, then resumes the game. Start resumes directly.
 - The normal panel-resolution menu uses the app's Korean font when available. The classic fallback retains the older menu if the device cannot prepare the full-size display.
 
@@ -58,37 +59,40 @@ These files are local. They contain no emulator memory state. Moving a game or s
 
 ## Build the dynamic core and test its controller
 
-Use a matching Ubuntu r24u Ninja checkout with the original objects and dependencies. The script checks the unstripped r24u ARM64 core hash, patches source copies, rebuilds affected objects, links an isolated archive and verifies the exported symbols. It refuses a different baseline. Use a fresh output directory.
+Build the pair using [the release build](../README.md#build-from-pinned-inputs). For the controller test, prepare the patched sources in a new directory. Run from the extracted source root.
 
 ```sh
-td="$PWD/test-device/play-card"
-base=/path/to/r24u-workspace
-out=/var/tmp/peel-dynamic-new
-python3 "$td/build-dynamic.py" "$base" "$out"
-g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
-    -I"$out/overlay/src" -I"$base/core/src" -I"$base/core/externals/fmt/include" \
-    "$td/test-scale.cpp" -o "$out/test-scale"
+out=$(mktemp -d)
+PEEL_CHECK_ONLY=1 bash standalone/state/build-core.sh "$PWD" "$out/test"
+patch --batch --fuzz=0 -p1 -d "$out/test/core-src" < standalone/r25.2/dynamic-core-r25.patch
+g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer -I"$out/test/core-src/src" -I"$out/test/core-src/externals/fmt/include" standalone/play-card/test-scale.cpp -o "$out/test-scale"
 UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 ```
-
-Use `$out/azahar_libretro.so` as `runtime/azahar_dynamic_libretro.so` with the two frontends below. The controller tests use synthetic fence outcomes and the patched target classifier.
 
 ## Build and check
 
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.1.4 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.1.5 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r24u cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.5 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r25.2 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.1.4 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.1.5 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.4
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.5
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
+
+## ARM64 session check
+
+With QEMU user mode and the AArch64 cross toolchain installed, run
+`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.5-source /path/to/extracted-app/runtime`.
+This exercises both r25.2 cores' native Gateway readers and their fast-forward queries
+against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
+The test loads inert example data in a temporary directory. It never executes those codes.

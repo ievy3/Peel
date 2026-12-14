@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Shared by the picker and the lightweight frontend. Only the core writes .ps1 files.
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
+#ifndef PEEL_SLOT_ROOT
+#define PEEL_SLOT_ROOT "/data/peel/states/r24u"
+#endif
+enum { SLOT_COUNT=5, SLOT_W=244, SLOT_H=147 };
+struct slot_info {
+    char dir[256], path[300], date[32];
+    time_t when;
+    long ns;
+    uint64_t bytes;
+};
+struct slot_set { struct slot_info item[SLOT_COUNT]; int latest; };
+struct slot_picture {
+    uint64_t bytes, stamp;
+    uint32_t version, mode;
+    uint32_t pixels[SLOT_W*SLOT_H];
+};
+
+// Must match PeelState::identify, including the path passed to the core.
+static inline int slot_scan(struct slot_set *set,const char *rom) {
+    memset(set,0,sizeof *set);
+    set->latest=-1;
+    if (!rom || !*rom) return 0;
+    FILE *in=fopen(rom,"rb");
+    if (!in) return 0;
+    struct stat st;
+    if (fstat(fileno(in),&st) || !S_ISREG(st.st_mode) || st.st_size<=0) { fclose(in); return 0; }
+    uint64_t id=XXH64(rom,strlen(rom),st.st_size);
+    unsigned char sample[16384];
+    size_t n=st.st_size<16384?(size_t)st.st_size:sizeof sample;
+    for (int i=0;i<3;i++) {
+        if (fseeko(in,(st.st_size-(off_t)n)*i/2,SEEK_SET) || fread(sample,1,n,in)!=n) {
+            fclose(in); return 0;
+        }
+        id=XXH64(sample,n,id);
+    }
+    fclose(in);
+    for (int i=0;i<SLOT_COUNT;i++) {
+        struct slot_info *s=&set->item[i];
+        if (i) snprintf(s->dir,sizeof s->dir,"%s/slot%d",PEEL_SLOT_ROOT,i+1);
+        else snprintf(s->dir,sizeof s->dir,"%s",PEEL_SLOT_ROOT);
+        snprintf(s->path,sizeof s->path,"%s/%016llx.ps1",s->dir,(unsigned long long)id);
+        if (lstat(s->path,&st) || !S_ISREG(st.st_mode) || st.st_size<=0) continue;
+        s->when=st.st_mtime; s->ns=st.st_mtim.tv_nsec; s->bytes=st.st_size;
+        struct tm local;
+        if (localtime_r(&s->when,&local)) strftime(s->date,sizeof s->date,"%Y-%m-%d %H:%M",&local);
+        int last=set->latest;
+        if (last<0 || s->when>set->item[last].when ||
+            (s->when==set->item[last].when && s->ns>=set->item[last].ns)) set->latest=i;
+    }
+    return 1;
+}
+static inline int slot_picture_read(const struct slot_info *s,struct slot_picture *pic) {
+    if (!s->bytes) return 0;
+    char path[320]; snprintf(path,sizeof path,"%s.thumb",s->path);
+    FILE *in=fopen(path,"rb");
+    if (!in) return 0;
+    int ok=fread(pic,sizeof *pic,1,in)==1 && pic->version==1 && pic->bytes==s->bytes &&
+           pic->stamp==(uint64_t)s->when && pic->mode<=2;
+    fclose(in);
+    return ok;
+}
+static inline int slot_picture_write(const struct slot_info *s,struct slot_picture *pic) {
+    char path[320],tmp[352];
+    snprintf(path,sizeof path,"%s.thumb",s->path);
+    snprintf(tmp,sizeof tmp,"%s.XXXXXX",path);
+    struct stat st;
+    if (stat(s->path,&st)) return 0;
+    pic->version=1; pic->stamp=st.st_mtime; pic->bytes=st.st_size;
+    int fd=mkstemp(tmp);
+    if (fd<0) return 0;
+    FILE *out=fdopen(fd,"wb");
+    if (!out) { close(fd); unlink(tmp); return 0; }
+    int ok=fwrite(pic,sizeof *pic,1,out)==1 && !fflush(out) && !fsync(fd);
+    if (fclose(out) || !ok || rename(tmp,path)) { unlink(tmp); return 0; }
+    return 1;
+}
+
+// One recovery point per ROM and scale mode, never a Continue or Save target.
+static inline int slot_undo_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
+    memset(out,0,sizeof *out);
+    const char *key=strrchr(slots->item[0].path,'/');
+    if (!key || !key[1] || mode>2) return 0;
+    int n=snprintf(out->dir,sizeof out->dir,"%s/undo-%u",PEEL_SLOT_ROOT,mode);
+    if (n<0 || (size_t)n>=sizeof out->dir) return 0;
+    n=snprintf(out->path,sizeof out->path,"%s%s",out->dir,key);
+    if (n<0 || (size_t)n>=sizeof out->path) return 0;
+    struct stat st;
+    if (!lstat(out->path,&st) && S_ISREG(st.st_mode) && st.st_size>0) {
+        out->bytes=st.st_size;
+        out->when=st.st_mtime;
+        struct tm local;
+        if (localtime_r(&out->when,&local))
+            strftime(out->date,sizeof out->date,"%Y-%m-%d %H:%M",&local);
+    }
+    return 1;
+}
+
+enum { SLOT_BACKUP_FAILED=8 };
+typedef int (*slot_io)(const char*,const char*,int);
+static inline int slot_protected_load(slot_io io,const char *rom,const struct slot_info *target,
+                                      const struct slot_info *backup,int protect) {
+    if (!target->bytes) return 1;
+    if (protect) {
+        // The core streams to a temporary file, fsyncs and renames before it returns.
+        if (!backup->dir[0] || !strcmp(target->dir,backup->dir) || io(backup->dir,rom,0))
+            return SLOT_BACKUP_FAILED;
+    }
+    return io(target->dir,rom,1);
+}

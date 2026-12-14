@@ -529,7 +529,7 @@
 +     * The whole of the code and descriptor memory does not: it keeps what earlier programs
 +     * left behind a shorter one loaded over them, and a game that loads a program for each
 +     * material ends up with the same program in memory that differs from draw to draw past
-+     * its end (Fire Emblem Echoes: Shadows of Valentia: 185 states of the memory in ten
++     * its end (one test case: 185 states of the memory in ten
 +     * seconds of a battle for 25 programs as far as they are run).
 +     */
 +    Reached GetReached(u32 entry);

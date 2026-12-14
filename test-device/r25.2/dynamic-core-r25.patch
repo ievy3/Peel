@@ -1,0 +1,331 @@
+diff -ruN a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
+--- a/src/video_core/peel_dynamic.h	1970-01-01 09:00:00.000000000 +0900
++++ b/src/video_core/peel_dynamic.h	2026-12-14 02:47:28.881923251 +0900
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Used by the GL render thread. Only the published summary crosses threads.
++#pragma once
++#include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace PeelGL {
++struct ScaleControl {
++    int mode{}; // 0 fixed, 1 lower only, 2 lower first, then upper 3D
++    unsigned level{}, changes{}, busy{}, clear{}, independent{}, peak{};
++    uint64_t holdUntil{}, last{}, bottomSeen{};
++    bool blocked{}, failed{}, observed{}, upperWork{}, lowerWork{}, transition{};
++    unsigned upperSamples{}, samples{};
++
++    void clearVotes() {
++        samples=busy=clear=independent=upperSamples=0;
++        upperWork=false;
++    }
++    void begin(int request,uint64_t now,bool supported) {
++        *this={};
++        if (request==1 || request==2) {
++            if (!supported) { failed=true; return; }
++            mode=request;
++            holdUntil=now+4000000;
++        }
++    }
++    unsigned status() const {
++        return (mode?1u:0u) | (observed?2u:0u) | (level?4u:0u) | (level==2?8u:0u) |
++               (failed?16u:0u) | (peak?64u:0u) | (peak==2?128u:0u) |
++               ((changes>65535?65535:changes)<<16);
++    }
++    void bottom(uint64_t now) { observed=true; bottomSeen=now; }
++    bool step(unsigned next,uint64_t now) {
++        clearVotes();
++        if (next==level) return false;
++        level=next;
++        if (peak<level) peak=level;
++        ++changes;
++        holdUntil=now+8000000;
++        return true;
++    }
++    // A late CPU frame by itself never votes to reduce resolution. Only a submitted
++    // GPU fence still outstanding beyond one display budget counts as pressure.
++    bool sample(uint64_t now,uint64_t age,bool pending) {
++        if (!mode) return false;
++        bool gap=last && (now<=last || now-last>500000);
++        last=now;
++        if (gap || blocked || age>60000) {
++            blocked=false;
++            clearVotes();
++            if (holdUntil<now+1500000) holdUntil=now+1500000;
++            return false;
++        }
++        if (now<holdUntil) { upperWork=false; return false; }
++        if (bottomSeen && now>=bottomSeen && now-bottomSeen<250000) ++independent;
++        if (upperWork) ++upperSamples;
++        upperWork=false;
++        if (pending && age>=16000) ++busy;
++        else if (!pending && age<=19000) ++clear;
++        if (++samples<24) return false;
++        samples=0;
++        // Require sustained pressure, repeated lower-only draws and fresh evidence.
++        if (busy>=16 && independent>=12 && now-bottomSeen<250000 &&
++            level<unsigned(mode) && (!level || upperSamples>=12))
++            return step(level+1,now);
++        if (clear>=22 && !busy && level) return step(level-1,now);
++        clearVotes();
++        return false;
++    }
++};
++inline ScaleControl dynamicScale;
++inline std::atomic<unsigned> scaleReport{};
++inline int RequestedScaleMode() {
++    static const int mode=[] {
++        const char* s=std::getenv("PEEL_DYNAMIC_SCALE");
++        return s && (*s=='1' || *s=='2') && !s[1] ? *s-'0' : 0;
++    }();
++    return mode;
++}
++} // namespace PeelGL
+diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
+--- a/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-12 18:15:19.448983318 +0900
++++ b/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-14 02:47:28.869119819 +0900
+@@ -5,9 +5,11 @@
+ #include <string_view>
+ #include "common/resolution_scale.h"
+ #include "video_core/peel_gles.h"
++#include "video_core/peel_dynamic.h"
+ 
+ namespace PeelGL {
+ inline float BottomScale() {
++    if (dynamicScale.mode) return dynamicScale.level ? 0.75f : 1.f;
+     static const float value = [] {
+         const char* env = std::getenv("PEEL_BOTTOM_SCALE");
+         const std::string_view s = env ? env : "";
+@@ -36,7 +38,7 @@
+ class BottomTargets {
+     struct Target {
+         u32 addr{}, stride{}, height{}, format{}, age{};
+-        bool shared{};
++        bool shared{}, upper_only{}, depth_seen{};
+     };
+     std::array<Target, 12> recent{};
+     std::array<u32, 4> upper{};
+@@ -75,6 +77,7 @@
+     bool Transfer(const Params& src, const Params& dst, bool& changed) {
+         if (!dst.addr || !src.addr || !src.is_tiled || dst.is_tiled) return false;
+         const bool top = std::find(upper.begin(), upper.end(), dst.addr) != upper.end();
++        const bool overlap = top && std::find(lower.begin(), lower.end(), dst.addr) != lower.end();
+         const bool bottom = !top && dst.width == width && dst.height == height &&
+             std::find(lower.begin(), lower.end(), dst.addr) != lower.end();
+         if (!top && !bottom) return false;
+@@ -82,7 +85,7 @@
+         for (auto& item : recent) {
+             if (!item.addr) free_slot = &item;
+             if (item.addr != src.addr) continue;
+-            if (top || item.stride != src.stride || item.height != src.height ||
++            if (overlap || item.upper_only != top || item.stride != src.stride || item.height != src.height ||
+                 item.format != static_cast<u32>(src.pixel_format)) {
+                 changed |= !item.shared;
+                 item.shared = true;
+@@ -92,15 +95,26 @@
+         }
+         if (free_slot) {
+             *free_slot = {src.addr, src.stride, src.height, static_cast<u32>(src.pixel_format),
+-                          0, top};
++                          0, overlap, top};
+             changed = true;
+         }
+         return bottom;
+     }
++    // A later UI pass without depth must keep the 3D target's scale.
+     template <typename Params>
+-    bool Matches(const Params& color) const {
++    bool Upper3D(const Params& color, bool depth) {
++        if (!Matches(color, true)) return false;
++        for (auto& t : recent) {
++            if (t.addr != color.addr) continue;
++            t.depth_seen |= depth;
++            return t.depth_seen;
++        }
++        return false;
++    }
++    template <typename Params>
++    bool Matches(const Params& color, bool top = false) const {
+         for (const auto& t : recent) {
+-            if (t.addr && !t.shared && t.addr == color.addr && t.stride == color.stride &&
++            if (t.addr && !t.shared && t.upper_only == top && t.addr == color.addr && t.stride == color.stride &&
+                 t.height == color.height && t.format == static_cast<u32>(color.pixel_format))
+                 return true;
+         }
+diff -ruN a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h	2026-12-13 22:15:26.023937550 +0900
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h	2026-12-14 02:47:28.869768719 +0900
+@@ -163,6 +163,11 @@
+ 
+ template <class T>
+ void RasterizerCache<T>::TickFrame() {
++    // Commit a scale transition between frames. Flush dirty guest memory before evicting.
++    if (PeelGL::dynamicScale.transition) {
++        PeelGL::dynamicScale.transition = false;
++        UnregisterAll();
++    }
+     if (PeelGL::BottomScale() && bottom_targets.Tick()) last_target.valid = false;
+     // What was looked up holds for a frame at the most: a texture whose replacement was
+     // still being loaded is looked at again
+@@ -552,7 +557,7 @@
+         last_target.valid = false;
+         ++surface_set_epoch;
+     }
+-    if (lower) {
++    if (lower && (!PeelGL::dynamicScale.mode || bottom_targets.Matches(src_params))) {
+         PeelGL::ApplyBottomScale(dst_params, PeelGL::BottomScale());
+     }
+     const auto match = native_copy || dst_params.reduced_scale || lower
+@@ -1198,8 +1203,16 @@
+ 
+     if (PeelGL::BottomScale() && using_color_fb && !shadow_rendering && sample_count == 1 &&
+         bottom_targets.Matches(color_params)) {
++        if (PeelGL::dynamicScale.mode) PeelGL::dynamicScale.lowerWork = true;
+         PeelGL::ApplyBottomScale(color_params, PeelGL::BottomScale());
+         PeelGL::ApplyBottomScale(depth_params, PeelGL::BottomScale());
++    } else if (PeelGL::dynamicScale.mode == 2 && using_color_fb &&
++               !shadow_rendering && sample_count == 1 && bottom_targets.Upper3D(color_params, using_depth_fb)) {
++        PeelGL::dynamicScale.upperWork = true;
++        if (PeelGL::dynamicScale.level == 2) {
++            PeelGL::ApplyBottomScale(color_params, 0.75f);
++            PeelGL::ApplyBottomScale(depth_params, 0.75f);
++        }
+     }
+ 
+     auto color_vp_interval = color_params.GetSubRectInterval(viewport_clamped);
+diff -ruN a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h	2026-12-12 17:33:38.988390325 +0900
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h	2026-12-14 02:47:28.869288314 +0900
+@@ -88,6 +88,9 @@
+ 
+     /// Notify the cache that a new frame has been queued
+     void TickFrame();
++    bool ScaleSupported() const {
++        return sample_count == 1 && runtime.SupportsReducedTargets();
++    }
+ 
+     template <typename Config>
+     void SetScreens(const Config& top, const Config& bottom) {
+diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp	2026-12-14 00:29:58.134784150 +0900
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp	2026-12-14 02:47:28.872124287 +0900
+@@ -19,6 +19,7 @@
+ #include "core/core.h"
+ #include "core/loader/loader.h"
+ #include "video_core/peel_gles.h"
++#include "video_core/peel_dynamic.h"
+ #include "video_core/frame_liveness.h"
+ #include "video_core/gl_timeline.h"
+ #include "video_core/gl_render_thread.h"
+@@ -643,7 +644,68 @@
+     }
+ }
+ 
+-RasterizerOpenGL::~RasterizerOpenGL() = default;
++namespace {
++struct ScaleProbe {
++    GLsync fence{};
++    uint64_t sent{}, next{};
++    bool started{};
++    void clear() {
++        if (fence) glDeleteSync(fence);
++        fence = nullptr;
++    }
++    void tick(bool supported) {
++        using namespace PeelGL;
++        const auto now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count());
++        auto& ctl = dynamicScale;
++        if (!started) {
++            ctl.begin(RequestedScaleMode(), now, supported);
++            started = true;
++        }
++        if (ctl.mode && !supported) ctl.failed = true;
++        if (ctl.mode && !ctl.failed) {
++            if (ctl.lowerWork) {
++                ctl.bottom(now);
++                ctl.lowerWork = false;
++            }
++            if (fence && now-sent >= 16000) {
++                const auto state = glClientWaitSync(fence, 0, 0);
++                clear();
++                if (state == GL_WAIT_FAILED) ctl.failed = true;
++                else ctl.transition = ctl.sample(now, now-sent, state == GL_TIMEOUT_EXPIRED);
++            }
++            // One outstanding fence, no blocking query and no readback of pixels.
++            if (!ctl.failed && !fence && now >= next && !ctl.transition) {
++                fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++                if (fence) glFlush();
++                else ctl.failed = true;
++                sent = now;
++                next = now + 80000;
++            }
++        }
++        if (ctl.failed && ctl.mode) {
++            clear();
++            ctl.mode = 0;
++            ctl.level = 0;
++            ctl.transition = true;
++        }
++        if (ctl.transition) {
++            std::fprintf(stderr, "peel-scale level=%u changes=%u failure=%d\n",
++                         ctl.level, ctl.changes, int(ctl.failed));
++        }
++        scaleReport.store(ctl.status(), std::memory_order_relaxed);
++    }
++};
++ScaleProbe probe;
++}
++extern "C" unsigned peel_dynamic_status() {
++    return PeelGL::scaleReport.load(std::memory_order_relaxed);
++}
++RasterizerOpenGL::~RasterizerOpenGL() {
++    probe.clear();
++    probe = {};
++    PeelGL::dynamicScale = {};
++}
+ 
+ // Where OpenGL has a thread of its own (VideoCore::GlRenderThread), what another thread asks
+ // of the rasterizer is done there, and waited for
+@@ -715,6 +777,11 @@
+ }
+ 
+ void RasterizerOpenGL::TickFrame() {
++    if (PeelGL::RequestedScaleMode()) {
++        probe.tick(Settings::values.resolution_factor.GetValue() == 1.f &&
++                   res_cache.ScaleSupported() &&
++                   glFenceSync && glDeleteSync && glClientWaitSync);
++    }
+     res_cache.TickFrame();
+     if (VertexCacheMode() == 3) {
+         VcMeasureFrame(memory);
+diff -ruN a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp	2026-12-14 01:07:25.203936465 +0900
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp	2026-12-14 02:47:28.870807084 +0900
+@@ -3,6 +3,7 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include "video_core/peel_gles.h"
++#include "video_core/peel_dynamic.h"
+ #include <fstream>
+ #include <sys/resource.h>
+ #include <sys/syscall.h>
+@@ -2704,6 +2705,7 @@
+                 const u64 us = std::chrono::duration_cast<std::chrono::microseconds>(
+                     std::chrono::steady_clock::now() - start).count();
+                 wait_count += !general_used || us >= 1000;
++                if (PeelGL::dynamicScale.mode && us >= 1000) PeelGL::dynamicScale.blocked = true;
+                 blocked_us += us;
+                 worst_us = std::max(worst_us, us);
+                 long_waits += us >= 16667;
+@@ -2727,6 +2729,7 @@
+             }
+             if (handle == 0) {
+                 async_draws_left_out++;
++                if (PeelGL::dynamicScale.mode) PeelGL::dynamicScale.blocked = true;
+                 ++skipped_total;
+                 PeelMetrics::Add(PeelMetrics::ShaderSkipped);
+                 return false;

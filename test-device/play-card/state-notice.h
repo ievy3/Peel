@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// State notices run on the render thread. CPU artwork is prepared only on a state action.
+#pragma once
+enum { NOTE_W=480, NOTE_H=56 };
+static struct {
+    int w,h,dirty;
+    unsigned texture,read_fb;
+    double until;
+    uint32_t pixels[NOTE_W*NOTE_H];
+    unsigned char rgba[NOTE_W*NOTE_H*4];
+} note;
+
+static int notice_language(void) {
+    const char *s=envs("PEEL_MENU_LANGUAGE","en");
+    return !strcmp(s,"ko")?1:!strcmp(s,"zh-cn")?2:!strcmp(s,"zh-hant")?3:0;
+}
+static void notice_prepare(int loading,int undo,int busy,int rc) {
+    // The scanout copied for a second operation can still contain the last
+    // notice. Cover it completely even if the new text is shorter.
+    int old_w=busy && note.until ? note.w : 0;
+    int old_h=busy && note.until ? note.h : 0;
+    note.w=note.h=0; note.until=0;
+    int lang=notice_language();
+    const char *label=rc?state_message(lang,rc+1):
+        busy?(loading?pm_pick(lang,"Loading...","불러오는 중","读取中","讀取中"):
+                      pm_pick(lang,"Saving...","저장 중","保存中","儲存中")):
+        loading?pm_pick(lang,"Loaded","불러오기 완료","读取完成","讀取完成"):
+                pm_pick(lang,"Saved","저장 완료","保存完成","儲存完成");
+    char text[128];
+    if (undo) snprintf(text,sizeof text,"%s  /  %s",pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
+    else snprintf(text,sizeof text,"%s %d  /  %s",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,label);
+    say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",undo?0:state_slot+1,rc);
+    if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana"))) return;
+    int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
+    int px=w>=760?23:w>=540?18:w>=375?13:11;
+    int maxw=w-12<NOTE_W?w-12:NOTE_W;
+    if (maxw<64) { pm_fonts_close(); return; }
+    int tw=pm_text_px(0,0,px,1,0,0,text,0);
+    while (tw+px*2>maxw && px>9) tw=pm_text_px(0,0,--px,1,0,0,text,0);
+    note.w=(tw+px*2+1)&~1;
+    if (note.w<old_w) note.w=old_w;
+    if (note.w>maxw) note.w=maxw&~1;
+    note.h=px*2<old_h?old_h:px*2;
+    pm_px=note.pixels; pm_W=pm_pitch=note.w; pm_H=note.h; pm_oy=0;
+    uint32_t accent=rc?0xff7f72:busy?0xffaf45:0x7ce5bc;
+    for(int i=0;i<note.w*note.h;i++) note.pixels[i]=(i%note.w<px/4)?accent:0x202128;
+    pm_text_px(tw<note.w?(note.w-tw)/2:0,px/3+(note.h-2*px)/2,px,1,0xfffaf0,255,text,1);
+    pm_px=NULL;
+    pm_fonts_close();
+    for(int j=0;j<note.h;j++) for(int i=0;i<note.w;i++) {
+        uint32_t v=note.pixels[j*note.w+i];
+        unsigned char *o=note.rgba+4*((note.h-1-j)*note.w+i);
+        o[0]=v>>16; o[1]=v>>8; o[2]=v; o[3]=255;
+    }
+    if(!busy) { note.dirty=1; note.until=now()+(rc?2.6:1.6); }
+}
+
+// Wait for both panels, copy the displayed frame, then present the progress chip
+// before the synchronous state call. Never write into a live scanout buffer.
+static int notice_top(int h) {
+    int k=FW/200>2 ? FW/200 : 2;
+    return fps_on && h/36<9*k ? 9*k : h/36;
+}
+static int notice_begin(int load,int undo,int quick) {
+    struct timespec ts; clock_gettime(CLOCK_REALTIME,&ts); ts.tv_sec++;
+    pthread_mutex_lock(&mx);
+    while (b_ready>=0 || pending>0) if (pthread_cond_timedwait(&cv,&mx,&ts)) break;
+    int src=(pending>0 || b_ready>=0)?-1:b_front;
+    meter_break(&meter);
+    pthread_mutex_unlock(&mx);
+    if (quick) have_picture=0;
+    if (src<0) return -1;
+    notice_prepare(load,undo,1,0);
+    if (!note.w || m_make()) {m_free();return -1;}
+    unsigned char *bg=malloc((size_t)FW*FH*4);
+    if (!bg) {m_free();return -1;}
+    glBindFramebuffer(0x8D40,bufs[src].fbo);
+    glReadPixels(0,0,FW,FH,0x1908,0x1401,bg);
+    glBindFramebuffer(0x8D40,0);
+    int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
+    if (quick && !load) {
+        pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
+        saved_picture.mode=meter.scale_mode; have_picture=1;
+    }
+    for(int j=0;j<FH;j++) for(int i=0;i<FW;i++) {
+        unsigned char *b=bg+4*((size_t)j*FW+i);
+        m_px[j*m_pitch+i]=(b[0]<<16)|(b[1]<<8)|b[2];
+    }
+    x+=(w-note.w)/2; y+=notice_top(h);
+    if (x>=0 && x+note.w<=FW && y>=0 && y+note.h<=FH) {
+        for(int j=0;j<note.h;j++)
+            memcpy(m_px+(FH-1-y-j)*m_pitch+x,note.pixels+j*note.w,note.w*4);
+        const char *dump=getenv("PEEL_NOTICE_DUMP");
+        if(dump) {
+            for(int j=0;j<note.h;j++)
+                memcpy(bg+4*((FH-y-note.h+j)*FW+x),note.rgba+4*j*note.w,note.w*4);
+            png_write(dump,bg,FW,FH);
+        }
+    }
+    free(bg);
+    commit_fb(m_fb);
+    return src;
+}
+static void notice_end(int src) {
+    if (src>=0) {commit_game(src);m_free();}
+}
+static void notice_draw(void) {
+    if (!note.until) return;
+    if (now()>=note.until) {note.until=0;return;}
+    int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
+    x+=(w-note.w)/2; y=FH-y-notice_top(h)-note.h;
+    if (x<0 || y<0 || x+note.w>FW || y+note.h>FH) return;
+    // Imported XRGB scanout textures cannot reliably take RGBA subimage uploads.
+    // Upload once to a private RGBA8 texture, then blit only the notice rectangle.
+    int reader,writer;
+    glGetIntegerv(0x8CAA,&reader); glGetIntegerv(0x8CA6,&writer);
+    if (!note.read_fb) glGenFramebuffers(1,&note.read_fb);
+    glBindFramebuffer(0x8CA8,note.read_fb);
+    if (note.dirty) {
+        int tex,pbo,row,skipx,skipy,align;
+        glGetIntegerv(0x8069,&tex); glGetIntegerv(0x88EF,&pbo);
+        glGetIntegerv(0x0CF2,&row); glGetIntegerv(0x0CF4,&skipx);
+        glGetIntegerv(0x0CF3,&skipy); glGetIntegerv(0x0CF5,&align);
+        glBindBuffer(0x88EC,0);
+        glPixelStorei(0x0CF2,0); glPixelStorei(0x0CF4,0); glPixelStorei(0x0CF3,0); glPixelStorei(0x0CF5,4);
+        if (!note.texture) glGenTextures(1,&note.texture);
+        glBindTexture(0x0DE1,note.texture);
+        glTexParameteri(0x0DE1,0x2801,0x2600);
+        glTexImage2D(0x0DE1,0,0x8058,note.w,note.h,0,0x1908,0x1401,note.rgba);
+        glFramebufferTexture2D(0x8CA8,0x8CE0,0x0DE1,note.texture,0);
+        glBindTexture(0x0DE1,tex);
+        glBindBuffer(0x88EC,pbo);
+        glPixelStorei(0x0CF2,row); glPixelStorei(0x0CF4,skipx);
+        glPixelStorei(0x0CF3,skipy); glPixelStorei(0x0CF5,align);
+        note.dirty=0;
+        if (glCheckFramebufferStatus(0x8CA8)!=0x8CD5) {
+            say("State notice framebuffer unavailable");
+            note.until=0;
+            glBindFramebuffer(0x8CA8,reader);
+            return;
+        }
+    }
+    int scissor=glIsEnabled(0x0C11);
+    if(scissor) glDisable(0x0C11);
+    glBindFramebuffer(0x8CA9,bufs[cur].fbo);
+    glBlitFramebuffer(0,0,note.w,note.h,x,y,x+note.w,y+note.h,0x4000,0x2600);
+    glBindFramebuffer(0x8CA8,reader);
+    glBindFramebuffer(0x8CA9,writer);
+    if(scissor) glEnable(0x0C11);
+}

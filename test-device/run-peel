@@ -2,6 +2,9 @@
 # Launch the installed Peel frontend with its bundled AArch64 libretro core.
 set -u
 
+if [ "$#" -eq 1 ]; then
+    case "$1" in *.[cC][iI][aA]) echo "Install packages from the library." >&2; exit 2 ;; esac
+fi
 if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
     echo "Usage: run-peel <existing game file>" >&2
     exit 2
@@ -59,6 +62,10 @@ unset PEEL_GL_VERTEX_CACHE PEEL_GL_VERTEX_CACHE_MB PEEL_GL_VERTEX_CACHE_LOG PEEL
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
+export PEEL_THEME=dark
+if [ -r "$defaults" ] && awk '$1=="peel_theme" && $2=="=" {light=($3=="light")} END {exit !light}' "$defaults"; then
+    export PEEL_THEME=light
+fi
 profile=${PEEL_GAME_SETTINGS:-/dev/null}
 [ -r "$settings" ] || settings=/dev/null
 [ -r "$defaults" ] || defaults=/dev/null
@@ -91,7 +98,10 @@ if [ -r "$settings" ]; then
     case $(peel_setting peel_straight_jumps) in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
     case $(peel_setting peel_render_pace) in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
     case $(peel_setting peel_shader_cache) in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache) ;; esac
-    case $(peel_setting peel_fps) in on) fps=1 ;; esac
+    case $(peel_setting peel_fps) in on) fps=1 ;; temp) fps=2 ;; off) fps=0 ;; esac
+    ff_cap=$(peel_setting peel_ff_limit)
+    case "$ff_cap" in 1.5|2|3|4|unlimited) ;; *) ff_cap=2 ;; esac
+    export PEEL_FF_LIMIT="$ff_cap"
     case $(peel_setting peel_shader_freeze) in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
     # Precise multiplication: the Settings value, then this game's own line in peel-per-game-accmul.conf ("<ROM file name> = on|off").
     accurate_mul=$(peel_setting peel_accurate_mul)
@@ -192,7 +202,7 @@ case "$straight_jumps" in 1) export PEEL_GL_VS_STRAIGHT_JUMPS=1 ;; esac
 case "$render_pace" in auto|2) export PEEL_GL_RENDER_PACE=$render_pace ;; esac
 case "$shader_cache_size" in "") shader_cache_size=2G ;; esac
 export MESA_SHADER_CACHE_MAX_SIZE=$shader_cache_size
-case "$fps" in 1) export PEEL_FPS=1 ;; esac
+case "$fps" in 1|2) export PEEL_FPS="$fps" ;; esac
 case "$gpu_overlap" in 1) ;; *) gpu_overlap=0 ;; esac
 
 HOME=$state
@@ -262,6 +272,15 @@ if [ "${PEEL_MENU_TRIM:-$trim}" = 1 ] && [ -x "$runtime/menutrim" ] &&
     done
 fi
 
+# Finish a previously interrupted title transaction before starting the core.
+if [ -x "$runtime/peel-cia" ]; then
+    "$runtime/peel-cia" recover >/dev/null || { echo "Title recovery failed" >&2; exit 1; }
+fi
+record=$(mktemp /run/peel-exit.XXXXXX 2>/dev/null) || record=''
+if [ -n "$record" ]; then
+    export PEEL_EXIT_RECORD="$record"
+fi
+
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
 (
     [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
@@ -270,12 +289,14 @@ fi
 game_pid=$!
 trap 'kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
+guard_stop=0
 while kill -0 "$game_pid" 2>/dev/null; do
     if awk '
         /^MemAvailable:/ { available = $2 }
         /^SwapFree:/ { swap = $2 }
         END { exit !(available > 0 && (available < 15000 || available + swap * 0.6 < 60000)) }
     ' /proc/meminfo 2>/dev/null; then
+        guard_stop=1
         printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
         kill -TERM "$game_pid" 2>/dev/null || :
         break
@@ -283,3 +304,15 @@ while kill -0 "$game_pid" 2>/dev/null; do
     sleep 0.5
 done
 wait "$game_pid"
+status=$?
+# Append only after the frontend has closed its log. Keep the original exit status.
+if [ -f "$PEEL_LOG" ]; then
+    printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
+fi
+if [ -n "$record" ]; then
+    if [ -s "$record" ] && [ -f "$runtime/../manage.py" ] && [ -f "$PEEL_LOG" ]; then
+        python3 -IB "$runtime/../manage.py" exit-record "$record" "$game_pid" >>"$PEEL_LOG" || :
+    fi
+    rm -f "$record"
+fi
+exit "$status"

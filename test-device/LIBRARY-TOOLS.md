@@ -1,0 +1,68 @@
+# Library tools · 0.1.5
+
+Open **X → Controls → START** in the library. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
+
+For developer credits and license information, open **X → System → Select**. Press B to return to the same settings row.
+
+## Game details
+
+The top screen shows the file size, format, Title ID, region flags and installed versions where readable. An em dash means information is unavailable. The compatibility preset stores 1×, fixed scale, SGSR off, shader wait and game-controlled texture sampling for that entry. Confirm twice with A. Undo restores the old values except where a later edit has changed them. The preset leaves accurate multiplication unchanged.
+
+The new right-stick default is C-Stick. Existing saved settings still take precedence. Change the default in Controls, or change the stick pointer for this game under Tools. The touchscreen remains usable.
+
+## Temperature and fast-forward
+
+- In **Quick settings → FPS counter**, choose **FPS + °C**. The display shows emulation calls per second, speed as a percentage and the CPU temperature in blue and GPU temperature in green. The upper left of the top screen shows a single line such as `60 100% CPU 54°C GPU 51°C`. Temperatures refresh once a second while visible. If a sensor is unavailable only that reading is omitted. F + Y hides and restores the overlay during play.
+- In **Controls → Fast-forward limit**, choose 1.5×, 2× (default), 3×, 4× or Unlimited. F + R2 toggles fast-forward. You can also change the limit during play from the Controls tab. The setting is a ceiling. A 2× limit targets up to 120 emulation calls per second on the 60 Hz core. Game rendering and panel refresh are separate. Actual speed varies with load.
+- The frontend now reports fast-forward to the core, paces every emulation call including duplicate frames, and resets audio on return to normal speed. Loading a state returns to normal speed. Local diagnostic JSON includes recent fast-forward counters for the cap, calls, duplicate frames and audio samples. A real-game fix for issue #3 still needs confirmation on a standard RG DS.
+
+## Cheats
+
+1. Select a game with a readable Title ID. Open **F → Up → Cheats**. The empty view shows the exact path for this title. No cheat database is bundled.
+2. With the game stopped, put your own Citra-compatible Gateway TXT file in the folder shown. The default is `/data/peel/save/Azahar/cheats/<TITLE_ID>.txt`. Legacy profiles use `/data/3ds-dev/save/Azahar/cheats/`. Use the 16-digit uppercase hexadecimal Title ID. Two copies of a game with the same ID share this file.
+3. Reopen Cheats. Move with Up/Down, change pages with L/R or Left/Right, and press A or tap a code to toggle it. Press Y twice to disable all. B cancels a pending reset. Changes are saved immediately and apply on the next game launch.
+4. Back up your game saves and the original TXT file. Only use codes you trust for the correct game version. The core can activate existing enabled entries even before you first open the menu. The editor checks file structure, not the effect of the codes.
+
+The editor accepts UTF-8 without a byte order mark, named sections in square brackets, asterisk comments and pairs of eight hexadecimal digits separated by one space. It handles up to 4,096 sections and 1 MiB per file. It preserves comments, code text and line endings when it updates activation markers. Externally changed files must be reopened. Extended CTRPF instructions and arbitrary Action Replay dialects have not been certified.
+
+## Saves
+
+For recovery after an accidental load, open **F → Load state** in game and press Left from slot 1. Choose **Undo** and confirm twice. See [Undo a manual load](state/README.md#undo-a-manual-load) for limits.
+
+Choose the in-game save or slots 1–5 using Left and Right. Highlight Back up, Restore latest backup or Back up and delete, then press A twice. The backup includes the external slot preview if present. The in-game save option covers this base title's Azahar SD data directory including its metadata. NAND, extdata, DLC and game content are outside that scope. The option is hidden for unsupported IDs.
+
+Backups go to `/data/peel/vault/` on card 1. The latest pointer selects the most recent explicit backup or pre-deletion backup. Restoring verifies SHA-256 digests and preserves the displaced version as a separate timestamped archive. Older archives remain on disk and consume space. Keep another copy off the card. Do not power off during a write. Checksums do not establish file origin. Only use your own local backups.
+
+## Reporting a problem
+
+1. After a problem, return to Peel before starting another title. Go to **X → Controls → START → L** with a title selected. The device page shows live CPU and GPU sensor readings, clocks, cooling state, available RAM and storage, battery and the date of the last memory guard log. It refreshes while the library is open.
+2. Choose **Export & GitHub QR**. The device saves a JSON summary and a text link in `/data/peel/diagnostics/`. The QR code is generated locally. It contains a link to the issue editor for ievy3/Peel-3DS. Opening the link shares the URL with GitHub. Nothing is posted automatically.
+3. Scan the upper screen with a phone, or open the link from the text file. Sign in to GitHub if required. Add a descriptive title, game, exact steps and expected behavior. Review the report before submitting it publicly. The app never asks for a token or attaches local files.
+4. The link includes app version, supported board and OS version if available, last exit status and available peak RSS and latest state-operation memory readings. The link also shows the most recent fast-forward limit, last reported time and longest core frame when available. The local JSON records up to 12 recent fast-forward sessions and the sources and results of recent state loads. A memory guard stop, failed state restore, frontend fatal error and nonzero exit have distinct labels. A missing stop marker can indicate an incomplete log. A game may stop responding while its core continues to deliver frames. Game names, paths and raw log lines are excluded. An incomplete exit is not evidence of a particular crash cause.
+5. If a panel is missing, choose **Reconnect both displays** and confirm. The picker restarts and reopens both panels. The picker also retries opening the display twice on a failed initial connection. These steps cannot fix every panel fault.
+
+The QR encoder is Project Nayuki's QR Code generator library 1.8.0 (MIT, license included in `vendor/qrcodegen.py`). The build uses the packaged source offline.
+
+## CIA integration
+
+Only your own dumps are supported. Encrypted files cannot be installed. The library recognizes .cia packages on either card. Press A for a review of the title, content type, version, size and available space. A package is never passed directly to the emulator. Encrypted, invalid and unsupported packages are blocked. Confirm only packages you are authorized to use. Updates and DLC can make earlier save states incompatible. Make an in-game save and a backup first.
+
+The bundled `runtime/peel-cia` helper checks content hashes during installation. Unsupported encryption, a mismatched hash or a missing or mismatched DLC ticket stops installation. Peel cannot tell who created a dump. These checks do not prove ownership or authenticate the publisher. The original file stays on the card. After success the library rescans installed base games. Updates and DLC have no launch entry. See the [installer API](r25.2/API.md).
+
+## Tests
+
+From the repository run `python3 -B test-device/test-manage.py`, `python3 -B test-device/test-update.py`, `bash test-device/play-card/test-launch.sh` and the sanitizer suite in play-card/README.md. The install protocol test uses a stub and synthetic metadata. Use disposable data for hardware verification.
+
+Run `python3 -B test-device/r25.2/test-install.py /path/to/store/apps/peel3ds` on ARM64. Set `QEMU=1` on a Linux cross-build host with qemu-user. The test uses temporary data and synthetic packages only.
+
+## Left stick calibration
+
+From the library press **X → Controls → SELECT**, or choose **Calibrate left stick** under **Device & diagnostics**. Release the stick, press A, then move it slowly around the full outer edge. The four bars track the furthest raw travel in each direction. Reach at least 60% on each side and release the stick to enable Save. Finish the full circle even if Save becomes available sooner.
+
+Press A to save or B to discard the measurement. Reopen to preview the corrected X and Y percentages. Press X then A to restore the original ranges. The setting lives in `/data/peel/stick.conf` and applies to the built-in left stick on the next game launch. The right stick, external pads and dead zone settings are independent.
+
+## Homebrew audio
+
+In **Device & diagnostics**, select **Install OpenDSP** and confirm with A. Restart the homebrew. This offline operation uses [OpenDSP v1.3.1](https://github.com/Cellenseres/OpenDSP/tree/v1.3.1). It supplies `sdmc:/3ds/dspfirm.cdc` for libctru and `sdmc:/3ds/opendsp.cdc` for ports that look there. Both contain the same firmware. Existing files are preserved, including empty placeholders. If a port still has no sound, check its own audio requirements.
+
+The virtual SD folder is `/data/peel/save/Azahar/sdmc/3ds/` or `/data/3ds-dev/save/Azahar/sdmc/3ds/` when the legacy save directory exists.

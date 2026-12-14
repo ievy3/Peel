@@ -1,6 +1,8 @@
 #pragma once
 #include "search.h"
 #include "updates.h"
+#include "state/slots.h"
+#include "library-tools.h"
 #include "play-card/controls.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
@@ -8,6 +10,38 @@ struct Catalog {
     static constexpr int columns=4, page=8;
     const vector<Item>& games;
     Updates updates;
+    LibraryTools tools;
+    bool package() const {return !empty() && packageFile(games[index()]);}
+    void manage() {
+        editing=false;
+        tools.show(empty()?nullptr:&games[index()],slots);
+    }
+    slot_set slots{};
+    int resume=-1;
+    bool welcome=false, credits=false;
+    long long lastFPS=-1;
+    std::string played, lastPlayed;
+    bool hasSlots() const { return !empty() && !package() && slots.latest>=0; }
+    void showResume() {
+        resume=slots.latest;
+        if (resume>=0) fprintf(stderr,"Resume picker slot=%d\n",resume+1);
+    }
+    void closeWelcome() {
+        welcome=false;
+        history["welcome.015"]="1";
+        if (!peel::save(state,history)) failed=true;
+    }
+    void resumeKey(Key k) {
+        if (k==Key::B || k==Key::MENU) resume=-1;
+        else if (k==Key::LEFT || k==Key::RIGHT)
+            resume=(resume+(k==Key::LEFT?SLOT_COUNT-1:1))%SLOT_COUNT;
+        else if (k==Key::A && slots.item[resume].bytes) {
+            slot_picture pic{};
+            if (slot_picture_read(&slots.item[resume],&pic) &&
+                int(pic.mode)!=(peel::lab::scaleReady(prefs)?peel::lab::scaleMode(prefs):0)) return;
+            launch=true;
+        }
+    }
     TitleSearch search;
     bool searching=false;
     string query, savedQuery;
@@ -36,6 +70,24 @@ struct Catalog {
         cursor=empty()?0:std::clamp(i,0,int(visible.size())-1);
         if (!empty()) prefs.open(games[index()].source);
         else prefs.open("probe.3dsx");
+        slots={}; slots.latest=-1; resume=-1; played.clear(); lastPlayed.clear(); lastFPS=-1;
+        if (!empty() && !package()) {
+            slot_scan(&slots,games[index()].file.c_str());
+            auto path=prefs.path;
+            card_record rec{};
+            if (card_read(path.replace_extension(".play").c_str(),&rec)) {
+                char buf[40];
+                card_time(buf,sizeof buf,rec.seconds);
+                played=buf;
+                struct stat st{};
+                struct tm local{};
+                if (!stat(path.c_str(),&st) && localtime_r(&st.st_mtime,&local)) {
+                    strftime(buf,sizeof buf,"%m/%d %H:%M",&local);
+                    lastPlayed=buf;
+                }
+                lastFPS=peel::lab::number(peel::read(peel::lab::file(prefs.path)),"run.fps");
+            }
+        }
     }
     void filter(int value) {
         int previous=index();
@@ -91,6 +143,24 @@ struct Catalog {
         if (!peel::save(state,history)) std::perror("Peel history");
     }
     void key(Key k) {
+        if (credits) {
+            if (k==Key::B || k==Key::SELECT || k==Key::MENU) credits=false;
+            return;
+        }
+        if (tools.open) {tools.press(k,prefs);return;}
+        if (!welcome && !updates.open && !editing && !searching && !lab.open && resume<0 &&
+            ((cardOpen && k==Key::UP) || (empty() && k==Key::MENU) ||
+             (package() && (k==Key::A || k==Key::START || k==Key::MENU)))) {
+            manage(); return;
+        }
+        if (welcome) {
+            if (k==Key::A || k==Key::B || k==Key::START || k==Key::MENU) closeWelcome();
+            return;
+        }
+        if (resume>=0) { resumeKey(k); return; }
+        if (!editing && !updates.open && !searching && !lab.open && k==Key::START && hasSlots()) {
+            showResume(); return;
+        }
         if (updates.open) { updates.key(k); return; }
         if (launch || back) return;
         if (cardOpen) {
@@ -109,8 +179,19 @@ struct Catalog {
         }
         if (searching) { searchKey(k); return; }
         if (editing) {
+            if (prefs.section()==3 && k==Key::SELECT) {
+                editing=false;tools.show(nullptr,slots);tools.row=3;tools.cal.start();return;
+            }
+            if (prefs.section()==2 && k==Key::SELECT) {credits=true;return;}
             switch (k) {
-                case Key::START: if (prefs.section()==2) updates.show(); break;
+                case Key::START:
+                    if (prefs.section()==2) updates.show();
+                    else if (prefs.section()==3) manage();
+                    else if (!empty() && prefs.section()==0 && package()) manage();
+                    else if (!empty() && prefs.section()==0) {
+                        editing=false; cardOpen=true; key(Key::SELECT);
+                    }
+                    break;
                 case Key::L: prefs.page(-1); break;
                 case Key::R: prefs.page(1); break;
                 case Key::UP: prefs.move(-1); break;
@@ -154,10 +235,24 @@ struct Catalog {
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
+        if (credits) {
+            if (y>=415 && y<472 && x>=22 && x<618) key(Key::B);
+            return;
+        }
+        if (tools.open) {tools.tap(x,y,prefs);return;}
+        if (welcome) { if (y>=383 && x>=22 && x<618) closeWelcome(); return; }
+        if (resume>=0) {
+            if (y>=385 && y<462) {
+                if (x>=22 && x<220) key(Key::B);
+                if (x>=238 && x<618) key(Key::A);
+            } else if (y>=96 && y<176 && x>=22 && x<618) resume=std::min(4,(x-22)/120);
+            return;
+        }
         if (updates.open) { updates.tap(x,y); return; }
         if (launch || back) return;
         if (cardOpen) {
             if (lab.open) { lab.tap(prefs,x,y); return; }
+            if(y>=12 && y<64 && x>=184 && x<319) {manage();return;}
             if (y>=330 && y<379 && x>=22 && x<618) {
                 if (x<218) key(Key::X);
                 else if (x>=226 && x<408) key(Key::Y);
@@ -166,6 +261,7 @@ struct Catalog {
             }
             if (y>=388 && y<456 && x>=22 && x<618) {
                 if (x<226) key(Key::B);
+                else if (x>=390 && hasSlots()) key(Key::START);
                 else if (x>=238) key(Key::A);
             } else if (y>=12 && y<64 && x>=320 && x<618) key(x<470?Key::L:Key::R);
             return;
@@ -182,16 +278,18 @@ struct Catalog {
             return;
         }
         if (editing) {
-            if (y<60 && x>=395) key(Key::Y);
-            else if (y<60 && x>=208) key(x<298?Key::L:Key::R);
-            else if (y>=424 && y<470) {
-                if (x>=22 && x<165) key(Key::B);
-                else if (x>=475 && x<618) key(Key::X);
-                else if (x>=173 && x<467) key(Key::START);
+            using S=peel::SettingsLayout;
+            if (y<60 && x>=S::scope) key(Key::Y);
+            else if (y<60 && x>=S::pager && x<640-S::pager) key(x<320?Key::L:Key::R);
+            else if (y>=S::top && y<S::top+S::height) {
+                if (S::hit(x,S::back,S::side)) key(Key::B);
+                else if (S::hit(x,S::reset,S::side)) key(Key::X);
+                else if ((prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
+                else if (S::hit(x,S::center,(prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }
-            else if (y>=66 && y<426 && x>=22 && x<618 && (y-66)%60<52) {
+            else if (y>=66 && y<426 && x>=22 && x<618 && (y-66)%prefs.pitch()<prefs.pitch()-8) {
                 int section=prefs.section();
-                int next=prefs.first(section)+(y-66)/60;
+                int next=prefs.first(section)+(y-66)/prefs.pitch();
                 if (next>=peel::sections[section+1]) return;
                 prefs.row=next;
                 if (x>=348) prefs.change(x<475?-1:1);
@@ -203,7 +301,7 @@ struct Catalog {
             else if (x>552) key(Key::RIGHT);
             else { query.clear(); filter(std::clamp((x-88)/155,0,2)); }
         } else if (y>=90 && y<218 && x>=510) favorite();
-        else if (y>=90 && y<218 && x>=22 && x<510 && !empty()) cardOpen=true;
+        else if (y>=90 && y<218 && x>=22 && x<510 && !empty()) key(Key::MENU);
         else if (y>=235 && y<326 && x>=22 && x<618 && !empty()) {
             int col=x>=320;
             prefs.local=!empty();
@@ -211,8 +309,10 @@ struct Catalog {
             prefs.change(x < (col?474:166) ? -1 : 1);
         } else if (y>=344 && y<414 && x>=22 && x<618) {
             if (x<226) key(Key::X);
+            else if (x>=390 && hasSlots()) key(Key::START);
             else if (x>=238) key(Key::A);
-        } else if (y>=424 && x<155) key(Key::B);
+        } else if (y>=424 && x>=466 && updates.state==Updates::Available) updates.show();
+        else if (y>=424 && x<155) key(Key::B);
         else if (y>=424 && x>=167 && x<465) key(Key::SELECT);
     }
 };

@@ -48,7 +48,7 @@ On BananaOS 0.7.0 we restored a private test build, then reinstalled v0.1.4 from
 
 ## Find and play games
 
-Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx` and `.zcci` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
+Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
 
 | In the library | Action |
 | --- | --- |
@@ -66,21 +66,27 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 
 **During play.** Press **F** to pause, **F + L3** to cycle the top-screen fit or **F + Y** to toggle the FPS counter. Save in the game before choosing **Quit game** or pressing **F + Start**. A normal exit restores your tab, filter and selection. A failed launch or forced exit can return you to BananaOS.
 
+Choose **Quick settings → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
+
 ## Play Card and performance
 
 Select a game and press **F**. Use **X** for history, **Y** for advice or **Select** for Auto scale. During play, pause with **F** and press **Y** to pin a screenshot. This image contains no save state. **F → R** opens per-game quick settings.
 
 For [a guided comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. Advice needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r24u variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r25.2 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
-Both r24u cores now support one manual slot per ROM. During play, press **F → Save state → A → A**. To resume from that point, use **F → Load state → A → A**. Press **B** to cancel confirmation.
+Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
 
 The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
 
 `/data/peel/states/r24u/<key>.ps1`
+
+## CIA
+
+Only your own dumps are supported. Encrypted files cannot be installed. Select a `.cia` in `roms/3ds` and press **A** to review it. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
 
 ## Tune one game or the whole library
 
@@ -93,6 +99,10 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Controls | Right stick mode, dead zone and microphone noise |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log and title-specific mods |
+
+**Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
+
+**Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
 **Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 

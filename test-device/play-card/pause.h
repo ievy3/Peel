@@ -4,9 +4,8 @@
 #include "card.h"
 static struct play_clock playtime;
 static const char* card_profile;
-enum { PAGE_PAUSE, PAGE_QUICK, PAGE_GRAPHICS };
 static int card_tab(double x,double y) {
-    return x>=20 && x<620 && y>=12 && y<56 ? (int)((x-20)/200) : -1;
+    return x>=20 && x<620 && y>=12 && y<56 ? (int)((x-20)/100) : -1;
 }
 static int card_footer(double x,double y) {
     if (y<PM_FOOT_Y || y>PM_FOOT_Y+34) return 0;
@@ -67,13 +66,14 @@ static int card_live(int i) {
     return i==1 ? fit_pick : i==4 ? fps_on : -1;
 }
 static void card_quick_view(struct pm_view* v) {
-    v->n=QUICK_COUNT;
+    v->n=card_count(v->page);
     for (int i=0;i<v->n;++i) {
         struct card_row row;
-        if (!card_get(i,v->lang,&row)) continue;
-        int live=card_live(i);
+        int key=card_first(v->page)+i;
+        if (!card_get(key,v->lang,&row)) continue;
+        int live=card_live(key);
         if (live>=0 && live!=row.index) {
-            row.value=card_live_value(i,live,v->lang);
+            row.value=card_live_value(key,live,v->lang);
             row.custom=0;
         }
         v->label[i]=row.label;
@@ -86,7 +86,8 @@ static int card_adjust(int i,int delta) {
     struct card_row r;
     if (!card_change(i,delta,card_live(i)) || !card_get(i,0,&r)) return 0;
     if (i==1) screen_fit_set(r.index);
-    if (i==4) fps_on=r.index;
+    if (i==4) overlay_set(r.index);
+    if (i==CONTROL_FF_LIMIT) ff_limit=r.index;
     return 1;
 }
 

@@ -194,7 +194,7 @@ vm 'grep -Fx "language = ko" /data/banana/settings.conf && ! grep -q "^language 
 qmp key down
 expect_log 'Settings global peel_language=English'
 qmp key pgdn
-expect_log 'Settings global peel_right_stick=c_stick_and_touchscreen'
+expect_log 'Settings global peel_right_stick=c_stick'
 qmp key esc
 sleep 1
 qmp key ret

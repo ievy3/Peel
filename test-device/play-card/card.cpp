@@ -9,7 +9,9 @@
 
 namespace {
 std::unique_ptr<peel::Preferences> menu;
-static_assert(peel::sections[1]==QUICK_SCALE, "Update quick controls when the library changes");
+static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
+              peel::sections[3]==18 && peel::graphicsRow==CONTROL_FF_LIMIT+2, "Check shared menu mapping");
+int optionIndex(int i) { return i<=QUICK_SCALE ? i : i<=peel::interfaceRow ? i-1 : i+1; }
 }
 
 extern "C" int card_open(const char* profile) {
@@ -48,7 +50,7 @@ extern "C" size_t card_tone(int cue,const int16_t** stereo) {
 }
 
 extern "C" int card_get(int i,int lang,card_row* row) {
-    if (!menu || !row || i<0 || i>=QUICK_COUNT) return 0;
+    if (!menu || !row || i<0 || i>CONTROL_FF_LIMIT) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
@@ -63,6 +65,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
               peel::lab::modeTitles[mode].get(locale),mode,int(mode!=0)};
         return 1;
     }
+    i=optionIndex(i);
     const auto& o=peel::options[i];
     const int idx=menu->index(i,true);
     *row={o.name.get(locale),o.help.get(locale),o.choices[idx].title.get(locale),
@@ -70,13 +73,14 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     return 1;
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || i>=QUICK_COUNT || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || i>CONTROL_FF_LIMIT || step < -1 || step > 1) return 0;
     try {
         if (i==QUICK_SCALE) {
             int mode=peel::lab::scaleMode(*menu);
             if (step && !card_scale_ready()) return 0;
             return peel::lab::setScale(*menu,step?(mode+step+3)%3:0);
         }
+        i=optionIndex(i);
         menu->row=i;
         const auto& opt=peel::options[i];
         if (step && live>=0 && live!=menu->index(i,true)) {

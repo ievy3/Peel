@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <strings.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 namespace fs = std::filesystem;
 using std::string;
@@ -57,11 +58,61 @@ static void scan(vector<Item>& games, const fs::path& root, const string& card) 
         }
         if (!it->is_regular_file(ec)) continue;
         string ext = p.extension();
-        for (auto e : {".3ds", ".cci", ".cxi", ".3dsx", ".zcci"}) {
+        for (auto e : {".3ds", ".cci", ".cxi", ".3dsx", ".zcci", ".cia"}) {
             if (strcasecmp(ext.c_str(), e)) continue;
             games.push_back({p, p.stem(), card + "  /  " + p.lexically_relative(root).string()});
             break;
         }
+    }
+}
+
+// Only base-title content 0 is playable. Updates, manuals, DLC and arbitrary
+// .app files on the ROM cards must never be treated as standalone games.
+static void installedGames(vector<Item>& items, const fs::path& root) {
+    std::error_code ec;
+    if (!peel::graphics::Folder(root) || fs::canonical(root,ec)!=root || ec) return;
+    for (fs::directory_iterator it(root,fs::directory_options::skip_permission_denied,ec),end;
+         !ec && it!=end; it.increment(ec)) {
+        auto low=it->path().filename().string();
+        if(low.size()!=8 || low.find_first_not_of("0123456789abcdefABCDEF")!=string::npos ||
+           !peel::graphics::Folder(it->path())) continue;
+        auto dir=it->path()/"content";
+        if(!peel::graphics::Folder(dir)) continue;
+        uint64_t tid=0x0004000000000000ULL | strtoull(low.c_str(),nullptr,16);
+        int best=-1;
+        fs::path file;
+        std::error_code err;
+        for(fs::directory_iterator f(dir,fs::directory_options::skip_permission_denied,err);
+            !err && f!=end; f.increment(err)) {
+            auto path=f->path();
+            if(path.extension()!=".tmd" || !fs::is_regular_file(fs::symlink_status(path,err))) continue;
+            std::ifstream in(path,std::ios::binary);
+            unsigned char b[4],body[0x9c4+48];
+            if(!in.read((char*)b,4) || b[0] || b[1]!=1 || b[2] || b[3]>5) continue;
+            const int offsets[]={0x240,0x140,0x80};
+            in.seekg(offsets[b[3]%3]);
+            if(!in.read((char*)body,sizeof body)) continue;
+            uint64_t id=0;
+            for(int j=0;j<8;++j) id=(id<<8)|body[0x4c+j];
+            int version=body[0x9c]*256+body[0x9d];
+            auto chunk=body+0x9c4;
+            if(tid!=id || version<=best || !(body[0x9e]||body[0x9f]) || chunk[4] || chunk[5]) continue;
+            char name[16];
+            snprintf(name,sizeof name,"%02x%02x%02x%02x.app",chunk[0],chunk[1],chunk[2],chunk[3]);
+            auto app=dir/name;
+            if(fs::is_regular_file(fs::symlink_status(app,err)) && banana::read3dsProgramId(app)==tid) {
+                best=version;file=app;
+            }
+            err.clear();
+        }
+        if(best<0) continue;
+        string title;
+        auto label=fs::path("/data/peel/installed")/(low+".name");
+        if(fs::is_regular_file(fs::symlink_status(label,err))) {
+            std::ifstream readLabel(label);std::getline(readLabel,title);
+        }
+        if(title.empty() || title.size()>255) title="3DS · "+low;
+        items.push_back({file,title,"SD 1  /  Installed/"+low+".app"});
     }
 }
 
@@ -74,6 +125,9 @@ static vector<Item> library() {
     std::error_code ec;
     if (std::getline(sd, second) && fs::path(second).is_absolute() && !fs::equivalent(main, second, ec))
         scan(items, fs::path(second) / "3ds", "SD 2");
+    fs::path saves=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+    string zeros(32,'0');
+    installedGames(items,saves/"Azahar/sdmc/Nintendo 3DS"/zeros/zeros/"title/00040000");
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         int cmp = strcasecmp(a.title.c_str(), b.title.c_str());
         return cmp ? cmp < 0 : a.file < b.file;
@@ -82,6 +136,7 @@ static vector<Item> library() {
     return items;
 }
 
+#include "play-card/card.h"
 #include "catalog.h"
 #include "artwork.h"
 #include "view.h"
@@ -99,17 +154,20 @@ struct Launch {
 // Compare visible state once per key or completed gesture, including touch shortcuts.
 struct Feedback {
     int tab, cursor, row, letter, revision;
+    bool managing;
     bool lab, confirmed;
     int labPage;
     bool updating; int updateRevision;
     bool editing, searching, local, favorite, card;
     string query, value;
     explicit Feedback(const Catalog& m)
-        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if (managing!=m.tools.open) return managing?Cue::Back:Cue::Select;
+        if (managing) return m.tools.armed?Cue::Select:Cue::Move;
         if (updating!=m.updates.open) return updating?Cue::Back:Cue::Select;
         if (updating) return updateRevision!=m.updates.revision?Cue::Move:Cue::Silent;
         if (m.launch) return Cue::Select;
@@ -142,11 +200,16 @@ static Launch choose(int argc, char** argv) {
     Item probe{fs::absolute("probe.3dsx"), words.test, words.bundled};
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
+    model.welcome=argc==1 && !model.history.count("welcome.015");
     auto& updates=model.updates;
     if (updates.startup && argc==1) updates.start("check");
     banana::Display display;
     string error;
-    if (!display.open(env("BANANA_TOP", "DSI-2"), error)) throw std::runtime_error(error);
+    for(int retry=0;!display.open(env("BANANA_TOP", "DSI-2"),error);++retry) {
+        if(retry>=2) throw std::runtime_error(error);
+        fprintf(stderr,"Display retry %d\n",retry+1);
+        usleep(250000);
+    }
     View view(display.width(), display.height(), words.lang);
     banana::Input input;
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
@@ -154,10 +217,11 @@ static Launch choose(int argc, char** argv) {
     int downX=-1, downY=-1;
     bool redraw=true, acknowledge=argc==2 && string(argv[1])=="--updated";
     time_t minute=0;
-    while (!model.launch && !model.back && updates.state!=Updates::Restart) {
+    while (!model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
         if (redraw && !display.flipPending()) {
             minute=time(nullptr)/60;
+            view.light=model.prefs.light();
             auto next=model.prefs.interfaceLanguage();
             if (locale!=next) {
                 locale=next;
@@ -168,6 +232,9 @@ static Launch choose(int argc, char** argv) {
             }
             if (updates.open) {
                 view.software(words,updates);
+            } else if (model.credits) {
+                view.showCredits(words,updates.current);
+                fprintf(stderr,"Credits opened\n");
             } else if (model.editing) {
                 auto& prefs=model.prefs;
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty());
@@ -177,7 +244,7 @@ static Launch choose(int argc, char** argv) {
                     prefs.failed ? " save failed" : "");
             } else {
                 view.render(words,probe,model);
-                fprintf(stderr, "Library: %d games, selected %d, tab %d, visible %zu\n",
+                if(!model.tools.cal.active) fprintf(stderr, "Library: %d games, selected %d, tab %d, visible %zu\n",
                     int(items.size()), model.cursor+1, model.tab, model.visible.size());
             }
             const uint32_t* screens[] = {view.panels[0].data(), view.panels[1].data()};
@@ -199,15 +266,31 @@ static Launch choose(int argc, char** argv) {
         }
         int fds[32];
         int n = input.fds(fds, 32);
-        pollfd events[34] = {{display.pollFd(), POLLIN, 0}};
+        pollfd events[35] = {{display.pollFd(), POLLIN, 0}};
         for (int i=0; i<n; ++i) events[i+1] = {fds[i], POLLIN, 0};
         int timeout=model.editing?-1:int((60-time(nullptr)%60)*1000);
         if(view.nextTick && !display.flipPending())
             timeout=std::min(timeout,std::max(0,int(view.nextTick-View::ticks())));
         events[n+1]={updates.fd,POLLIN,0};
-        if (poll(events, n+2, timeout) < 0) {
+        events[n+2]={model.tools.fd,POLLIN,0};
+        if(model.tools.open && model.tools.page==2 && !display.flipPending()) {
+            int interval=model.tools.cal.active?33:1000;
+            timeout=timeout<0?interval:std::min(timeout,interval);
+        }
+        if (poll(events, n+3, timeout) < 0) {
             if (errno == EINTR) continue;
             throw std::runtime_error("Input polling failed");
+        }
+        if (model.tools.open && model.tools.page==2 && !display.flipPending()) redraw=true;
+        if (model.tools.cal.active) model.tools.cal.pollPad(fds,n);
+        if (events[n+2].revents) {
+            model.tools.drain(); redraw=true;
+            if (model.tools.refresh) {
+                model.tools.refresh=false;
+                model.select(model.cursor);
+            }
+            if (!model.tools.busy() && !model.tools.notice.empty())
+                audio.play(model.tools.notice=="error"?peel::Cue::Unavailable:peel::Cue::Saved);
         }
         if (events[0].revents & POLLIN) display.handleEvents();
         if (events[n+1].revents) {
@@ -241,9 +324,11 @@ static Launch choose(int argc, char** argv) {
         }
         if (input.rescanDue()) open();
     }
+    if(model.tools.restart) return {{},"reconnect",model.empty()?"":model.keys[model.index()],model.query};
     if (updates.state==Updates::Restart) return {{},"restart",{},{}};
     if (model.back) return {};
     const Item& chosen=model.empty()?probe:items[model.index()];
+    if (packageFile(chosen)) throw std::runtime_error("CIA packages cannot be launched");
     if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
     if (setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
@@ -253,16 +338,30 @@ static Launch choose(int argc, char** argv) {
         auto ctx=peel::lab::context(model.prefs,chosen.file);
         if (!ctx.empty()) setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
     } catch (...) { /* Optional display tests must not prevent launching a title. */ }
+    unsetenv("PEEL_RESUME_SLOT");
+    if (model.resume>=0 && setenv("PEEL_RESUME_SLOT",std::to_string(model.resume+1).c_str(),1))
+        throw std::runtime_error("Cannot select save slot");
     model.markLaunch();
     return {chosen.file,std::to_string(model.tab),model.empty()?"":model.keys[model.index()],model.query};
 }
 
 int main(int argc, char** argv) try {
+    // The 0.1.4 updater only restores execute bits for files it already knows.
+    // This also runs in the candidate directory before the first switch.
+    const char* helper="runtime/peel-cia";
+    struct stat st{};
+    if (lstat(helper,&st)==0 && S_ISREG(st.st_mode) && access(helper,X_OK)!=0)
+        (void)chmod(helper,0755);
     if (argc==2 && string(argv[1])=="--update-test") {
+        if (access(helper,X_OK)!=0) return 1;
         View probe(640,480,peel::EN);
         return Updates::release(".").empty() || !fs::exists("runtime/peel");
     }
     auto [file,tab,id,query] = choose(argc,argv);
+    if (tab=="reconnect") {
+        execl("./library","./library","--return","0",id.c_str(),query.c_str(),(char*)nullptr);
+        throw std::runtime_error("Could not restart the library");
+    }
     if (tab=="restart") {
         if (chdir("/data/store/apps/peel3ds")==0)
             execl("./library","./library","--updated",(char*)nullptr);

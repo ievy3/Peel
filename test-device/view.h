@@ -5,6 +5,33 @@
 constexpr uint32_t gold = 0xffa334, paper = 0xf9f5ec, muted = 0xb5b4bd, ink = 0x121215;
 
 struct View {
+    bool light=false;
+    // Map only UI masks and fills. Full-color icons, QR modules and game images bypass the palette.
+    uint32_t ui(uint32_t color) const {
+        if (!light) return color;
+        switch (color) {
+        case ink: return 0xf7f4ee;
+        case paper: return 0x252321;
+        case muted: return 0x56565e;
+        case gold: return 0xa44108;
+        case 0xffc44d: return 0xb95700;
+        case 0x82838d: return 0x74747a;
+        case 0xff7166: case 0xff7268: case 0xff8270: return 0xab2921;
+        case 0x79dfc2: case 0x82e2be: return 0x00654f;
+        case 0x163831: case 0x163e35: return 0xd1efe4;
+        case 0xe6e7ea: return 0x413b37;
+        case 0x291c12: case 0x34291f: case 0x392b1d: case 0x3c2c21:
+        case 0x473020: case 0x483222: case 0x49331e: case 0x493322:
+        case 0x503420: case 0x523522: return 0xffdfbd;
+        case 0x18191f: case 0x191a20: case 0x202126: case 0x202128:
+        case 0x222328: case 0x22232b: case 0x24252d: case 0x25262e: return 0xffffff;
+        case 0x272831: case 0x292a33: case 0x292b33: case 0x303038:
+        case 0x30313a: case 0x313138: case 0x393a44: case 0x393b44: return 0xe8e4df;
+        case 0x40424c: case 0x41434d: case 0x42434b: case 0x42444e:
+        case 0x45444a: case 0x474852: case 0x494b55: case 0x555767: case 0x585966: return 0xcfc9c0;
+        default: return color;
+        }
+    }
     int w, h;
     float scale;
     std::shared_ptr<rnds::Font> font;
@@ -29,6 +56,7 @@ struct View {
     }
 
     void draw(int screen, const rnds::Bitmap& b, int x, int y, uint32_t tint = 0, banana::Damage clip={}) {
+        if (b.alpha) tint=ui(tint);
         if(clip.empty()) clip={0,0,w,h};
         for (int j=std::max(0,clip.y0-y); j<std::min(b.h,clip.y1-y); ++j) {
             for (int i=std::max(0,clip.x0-x); i<std::min(b.w,clip.x1-x); ++i) {
@@ -90,7 +118,7 @@ struct View {
     PeelMotion motion{};
     void mark(int screen,int x,int y,int side,int kind,uint32_t color) {
         if (px(x)<0 || px(y)<0 || px(x)+px(side)>w || px(y)+px(side)>h) return;
-        peel_mark(panels[screen].data()+px(y)*w+px(x),w,px(side),kind,color);
+        peel_mark(panels[screen].data()+px(y)*w+px(x),w,px(side),kind,ui(color));
     }
     void labMotion(int64_t now,banana::Damage* dirty=nullptr) {
         if (!motion.initialized) return;
@@ -102,7 +130,7 @@ struct View {
             int right=px(vertical?offset:hi)+px(width),bottom=px(vertical?hi:offset)+px(height);
             if (dirty) {
                 for (int j=px(y);j<bottom;++j)
-                    std::fill(panels[1].begin()+j*w+px(x),panels[1].begin()+j*w+right,ink);
+                    std::fill(panels[1].begin()+j*w+px(x),panels[1].begin()+j*w+right,ui(ink));
                 dirty->add(banana::Damage{px(x),px(y),right,bottom});
             }
             box(1,vertical?offset:pos,vertical?pos:offset,width,height,2,gold);
@@ -126,17 +154,45 @@ struct View {
             s.offset=offset;
             auto a=s.area;
             for(int y=a.y0;y<a.y1;++y)
-                std::fill_n(panels[i].begin()+y*w+a.x0,a.x1-a.x0,s.bg);
+                std::fill_n(panels[i].begin()+y*w+a.x0,a.x1-a.x0,ui(s.bg));
             draw(i,s.text.bmp,a.x0-offset-s.text.padX,s.baseline-s.text.padY,s.color,a);
             damage[i].add(a);
         }
     }
+    void showCredits(const Labels& words,const string& version) {
+        auto tr=[&](peel::Text t){return t.get(words.lang);};
+        for (auto& p:panels) std::fill(p.begin(),p.end(),ui(ink));
+        for (auto& s:strips) s=Strip{};
+        nextTick=0;
+        motion={};
+        picture(0,logo,282,26,76,19);
+        label(0,"Peel 3DS",0,113,33,paper,586,true);
+        label(0,version,0,161,17,gold,570,true);
+        box(0,22,206,596,225,19,0x24252d);
+        label(0,tr({"Development","개발","开发","開發"}),0,227,17,muted,565,true);
+        label(0,"Noctil Patchworks  ·  @ievy3",0,257,23,paper,565,true);
+        label(0,tr({"Based on","기반 프로젝트","基于","基於"}),0,311,17,muted,565,true);
+        label(0,"Azahar RF  ·  rfandango & contributors",0,340,19,paper,565,true);
+        label(0,"Azahar   /   Citra   /   Mesa   /   BananaOS",0,377,17,muted,565,true);
+        label(1,tr({"Credits & licenses","크레딧 및 라이선스","致谢与许可","致謝與授權"}),25,19,23,paper,590);
+        box(1,22,72,596,196,16,0x24252d);
+        label(1,"© 2026 Noctil Patchworks  ·  Peel 3DS",40,91,18,paper,555);
+        label(1,"© 2014–2026 Citra and Azahar contributors",40,126,17,muted,555);
+        label(1,tr({"Redistribution allowed under GNU GPL v3.","GNU GPL v3에 따라 재배포할 수 있습니다.","可按 GNU GPL v3 条款再分发。","可按 GNU GPL v3 條款再散布。"}),40,164,17,paper,555);
+        label(1,tr({"No warranty. See included terms for each component.","보증 없이 제공됩니다. 구성 요소별 조건은 동봉된 파일을 참조하세요.","不提供担保。各组件条款见随附文件。","不提供擔保。各元件條款見隨附檔案。"}),40,200,16,muted,555);
+        label(1,"/data/store/apps/peel3ds/runtime/licenses/",40,233,16,gold,555);
+        label(1,tr({"Source & full notices","소스 및 전체 고지","源码和完整声明","原始碼與完整聲明"}),26,296,17,muted,585);
+        label(1,"github.com/ievy3/Peel-3DS",26,327,21,gold,580);
+        label(1,"THIRD_PARTY.md   /   Releases",26,367,16,paper,580);
+        cardButton(22,415,596,57,"B",tr({"Back","뒤로","返回","返回"}));
+    }
+
     void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty) {
         if (motion.toX>0) motion={};
         resetTitles(-1);
         using peel::Text;
         auto tr = [&](Text t) { return t.get(words.lang); };
-        for (auto& p : panels) std::fill(p.begin(), p.end(), ink);
+        for (auto& p : panels) std::fill(p.begin(), p.end(), ui(ink));
         const auto& opt = peel::options[prefs.row];
         const bool shared=prefs.row>=peel::graphicsRow, mods=prefs.row==peel::modRow;
         const bool perGame=shared ? mods && !empty : prefs.local;
@@ -156,6 +212,8 @@ struct View {
             y += 31;
         }
         const char* hint = tr({"Saved automatically. Applies on launch.","자동 저장되며 게임을 시작할 때 적용됩니다.","自动保存，游戏启动时生效。","自動儲存，遊戲啟動時生效。"});
+        if (prefs.row==peel::themeRow)
+            hint=tr({"Applies immediately. X restores Dark.","즉시 적용됩니다. X로 다크 테마를 복원합니다.","立即生效。按 X 恢复深色。","立即生效。按 X 恢復深色。"});
         if (prefs.row==peel::interfaceRow)
             hint = tr({"Applies immediately. X restores System Default.","즉시 적용됩니다. X를 누르면 시스템 언어로 돌아갑니다.","立即生效。按 X 恢复跟随系统。","立即生效。按 X 恢復跟隨系統。"});
         if (!shared && prefs.local)
@@ -171,19 +229,21 @@ struct View {
         static constexpr int symbols[]={MARK_SLIDERS,MARK_SPARK,MARK_LIST,MARK_PLAY,MARK_CUBE};
         mark(1,21,20,20,symbols[group],gold);
         label(1,sections[group],50,18,17,gold,155);
-        box(1,208,9,182,44,12,0x292a33);
-        arrow(222,23,14,false,gold); arrow(363,23,14,true,gold);
-        textAt(1,"L   "+std::to_string(group+1)+" / 5   R",239,20,15,paper,120,1);
-        if (shared) label(1, scope,400,23,17,paper,218);
-        else if (!empty) label(1, prefs.local ? tr({"Y  All games","Y  전체 설정","Y  全局设置","Y  全域設定"})
-                              : tr({"Y  This game","Y  게임별 설정","Y  游戏设置","Y  遊戲設定"}), 400, 23, 17, paper, 218);
-        auto row = rnds::paintMask(px(596), px(52), px(12));
+        using S=peel::SettingsLayout;
+        box(1,S::pager,9,640-2*S::pager,44,12,0x292a33);
+        arrow(S::pager+14,23,14,false,gold); arrow(640-S::pager-28,23,14,true,gold);
+        textAt(1,"L   "+std::to_string(group+1)+" / 5   R",260,20,15,paper,120,1);
+        if (shared) textAt(1, scope,S::scope,18,17,paper,618-S::scope,2);
+        else if (!empty) textAt(1, prefs.local ? tr({"Y  All games","Y  전체 설정","Y  全局设置","Y  全域設定"})
+                              : tr({"Y  This game","Y  게임별 설정","Y  游戏设置","Y  遊戲設定"}), S::scope,18,17,paper,618-S::scope,2);
+        const int pitch=prefs.pitch();
+        auto row = rnds::paintMask(px(596), px(pitch-8), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
             bool active = i == prefs.row;
             bool custom = !shared && prefs.local && prefs.game.count(o.key);
-            int y = 66 + (i-first)*60;
-            draw(1, row, px(22), px(y), active ? gold : 0x222328);
+            int top=66+(i-first)*pitch, y=top-(60-pitch)/2;
+            draw(1, row, px(22), px(top), active ? gold : 0x222328);
             label(1, string(custom ? "* " : "") + o.name.get(words.lang), 42, y+12, 20, active ? ink : paper, 307);
             auto title = prefs.value(i,words.lang);
             if (i==peel::modRow && prefs.shared.root.empty()) {
@@ -194,12 +254,21 @@ struct View {
             arrow(580, y+17, 16, true, active ? ink : gold);
             textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
         }
-        cardButton(22,424,143,46,"B",tr({"Back","뒤로","返回","返回"}));
-        if (group==2) cardButton(173,424,294,46,"START",tr({"Updates","업데이트","更新","更新"}),true);
+        cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
+        if (group==2) {
+            cardButton(S::center,S::top,S::half,S::height,"START",tr({"Updates","업데이트","更新","更新"}),true);
+            cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Credits","크레딧","致谢","致謝"}));
+        }
+        else if (group==3) {
+            cardButton(S::center,S::top,S::half,S::height,"START",tr({"Tools","관리","管理","管理"}),true);
+            cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Calibrate","스틱 보정","校准","校準"}));
+        }
+        else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA",true);
+        else if (!group && !empty) cardButton(S::center,S::top,S::span,S::height,"START",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}),true);
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
-        cardButton(475,424,143,46,"X",tr({"Reset","초기화","重置","重設"}));
+        cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,80+60*(prefs.row-first),now);
+        peel_aim(&motion,0,80-(60-pitch)/2+pitch*(prefs.row-first),now);
         labMotion(now);
     }
 
@@ -318,6 +387,8 @@ struct View {
     }
     #include "play-card/library-card.h"
     #include "updates-view.h"
+    #include "tools-view.h"
+    #include "play-card/start-view.h"
 
     void render(const Labels& words, const Item& probe, const Catalog& m) {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
@@ -326,8 +397,10 @@ struct View {
         const int n=int(m.visible.size());
         const int start=m.cursor/Catalog::page*Catalog::page;
         constexpr uint32_t card=0x24252d,ca=0x30313a;
-        for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ink);
+        for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ui(ink));
         if (!m.lab.open || !m.cardOpen || m.empty()) motion={};
+        if (m.tools.open) { toolsView(words,m); return; }
+        if (m.welcome || m.resume>=0) { startView(words,m); return; }
         if (m.cardOpen && !m.empty()) { playCard(words,m); return; }
         resetTitles(m.searching?-1:m.index());
         header(int(m.games.size()));
@@ -410,10 +483,14 @@ struct View {
         textAt(1,origin+"   /   "+type,152,144,15,gold,160);
         if (!m.empty()) {
             box(1,317,138,182,32,10,0x493322);
-            textAt(1,tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,144,15,gold,182,1);
+            textAt(1,m.package()?tr({"F   CIA details","F   CIA 정보","F   CIA 详情","F   CIA 詳情"}):tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,144,15,gold,182,1);
         }
-        auto folder=m.empty()?string("Peel 3DS"):(fs::path("roms/3ds")/fs::path(game.source.substr(9)).parent_path()).string();
-        textAt(1,folder,152,174,14,muted,355);
+        auto folder=m.empty()?string("Peel 3DS"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.substr(9)).parent_path()).string();
+        if (!m.empty() && !m.played.empty()) {
+            string summary=m.played+"   ·   "+m.lastPlayed;
+            if (m.lastFPS>0) summary+="   ·   "+std::to_string((m.lastFPS+5)/10)+" FPS";
+            textAt(1,summary,152,179,14,muted,358);
+        } else textAt(1,folder,152,174,14,muted,355);
         if(!m.empty()) {
             box(1,538,125,58,58,18,ca);
             star(1,552,139,30,m.star(m.index())?0xffc44d:0x82838d);
@@ -432,16 +509,21 @@ struct View {
         }
         }
         box(1,22,344,204,68,18,ca);
-        box(1,238,344,380,68,18,gold);
+        if (m.hasSlots()) {
+            cardButton(238,344,144,68,"A",tr({"Play","실행","启动","啟動"}));
+            cardButton(390,344,228,68,"START",tr({"Continue","이어하기","继续","繼續"}),true);
+        } else box(1,238,344,380,68,18,gold);
         box(1,47,365,26,26,13,0x494b55);
         textAt(1,"X",47,368,15,paper,26,1);
         textAt(1,tr({"Settings","설정","设置","設定"}),76,365,20,paper,130,1);
+        if (!m.hasSlots()) {
         shape(1,273,367,22,{{.18f,0},{.96f,.5f},{.18f,1}},ink);
         auto action=m.empty()?(m.tab?tabs[0]:tr({"Test controls","입력 테스트","测试按键","測試按鍵"})):
-            tr({"Play","게임 실행","启动游戏","啟動遊戲"});
+            m.package()?tr({"Review CIA","CIA 확인","查看 CIA","查看 CIA"}):tr({"Play","게임 실행","启动游戏","啟動遊戲"});
         textAt(1,action,305,363,22,ink,246,1);
         box(1,565,365,26,26,13,0x291c12);
         textAt(1,"A",565,368,15,paper,26,1);
+        }
         banana::Damage ignored[2]{};
         animate(ticks(),ignored);
         badge(1,26,438,"B");
@@ -452,7 +534,10 @@ struct View {
         }
         if(m.failed || m.prefs.failed)
             textAt(1,tr({"Save failed","저장 실패","保存失败","儲存失敗"}),160,439,15,0xff8270,450,2);
-        else if(!m.empty()) {
+        else if (m.updates.state==Updates::Available) {
+            box(1,466,426,155,42,13,0x503420);
+            textAt(1,tr({"Updates","업데이트","更新","更新"}),466,436,16,gold,155,1);
+        } else if(!m.empty()) {
             badge(1,489,438,"Y");
             textAt(1,tabs[2],521,439,15,muted,115);
         }

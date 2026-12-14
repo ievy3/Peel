@@ -136,11 +136,12 @@ namespace banana
 			}
 		};
 
-		rnds::Bitmap smdhIcon(RomImage& image, uint64_t offset, uint64_t length)
+		rnds::Bitmap smdhIcon(RomImage& image, uint64_t offset, uint64_t length, uint32_t* regions)
 		{
 			std::array<uint8_t, SmdhSize> smdh;
 			if (length < smdh.size() || !fits(offset, length, image.size()) ||
 				!image.read(offset, smdh.data(), smdh.size()) || std::memcmp(smdh.data(), "SMDH", 4)) return {};
+			if (regions) { *regions=le32(smdh.data()+0x2018); return {}; }
 			rnds::Bitmap icon;
 			icon.w = icon.h = IconSide;
 			icon.px.resize(IconSide * IconSide * 4);
@@ -177,7 +178,7 @@ namespace banana
 		return le64(h.data() + 0x118);
 	}
 
-	rnds::Bitmap read3dsIcon(const std::string& path)
+	static rnds::Bitmap inspectIcon(const std::string& path, uint32_t* regions)
 	{
 		RomImage image(path);
 		std::array<uint8_t, Sector> header;
@@ -187,7 +188,7 @@ namespace banana
 			const uint16_t headerSize = le16(header.data() + 4);
 			const uint32_t offset = le32(header.data() + 32);
 			if (headerSize < 44 || offset < headerSize) return {};
-			return smdhIcon(image, offset, le32(header.data() + 36));
+			return smdhIcon(image, offset, le32(header.data() + 36), regions);
 		}
 		if (!image.read(0, header.data(), header.size())) return {};
 		// An NCSD cartridge holds its application NCCH in the first partition. A CXI starts with that NCCH directly.
@@ -211,8 +212,15 @@ namespace banana
 			if (std::memcmp(header.data() + entry, "icon\0\0\0", 8)) continue;
 			const uint64_t offset = Sector + le32(header.data() + entry + 8);
 			const uint64_t length = le32(header.data() + entry + 12);
-			if (fits(offset, length, exefsSize)) return smdhIcon(image, start + exefs + offset, length);
+			if (fits(offset, length, exefsSize)) return smdhIcon(image, start + exefs + offset, length, regions);
 		}
 		return {};
 	}
+
+    rnds::Bitmap read3dsIcon(const std::string& path) { return inspectIcon(path,nullptr); }
+    uint32_t readRegionMask(const std::string& path) {
+        uint32_t regions=0;
+        inspectIcon(path,&regions);
+        return regions;
+    }
 }

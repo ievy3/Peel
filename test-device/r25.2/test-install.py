@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Run synthetic installer and library checks on ARM64 or under qemu-user."""
+import importlib.util
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "cia/test"))
+import cia_gen as g
+
+app = Path(sys.argv[1]).resolve()
+spec = importlib.util.spec_from_file_location("manage", app / "manage.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+data = g.files()
+bad = bytearray(data["dlc-full"][0])
+at = g.align(0x2020) + g.align(0xa00)
+bad[at:at+4] = bytes(4)
+data["invalid-ticket"] = bad, {}
+with tempfile.TemporaryDirectory() as tmp:
+    m.ROOT = root = Path(tmp).resolve()
+    m.LEGACY = root / "absent"
+    (root / "save").mkdir()
+    os.environ["PEEL_SAVE"] = str(root / "save")
+    os.environ["PEEL_CORE"] = str(app / "runtime/azahar_libretro.so")
+    m.INSTALLER = app / "runtime/peel-cia"
+    if os.environ.get("QEMU"):
+        runner = root / "runner"
+        runner.write_text("#!/bin/sh\nexec qemu-aarch64 -L /usr/aarch64-linux-gnu " +
+                          shlex.quote(str(m.INSTALLER)) + ' "$@"\n')
+        runner.chmod(0o700)
+        m.INSTALLER = runner
+
+    def check(code, *args):
+        p = subprocess.run([m.INSTALLER, *args], capture_output=True, timeout=45)
+        assert p.returncode == code, (args, p.returncode, p.stdout[-240:], p.stderr[-240:])
+
+    records = []
+    m.emit = lambda *row: records.append(row)
+    for name, code in [("encrypted-title-key", 5), ("encrypted-ncch", 6),
+                       ("encrypted-ncch-second", 6), ("invalid-ticket", 7),
+                       ("system", 7), ("app-v16", 0), ("bad-hash", 11),
+                       ("update", 0), ("dlc-full", 0)]:
+        path = root / (name + ".cia")
+        path.write_bytes(data[name][0])
+        if code:
+            check(code, "install", path)
+        if name == "system":
+            try:
+                m.package(path)
+            except ValueError as e:
+                assert str(e) == "unsupported"
+            else:
+                raise AssertionError(name)
+        else:
+            m.describe(path)
+            row = records[-1]
+            assert row[6] == {5:"encrypted", 6:"encrypted", 7:"unsupported"}.get(code, "ready"), row
+            if code in (0, 11):
+                try:
+                    m.describe(path, True, f"{row[1]}-{row[2]}-{row[4]}")
+                    assert code == 0 and records[-1] == ("installed",), records[-1]
+                except ValueError as e:
+                    assert code == 11 and str(e) == "hash", e
+                assert m.installed(row[1])[0] == "16"
+        print("PASS", name, code, flush=True)
+    check(64, "install", "--no-verify", root/"bad-hash.cia")
+    check(0, "recover")
+    assert m.installed(row[1]) == ["16", "1040", "0"]
+    print("PASS hash override refused, rollback, recovery, installed versions")

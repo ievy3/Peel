@@ -50,7 +50,7 @@ int main(int argc,char** argv) {
     p.page(1);
     assert(p.row==0);
     p.toggleScope(); p.page(1); p.page(1);
-    assert(p.row==12);
+    assert(p.row==peel::themeRow+1);
     for (auto cue:{peel::Cue::Move,peel::Cue::Select,peel::Cue::Back,
                    peel::Cue::Saved,peel::Cue::Unavailable}) {
         auto base=peel::synth(cue);

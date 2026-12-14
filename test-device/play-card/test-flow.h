@@ -21,6 +21,11 @@ static void simulate_press(void) {
                 fclose(f);
             }
             pad_hit=event_i<=4 ? 1<<4 : 1<<8;
+        } else if (state_check==4) {
+            assert(event_i<=4);
+            t_x=event_i==2?410:150;
+            t_y=pm_row_y(M_N,M_LOAD)+15;
+            t_tap=1;
         } else if (state_check==2) {
             // Touch Save once, then Load twice. Changing rows disarms Save.
             assert(event_i<=4);
@@ -62,7 +67,7 @@ static void simulate_press(void) {
     }
     if (ev>=0) { pad_hit=ev; return; }
     // Quick tab, set FPS, Back, Resume. The final touch remains down until released.
-    const int positions[][2]={{300,30},{580,288},{50,445},{80,88}};
+    const int positions[][2]={{160,30},{580,288},{50,445},{80,88}};
     t_x=positions[-ev-1][0]; t_y=positions[-ev-1][1];
     t_tap=1; t_down=ev==-4;
 }
@@ -96,6 +101,14 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     b_front=0; FW=400; FH=480;
     t_maxx=640; t_maxy=480;
     game_path="Demo.3ds"; card_profile=profile;
+    FILE *rom=fopen(game_path,"wb");
+    assert(rom && fputs("fixture",rom)>=0 && !fclose(rom));
+    refresh_slots();
+    assert(slots_ready && slots.latest<0);
+    FILE *state=fopen(slots.item[0].path,"wb");
+    assert(state && fputs("fixture",state)>=0 && !fclose(state));
+    refresh_slots();
+    assert(slots.latest==0 && slots.item[0].bytes && !slots.item[1].bytes);
     setenv("PEEL_MENU_FONTS",fonts,1);
     setenv("PEEL_MENU_LANGUAGE","ko",1);
     unsetenv("PEEL_MENU_STYLE");
@@ -106,7 +119,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         simulate_menu();
         assert(event_i==14 && !quit_req && pad_block && menu_touch_block);
         assert(pauses==i+1 && resumes==i+1 && !m_px && !pm_ft.lib);
-        assert(fps_on==(i+1)%2);
+        assert(fps_on==(i+1)%3);
     }
     trial_available=1; meter.invalid=0; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
@@ -119,15 +132,26 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     for (int lang=0;lang<4;++lang) for (int i=1;i<=3;++i) {
         PW=i==1?640:1024; PH=PW*3/4;
         setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
+        setenv("PEEL_THEME",i==2?"light":"dark",1);
         state_check=i; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
         assert(!quit_req && !m_px && !pm_ft.lib);
+        assert(pm_light==(i==2));
         assert(state_action==(i==1?M_SAVE:i==2?M_LOAD:0));
         assert(event_i==(i==1?6:4));
     }
     setenv("PEEL_MENU_LANGUAGE","ko",1);
     state_check=0;
     puts("PASS save, load, row change, touch confirmation and B cancellation");
+    assert(undo_info.dir[0] && !undo_info.bytes);
+    assert(mkdir(undo_info.dir,0755)==0);
+    FILE *backup=fopen(undo_info.path,"wb");
+    assert(backup && fputs("undo",backup)>=0 && !fclose(backup));
+    state_check=4; event_i=0; t_down=menu_touch_block=0;
+    simulate_menu();
+    assert(state_action==M_LOAD && undo_selected && state_slot==0);
+    state_check=state_action=undo_selected=0;
+    puts("PASS left from Load slot 1 selects Undo, double touch confirms");
     assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
     card_close();
     scale_check=1;

@@ -3,7 +3,7 @@
 void software(const Labels& words,const Updates& u) {
     resetTitles(-1);
     motion={};
-    for (auto& p:panels) std::fill(p.begin(),p.end(),ink);
+    for (auto& p:panels) std::fill(p.begin(),p.end(),ui(ink));
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     const char* title=tr({"Software update","소프트웨어 업데이트","软件更新","軟體更新"});
     const char* choices[]={

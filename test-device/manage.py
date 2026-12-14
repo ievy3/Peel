@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Local, offline file operations for the Peel library. Never launch a game here."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path("/data/peel")
+LEGACY = Path("/data/3ds-dev/save")
+INSTALLER = Path("runtime/peel-cia")
+ZERO = "0" * 32
+
+
+def require(condition, reason="invalid"):
+    if not condition:
+        raise ValueError(reason)
+
+
+def emit(*fields):
+    print(*fields, flush=True)
+
+
+def checked(p):
+    require(p.resolve() == p.absolute())
+    return p
+
+
+DSP_SHA256 = "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500"
+
+
+def install_dsp():
+    data = checked(Path("runtime/opendsp.cdc")).read_bytes()
+    require(hashlib.sha256(data).hexdigest() == DSP_SHA256, "hash")
+    base = LEGACY if LEGACY.is_dir() else ROOT / "save"
+    folder = checked(base / "Azahar/sdmc/3ds")
+    folder.mkdir(parents=True, exist_ok=True)
+    targets = [checked(folder / name) for name in ("dspfirm.cdc", "opendsp.cdc")]
+    require(all(not p.exists() or p.is_file() for p in targets))
+    added = kept = 0
+    for path in targets:
+        try:
+            out = path.open("xb")
+        except FileExistsError:
+            if path.stat().st_size != len(data) or path.read_bytes() != data:
+                kept += 1
+            continue
+        try:
+            with out:
+                out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+            require(path.read_bytes() == data, "hash")
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        added += 1
+    emit("dsp", "kept" if kept else "new" if added else "ready")
+
+
+def titles():
+    base = LEGACY if LEGACY.is_dir() else ROOT / "save"
+    return checked(base / "Azahar/sdmc/Nintendo 3DS" / ZERO / ZERO / "title")
+
+
+def record(tmd):
+    require(len(tmd) >= 4)
+    sig = int.from_bytes(tmd[:4], "big")
+    require(0x10000 <= sig <= 0x10005)
+    body = tmd[(0x240, 0x140, 0x80)[(sig - 0x10000) % 3]:]
+    require(len(body) >= 0x9c4)
+    title = body[0x4c:0x54].hex()
+    version, count = struct.unpack_from(">HH", body, 0x9c)
+    require(count and 0x9c4 + count * 48 <= len(body))
+    return title, version, body[0x9c4:0x9c4+count*48]
+
+
+def package(path):
+    require(path.suffix.lower() == ".cia" and path.is_file() and not path.is_symlink())
+    size = path.stat().st_size
+    with path.open("rb") as f:
+        header = f.read(0x2020)
+        require(len(header) == 0x2020)
+        head, _, _, cert, ticket, tmd, meta, content = struct.unpack_from("<IHHIIIIQ", header)
+        align = lambda n: (n + 63) & ~63
+        start = align(head) + align(cert) + align(ticket)
+        end = start + align(tmd) + content
+        require(head == len(header) and cert and ticket and 0 < tmd <= 4*1024*1024 and content)
+        require((align(end)+meta if meta else end) <= size)
+        f.seek(start)
+        title, version, chunks = record(f.read(tmd))
+        kind = {"00040000": "game", "0004000e": "update", "0004008c": "dlc"}.get(title[:8])
+        require(kind, "unsupported")
+        encrypted = False
+        total = 0
+        seen = set()
+        for off in range(0, len(chunks), 48):
+            index, flags, length = struct.unpack_from(">HHQ", chunks, off+4)
+            require(index not in seen)
+            seen.add(index)
+            if header[32+index//8] & (128 >> (index % 8)):
+                total += length
+                encrypted |= bool(flags & 1)
+        require(total == content)
+        return title, version, kind, content, encrypted
+
+
+def installed(title):
+    result = []
+    for group in ("00040000", "0004000e", "0004008c"):
+        folder = checked(titles()/group/title[8:]/"content")
+        versions = []
+        for f in folder.glob("*.tmd"):
+            try:
+                if checked(f).is_file() and f.stat().st_size <= 4194304:
+                    tid, version, _ = record(f.read_bytes())
+                    if tid == group+title[8:]:
+                        versions.append(version)
+            except (ValueError, OSError):
+                continue
+        result.append(str(max(versions)) if versions else "-")
+    return result
+
+
+def describe(path, install=False, expected=""):
+    tid, version, kind, needed, encrypted = package(path)
+    free = shutil.disk_usage(ROOT).free
+    status = ("encrypted" if encrypted else "space" if free < needed+32*1024**2
+              else "missing" if not INSTALLER.is_file() or not os.access(INSTALLER, os.X_OK)
+              else "ready")
+    if status == "ready":
+        # Let the matching core check every NCCH, ticket and filesystem allocation.
+        try:
+            child = subprocess.run([str(INSTALLER), "inspect", str(path)],
+                                   stdout=subprocess.PIPE, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            raise ValueError("busy")
+        info = json.loads(child.stdout)
+        status = {5:"encrypted", 6:"encrypted", 7:"unsupported", 8:"space",
+                  9:"busy"}.get(child.returncode, "invalid" if child.returncode else "ready")
+        if status == "ready":
+            require(info.get("status")==0 and info.get("title_id")==tid and
+                    info.get("version")==version and info.get("kind")==kind and
+                    info.get("bytes")==needed, "changed")
+            if kind == "dlc" and not info.get("ticket"):
+                status = "unsupported"
+            needed, free = int(info["needed"]), int(info["free"])
+            if not needed:
+                status = "busy"
+            elif free < needed:
+                status = "space"
+    if not install:
+        emit("cia", tid, version, kind, needed, free, status, *installed(tid))
+        return
+    require(status == "ready", status)
+    require(expected == f"{tid}-{version}-{needed}")
+    # The core must validate all content, perform a transactional install and return
+    # zero only after committing. No shell or command from a package is executed.
+    with subprocess.Popen([str(INSTALLER), "install", str(path)], stdout=subprocess.PIPE,
+                          text=True, errors="replace") as child:
+        for line in child.stdout:
+            if re.fullmatch(r"progress \d{1,3}\s*", line):
+                emit("progress", min(100, int(line.split()[1])))
+    require(child.returncode == 0, {5:"encrypted", 6:"encrypted", 7:"unsupported",
+            8:"space", 9:"busy", 11:"hash"}.get(child.returncode, "install"))
+    if kind == "game":
+        # An optional display name. An installation remains usable if this write fails.
+        try:
+            label = checked(ROOT/"installed"/(tid[8:]+".name"))
+            label.parent.mkdir(exist_ok=True)
+            label.write_text(" ".join(path.stem.split())[:100], encoding="utf8")
+        except OSError:
+            pass
+    emit("installed")
+
+
+def file_hash(f):
+    h = hashlib.sha256()
+    with f.open("rb") as inp:
+        for chunk in iter(lambda: inp.read(262144), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def flush(path):
+    with path.open("rb") as stream:
+        os.fsync(stream.fileno())
+
+
+def digest(folder, sync=False):
+    hashes = {}
+    for f in sorted(folder.rglob("*")):
+        require(not f.is_symlink())
+        if f.is_dir():
+            continue
+        require(f.is_file())
+        if sync:
+            flush(f)
+        hashes[f.relative_to(folder).as_posix()] = file_hash(f)
+    require(hashes, "empty")
+    return hashes
+
+
+def save_target(tid, key, slot):
+    if slot == 0:
+        require(re.fullmatch(r"00040000[0-9a-f]{8}", tid), "unsupported")
+        return checked(titles()/tid[:8]/tid[8:]/"data"), ROOT/"vault"/tid, True
+    require(1 <= slot <= 5 and re.fullmatch(r"[0-9a-f]{16}", key))
+    base = ROOT/"states/r24u"
+    if slot > 1:
+        base /= "slot"+str(slot)
+    return checked(base/(key+".ps1")), ROOT/"vault"/key/str(slot), False
+
+
+def save_action(action, tid, key, slot):
+    live, vault, regular = save_target(tid.lower(), key, slot)
+    checked(vault)
+    pointer = checked(vault/"latest")
+    thumb = checked(Path(str(live)+".thumb"))
+    active = live.is_dir() if regular else live.is_file()
+    if action == "status":
+        stamp = pointer.read_text().strip() if pointer.is_file() else ""
+        emit("save", int(active), stamp[:15] if re.fullmatch(r"\d{8}-\d{6}-[a-z0-9_]+", stamp) else "-")
+        return
+    require(action in ("backup", "restore", "remove"))
+    vault.mkdir(exist_ok=True, parents=True)
+    def snapshot():
+        require(active, "empty")
+        folder = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=vault))
+        try:
+            data = folder/"files"
+            if regular:
+                require((live/"00000001").is_dir())
+                expected = digest(live)
+                shutil.copytree(live, data, symlinks=True)
+            else:
+                expected = {}
+                data.mkdir()
+                for src in (live, thumb):
+                    if src.is_file():
+                        expected[src.name] = file_hash(src)
+                        shutil.copy2(src, data/src.name)
+                        require((data/src.name).stat().st_size == src.stat().st_size)
+            checks = digest(data, sync=True)
+            require(checks == expected)
+            (folder/"sha256.json").write_text(json.dumps(checks))
+            flush(folder/"sha256.json")
+            return folder
+        except Exception:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+    if action in ("backup", "remove"):
+        folder = snapshot()
+        temp = checked(vault/"latest.tmp")
+        temp.write_text(folder.name)
+        flush(temp)
+        temp.replace(pointer)
+        if action == "remove":
+            # Move aside before removing, after the recovery copy has been verified.
+            if regular:
+                live.rename(folder/"original")
+                shutil.rmtree(folder/"original", ignore_errors=True)
+            else:
+                live.unlink()
+                thumb.unlink(missing_ok=True)
+        emit("ok")
+        return
+    require(pointer.is_file(), "empty")
+    stamp = pointer.read_text().strip()
+    require(re.fullmatch(r"\d{8}-\d{6}-[a-z0-9_]+", stamp))
+    folder = checked(vault/stamp)
+    data = checked(folder/"files")
+    checks = json.loads(checked(folder/"sha256.json").read_text())
+    require(digest(data) == checks)
+    if active:
+        snapshot()  # Preserve the pre-restore version without changing the selected backup.
+    live.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=live.parent) as tmp:
+        staged = Path(tmp)/"files"
+        shutil.copytree(data, staged, symlinks=True)
+        require(digest(staged, sync=True) == checks)
+        if regular:
+            require((staged/"00000001").is_dir())
+            old = vault/("previous-"+str(time.time_ns()))
+            if active:
+                live.rename(old)
+            try:
+                staged.rename(live)
+            except Exception:
+                if active:
+                    old.rename(live)
+                raise
+            if active:
+                shutil.rmtree(old, ignore_errors=True)
+        else:
+            require(live.name in checks)
+            (staged/live.name).replace(live)
+            thumb.unlink(missing_ok=True)
+            if thumb.name in checks:
+                (staged/thumb.name).replace(thumb)
+    emit("ok")
+
+
+def issue_link(version, report):
+    # Only values with a fixed format may enter the URL. Never forward raw lines.
+    from urllib.parse import urlencode
+    runtime = report.get("runtime", {})
+    def platform(name, pattern):
+        try:
+            value = (Path("/etc/banana")/name).read_text().strip()
+        except OSError:
+            return "?"
+        return value if re.fullmatch(pattern, value) else "?"
+    board = platform("board", "rgds(?:-plus)?")
+    os_version = platform("version", r"\d+(?:\.\d+){1,4}")
+    exit_state = ("clean" if runtime.get("clean_exit") else "incomplete") if runtime else "unknown"
+    exit_state = runtime.get("termination",exit_state)
+    peak = runtime.get("rss_mb")
+    facts = [f"Peel {version}", f"{board} / BananaOS {os_version}", f"Last run: {exit_state}"]
+    if peak is not None:
+        facts.append(f"Peak RSS: {peak} MB")
+    if runtime.get("states"):
+        event = runtime["states"][-1]
+        facts.append(f"State {event['op']} ({event['result']}): {event['before']} to {event['after']} KiB")
+    if runtime.get("ff_sessions"):
+        ff = runtime["ff_sessions"][-1]
+        limit = "Unlimited" if ff["cap"]=="unlimited" else ff["cap"]+"x"
+        facts.append(f"Fast-forward {limit} ({ff['end']})")
+        if "elapsed" in ff:
+            facts.append(f"Last reading {ff['elapsed']:.1f}s")
+        if "peak_ms" in ff:
+            facts.append(f"Longest core frame {ff['peak_ms']:.1f} ms")
+    body = "Game:\nWhat happened:\nSteps:\n\n" + "\n".join(facts)
+    return "https://github.com/ievy3/Peel-3DS/issues/new?" + urlencode({
+        "title":"[Peel "+version+"] ", "body":body
+    })
+
+
+def qr_bits(link):
+    # The picker runs Python in isolated mode. Load only the packaged MIT module.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("qrcodegen", Path(__file__).with_name("vendor")/"qrcodegen.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    qr = mod.QrCode.encode_text(link, mod.QrCode.Ecc.MEDIUM)
+    n = qr.get_size()
+    return str(n)+" "+"".join("1" if qr.get_module(x,y) else "0" for y in range(n) for x in range(n))
+
+
+def session_summary(text):
+    """Use only bounded counters. Missing end markers alone cannot establish a freeze."""
+    clean = bool(re.search(r"^(?:\[peel +[\d.]+\] )?clean exit\s*$", text, re.M))
+    exits = re.findall(r"^\[launcher\] exit=(\d{1,3}) memory_guard=([01])$", text, re.M)
+    status, guard = (int(exits[-1][0]), exits[-1][1] == "1") if exits else (None, False)
+    if guard:
+        end = "memory_guard"
+    elif "State restore interrupted, stopping core" in text:
+        end = "restore_failed"
+    elif re.search(r"^\[peel\] FATAL:", text, re.M):
+        end = "frontend_fatal"
+    elif status:
+        end = "nonzero_exit"
+    else:
+        end = "clean" if clean else "missing_end"
+    records = re.findall(r"^\[core-exit\] phase=(\d+) category=(\d+) status=(-?\d+) events=(\d+)$",text,re.M)
+    detail = dict(zip(("phase","category","status","events"),map(int,records[-1]))) if records else {}
+    if detail and not guard and end not in ("restore_failed", "frontend_fatal"):
+        end = {2:"load_failed",4:"guest_exception",5:"core_fatal",6:"core_assert"}.get(detail["category"],end)
+    sessions = []
+    for line in text.splitlines():
+        m = re.match(r"^(?:\[peel +[\d.]+\] )?FF (start|sample|stop|exit) cap=(1\.5|2|3|4|unlimited) ", line)
+        if not m:
+            continue
+        action, cap = m.groups()
+        if action == "start" or not sessions or sessions[-1]["end"] != "missing_stop":
+            sessions.append({"cap": cap, "end": "missing_stop", "start_seen": action == "start"})
+        current = sessions[-1]
+        current["cap"] = cap
+        for key, value in re.findall(r" (frames|elapsed|peak_ms)=(\d{1,10}(?:\.\d{1,3})?)(?=\s|$)", line):
+            current[key] = int(value) if key == "frames" and value.isdecimal() else float(value)
+        if action in ("stop", "exit"):
+            current["end"] = "stopped" if action == "stop" else "active_at_exit"
+    loads = re.findall(r"Load source=(manual|continue|undo) result=(\d{1,2})\b", text)
+    return {"termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
+            "ff_sessions": sessions[-12:],
+            "loads": [{"source": mode, "result": int(rc)} for mode, rc in loads[-12:]]}
+
+
+def capture_metrics(text):
+    rss = re.findall(r"maxrss (\d{1,6}) MB", text)
+    states = re.findall(r"State (load|save) result=(-?\d{1,4}) [\d.]+s RSS=(\d{1,9}) -> (\d{1,9}) KiB",text)
+    fast = re.findall(r"FF sample cap=(1\.5|2|3|4|unlimited) frames=(\d{1,10}) dupes=(\d{1,10}) audio=(\d{1,14})",text)
+    return {**session_summary(text), "rss_mb":int(rss[-1]) if rss else None,
+            "fast_forward":[dict(cap=c, frames=int(f), dupes=int(d), audio=int(a)) for c,f,d,a in fast[-12:]],
+            "states":[dict(op=op, result=int(rc), before=int(a), after=int(b)) for op,rc,a,b in states[-32:]]}
+
+
+def diagnostics():
+    # Only export counters and categories. Avoid paths, titles, usernames and game data.
+    report = {}
+    for key, name in (("runtime", "last.log"), ("previous", "last.1.log"),
+                      ("launcher", "standalone.log"), ("memory", "guard.log")):
+        path = checked(ROOT/name)
+        if not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - 256*1024))
+            text = stream.read().decode("utf8", "replace")
+        report[key] = {**capture_metrics(text), "modified": int(path.stat().st_mtime),
+                       "events": {s:text.lower().count(s) for s in
+                                  ["low memory", "error", "failed", "fatal", "out of memory", "signal"]},
+                       "metrics": re.findall(r"(?:emu +[\d.]+ fps|rss +\d+ MB|under +\d+|hitch +\d+)",text)[-80:]}
+    out = checked(ROOT/"diagnostics")
+    out.mkdir(exist_ok=True)
+    version = Path("VERSION").read_text().strip()
+    require(re.fullmatch(r"[\w.+-]{1,32}", version))
+    with tempfile.NamedTemporaryFile(mode="w", prefix=time.strftime("%Y%m%d-%H%M%S-"),
+                                     suffix=".json", dir=out, delete=False) as f:
+        json.dump({"version":version, "logs":report}, f, indent=2)
+    bits = ""
+    try:
+        url = issue_link(version,report)
+        Path(f.name).with_suffix(".txt").write_text(url+"\n")
+        bits = qr_bits(url)
+    except (OSError,ImportError,ValueError):
+        pass  # The local export still succeeded.
+    emit("exported", Path(f.name).name, bits)
+
+
+CHEAT_PAGE = 4
+CHEAT_LIMIT = 1024 * 1024
+
+
+def cheat_file(title):
+    # Match the core's use_libretro_save_path and CheatEngine::LoadCheatFile.
+    require(re.fullmatch(r"[0-9a-fA-F]{16}", title) and int(title, 16))
+    base = LEGACY if LEGACY.is_dir() else ROOT / "save"
+    return checked(base / "Azahar" / "cheats" / (title.upper() + ".txt"))
+
+
+def cheat_sections(data):
+    """Index named Gateway sections without reformatting codes or comments."""
+    require(b"\0" not in data and not data.startswith(b"\xef\xbb\xbf"))
+    lines = data.splitlines(keepends=True)
+    sections = []
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith(b"[") and line.endswith(b"]"):
+            name = " ".join(line[1:-1].decode("utf-8").split())
+            require(name and len(sections) < 4096)
+            sections.append([i, name[:120], [], 0])
+        elif line == b"*citra_enabled":
+            require(sections)
+            sections[-1][2].append(i)
+        elif not line.startswith(b"*"):
+            require(sections and re.fullmatch(rb"[0-9a-fA-F]{8} [0-9a-fA-F]{8}", line))
+            sections[-1][3] += 1
+    # The native loader ignores empty groups. A marker in one can spill
+    # into the next group, so reject that file instead of guessing.
+    require(all(count or not marks for _, _, marks, count in sections))
+    return lines, [section for section in sections if section[3]]
+
+
+def read_cheats(path):
+    require(path.is_file() and not path.is_symlink())
+    with path.open("rb") as fp:
+        data = fp.read(CHEAT_LIMIT+1)
+    require(len(data) <= CHEAT_LIMIT)
+    return data
+
+
+def cheat_action(op, title, index, expected):
+    path = cheat_file(title)
+    if op == "cheats" and not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        emit("cheats", 0, 0, 0, "-", path)
+        return
+    data = read_cheats(path)
+    lines, groups = cheat_sections(data)
+    require(0 <= index < max(1, len(groups)))
+    if op != "cheats":
+        require(groups and hashlib.sha256(data).hexdigest() == expected, "changed")
+        disabled = set()
+        for j, (start, _, marks, _) in enumerate(groups):
+            if op == "cheats-off" or j == index:
+                disabled.update(marks)
+                if op == "cheat-toggle" and not marks:
+                    eol = b"\r\n" if lines[start].endswith(b"\r\n") else b"\n"
+                    lines[start] += b"*citra_enabled" + eol
+        updated = b"".join(line for j, line in enumerate(lines) if j not in disabled)
+        require(len(updated) <= CHEAT_LIMIT)
+        if updated != data:
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+                tmp = Path(f.name)
+            try:
+                with tmp.open("wb") as f:
+                    f.write(updated)
+                    f.flush()
+                    os.fsync(f.fileno())
+                require(read_cheats(path) == data, "changed")
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+        data = updated
+        _, groups = cheat_sections(data)
+    offset = index // CHEAT_PAGE * CHEAT_PAGE
+    emit("cheats", len(groups), sum(bool(g[2]) for g in groups), offset,
+         hashlib.sha256(data).hexdigest(), path)
+    for _, name, marks, count in groups[offset:offset+CHEAT_PAGE]:
+        emit(int(bool(marks)), count, name)
+
+
+def exit_summary(path, pid):
+    # Never include the path, title ID or untrusted strings from the record.
+    with Path(path).open("rb") as f:
+        head = f.read(32)
+    if len(head) != 32:
+        return
+    size, v, magic, owner, phase, category, status, count = struct.unpack("<6IiI", head)
+    if (size >= 32 and v==1 and magic==0x584c4550 and owner==pid and
+            1<=phase<=5 and category<=6):
+        emit(f"[core-exit] phase={phase} category={category} status={status} events={count}")
+
+
+def main(args):
+    if len(args)==3 and args[0]=="exit-record":
+        exit_summary(args[1],int(args[2]))
+        return
+    op, title, key, slot, path, expected = args
+    if op in ("cheats", "cheat-toggle", "cheats-off"):
+        cheat_action(op, title, int(slot), expected)
+    elif op == "opendsp":
+        install_dsp()
+    elif op == "export":
+        diagnostics()
+    elif op in ("inspect", "install"):
+        describe(Path(path), op=="install", expected)
+    elif op == "titles":
+        require(re.fullmatch(r"00040000[0-9a-f]{8}",title.lower()))
+        emit("titles", *installed(title.lower()))
+    else:
+        save_action(op, title, key, int(slot))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, struct.error, shutil.Error) as e:
+        reason = str(e)
+        emit("error", reason if reason in ("invalid","encrypted","unsupported","empty","space","install","missing","changed","hash","busy")
+             else "space" if getattr(e,"errno",0)==28 else "storage")
+        sys.exit(1)

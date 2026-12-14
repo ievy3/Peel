@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// A frame is one retro_run, including frames without a new picture.
+// Speed changes never advance the emulated clock or add frames to the display.
+static int ff_limit=1, ff_active, fps_preferred=1;
+static const char *const ff_caps[]={"1.5","2","3","4","unlimited"};
+static int ff_choice(const char *s) {
+    for (int i=0;i<5;i++) if (s && !strcmp(ff_caps[i],s)) return i;
+    return 1;
+}
+struct ff_clock { double deadline; int setting; };
+static double ff_deadline(struct ff_clock *clock,int cap,double hz,double start,double end) {
+    static const double factor[]={1.5,2,3,4};
+    if (cap<0 || cap>=4 || !(hz>=1 && hz<=1000)) {
+        clock->deadline=0;
+        return 0;
+    }
+    double step=1.0/(hz*factor[cap]);
+    // Keep the fractional deadline across ordinary scheduler jitter. Drop debt
+    // on a slow frame, pause, or setting change, never catch up with a burst.
+    if (!clock->deadline || clock->setting!=cap || start-clock->deadline>=step)
+        clock->deadline=start;
+    clock->setting=cap;
+    clock->deadline+=step;
+    if (end>=clock->deadline) { clock->deadline=end; return 0; }
+    return clock->deadline;
+}
+static void ff_wait(double target) {
+    if (!target) return;
+    time_t sec=(time_t)target;
+    struct timespec ts={sec,(long)((target-sec)*1e9)};
+    while (!quit_req && !menu_req && clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&ts,NULL)==EINTR) {}
+}
+static void overlay_toggle(void) { fps_on=fps_on?0:fps_preferred; }
+static void overlay_set(int mode) {
+    fps_on=mode;
+    if (mode) fps_preferred=mode;
+}
+static int temperature_read(const char *path) {
+    FILE *in=fopen(path,"r");
+    if (!in) return -1;
+    long mc=-1;
+    int ok=fscanf(in,"%ld",&mc);
+    fclose(in);
+    return ok==1 && mc>=0 && mc<=150000 ? (int)((mc+500)/1000) : -1;
+}
+struct overlay_temps { int cpu, gpu; };
+struct thermal_reader {
+    int initialized;
+    char path[2][128];
+    double next;
+    struct overlay_temps cached;
+};
+
+// Discover by sensor type once. Zone order varies between kernels.
+static struct overlay_temps overlay_temperatures(struct thermal_reader *reader, const char *root, double t) {
+    if (!reader->initialized) {
+        for (int i=0;i<16 && (!reader->path[0][0] || !reader->path[1][0]);++i) {
+            char file[128],type[64];
+            snprintf(file,sizeof file,"%s/thermal_zone%d/type",root,i);
+            FILE *in=fopen(file,"r");
+            if (!in) continue;
+            int ok=fscanf(in,"%63s",type);
+            fclose(in);
+            if (ok!=1) continue;
+            int which=!strncasecmp(type,"cpu",3)?0:!strncasecmp(type,"gpu",3)?1:-1;
+            if (which>=0 && !reader->path[which][0])
+                snprintf(reader->path[which],sizeof reader->path[which],"%s/thermal_zone%d/temp",root,i);
+        }
+        reader->initialized=1;
+        reader->next=t;
+    }
+    if (t>=reader->next) {
+        reader->cached.cpu=reader->path[0][0]?temperature_read(reader->path[0]):-1;
+        reader->cached.gpu=reader->path[1][0]?temperature_read(reader->path[1]):-1;
+        reader->next=t+1;
+    }
+    return reader->cached;
+}
+
+// Three FPS digits, space, three speed digits, percent, then two " CPU 150°C" groups.
+enum { OVERLAY_CAPACITY=8+2*10 };
+struct overlay_text {
+    uint16_t glyph[OVERLAY_CAPACITY];
+    int count, cpu_at, gpu_at;
+};
+static struct overlay_text overlay_glyphs(int v,int pct,struct overlay_temps temp) {
+    static const uint16_t dg[]={075557,022222,071747,071717,055711,074717,074757,071111,075757,075717};
+    struct overlay_text text={.cpu_at=-1,.gpu_at=-1};
+    uint16_t *gs=text.glyph;
+    int n=0;
+    v=v>999?999:v<0?0:v;
+    pct=pct>999?999:pct<0?0:pct;
+    if (v>=100) gs[n++]=dg[v/100];
+    gs[n++]=dg[v/10%10]; gs[n++]=dg[v%10]; gs[n++]=0;
+    if (pct>=100) gs[n++]=dg[pct/100];
+    if (pct>=10) gs[n++]=dg[pct/10%10];
+    gs[n++]=dg[pct%10]; gs[n++]=051245;
+    for (int i=0;i<2;i++) {
+        int t=i?temp.gpu:temp.cpu;
+        if (t<0 || t>150) continue;
+        gs[n++]=0;
+        if (i) text.gpu_at=n; else text.cpu_at=n;
+        gs[n++]=i?034557:074447; gs[n++]=075744; gs[n++]=055557; gs[n++]=0;
+        if (t>=100) gs[n++]=dg[t/100];
+        if (t>=10) gs[n++]=dg[t/10%10];
+        gs[n++]=dg[t%10]; gs[n++]=025200; gs[n++]=074447;
+    }
+    text.count=n;
+    return text;
+}

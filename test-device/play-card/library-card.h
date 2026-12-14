@@ -2,7 +2,7 @@
 // Keep the keycap, label and touch area together, as in the pause footer.
 void cardButton(int x,int y,int w,int h,const string& key,const string& label,bool primary=false) {
     const int cap=key.size()>1?63:25;
-    const int size=primary?21:16;
+    const int size=primary && w>=185?21:16;
     int width=int(rnds::layoutEllipsis(rnds::utf8to32(label),{font,float(px(size))},px(w-cap-30)).width/scale);
     int left=x+std::max(9,(w-width-cap-10)/2);
     box(1,x,y,w,h,12,primary?gold:0x25262e);
@@ -50,7 +50,8 @@ void playCard(const Labels& words,const Catalog& m) {
                      "游戏中按 F 暂停，再按 Y 记录双屏。","遊戲中按 F 暫停，再按 Y 記錄雙螢幕。"}),16,335,17,gold,608,1);
     }
     constexpr uint32_t tile=0x24252d;
-    textAt(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,21,23,gold,300);
+    textAt(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,21,21,gold,155);
+    cardButton(184,12,135,48,"UP",tr({"Tools","관리","管理","管理"}));
     textAt(1,tr({"L / R   Switch game","L / R   게임 이동","L / R   切换游戏","L / R   切換遊戲"}),304,26,16,muted,310,2);
     box(1,22,72,330,250,16,tile);
     if (pinned) panel(1,40,240,320,31,80,312,234);
@@ -76,5 +77,8 @@ void playCard(const Labels& words,const Catalog& m) {
     cardButton(226,330,182,49,"Y",tr({"Advice","게임별 추천","游戏建议","遊戲建議"}));
     cardButton(416,330,202,49,"SELECT",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}));
     cardButton(22,388,204,68,"B",tr({"Back","뒤로","返回","返回"}));
-    cardButton(238,388,380,68,"A",tr({"Play","게임 실행","启动游戏","啟動遊戲"}),true);
+    if (m.hasSlots()) {
+        cardButton(238,388,144,68,"A",tr({"Play","실행","启动","啟動"}));
+        cardButton(390,388,228,68,"START",tr({"Continue","이어하기","继续","繼續"}),true);
+    } else cardButton(238,388,380,68,"A",tr({"Play","게임 실행","启动游戏","啟動遊戲"}),true);
 }

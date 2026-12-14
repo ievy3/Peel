@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r24u Mesa set."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r25.2 cores and r24u Mesa."""
 import argparse
 import hashlib
 import json
@@ -22,8 +22,32 @@ def package(base, src, dest, rebuilt=False):
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] != "r24u" or manifest["release"] not in ("v0.1.4-dev", "v0.1.4"):
-        raise SystemExit("Expected a v0.1.4 r24u manifest")
+    if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5"):
+        raise SystemExit("Invalid base or key blob configuration")
+    manifest.update(version="r25.2", release="v0.1.5", core_build_date="2026-12-14",
+                    core_note="r25.2 fixed and dynamic cores. Shared r24u state format. Mesa matches v0.1.4.")
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch"):
+        if patch not in manifest["core_patches"]:
+            manifest["core_patches"].append(patch)
+    manifest["bundled_http_credentials"] = False
+    manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
+    manifest["dynamic_core"].update(base="r25.2", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
+    manifest["cia"] = {"helper":"peel-cia", "encrypted":False, "verify_content_hashes":True, "dlc_requires_matching_ticket":True}
+    manifest["save_states"]["undo_before_manual_load"] = True
+    manifest["save_states"]["slots_per_rom"] = 5
+    manifest["frontend_pause_menu"]["options"] = (
+        "L/R for settings, X for graphics and mods. Save and load use Left/Right "
+        "for slots and two A presses. F + R1 overwrites, F + L1 loads. START previews saved states."
+    )
+    manifest["menu_settings"].update({
+        "peel_fps": ["off", "on", "temp"],
+        "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
+    })
+    manifest["launcher_environment"].update({
+        "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available",
+        "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
+    })
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -42,10 +66,16 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Wrong Mesa metadata")
     inputs = {
         "library": src / "build/library",
+        "vendor/qrcodegen.py": src / "standalone/vendor/qrcodegen.py",
+        "manage.py": src / "standalone/manage.py",
         "update.py": src / "standalone/update.py",
+        "play.sh": src / "standalone/play.sh",
         "run-peel": src / "standalone/run-peel",
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
+        "runtime/opendsp.cdc": HERE / "vendor/opendsp.cdc",
+        "runtime/licenses/OpenDSP-LICENSE.txt": HERE / "vendor/OpenDSP-LICENSE.txt",
+        "runtime/peel-cia": src / "build/peel-cia",
         "runtime/menutrim": src / "build/menutrim",
         "runtime/azahar_dynamic_libretro.so": src / "build/azahar_dynamic_libretro.so",
         "runtime/azahar_libretro.so": src / "build/bin/Release/azahar_libretro.so",
@@ -60,32 +90,47 @@ def package(base, src, dest, rebuilt=False):
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
-    if not rebuilt and (sha(fixed) != manifest["core_sha256"] or
-                        sha(dynamic) != manifest["dynamic_core"]["sha256"]):
-        raise SystemExit("Wrong release core")
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r25.2/SHA256SUMS").read_text().splitlines())}
+    if not rebuilt:
+        for name,digest in pins.items():
+            if sha(files[APP+name]) != digest:
+                raise SystemExit("Wrong r25.2 input: " + name)
+    for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0"):
+        if not all(symbol in blob for blob in (fixed, dynamic)):
+            raise SystemExit("Missing r25.2 API")
+    if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
+        raise SystemExit("Expected OpenDSP v1.3.1")
+    if b"--no-verify" in files[RUNTIME+"peel-cia"]:
+        raise SystemExit("Unexpected CLI verification override")
     manifest["core_sha256"] = sha(fixed)
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.1.4-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.1.5-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),
+        "../vendor/qrcodegen.py": sha(files[APP + "vendor/qrcodegen.py"]),
+        "../manage.py": sha(files[APP + "manage.py"]),
         "../update.py": sha(files[APP + "update.py"]),
+        "../play.sh": sha(files[APP + "play.sh"]),
         "../run-peel": sha(files[APP + "run-peel"]),
+        "opendsp.cdc": sha(files[RUNTIME + "opendsp.cdc"]),
+        "licenses/OpenDSP-LICENSE.txt": sha(files[RUNTIME + "licenses/OpenDSP-LICENSE.txt"]),
+        "peel-cia": sha(files[RUNTIME + "peel-cia"]),
         "menutrim": sha(files[RUNTIME + "menutrim"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),
     }
     files[APP + "VERSION"] = (manifest["release"][1:] + "\n").encode()
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
-    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", "store/tiles/Peel 3DS.sh"}
+    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", RUNTIME + "peel-cia", "store/tiles/Peel 3DS.sh"}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 13, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

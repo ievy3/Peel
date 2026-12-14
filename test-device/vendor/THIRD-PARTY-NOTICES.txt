@@ -1,12 +1,20 @@
-Peel 3DS v0.1.0 / r20 - Supplemental third-party notices
+Peel 3DS - Supplemental third-party notices
+Peel 3DS frontend modifications by Noctil Patchworks (@ievy3).
+The combined emulator is distributed under GNU GPL version 3, without
+warranty. See Azahar.txt for the license, including redistribution terms.
+For the corresponding source, select the matching version at
+https://github.com/ievy3/Peel-3DS/releases
+
+The QR code generator is copyright Project Nayuki. Its MIT license
+and copyright notice are included in vendor/qrcodegen.py.
 
 Source and distribution notes
 https://github.com/ievy3/Peel-3DS/blob/main/THIRD_PARTY.md
 
 Keep this document together with the license files in
 store/apps/peel3ds/runtime/licenses/. Each notice applies to its own
-component. Source paths below are relative to Peel-r14/core/externals/
-in Peel-r14-source.tar.gz unless a different source is indicated.
+component. Upstream dependency paths are relative to core/externals/ in the
+corresponding source tree unless a different source is indicated.
 
 Citra Emulator Project / Azahar Emulator Project, 2014-2026
 Azahar RF by rfandango and contributors, with Peel modifications.

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Exercise the shipped ARM64 parsers and the libretro callback without opening a game.
+set -euo pipefail
+td=$(cd "$(dirname "$0")/.." && pwd)
+src=$(realpath "${1:?extracted v0.1.4 source tree}")
+runtime=$(realpath "${2:?extracted runtime directory}")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir front
+cp -R "$src/front/." front
+patch -s -d front -p1 < "$td/play-card/front.patch"
+python3 -IB - "$td" <<'PY'
+import sys, contextlib, io, hashlib
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import manage as m
+m.ROOT=Path.cwd()
+m.LEGACY=m.ROOT/"legacy"
+id="0004000000123400"
+p=m.cheat_file(id)
+p.parent.mkdir(parents=True)
+p.write_text("[First]\n00000000 00000000\n[Second]\n00000000 00000000\n")
+with contextlib.redirect_stdout(io.StringIO()):
+    m.cheat_action("cheat-toggle",id,1,hashlib.sha256(p.read_bytes()).hexdigest())
+Path("codes.txt").write_bytes(p.read_bytes())
+PY
+cat > session.c <<'C'
+#define main unused_main
+#include "front/peel.c"
+#undef main
+#include <assert.h>
+void run_session(void (*init)(retro_environment_t), bool (*active)(void)) {
+    logf_=stderr;
+    init(env_cb);
+    for(int i=0;i<1000;++i) {
+        ff_active=i&1;
+        assert(active()==(bool)ff_active);
+    }
+    ff_active=1;
+    // Hold the real core callback active longer than the reported 15–20 s freeze.
+    // Only the timing loop runs here, not a guest game.
+    struct ff_clock speed={0};
+    double begin=now();
+    int frames=0;
+    while (now()-begin < 22) {
+        double t=now();
+        assert(active());
+        ff_wait(ff_deadline(&speed,1,60,t,now()));
+        ++frames;
+    }
+    double elapsed=now()-begin;
+    assert(frames>0 && frames<=elapsed*120+1);
+    printf("2x pacing: %d calls, %.2f s, %.1f/s\n",frames,elapsed,frames/elapsed);
+    ff_active=0;
+    assert(!active());
+}
+C
+cat > test.cpp <<'CPP'
+#include <cassert>
+#include <cstdio>
+#include <dlfcn.h>
+#include <libretro.h>
+#include "core/cheats/gateway_cheat.h"
+extern "C" void run_session(void (*)(retro_environment_t), bool (*)());
+int main(int argc,char** argv) {
+    assert(argc==2);
+    void* core=dlopen(argv[1],RTLD_NOW);
+    if (!core) { puts(dlerror()); return 1; }
+    auto install=reinterpret_cast<void(*)(retro_environment_t)>(dlsym(core,"retro_set_environment"));
+    auto ff=reinterpret_cast<bool(*)()>(dlsym(core,"_ZN8LibRetro16IsFastForwardingEv"));
+    assert(install && ff);
+    run_session(install,ff);
+    // r24u's exported C++ ABI. Never run the dummy codes.
+    auto read=reinterpret_cast<decltype(&Cheats::GatewayCheat::LoadFile)>(
+        dlsym(core,"_ZN6Cheats12GatewayCheat8LoadFileERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"));
+    assert(read);
+    auto cheats=read("codes.txt");
+    assert(cheats.size()==2 && cheats[0]->GetName()=="First" && !cheats[0]->IsEnabled());
+    assert(cheats[1]->GetName()=="Second" && cheats[1]->IsEnabled());
+    puts("PASS ARM64 core fast-forward callback and native Gateway parser");
+}
+CPP
+flags=(-O1 -ffunction-sections -fdata-sections -I"$src/core/externals/libretro-common/libretro-common/include")
+aarch64-linux-gnu-gcc "${flags[@]}" -I"$td/play-card" -I"$src/zest" -isystem "$src/mesa/include" \
+    -isystem /usr/include -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -c session.c
+aarch64-linux-gnu-g++ "${flags[@]}" -std=c++20 -I"$src/core/src" test.cpp session.o -Wl,--gc-sections -ldl -o check
+for f in azahar_libretro.so azahar_dynamic_libretro.so; do
+    echo "Checking $f"
+    qemu-aarch64 -L /usr/aarch64-linux-gnu ./check "$runtime/$f"
+done

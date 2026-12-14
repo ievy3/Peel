@@ -29,7 +29,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,26> options{{
+inline const array<Setting,28> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -43,7 +43,8 @@ inline const array<Setting,26> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"Shows frame rate and speed. F + Y toggles it in game.","게임 속도와 FPS를 표시합니다. 게임 중에는 F + Y로 바꿉니다.","显示速度和帧率。游戏中按 F + Y 切换。","顯示速度和幀率。遊戲中按 F + Y 切換。"}, {off,on}, 0},
+     {"FPS, speed and optional CPU/GPU temperatures. F + Y toggles.","FPS, 속도, CPU·GPU 온도를 표시합니다. F + Y로 켜고 끕니다.","显示模拟帧率、速度和可选的 CPU/GPU 温度。F + Y 开关。","顯示模擬幀率、速度和可選的 CPU/GPU 溫度。F + Y 開關。"},
+     {off,on,Choice("temp","FPS + °C")}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
      {Choice("50","50%"),Choice("100","100%"),Choice("150","150%"),Choice("200","200%")},1},
@@ -65,6 +66,9 @@ inline const array<Setting,26> options{{
     {"language", {"Interface language","인터페이스 언어","界面语言","介面語言"},
      {"Changes the Peel library and pause menu. Game language is set separately below.","Peel 게임 목록과 일시정지 메뉴에 적용됩니다. 게임 언어는 아래에서 따로 설정하세요.","更改 Peel 游戏库和暂停菜单的语言。游戏语言可在下方单独设置。","變更 Peel 遊戲庫和暫停選單的語言。遊戲語言可在下方單獨設定。"},
      {{"system",{"System Default","시스템 기본값","跟随系统","跟隨系統"}},Choice("en","English"),Choice("ko","한국어"),Choice("zh-cn","简体中文"),Choice("zh-hant","繁體中文")},0},
+    {"peel_theme",{"Theme","테마","主题","主題"},
+     {"Changes the library and pause menu. Game colors stay the same.","라이브러리와 일시정지 메뉴에만 적용됩니다. 게임 화면 색상은 유지됩니다.","更改游戏库和暂停菜单的配色，游戏画面保持原样。","變更遊戲庫和暫停選單的配色，遊戲畫面保持原樣。"},
+     {{"dark",{"Dark","다크","深色","深色"}},{"light",{"Light","라이트","浅色","淺色"}}},0},
     {"peel_language", {"3DS language","3DS 언어","3DS 语言","3DS 語言"},
      {"Sets the emulated console language for games that support it.","지원하는 게임에서 사용할 3DS 본체 언어입니다.","设置游戏使用的模拟主机语言。","設定遊戲使用的模擬主機語言。"},
      {Choice("English","English"),Choice("Korean","한국어"),Choice("Japanese","日本語"),Choice("French","Français"),Choice("German","Deutsch"),Choice("Italian","Italiano"),Choice("Spanish","Español"),Choice("Dutch","Nederlands"),Choice("Portuguese","Português"),Choice("Russian","Русский"),Choice("Traditional Chinese","繁體中文"),Choice("Simplified Chinese","简体中文")},0},
@@ -82,13 +86,16 @@ inline const array<Setting,26> options{{
      {off,on},1},
     {"peel_right_stick", {"Right stick","오른쪽 스틱","右摇杆","右搖桿"},
      {"Use the right stick for the C-Stick, touch pointer, or both.","오른쪽 스틱으로 C 스틱과 터치 포인터를 조작합니다.","使用右摇杆控制 C 摇杆、触控指针或两者。","使用右搖桿控制 C 搖桿、觸控游標或兩者。"},
-     {{"c_stick_and_touchscreen",{"Both","둘 다","两者","兩者"}},{"touchscreen_pointer",{"Touch pointer","터치 포인터","触控指针","觸控游標"}},Choice("c_stick","C-Stick")},0},
+     {{"c_stick_and_touchscreen",{"Both","둘 다","两者","兩者"}},{"touchscreen_pointer",{"Touch pointer","터치 포인터","触控指针","觸控游標"}},Choice("c_stick","C-Stick")},2},
     {"peel_deadzone", {"Stick dead zone","스틱 데드존","摇杆死区","搖桿死區"},
      {"Increase if the stick moves on its own near the center.","스틱을 놓아도 움직이면 값을 높이세요.","摇杆漂移时增大此值。","搖桿漂移時增大此值。"},
      {Choice("0","0%"),Choice("5","5%"),Choice("10","10%"),Choice("15","15%"),Choice("20","20%"),Choice("25","25%"),Choice("30","30%"),Choice("35","35%")},3},
     {"peel_mic", {"Microphone","마이크","麦克风","麥克風"},
      {"Noise simulates blowing into the microphone.","잡음으로 마이크에 바람을 부는 동작을 흉내 냅니다.","使用噪声模拟向麦克风吹气。","使用雜訊模擬向麥克風吹氣。"},
      {{"none",off.title},{"static_noise",{"Noise","잡음","噪声","雜訊"}}},0},
+    {"peel_ff_limit",{"Fast-forward limit","빨리 감기 배속","快进上限","快轉上限"},
+     {"F + R2 toggles fast-forward. Actual speed depends on the game.","F + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","F + R2 开关快进，实际速度取决于游戏。","F + R2 開關快轉，實際速度取決於遊戲。"},
+     {Choice("1.5","1.5×"),Choice("2","2×"),Choice("3","3×"),Choice("4","4×"),{"unlimited",{"Unlimited","무제한","无限制","無限制"}}},1},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
      {"Reuse shaders that differ only in unused code.","사용하지 않는 코드만 다른 셰이더를 재사용합니다.","复用仅未使用代码不同的着色器。","重用僅未使用程式碼不同的著色器。"}, {off,on},1},
     {"PEEL_GL_VERTEX_W",{"Vertex W depth","W 버퍼 최적화","顶点 W 深度","頂點 W 深度"},
@@ -104,9 +111,18 @@ inline const array<Setting,26> options{{
      {"Select a mod profile for this title. X turns mods off.","이 게임의 모드 프로필을 선택합니다. X로 모드를 끕니다.","选择此游戏的模组。按 X 关闭。","選擇此遊戲的模組。按 X 關閉。"}, {off},0},
 }};
 
-inline constexpr int sections[]={0,5,11,17,20,26};
+// Logical 640 x 480 coordinates shared by drawing and touch handling.
+struct SettingsLayout {
+    static constexpr int back=22, side=110, gap=8, reset=640-back-side;
+    static constexpr int center=back+side+gap, span=reset-gap-center;
+    static constexpr int half=(span-gap)/2, credits=center+half+gap;
+    static constexpr int top=424, height=46, pager=229, scope=422;
+    static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
+};
+inline constexpr int sections[]={0,5,11,18,22,28};
 inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+5;
-inline constexpr int interfaceRow=sections[2];
+inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
+inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
 using Values = map<string, string>;
 inline string trim(const string& s) {
@@ -172,16 +188,18 @@ struct Preferences {
         return shared.profile==".off" ? off.title.get(lang) : shared.profile;
     }
     int section() const { return int(upper_bound(begin(sections),end(sections),row)-begin(sections))-1; }
-    int first(int group) const { return sections[group]+(local && group==2 ? 1 : 0); }
+    int first(int group) const { return sections[group]+(local && group==2 ? 2 : 0); }
+    int pitch() const { return section()==2 && !local ? 51 : 60; }
+    bool light() const { return index(themeRow,false)==1; }
     void page(int step) { row=first((section()+5+step)%5); }
     void move(int step) {
         const int n=int(options.size());
-        do { row=(row+n+step)%n; } while(local && row==interfaceRow);
+        do { row=(row+n+step)%n; } while(local && globalOnly(row));
     }
     void toggleScope() {
         if (row>=graphicsRow) return;
         local=!local;
-        if(local && row==interfaceRow) move(1);
+        if(local && globalOnly(row)) move(1);
     }
     string interfaceLanguage() const {
         int selected=index(interfaceRow,false);
@@ -202,7 +220,7 @@ struct Preferences {
         if (i>=graphicsRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
         for (auto layer:{&game,&global,&system}) {
-            if (i==interfaceRow && layer!=&global) continue;
+            if (globalOnly(i) && layer!=&global) continue;
             if (layer==&game && !includeGame) continue;
             auto it=layer->find(o.key);
             if (it==layer->end()) continue;
@@ -219,7 +237,7 @@ struct Preferences {
             failed=!shared.change(row-graphicsRow,choice,delta);
             return;
         }
-        if (local && row==interfaceRow) return;
+        if (local && globalOnly(row)) return;
         auto& layer=local ? game : global;
         auto next=layer;
         auto& o=options[row];
@@ -227,7 +245,7 @@ struct Preferences {
         else {
             int n=int(o.choices.size());
             int choice=(index(row,local)+n+delta)%n;
-            if (row==interfaceRow && choice==0) next.erase(o.key);
+            if (globalOnly(row) && choice==0) next.erase(o.key);
             else next[o.key]=o.choices[choice].value;
         }
         failed=next!=layer && !save(local ? path : defaults,next);

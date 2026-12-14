@@ -48,6 +48,10 @@ class Tests(unittest.TestCase):
         self.assertIsNone(u.resolve([release("v0.1.3", True)], False))
         self.assertLess(u.number("v0.1.4-dev"), u.number("v0.1.4"))
 
+    def test_dev_build_can_upgrade(self):
+        self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
+        self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))
+
     def test_digest(self):
         with patch.object(u, "get", return_value=[b"bad"]):
             with self.assertRaisesRegex(u.Failure, "invalid"):

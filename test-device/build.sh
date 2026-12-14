@@ -2,7 +2,7 @@
 # Rebuild both cores and menus in a fresh extraction. Keep the release driver byte for byte.
 set -euo pipefail
 base=$(realpath "${1:?v0.1.0 installation ZIP}")
-src=$(realpath "${2:?extracted v0.1.4 source directory}")
+src=$(realpath "${2:?extracted v0.1.5 source directory}")
 release=$(realpath "${3:?v0.1.4 installation ZIP}")
 output=$(realpath -m "${4:?new ZIP path}")
 cd "$src"
@@ -25,4 +25,5 @@ sh -n standalone/run-peel
 bash r22/test-launcher.sh
 bash standalone/play-card/test-launch.sh
 bash standalone/play-card/test-loader.sh "$src"
-python3 packaging/package.py --rebuilt "$base" "$src" "$output"
+bash standalone/r25.2/build-cli.sh build/peel-cia
+python3 standalone/package.py --rebuilt "$base" "$src" "$output"

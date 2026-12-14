@@ -12,12 +12,32 @@ patch --batch --fuzz=0 -p1 < "$here/sparse.patch"
 cp "$here"/peel_state_{core.inc,stream.h} src/citra_libretro/
 printf '\n#include "peel_state_core.inc"\n' >> src/citra_libretro/citra_libretro.cpp
 printf '\ntarget_include_directories(citra_libretro PRIVATE "${PROJECT_SOURCE_DIR}/externals/zstd/lib")\n' >> src/citra_libretro/CMakeLists.txt
+patch --batch --fuzz=0 -p1 < "$here/../r25.2/peel-core-r25.patch"
+patch --batch --fuzz=0 -p1 < "$here/../r25.2/distribution.patch"
+cmp "$here/../r25.2/cia/peel_api.h" src/citra_libretro/peel_api.h
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" <<'PY'
 import json, os, subprocess, sys
 from pathlib import Path
 command = json.loads(Path(sys.argv[1]).read_text())
 options = dict(command['cache'], CMAKE_TOOLCHAIN_FILE=sys.argv[2])
+if os.environ.get('PEEL_PGO') == '1':
+    import tarfile
+    profile = Path(sys.argv[3]) / 'profile'
+    profile.mkdir()
+    # GCC embeds the absolute object path in each counter filename.
+    with tarfile.open(Path(sys.argv[1]).parents[1] / 'standalone/r25.2/pgo-profile.tar.gz') as tar:
+        prefix = '#root#build#peel-r22-9467905#build#'
+        new = str(Path(sys.argv[3]) / 'build').replace('/', '#') + '#'
+        for item in tar:
+            if not item.isfile():
+                continue
+            name = Path(item.name).name
+            assert name.startswith(prefix) and name.endswith('.gcda'), name
+            (profile / (new + name[len(prefix):])).write_bytes(tar.extractfile(item).read())
+    flags = (f'-mcpu=cortex-a55 -fprofile-use={profile} -fprofile-partial-training '
+             '-fprofile-correction -Wno-missing-profile -Wno-error=coverage-mismatch')
+    options.update(ENABLE_LTO='ON', CMAKE_C_FLAGS=flags, CMAKE_CXX_FLAGS=flags)
 if options['ENABLE_BUILTIN_KEYBLOB'] != 'OFF':
     raise SystemExit('unexpected keyblob configuration')
 build = sys.argv[3] + '/build'
@@ -32,6 +52,6 @@ build_core() {
     sha256sum "$out/$1"
 }
 build_core azahar_libretro.so
-patch --batch --fuzz=0 -p1 < "$here/../play-card/dynamic-core.patch"
+patch --batch --fuzz=0 -p1 < "$here/../r25.2/dynamic-core-r25.patch"
 cp "$here/../play-card/peel_dynamic.h" src/video_core/
 build_core azahar_dynamic_libretro.so

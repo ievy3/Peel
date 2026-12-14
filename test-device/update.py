@@ -35,7 +35,7 @@ def emit(*parts):
 
 def version(app):
     tag = json.loads((app / MANIFEST).read_text())["release"]
-    if not TAG.fullmatch(tag.removesuffix("-dev").removesuffix("+local")):
+    if not TAG.fullmatch(tag.removesuffix("+local").removesuffix("-dev")):
         raise Failure("invalid")
     return tag
 
@@ -44,7 +44,7 @@ def number(tag):
     parsed = TAG.match(tag)
     if not parsed:
         raise Failure("invalid")
-    return tuple(map(int, parsed.groups())) + (0 if tag.endswith("-dev") else 1,)
+    return tuple(map(int, parsed.groups())) + (0 if tag.removesuffix("+local").endswith("-dev") else 1,)
 
 
 def get(url, limit, progress=False):
@@ -120,6 +120,17 @@ def validate(app, tag, legacy=False):
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
     if not legacy:
+        if number(tag) >= number("v0.1.5-dev"):
+            files["play.sh"] = meta["standalone_sha256"]["../play.sh"]
+        if number(tag) >= number("v0.1.5") or meta.get("version") == "r25.2":
+            for name in ("peel-cia","menutrim","core-options.cfg"):
+                files["runtime/"+name] = meta["standalone_sha256"].get(name)
+        if meta.get("opendsp"):
+            for name in ("opendsp.cdc", "licenses/OpenDSP-LICENSE.txt"):
+                files["runtime/"+name] = meta["standalone_sha256"].get(name)
+        if "../manage.py" in meta["standalone_sha256"]:
+            files["manage.py"] = meta["standalone_sha256"]["../manage.py"]
+            files["vendor/qrcodegen.py"] = meta["standalone_sha256"]["../vendor/qrcodegen.py"]
         files["update.py"] = meta["standalone_sha256"]["../update.py"]
     if any(not (app / f).is_file() for f in ("play.sh", "probe.3dsx", "runtime/core-options.cfg",
                                              "runtime/mesa/libGLESv2.so.2", "NotoSansKR-600.ttf")):
@@ -160,7 +171,7 @@ def extract(archive, dst):
                 shutil.copyfileobj(source, output, 256 * 1024)
                 output.flush()
                 os.fsync(output.fileno())
-            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim"):
+            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim", "runtime/peel-cia"):
                 path.chmod(0o755)
 
 

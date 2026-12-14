@@ -13,8 +13,11 @@ touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"
 echo 'peel_screen_fit = aspect' > data/banana/settings.conf
-echo 'peel_resolution = 2' > data/peel/settings.conf
+printf 'peel_resolution = 2\npeel_ff_limit = 1.5\npeel_fps = on\n' > data/peel/settings.conf
 cat > "$PEEL_GAME_SETTINGS" <<'SETTINGS'
+peel_ff_limit = 3
+peel_theme = dark
+peel_fps = temp
 peel_resolution = 0.75
 peel_screen_fit = crop
 peel_upscaling = sgsr1
@@ -30,11 +33,15 @@ test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = crop
+test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
 grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
 grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
+grep -Fxq "citra_analog_function = \"$expected_stick\"" "$PEEL_OPTS"
 test "$(grep -c '^citra_resolution_factor ' "$PEEL_OPTS")" = 1
+test "$PEEL_THEME" = "$expected_theme"
+touch "$PEEL_LOG"
 touch game-ran
 GAME
 cat > library <<'PICKER'
@@ -46,7 +53,14 @@ test -f game-ran
 touch picker-returned
 PICKER
 chmod +x runtime/peel library
+export expected_theme=dark
+export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
+grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+echo 'peel_theme = light' >> data/peel/settings.conf
+export expected_theme=light
+echo "peel_right_stick = c_stick_and_touchscreen" >> "$PEEL_GAME_SETTINGS"
+export expected_stick=c_stick_and_touchscreen
 test -f picker-returned
 cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
 echo "PASS launch context, five game overrides, intact base options and return to picker"

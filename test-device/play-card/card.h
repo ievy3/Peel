@@ -31,7 +31,14 @@ static inline void card_pause(struct play_clock* c,double now) {
     if (c->running && now>c->start) c->elapsed+=now-c->start;
     c->running=0;
 }
-enum { QUICK_SCALE=5, QUICK_COUNT=6 };
+enum { QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20 };
+enum { PAGE_PAUSE, PAGE_QUICK, PAGE_VIDEO, PAGE_SYSTEM, PAGE_INPUT, PAGE_GRAPHICS, PAGE_COUNT };
+// The running game has Auto scale on Quick and omits app-wide Interface language.
+static inline int card_first(int page) {
+    static const int first[]={0,0,6,12,17,21};
+    return first[page];
+}
+static inline int card_count(int page) { return card_first(page+1)-card_first(page); }
 struct card_row {
     const char* label;
     const char* help;

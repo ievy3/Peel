@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included in View. The top panel stays informational, actions are on the bottom.
+void toolsView(const Labels& words,const Catalog& m) {
+    const auto& t=m.tools;
+    auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
+    auto num=[](const string& path){long n=-1;std::ifstream f(path);if(!(f>>n))return -1L;return n;};
+    auto size=[](uint64_t n){char a[48];snprintf(a,sizeof a,"%.1f MiB",n/1048576.0);return string(a);};
+    auto ver=[](string s){return s=="-"?string("—"):"v"+s;};
+    auto info=[&](int i,string name,string value) {
+        int y=105+i*57;
+        box(0,22,y,596,49,12,0x22232b);
+        textAt(0,name,40,y+12,17,muted,253);
+        textAt(0,value,293,y+11,18,paper,305,2);
+    };
+    auto option=[&](int i,string title,string value="") {
+        int y=88+i*62;
+        bool active=t.row==i;
+        box(1,22,y,596,54,13,active?gold:0x25262e);
+        textAt(1,title,40,y+14,18,active?ink:paper,value.empty()?554:346);
+        textAt(1,value,392,y+14,17,active?ink:muted,206,2);
+    };
+    resetTitles(-1); nextTick=0; motion={};
+    if(!t.qr.empty()) {
+        // Render whole physical pixels, including a four-module white quiet zone.
+        int unit=std::min(w,h)/(t.side+10);
+        int x0=(w-t.side*unit)/2,y0=(h-t.side*unit)/2;
+        for(int j=-4;j<t.side+4;++j) for(int i=-4;i<t.side+4;++i) {
+            bool black=i>=0 && j>=0 && i<t.side && j<t.side && t.qr[j*t.side+i]=='1';
+            for(int k=0;k<unit;++k)
+                std::fill_n(panels[0].data()+(y0+j*unit+k)*w+x0+i*unit,unit,black?0:0xffffff);
+        }
+        textAt(1,tr({"Report on GitHub","GitHub 이슈 작성","在 GitHub 报告","在 GitHub 回報"}),22,24,25,gold,596,1);
+        textAt(1,"ievy3 / Peel-3DS",22,69,17,muted,596,1);
+        box(1,22,118,596,154,18,0x24252d);
+        textAt(1,tr({"Scan with your phone to open a draft.","휴대폰으로 스캔하면 작성 화면이 열립니다.","用手机扫码打开草稿。","用手機掃碼開啟草稿。"}),35,138,18,paper,570,1);
+        textAt(1,tr({"Add the game and steps, then review.","게임명과 재현 방법을 적고 내용을 확인하세요.","填写游戏和重现步骤后检查。","填寫遊戲和重現步驟後檢查。"}),35,181,17,paper,570,1);
+        textAt(1,tr({"Submitting on GitHub makes the issue public.","GitHub에서 제출하면 공개됩니다.","提交后内容将公开。","提交後內容將公開。"}),35,222,17,gold,570,1);
+        textAt(1,tr({"Versions, last exit and memory only · No files sent","기기·버전·종료 상태·메모리 요약만 포함 · 파일 전송 없음","仅版本、机型、退出和内存摘要，不上传文件","僅版本、機型、結束和記憶體摘要，不上傳檔案"}),22,298,16,muted,596,1);
+        textAt(1,"/data/peel/diagnostics/",22,339,16,muted,596,1);
+        textAt(1,t.exported,22,366,16,paper,596,1);
+        cardButton(22,416,596,56,"B",tr({"Close","닫기","关闭","關閉"}));
+        return;
+    }
+    if(t.cal.active) {
+        const auto &c=t.cal;
+        bool ok=c.centered() && (!c.measuring || c.complete());
+        auto title=tr({"Left stick calibration","왼쪽 스틱 보정","左摇杆校准","左搖桿校準"});
+        textAt(0,title,24,22,24,gold,592);
+        textAt(0,"RG DS  ·  RG DS Plus",24,62,17,muted,592);
+        for(int i=0;i<2;i++) {
+            info(i,i?"Y":"X",c.connected?std::to_string(c.raw[i]):"—");
+            int value=stick_scale(c.axes[i],c.raw[i],!c.measuring && c.saved);
+            info(3+i,i?"Y  %":"X  %",c.connected?std::to_string(value*100/32767)+"%":"—");
+        }
+        info(2,tr({"Input preview","입력 미리보기","输入预览","輸入預覽"}),
+             !c.measuring && c.saved?tr({"Calibrated","보정 적용","已校准","已校準"}):tr({"Default","기본값","默认","預設"}));
+        textAt(1,title,22,24,23,gold,596,1);
+        string names[]={tr({"Left","왼쪽","左","左"}),tr({"Right","오른쪽","右","右"}),
+                        tr({"Up","위","上","上"}),tr({"Down","아래","下","下"})};
+        for(int i=0;i<4;i++) {
+            int y=87+58*i, reach=c.reach(i);
+            textAt(1,names[i],36,y+8,18,paper,105);
+            box(1,145,y+15,362,12,6,0x383943);
+            if(reach) box(1,145,y+15,362*reach/100,12,std::min(6,reach),reach>=60?0x79dfc2:gold);
+            textAt(1,c.measuring?std::to_string(reach)+"%":"—",513,y+8,18,paper,84,2);
+        }
+        string help=c.failed?tr({"Could not write settings","설정을 저장할 수 없습니다","无法保存设置","無法儲存設定"}):
+            c.reset?tr({"Reset the left stick to factory ranges?","왼쪽 스틱 보정을 초기화할까요?","重置左摇杆校准？","重設左搖桿校準？"}):
+            !c.connected?tr({"Built-in gamepad unavailable","내장 게임패드를 찾지 못했습니다","未检测到内置手柄","找不到內建控制器"}):
+            !c.measuring?tr({"Release the stick, then press A.","스틱에서 손을 떼고 A를 누르세요.","松开摇杆，然后按 A。","放開搖桿，然後按 A。"}):
+            !c.complete()?tr({"Slowly roll the stick along the outer edge.","스틱을 끝까지 밀고 테두리를 따라 천천히 돌리세요.","沿外圈缓慢转动摇杆。","沿外圈緩慢轉動搖桿。"}):
+            tr({"Finish a full circle, release the stick, then press A.","한 바퀴를 다 돌린 후 손을 떼고 A를 누르세요.","转满一圈，松开摇杆后按 A。","轉滿一圈，放開搖桿後按 A。"});
+        textAt(1,help,22,325,19,c.failed?0xff8270:gold,596,1);
+        if(!c.reset) textAt(1,tr({"All games · Applies on next launch","모든 게임 · 다음 실행부터 적용","所有游戏 · 下次启动生效","所有遊戲 · 下次啟動生效"}),22,368,16,muted,596,1);
+        cardButton(22,416,181,56,"B",tr({"Cancel","취소","取消","取消"}));
+        if(!c.reset) cardButton(209,416,160,56,"X",tr({"Reset","초기화","重置","重設"}));
+        if(ok || c.reset) cardButton(375,416,243,56,"A",c.reset?tr({"Confirm","확인","确认","確認"}):
+            c.measuring?tr({"Save","저장","保存","儲存"}):tr({"Start","시작","开始","開始"}),true);
+        return;
+    }
+    string head=t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
+                t.page==1?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
+                t.package?tr({"CIA installer","CIA 설치","CIA 安装","CIA 安裝"}):
+                tr({"Game details","게임 정보","游戏信息","遊戲資訊"});
+    textAt(0,head,27,18,17,gold,585);
+    textAt(0,t.page==2?"Peel 3DS  "+m.updates.current:m.games[m.index()].title,26,49,25,paper,580);
+    if(!t.file.empty()) {
+        box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
+        textAt(1,"L",22,29,20,paper,74,1);textAt(1,"R",544,29,20,paper,74,1);
+    }
+    if(t.cheatList()) {
+        const bool ready=!t.busy() && t.notice!="error" && t.cheatRows()>0;
+        auto numText=[](int n){return std::to_string(n);};
+        textAt(1,tr({"Cheats","치트","金手指","金手指"})+"   "+
+               numText(ready?t.offset/4+1:1)+" / "+numText(std::max(1,(t.cheatTotal+3)/4)),100,26,21,gold,440,1);
+        info(0,"Title ID",t.id);
+        info(1,tr({"Enabled","활성화","已启用","已啟用"}),numText(t.cheatEnabled)+" / "+numText(t.cheatTotal));
+        box(0,22,225,596,108,14,0x22232b);
+        textAt(0,ready?t.entries[t.row].label:tr({"Gateway cheat file","Gateway 치트 파일","Gateway 金手指文件","Gateway 金手指檔案"}),38,240,20,paper,564);
+        textAt(0,ready?tr({"Code lines  ","코드 줄 수  ","代码行数  ","代碼行數  "})+numText(t.entries[t.row].lines):
+               tr({"UTF-8 text · One file per title","UTF-8 텍스트 · 타이틀별 파일","UTF-8 文本 · 每游戏一个文件","UTF-8 文字 · 每遊戲一個檔案"}),38,285,17,muted,564);
+        textAt(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,359,18,gold,590,1);
+        textAt(0,tr({"Use codes for your game version. Back up saves first.","게임 버전에 맞는 코드를 쓰고 세이브를 먼저 백업하세요.","请使用匹配版本的代码，先备份存档。","請使用相符版本的代碼，先備份存檔。"}),22,405,16,muted,596,1);
+        if(ready) {
+            for(int i=0;i<t.cheatRows();++i) {
+                const auto& e=t.entries[i];
+                option(i,numText(t.offset+i+1)+"   "+e.label,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}));
+            }
+        } else if(!t.busy()) {
+            box(1,22,104,596,190,15,0x24252d);
+            string msg=t.notice!="error"?tr({"Place a Gateway file here","이 위치에 Gateway 파일을 넣으세요","将 Gateway 文件放在此处","將 Gateway 檔案放在此處"}):
+                t.reason=="changed"?tr({"File changed. Reopen Cheats.","파일이 변경됐습니다. 치트를 다시 여세요.","文件已更改。请重新打开。","檔案已變更。請重新開啟。"}):
+                tr({"Check file format and storage","파일 형식과 저장 공간을 확인하세요","请检查格式和存储空间","請檢查格式與儲存空間"});
+            textAt(1,msg,35,130,20,paper,570,1);
+            textAt(1,t.cheatPath.substr(0,t.cheatPath.find_last_of('/')+1),34,184,16,muted,572,1);
+            textAt(1,t.id+".txt",34,226,20,gold,572,1);
+        }
+        string help=t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
+              t.armed?tr({"Press Y again to disable all","Y를 한 번 더 누르면 모두 해제합니다","再按 Y 全部关闭","再按 Y 全部關閉"}):
+              ready?tr({"L / R   Change page","L / R   페이지 이동","L / R   翻页","L / R   翻頁"}):
+              tr({"Reopen Cheats after copying the file.","파일을 넣은 뒤 치트를 다시 여세요.","复制后重新打开。","複製後重新開啟。"});
+        textAt(1,help,22,342,17,t.armed?gold:paper,596,1);
+        if(ready) textAt(1,t.cheatPath,22,374,15,muted,596,1);
+        if(!t.busy()) {
+            cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+            if(ready && t.cheatEnabled)
+                cardButton(209,416,160,56,"Y",tr({"All off","모두 끄기","全关","全關"}),t.armed);
+            if(ready) cardButton(375,416,243,56,"A",tr({"Toggle","전환","切换","切換"}),!t.armed);
+        }
+        return;
+    }
+    textAt(1,head,100,25,22,gold,440,1);
+    string hint,sub;
+    bool allow=true;
+    if(t.page==2) {
+        const string thermal="/sys/class/thermal/";
+        for(int i=0;i<2;++i) {
+            auto zone=thermal+"thermal_zone"+std::to_string(i);
+            long c=num(zone+"/temp"),freq=num(i?"/sys/class/devfreq/fde60000.gpu/cur_freq":
+                "/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq");
+            long cool=num(thermal+"cooling_device"+std::to_string(i)+"/cur_state");
+            char b[60];snprintf(b,sizeof b,"%.1f°C    %ld MHz",c/1000.,freq/(i?1000000:1000));
+            info(i,string(i?"GPU":"CPU")+(cool>0?tr({" · Limited"," · 열 제한"," · 限频"," · 限頻"}):""),c<0||freq<0?"—":b);
+        }
+        std::ifstream ram("/proc/meminfo");string token,line;long kb=-1;
+        while(ram>>token) {if(token=="MemAvailable:"){ram>>kb;break;}std::getline(ram,line);}
+        info(2,tr({"Available RAM","가용 메모리","可用内存","可用記憶體"}),kb<0?"—":size(kb*1024));
+        std::error_code ec;auto space=fs::space("/data/peel",ec);
+        info(3,tr({"Free space","남은 공간","剩余空间","剩餘空間"}),ec?"—":size(space.available));
+        auto battery=num("/sys/class/power_supply/battery/capacity");
+        info(4,tr({"Battery","배터리","电量","電量"}),battery<0?"—":std::to_string(battery)+"%");
+        struct stat guard{};char when[48]="—";
+        if(!stat("/data/peel/guard.log",&guard) && guard.st_size)
+            strftime(when,sizeof when,"%Y-%m-%d %H:%M",localtime(&guard.st_mtime));
+        info(5,tr({"Last memory guard","최근 메모리 보호 종료","上次内存保护","上次記憶體保護"}),when);
+        option(0,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
+        option(1,tr({"Reconnect both displays","두 화면 다시 연결","重新连接双屏","重新連接雙螢幕"}));
+        option(2,tr({"Install OpenDSP","OpenDSP 설치","安装 OpenDSP","安裝 OpenDSP"}),"v1.3.1");
+        option(3,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),"›");
+        if(t.row==2) sub="sdmc:/3ds/   ·   dspfirm.cdc   /   opendsp.cdc";
+        hint=t.row==3?tr({"Measure the center and all four directions.","중심과 네 방향의 최대 범위를 측정합니다.","测量中心和四个方向的范围。","測量中心和四個方向的範圍。"}):
+            t.row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
+            t.row?tr({"Restart the library and reopen both displays.","게임 목록을 재시작하고 두 화면을 다시 엽니다.","重启游戏库并重新连接双屏。","重新啟動遊戲庫並重新連接雙螢幕。"}):
+            tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
+        if(!t.row) sub="/data/peel/diagnostics/"+t.exported;
+    } else if(t.page==1) {
+        auto regular=tr({"In-game save","게임 내 저장","游戏存档","遊戲存檔"});
+        auto slot=tr({"Slot ","슬롯 ","栏位 ","欄位 "});
+        info(0,regular,!t.slot && !t.busy() && t.present?"OK":t.gameSave()?t.id:"—");
+        for(int i=1;i<=5;++i) {
+            auto& s=m.slots.item[i-1];
+            info(i,(t.slot==i?"›  ":"")+slot+std::to_string(i),s.bytes?string(s.date)+"    "+size(s.bytes):"—");
+        }
+        option(0,tr({"Save type","저장 종류","存档类型","存檔類型"}),"<  "+(t.slot?slot+std::to_string(t.slot):regular)+"  >");
+        option(1,tr({"Back up","백업","备份","備份"}));
+        option(2,tr({"Restore latest backup","최근 백업 복원","还原最新备份","還原最新備份"}),t.backup=="-"?"—":t.backup);
+        option(3,tr({"Back up and delete","백업 후 삭제","备份并删除","備份並刪除"}));
+        allow=t.row==0 || (t.row==2?!t.backup.empty() && t.backup!="-":t.present);
+        if(!allow) hint=tr({"No data available","해당 데이터 없음","无可用数据","無可用資料"});
+        else if(!t.row) hint=tr({"Left / Right to select a save","좌우로 저장 데이터 선택","左右选择存档","左右選擇存檔"});
+        else if(t.row==2) hint=tr({"Replaces this save. Current data is archived first.","현재 데이터를 별도 보관한 뒤 덮어씁니다.","覆盖前会保留现有存档。","覆蓋前會保留目前存檔。"});
+        else if(t.row==3) hint=tr({"A verified copy is saved before deletion.","복구용 사본을 검증한 후 삭제합니다.","备份验证后才删除。","備份驗證後才刪除。"});
+        else hint="/data/peel/vault/";
+        sub=t.slot?slot+std::to_string(t.slot):regular;
+    } else {
+        info(0,"Title ID",t.id.empty()?"—":t.id);
+        info(1,tr({"File size","파일 크기","文件大小","檔案大小"}),size(t.bytes));
+        if(t.package) {
+            string type=t.kind=="game"?tr({"Game","게임","游戏","遊戲"}):t.kind=="update"?tr({"Update","업데이트","更新","更新"}):t.kind=="dlc"?"DLC":"—";
+            info(2,tr({"Package","패키지","安装包","安裝包"}),type+(t.version.empty()?"":"    v"+t.version));
+            info(3,tr({"Content / Free","콘텐츠 / 여유 공간","内容 / 可用","內容 / 可用"}),t.gate.empty()?"—":size(t.needed)+" / "+size(t.freeBytes));
+        } else {
+            info(2,tr({"Region","지역","区域","區域"}),t.region);
+            info(3,tr({"Format","형식","格式","格式"}),t.file.extension().string());
+        }
+        info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
+        info(5,tr({"Update / DLC","업데이트 / DLC","更新 / DLC","更新 / DLC"}),ver(t.update)+"   /   "+ver(t.dlc));
+        if(t.package) {
+            allow=t.gate=="ready";
+            option(0,tr({"Install CIA","CIA 설치","安装 CIA","安裝 CIA"}),allow?"A":"—");
+            if(t.gate=="encrypted") hint=tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"});
+            else if(t.gate=="missing") hint=tr({"This build has no CIA installer.","현재 빌드에는 CIA 설치 모듈이 없습니다.","此版本无 CIA 安装程序。","此版本無 CIA 安裝程式。"});
+            else if(t.gate=="space") hint=tr({"Insufficient space","저장 공간 부족","空间不足","空間不足"});
+            else if(t.gate=="unsupported" || t.gate=="invalid") hint=tr({"Unsupported package or invalid ticket","지원하지 않는 파일 또는 유효하지 않은 티켓","不支持的文件或无效票据","不支援的檔案或無效票證"});
+            else if(t.gate=="busy") hint=tr({"Title storage is busy. Try again.","설치 저장소 사용 중. 다시 시도하세요.","存储忙，请重试","儲存空間忙碌，請重試"});
+            else if(allow && (t.kind=="dlc" || t.kind=="update")) hint=tr({"Old states may fail. Use in-game saves.","이전 상태는 호환되지 않을 수 있어요. 게임 내 저장을 사용하세요.","旧即时存档可能不兼容。请用游戏内存档。","舊即時存檔可能不相容。請使用遊戲內存檔。"});
+            else if(allow) hint=tr({"Install or replace this title?","이 타이틀을 설치하거나 교체할까요?","安装或替换此内容？","安裝或替換此內容？"});
+            sub=tr({"Only your own dumps are supported. Encrypted files cannot be installed.","직접 덤프한 파일만 지원하며, 암호화된 파일은 설치되지 않습니다.","仅支持自行导出的文件，无法安装加密文件。","僅支援自行匯出的檔案，無法安裝加密檔案。"});
+        } else {
+            bool preset=LibraryTools::preset(m.prefs);
+            option(0,preset?tr({"Undo compatibility preset","호환성 설정 복구","撤销兼容设置","復原相容設定"}):
+                    tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
+            option(1,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
+            if(t.canCheat()) option(2,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
+            hint=t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
+                t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
+                preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):
+                tr({"1× · No SGSR · Wait for shaders · Default sampling","1배 · SGSR 끔 · 셰이더 대기 · 기본 샘플링","1倍 · 关闭 SGSR · 等待着色器 · 默认采样","1倍 · 關閉 SGSR · 等待著色器 · 預設取樣"});
+            sub=tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
+        }
+    }
+    auto color=muted;
+    if(t.busy()) {hint=tr({"Working…","처리 중…","处理中…","處理中…"}); if(t.percent>=0) hint+=" "+std::to_string(t.percent)+"%";}
+    else if(t.notice=="error") {
+        color=0xff8270;
+        hint=t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
+             t.reason=="encrypted"?tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"}):
+             t.reason=="invalid"||t.reason=="unsupported"?tr({"Invalid or unsupported data","손상되었거나 지원하지 않는 데이터","数据无效或不支持","資料無效或不支援"}):
+             tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
+    } else if(!t.notice.empty()) {
+        color=0x79dfc2;
+        hint=t.notice=="dsp-ready"?tr({"OpenDSP is already installed.","OpenDSP가 이미 설치되어 있습니다.","已安装 OpenDSP。","已安裝 OpenDSP。"}):
+             t.notice=="dsp-new"?tr({"OpenDSP installed.","OpenDSP 설치 완료","OpenDSP 安装完成","OpenDSP 安裝完成"}):
+             t.notice=="dsp-kept"?tr({"Existing DSP files kept. Only missing files were added.","기존 DSP 파일을 유지하고 없는 파일만 추가했습니다.","保留已有文件，仅添加缺失文件。","保留現有檔案，僅新增缺少的檔案。"}):
+             t.notice=="calibrated"?tr({"Calibration saved · Next launch","보정 저장 완료 · 다음 실행부터 적용","校准已保存 · 下次启动生效","校準已儲存 · 下次啟動生效"}):
+             t.notice=="reset"?tr({"Calibration reset","스틱 보정 초기화 완료","校准已重置","校準已重設"}):
+             tr({"Done","완료","完成","完成"});
+    }
+    textAt(1,hint,22,343,17,color,596,1);
+    textAt(1,sub,22,374,15,muted,596,1);
+    if(!t.busy()) {
+        cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+        if(allow) cardButton(375,416,243,56,"A",t.armed?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
+    }
+}

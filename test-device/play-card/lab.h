@@ -94,7 +94,7 @@ inline string context(const Preferences& p,const fs::path& rom) {
     if (ec || files.empty()) return {};
     sort(files.begin(),files.end());
     for (auto& path:files) { add(path); stamp(path); }
-    for (int i=0;i<modRow;++i) if (find(begin(rows),end(rows),i)==end(rows))
+    for (int i=0;i<modRow;++i) if (i!=themeRow && find(begin(rows),end(rows),i)==end(rows))
         add(to_string(p.index(i,true)));
     add(p.shared.profile);
     for (auto key:{"peel_gpu_overlap","peel_fs_hoist","peel_vs_uniforms","peel_keep_attachments",

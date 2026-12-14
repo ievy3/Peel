@@ -8,13 +8,22 @@ out=$(realpath -m "$3")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-cp -R "$base/front" .
-mkdir -p td/play-card data/peel/games data/banana
+mkdir front
+cp -R "$base/front/." front
+mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
+cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/
 cp "$td"/play-card/*.{h,cpp,c} td/play-card/
 cp "$td/vendor/NotoSansKR-600.ttf" .
+sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
+mkdir vendor runtime
+cp "$td/vendor/opendsp.cdc" runtime/
+cp "$td/vendor/qrcodegen.py" vendor/
+echo 0.1.5-dev > VERSION
+printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
 patch -s -d front -p1 < "$td/play-card/front.patch"
-sed -i -e "s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/play-card/lab.h
+# Keep the displayed license directory literal in Credits screenshots.
+sed -i -e "/runtime\/licenses/!s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/stick-calibration.h
 sed -n '/^static void menu_run(void) {/,/^}/p' front/peel.c > front/menu-loop.inc
 flags=(-O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
@@ -25,6 +34,8 @@ g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o -lm -ldl -l:libasound.so.2 -o
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
+g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
+./test-slots
 profile=$(python3 -c 'from functools import reduce;print(reduce(lambda h,b:((h^b)*1099511628211)%(1<<64),b"SD 1  /  Demo.3dsx",14695981039346656037))')
 printf 'untouched = value\n' > "data/peel/games/$profile.conf"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"

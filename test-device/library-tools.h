@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <sys/stat.h>
+#include "stick-wizard.h"
+namespace banana { uint32_t readRegionMask(const std::string& path); }
+
+inline bool packageFile(const Item& item) {
+    return !strcasecmp(item.file.extension().c_str(),".cia");
+}
+
+// File I/O runs outside the display loop. Arguments are never shell commands.
+struct LibraryTools {
+    StickWizard cal;
+    bool open=false, package=false, armed=false, restart=false, refresh=false;
+    int side=0;
+    string qr;
+    int page=0, row=0, slot=0, percent=-1, revision=0, fd=-1;
+    pid_t child=-1;
+    fs::path file;
+    string id, key, region, reply, job, notice, reason, backup, kind, version, gate, exported;
+    string base="-",update="-",dlc="-";
+    uint64_t bytes=0, needed=0, freeBytes=0;
+    bool present=false;
+    struct Cheat {
+        string label;
+        int lines=0;
+        bool enabled=false;
+    };
+    std::array<Cheat,4> entries{};
+    string cheatHash,cheatPath;
+    int cheatTotal=0,cheatEnabled=0,offset=0;
+    bool cheatList() const {return page==3;}
+    bool canCheat() const {return !package && id.size()==16 && id!="0000000000000000";}
+    int cheatRows() const {return std::min(4,std::max(0,cheatTotal-offset));}
+    void readCheats(std::istringstream& in) {
+        notice="error";
+        cheatTotal=0;
+        int n,active,baseRow;
+        if (!(in>>n>>active>>baseRow>>cheatHash) || n<0 || n>4096 || active<0 || active>n ||
+            baseRow!=offset || baseRow>=std::max(n,1) || (n && cheatHash.size()!=64)) return;
+        std::getline(in>>std::ws,cheatPath);
+        for(int i=0;i<std::min(4,n-baseRow);i++) {
+            auto& e=entries[i];
+            if (!(in>>e.enabled>>e.lines) || !std::getline(in>>std::ws,e.label) || e.label.empty()) return;
+        }
+        cheatTotal=n;cheatEnabled=active;
+        row=std::min(row,std::max(0,cheatRows()-1));
+        notice=job=="cheats"?"":"ok";
+    }
+    void cheatPress(Key k) {
+        if(k==Key::B || k==Key::MENU) {
+            if(armed) {armed=false;return;}
+            page=0;row=2;notice.clear();reason.clear();return;
+        }
+        if(!cheatRows() || notice=="error") return;
+        notice.clear();
+        if(k==Key::Y && cheatEnabled) {
+            if(armed) {armed=false;run("cheats-off");}
+            else armed=true;
+            return;
+        }
+        armed=false;
+        if(k==Key::A) {run("cheat-toggle");return;}
+        int next=offset+row;
+        if(k==Key::L || k==Key::LEFT) next=offset?offset-4:(cheatTotal-1)/4*4;
+        else if(k==Key::R || k==Key::RIGHT) next=offset+4>=cheatTotal?0:offset+4;
+        else if(k==Key::UP || k==Key::DOWN)
+            next=(next+cheatTotal+(k==Key::UP?-1:1))%cheatTotal;
+        else return;
+        row=next%4;
+        if(next-row!=offset) {
+            offset=next-row;entries={};run("cheats");
+        }
+    }
+    bool busy() const {return fd>=0;}
+    int count() const {return cheatList()?cheatRows():page==1?4:page==2?4:package?1:canCheat()?3:2;}
+    bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
+    bool stateSave() const {return !package && key.size()==16;}
+    static string regions(uint32_t mask) {
+        string s;
+        static const char* r[]={"JP","US","EU","AU","CN","KR","TW"};
+        for (int i=0;i<7;++i) if (mask&(1u<<i)) s+=(s.empty()?"":" / ")+string(r[i]);
+        return s.empty()?"—":s;
+    }
+    void run(string op) {
+        if (busy()) return;
+        notice.clear(); reason.clear(); reply.clear(); percent=-1;
+        job=op;
+        int p[2];
+        if (pipe2(p,O_CLOEXEC)<0) {notice="error";return;}
+        vector<string> args={"/usr/bin/python3","-IB","./manage.py",op,id,key,
+                              std::to_string(slot),file.string(),id+"-"+version+"-"+std::to_string(needed)};
+        if(cheatList()) {
+            args[6]=std::to_string(offset+row);
+            args[8]=cheatHash;
+        }
+        vector<char*> argv;
+        for(auto& s:args) argv.push_back(s.data());
+        argv.push_back(nullptr);
+        posix_spawn_file_actions_t io;
+        posix_spawn_file_actions_init(&io);
+        posix_spawn_file_actions_adddup2(&io,p[1],STDOUT_FILENO);
+        int rc=posix_spawn(&child,argv[0],&io,nullptr,argv.data(),environ);
+        posix_spawn_file_actions_destroy(&io);
+        close(p[1]);
+        if(rc) {close(p[0]);notice="error";return;}
+        fd=p[0]; fcntl(fd,F_SETFL,O_NONBLOCK);
+    }
+    void drain() {
+        char buf[512];
+        for (;;) {
+            ssize_t n=read(fd,buf,sizeof buf);
+            if(n<0 && errno==EINTR) continue;
+            if(n<0 && errno==EAGAIN) return;
+            if(n<=0) break;
+            if (reply.size()<32768) reply.append(buf,n);
+            size_t e;
+            while(reply.rfind("progress ",0)==0 && (e=reply.find('\n'))!=string::npos) {
+                percent=std::clamp(atoi(reply.c_str()+9),0,100);
+                reply.erase(0,e+1);
+            }
+        }
+        close(fd); fd=-1;
+        int status=0;
+        pid_t got;
+        do {got=waitpid(child,&status,0);} while(got<0 && errno==EINTR);
+        child=-1;
+        std::istringstream in(reply);
+        string cmd; in>>cmd;
+        if(cmd=="error") { in>>reason; notice="error"; return; }
+        if(got<0 || status!=0) {notice="error";return;}
+        if(cmd=="cheats" && cheatList()) {readCheats(in);return;}
+        if(cmd=="cia" && in>>id>>version>>kind>>needed>>freeBytes>>gate>>base>>update>>dlc) return;
+        if(cmd=="titles" && in>>base>>update>>dlc) return;
+        if(cmd=="save" && in>>present>>backup) return;
+        if(cmd=="exported" && in>>exported) {
+            notice="exported";
+            string bits;
+            if (in>>side>>bits && side>=21 && side<=161 && bits.size()==size_t(side*side) &&
+                bits.find_first_not_of("01")==string::npos) qr=std::move(bits);
+            return;
+        }
+        if(cmd=="dsp" && job=="opendsp") {
+            string result;in>>result;
+            notice=result=="ready"?"dsp-ready":result=="new"?"dsp-new":result=="kept"?"dsp-kept":"error";
+            return;
+        }
+        if(cmd=="installed") {restart=true;return;}
+        if(cmd=="ok") {
+            refresh=true;
+            run("status"); notice="ok";return;
+        }
+        notice="error";
+    }
+    void selectPage(int i) {
+        row=0; page=i; notice.clear(); reason.clear(); armed=false;
+        if(page==1) {present=false;backup.clear();run("status");}
+        if(page==0 && package) {gate.clear();run("inspect");}
+        if(page==0 && gameSave()) run("titles");
+    }
+    void show(const Item* item,const slot_set& slots) {
+        *this=LibraryTools{};
+        open=true;
+        if(!item) {selectPage(2);return;}
+        package=packageFile(*item);
+        file=item->file;
+        std::error_code ec;
+        auto size=fs::file_size(file,ec);
+        if(!ec) bytes=size;
+        if(!package) {
+            auto title=banana::read3dsProgramId(file);
+            if(title) {
+                char hex[17];snprintf(hex,sizeof hex,"%016llX",(unsigned long long)title);id=hex;
+            }
+            region=regions(banana::readRegionMask(file));
+            key=fs::path(slots.item[0].path).stem().string();
+            if (!gameSave()) slot=slots.latest<0?1:slots.latest+1;
+        }
+        selectPage(0);
+    }
+    // A compatibility preset is local to the ROM. Only restore values still owned by it.
+    static bool preset(const peel::Preferences& p) {return p.game.count("compat015.active")!=0;}
+    static bool profile(peel::Preferences& p) {
+        auto next=p.game;
+        bool undo=preset(p);
+        for (auto entry: {std::pair<string,string>{"peel_resolution","1"},
+                         {"peel_dynamic_scale","off"},{"peel_upscaling","off"},{"peel_shader_freeze","wait"},
+                         {"peel_texture_sampling","GameControlled"}}) {
+            auto k=entry.first, old="compat015."+k;
+            if(!undo) {
+                next[old]=next.count(k)?next.at(k):"-";
+                next[k]=entry.second;
+            } else {
+                if(next.count(k) && next.at(k)==entry.second && next.count(old)) {
+                    if(next[old]=="-") next.erase(k);
+                    else next[k]=next[old];
+                }
+                next.erase(old);
+            }
+        }
+        if (undo) next.erase("compat015.active"); else next["compat015.active"]="1";
+        if(peel::read(p.path)!=p.game || !peel::save(p.path,next)) return false;
+        p.game=std::move(next); return true;
+    }
+    void press(Key k,peel::Preferences& prefs) {
+        if(busy()) return;
+        if(!qr.empty()) {
+            if(k==Key::B || k==Key::MENU || k==Key::A) qr.clear();
+            return;
+        }
+        ++revision;
+        if(cal.active) {cal.press(k,notice);return;}
+        if(cheatList()) {cheatPress(k);return;}
+        if(page==0 && row==2 && canCheat() && k==Key::A) {
+            page=3;offset=row=cheatTotal=cheatEnabled=0;armed=false;
+            cheatHash.clear();cheatPath.clear();entries={};
+            run("cheats");return;
+        }
+        if(k==Key::B || k==Key::MENU) {
+            if(armed) armed=false; else open=false;
+            return;
+        }
+        if(k==Key::L || k==Key::R) {
+            int d=k==Key::L?2:1;
+            int next=(page+d)%3;
+            if(next==1 && !gameSave() && !stateSave()) next=(next+d)%3;
+            if(file.empty()) return;
+            selectPage(next);return;
+        }
+        if(k==Key::UP || k==Key::DOWN) {
+            armed=false;notice.clear();row=(row+count()+(k==Key::UP?-1:1))%count();return;
+        }
+        if(page==1 && row==0 && (k==Key::LEFT || k==Key::RIGHT || k==Key::A)) {
+            int lo=gameSave()?0:1,n=stateSave()?6-lo:1;
+            slot=lo+(slot-lo+n+(k==Key::LEFT?-1:1))%n;
+            selectPage(1);return;
+        }
+        if(k!=Key::A) return;
+        if(page==2 && row==3) {notice.clear();cal.start();return;}
+        if(page==2 && row==0) {run("export");return;}
+        if(page==0 && package && gate!="ready") return;
+        if(page==1 && (row==2?(backup.empty() || backup=="-"):!present)) return;
+        if(!armed) {armed=true;notice.clear();return;}
+        armed=false;
+        if(page==1) {run(row==1?"backup":row==2?"restore":"remove");return;}
+        if(page==2 && row==2) {run("opendsp");return;}
+        if(page==2) {restart=true;return;}
+        if(package) {run("install");return;}
+        if(row==0) notice=profile(prefs)?"ok":"error";
+        else {
+            auto copy=prefs.game;
+            copy["peel_right_stick"]=prefs.index(peel::stickRow,true)==2?"c_stick_and_touchscreen":"c_stick";
+            if(peel::read(prefs.path)==prefs.game && peel::save(prefs.path,copy)) {prefs.game=std::move(copy);notice="ok";}
+            else notice="error";
+        }
+    }
+    void tap(int x,int y,peel::Preferences& p) {
+        if(busy() || x<22 || x>=618) return;
+        if(cal.active) {
+            if(y>=416 && y<472) {
+                if(x<203) press(Key::B,p);
+                else if(x>=209 && x<369) press(Key::X,p);
+                else if(x>=375) press(Key::A,p);
+            }
+            return;
+        }
+        if(!qr.empty()) {if(y>=416 && y<472) qr.clear();return;}
+        if(y>=14 && y<70) {
+            if(x<100) press(Key::L,p);
+            if(x>=540) press(Key::R,p);
+        } else if(y>=416 && y<472) {
+            if(x<203) press(Key::B,p);
+            if(cheatList() && x>=210 && x<370) press(Key::Y,p);
+            if(x>=375) press(Key::A,p);
+        } else if(y>=88 && y<88+count()*62 && (y-88)%62<54) {
+            int target=(y-88)/62;
+            if(cheatList() && notice=="error") return;
+            if(target!=row) {armed=false;notice.clear();}
+            row=target;
+            press(page==1 && !row && x<320?Key::LEFT:Key::A,p);
+        }
+    }
+};
