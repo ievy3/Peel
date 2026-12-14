@@ -2,6 +2,7 @@
 from pathlib import Path
 import contextlib
 import io
+import json
 import os
 import struct
 import tempfile
@@ -203,9 +204,14 @@ class LibraryTests(unittest.TestCase):
         self.assertNotIn("/secret",link)
 
     def test_export(self):
-        Path("last.log").write_text("/data/roms/secret.3ds title=private\nemu 59.3 fps\nclean exit")
+        Path("last.log").write_text("private.3ds\nFF sample cap=2 frames=80 dupes=2 audio=55\n")
+        m.main(["retain"])
+        Path("last.log").write_text("/data/roms/secret.3ds title=private\nemu 59.3 fps\nclean exit\n[launcher] exit=0 memory_guard=0\n")
+        m.main(["retain"])
         m.diagnostics()
         text=next(Path("diagnostics").glob("*.json")).read_text()
+        assert json.loads(text)["logs"]["interrupted"]["fast_forward"][0]["frames"] == 80
+        assert "private.3ds" not in text
         self.assertIn("59.3 fps",text)
         self.assertNotIn("secret",text)
         self.assertNotIn("private",text)

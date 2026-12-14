@@ -17,15 +17,30 @@ cp "$td"/play-card/*.{h,cpp,c} td/play-card/
 cp "$td/vendor/NotoSansKR-600.ttf" .
 sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
 mkdir vendor runtime
-cp "$td/vendor/opendsp.cdc" runtime/
+cp "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
 cp "$td/vendor/qrcodegen.py" vendor/
+# A tag-specific preview fixture. The second response is deliberately malformed.
+cat > update.py <<'PY'
+from pathlib import Path
+import sys
+assert sys.argv[1] == "notes"
+if sys.argv[2] == "v0.1.8":
+    data = Path("runtime/whats-new.tsv").read_text()
+    print("v0.1.8", data.split("\n",1)[1], sep="\n", end="")
+else:
+    print("restart")
+PY
 echo 0.1.5-dev > VERSION
 printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
 patch -s -d front -p1 < "$td/play-card/front.patch"
 # Keep the displayed license directory literal in Credits screenshots.
 sed -i -e "/runtime\/licenses/!s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/stick-calibration.h
 sed -n '/^static void menu_run(void) {/,/^}/p' front/peel.c > front/menu-loop.inc
-flags=(-O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
+mkdir -p ui/src
+cp "$base"/banana/ui/src/{kms.h,kms.cpp,colors.h} ui/src/
+sed -i 's/\r$//' ui/src/kms.{h,cpp}
+patch --fuzz=0 -s -d ui/src -p1 < "$td/play-card/panel-reset.patch"
+flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
 g++ -std=c++17 "${flags[@]}" -Wall -Wextra -c td/play-card/card.cpp -o card.o
 gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-common/include" -I"$base/zest" \

@@ -80,6 +80,6 @@ void hubView(const Labels& words,const Catalog& m) {
         textAt(1,names[j].get(words.lang),x+3,y+93,17,j==i?ink:off?muted:paper,186,1);
     }
     cardButton(22,424,150,46,"B",tr({"Back","뒤로","返回","返回"}));
-    textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),175,435,16,muted,257,1);
+    cardButton(181,424,248,46,"X",tr({"Installed content","설치 콘텐츠","已安装内容","已安裝內容"}));
     if(!m.empty() || !local(i))cardButton(438,424,180,46,"A",tr({"Select","선택","选择","選擇"}),true);
 }

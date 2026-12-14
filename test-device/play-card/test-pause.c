@@ -43,6 +43,7 @@ static void test_hud(void) {
     assert(!frame_margin(cur));hud_refused=fps_on=0;
     puts("PASS HUD margin and fallback, all four fits, two LCD sizes, 1x to 4x");
 }
+#include "test-top-panel.h"
 #include "test-flow.h"
 
 static void test_session(void) {
@@ -153,13 +154,34 @@ static void test_timing(void) {
 }
 
 int main(int argc,char** argv) {
+    test_panel();
     test_hud();
     test_session();
     test_timing();
     assert(argc==3);
     logf_=stderr;
     const char* profile=argv[1];
+    for (int i=0;i<GFX_MODS;i++) unsetenv(gl_names[i]);
+    FILE *legacy=fopen("peel-gles.cfg","w");
+    assert(legacy && fputs("v1 1 1 5 1 0\n",legacy)>=0 && fclose(legacy)==0);
+    gl_options_load(".");
+    assert(picks[2]==5 && !picks[GFX_HALF] && !strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"0"));
+    assert(gl_adjust(GFX_HALF,1)==0 && picks[GFX_HALF]);
+    assert(!strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"0"));
+    unsetenv(gl_names[GFX_HALF]);
+    gl_options_load(".");
+    assert(!strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"1"));
+    assert(gl_adjust(GFX_HALF,-1)==0 && !picks[GFX_HALF]);
     assert(card_open(profile));
+    assert(card_half_change(1)==0 && card_half_override(profile)==1);
+    setenv("PEEL_GAME_SETTINGS",profile,1);
+    unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
+    assert(!picks[GFX_HALF] && !strcmp(getenv(gl_names[GFX_HALF]),"1"));
+    assert(card_half_change(1)==0 && card_half_override(profile)==0);
+    assert(card_half_change(0)==0 && card_half_override(profile)==-1);
+    unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
+    assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
+    unsetenv("PEEL_GAME_SETTINGS");
     const int16_t* stereo=NULL;
     for (int cue=CARD_MOVE;cue<=CARD_ERROR;cue++) {
         size_t n=card_tone(cue,&stereo);
@@ -248,6 +270,16 @@ int main(int argc,char** argv) {
             pm_draw(image,w,w,h,bg,&v);
             assert(image[w*h+pm_u(88)*w+pm_u(28)]==PM_ACCENT);
             assert(!memcmp(image,bg,w*h*4));
+            for (int fit=0;fit<FIT_N;fit++) {
+                assert(pm_textw(15,1,fit_help(fit,l))<pm_u(570));
+                v.sel=1;
+                v.help[1]=fit_help(fit,l);
+                snprintf(v.value[1],48,"%s",card_live_value(1,fit,l));
+                pm_draw(image,w,w,h,bg,&v);
+                fit_caption(fit,l);
+                assert(pm_oy==h && memcmp(image,bg,w*h*4));
+            }
+            v.sel=0;card_quick_view(&v);
             pm_bg(bg,w,0,w,h,buf,W,H,0,0,W,240);
             pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             v.details=1;
@@ -295,8 +327,50 @@ int main(int argc,char** argv) {
                     fclose(f);
                 }
             }
-            v.page=PAGE_GRAPHICS; v.n=7; v.sel=5;
+            v.page=PAGE_GRAPHICS;
+            v.details=1;
+            mod_count=1;
+            mod_id=0x0004000012345678ULL;
+            strcpy(mod_name,".off");
             gl_options_view(&v,l,1);
+            for (int i=0;i<=GFX_MODS;i++) {
+                struct card_text expected=card_graphics_text(i,l);
+                assert(expected.label && expected.help && *expected.help);
+                assert(!strcmp(v.label[i],expected.label));
+                if (i==GFX_MODS) assert(strstr(v.help[i],"0004000012345678"));
+                assert(strstr(v.help[i],expected.help));
+                char lines[3][HELP_BYTES];
+                double size=18;
+                int n=help_wrap(v.help[i],pm_u(544),lines,3,pm_help_width,&size);
+                assert(n>0 && !strstr(lines[n-1],"…"));
+                v.sel=i;
+                pm_draw(image,w,w,h,bg,&v);
+                if (l==1 && w==640) {
+                    char path[80];
+                    snprintf(path,sizeof path,"gfx-info-ko-%d.rgb",i);
+                    FILE* f=fopen(path,"wb");
+                    assert(f && fwrite(image,4,w*h,f)==(size_t)w*h);
+                    fclose(f);
+                }
+            }
+            strcpy(mod_name,"테스트프로필테스트프로필테스트프로필테스트프로필테스트프로필");
+            gl_options_view(&v,l,1);
+            assert(strstr(mod_info,"0004000012345678") && strstr(mod_info,card_graphics_text(GFX_MODS,l).help));
+            mod_count=-1;
+            option_error=1;
+            gl_options_view(&v,l,1);
+            assert(!strcmp(v.help[GFX_MODS],v.help[GFX_HALF]));
+            option_error=0;
+            v.sel=GFX_HALF;
+            gl_options_view(&v,l,1);
+            assert(!strcmp(v.help[GFX_MODS],card_graphics_text(GFX_MODS,l).help));
+            assert(v.n==GFX_ROWS && v.stepper[GFX_HALF] && v.stepper[GFX_MODS] && !v.stepper[GFX_BACK]);
+            for (int i=0;i<GFX_ROWS;++i) {
+                int side=0, y=pm_row_y(v.n,i);
+                assert(pm_hit(560,y+18,v.n,&side)==i && side==1);
+                assert(pm_hit(560,y+pm_row_h(v.n,i),v.n,&side)==-1);
+            }
+            assert(pm_row_y(v.n,GFX_BACK)+pm_row_h(v.n,GFX_BACK)<PM_FOOT_Y);
             pm_draw(image,w,w,h,bg,&v);
             if (l==1 && w==640) {
                 FILE* f=fopen("graphics-ko.rgb","wb");
@@ -313,5 +387,7 @@ int main(int argc,char** argv) {
     pm_fonts_close();
     card_close();
     assert(!card_open(NULL));
+    assert(card_graphics_text(GFX_HALF,1).help && !card_graphics_text(GFX_BACK,1).help);
+    puts("PASS graphics help, profile ID, save error and direct launch");
     puts("PASS active time, settings, touch targets, dual frame, 4 languages and both panel sizes");
 }

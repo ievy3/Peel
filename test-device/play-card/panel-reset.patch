@@ -1,0 +1,29 @@
+--- a/kms.h
++++ b/kms.h
+@@ -45,6 +45,7 @@
+ 		void handleEvents();	// the flip events from pollFd()
+ 		// after a resume or a lost master: show the current buffers again
+ 		void restore();
++		void restartPanels();
+ 		// after a game: the panels the menu owns (not a leased one) blacked at once, both buffers zeroed, the first
+ 		// modeset up, front and pending reset. Whatever a game left on a panel (its last frame, a panel whose flip was
+ 		// refused on the way back) is gone before the menu draws over it, so the launcher never shows stale game UI.
+--- a/kms.cpp
++++ b/kms.cpp
+@@ -379,6 +379,16 @@
+ 		return false;
+ 	}
+ 
++	// Only for an explicit recovery request from the library. A new DRM
++	// client alone can inherit a controller that is active but showing black.
++	void Display::restartPanels()
++	{
++		if (fd < 0 || leased >= 0 || !drmIsMaster(fd)) return;
++		for (int s = 0; s < 2; ++s) setCrtc(s, 0, "manual reconnect");
++		usleep(50000);
++		restore();
++	}
++
+ 	void Display::restore()
+ 	{
+ 		if (fd < 0) return;

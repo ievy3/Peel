@@ -219,10 +219,11 @@ export AZAHAR_GL_RT_LATE_PRESENT=1 AZAHAR_GL_WRITE_WAIT=1 AZAHAR_VS_BOOL_SPECIAL
 export AZAHAR_CRO_BATCH_INVALIDATE=1 AZAHAR_GPU_FIRST_LOOK=2 AZAHAR_GPU_LOOK_EVERY=4
 export AZAHAR_GL_COPY_TILES="${AZAHAR_GL_COPY_TILES:-1}" AZAHAR_GL_HOST_DEPTH="${AZAHAR_GL_HOST_DEPTH:-1}"
 export PEEL_GLES_SEPARABLE_SHADERS="${PEEL_GLES_SEPARABLE_SHADERS:-0}"
-# r14 defaults: streaming ring, direct fragment uniforms, half-width 3D targets, invalidation memo,
+# r14 defaults: streaming ring, direct fragment uniforms, invalidation memo,
 # background shader builds on a second context. Each can be turned off from the environment.
 export PEEL_GL_STREAM_RING="${PEEL_GL_STREAM_RING:-1}" PEEL_GL_DIRECT_FS_UNIFORMS="${PEEL_GL_DIRECT_FS_UNIFORMS:-1}"
-export AZAHAR_GL_HALF_SCALE_TARGETS="${AZAHAR_GL_HALF_SCALE_TARGETS:-1}" AZAHAR_GL_INVALIDATE_MEMO="${AZAHAR_GL_INVALIDATE_MEMO:-1}"
+# The frontend reads half-scale targets from peel-gles.cfg before loading the core.
+export AZAHAR_GL_INVALIDATE_MEMO="${AZAHAR_GL_INVALIDATE_MEMO:-1}"
 case "$async_shaders" in 2|3) ;; *) async_shaders=2 ;; esac
 export AZAHAR_GL_ASYNC_SHADERS=$async_shaders
 # v8.6 (frame-skip rebuild): automatic frame skip (user decision 2026-12-12). When the handheld falls behind the game, every other
@@ -258,7 +259,12 @@ export PAN_GLTHREAD_SAFE="${PAN_GLTHREAD_SAFE:-1}" mesa_glthread="${mesa_glthrea
 export PEEL_GL_GENERAL_FS="${PEEL_GL_GENERAL_FS:-1}" PEEL_GL_SHADER_AHEAD="${PEEL_GL_SHADER_AHEAD:-1}" PEEL_GLSL_TIDY_VS="${PEEL_GLSL_TIDY_VS:-1}"
 
 mkdir -p "$state" "$PEEL_SAVE" "$PEEL_SYSTEM" "$MESA_SHADER_CACHE_DIR" /data/screenshots || exit 1
-[ ! -f "$PEEL_LOG" ] || mv -f "$PEEL_LOG" "$state/last.1.log"
+if [ -f "$PEEL_LOG" ]; then
+    if ! tail -n 4 "$PEEL_LOG" | grep -qF '[launcher] exit='; then
+        python3 -IB "$runtime/../manage.py" retain || :
+    fi
+    mv -f "$PEEL_LOG" "$state/last.1.log"
+fi
 
 # The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
 # the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.

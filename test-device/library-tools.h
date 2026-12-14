@@ -23,6 +23,45 @@ struct LibraryTools {
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
     bool present=false;
+    struct Content {
+        string tid,kind,version,token,name;
+        uint64_t bytes=0;
+    };
+    std::array<Content,4> contents{};
+    int total=0;
+    int visibleContent() const {return std::clamp(total-offset,0,4);}
+    void readContent(std::istringstream& in) {
+        notice="error";
+        int n,start;
+        if(!(in>>n>>start) || n<0 || n>100000 || start<0 || start%4 || start>=std::max(n,1))return;
+        for(int i=0;i<std::min(4,n-start);i++) {
+            auto& e=contents[i];
+            if(!(in>>e.tid>>e.kind>>e.version>>e.bytes>>e.token) || e.tid.size()!=16 ||
+               e.token.size()!=64 || !std::getline(in>>std::ws,e.name) || e.name.empty())return;
+        }
+        offset=start;total=n;row=std::min(row,std::max(0,visibleContent()-1));
+        notice.clear();
+    }
+    void contentPress(Key k) {
+        if(k==Key::B || k==Key::MENU) {
+            if(armed)armed=false;
+            else open=false;
+            return;
+        }
+        if(!visibleContent() || notice=="error")return;
+        if(k==Key::A){armed=true;return;}
+        if(k==Key::X && armed){armed=false;run("uninstall");return;}
+        armed=false;
+        int next=offset+row;
+        if(k==Key::UP || k==Key::DOWN)next=(next+total+(k==Key::UP?-1:1))%total;
+        else if(k==Key::L || k==Key::LEFT)next=offset?offset-4:(total-1)/4*4;
+        else if(k==Key::R || k==Key::RIGHT)next=offset+4>=total?0:offset+4;
+        else return;
+        row=next%4;
+        if(next-row!=offset) {
+            offset=next-row;total=0;contents={};run("contents");
+        }
+    }
     struct Cheat {
         string label;
         int lines=0;
@@ -95,6 +134,13 @@ struct LibraryTools {
         if (pipe2(p,O_CLOEXEC)<0) {notice="error";return;}
         vector<string> args={"/usr/bin/python3","-IB","./manage.py",op,id,key,
                               std::to_string(slot),file.string(),id+"-"+version+"-"+std::to_string(needed)};
+        if(page==4) {
+            args[6]=std::to_string(offset);
+            if(op=="uninstall") {
+                args[4]=contents[row].tid;
+                args[8]=contents[row].token;
+            }
+        }
         if(cheatList()) {
             args[6]=std::to_string(offset+row);
             args[8]=cheatHash;
@@ -138,6 +184,7 @@ struct LibraryTools {
         string cmd; in>>cmd;
         if(cmd=="error") { in>>reason; notice="error"; return; }
         if(got<0 || status!=0) {notice="error";return;}
+        if(cmd=="contents" && page==4 && job=="contents"){readContent(in);return;}
         if(cmd=="cheats" && cheatList()) {
             if(job=="cheat-add"){offset=cheatTotal/4*4;row=cheatTotal%4;}
             readCheats(in);
@@ -175,6 +222,7 @@ struct LibraryTools {
     void show(const Item* item,const slot_set& slots,int initial=0) {
         *this=LibraryTools{};
         open=true;
+        if(initial==4){page=4;run("contents");return;}
         if(!item) {selectPage(2);return;}
         package=packageFile(*item);
         file=item->file;
@@ -231,6 +279,7 @@ struct LibraryTools {
             else if(!entry.review && notice=="error")notice.clear();
             return;
         }
+        if(page==4){contentPress(k);return;}
         if(cheatList()) {cheatPress(k);return;}
         if(page==0 && row==2 && canCheat() && k==Key::A) {
             page=3;offset=row=cheatTotal=cheatEnabled=0;armed=false;
@@ -287,6 +336,16 @@ struct LibraryTools {
             return;
         }
         if(!qr.empty()) {if(y>=416 && y<472) qr.clear();return;}
+        if(page==4 && y>=70) {
+            if(y>=416 && y<472) {
+                if(x<203)press(Key::B,p);
+                else if(armed && x>=209 && x<369)press(Key::X,p);
+                else if(!armed && x>=375)press(Key::A,p);
+            } else if(y>=88 && y<88+visibleContent()*62 && (y-88)%62<54) {
+                row=(y-88)/62;armed=false;++revision;
+            }
+            return;
+        }
         if(y>=14 && y<70) {
             if(x<100) press(Key::L,p);
             if(x>=540) press(Key::R,p);

@@ -1,4 +1,4 @@
-# Peel 3DS v0.1.6 · r25.2 save states
+# Peel 3DS v0.1.7 · r25.3 save states
 
 ## On the handheld
 
@@ -39,7 +39,7 @@ On an RG DS Plus with the packaged Mesa 26.3.1 driver and OpenGL ES 3.1, the bun
 
 ## Rebuild and test
 
-The [full build](../README.md#build-from-pinned-inputs) applies the state changes to a copy of the verified r24u sources, applies the r25.2 and distribution patches, builds the fixed core, then applies Auto scale and relinks the second core. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
+The [full build](../README.md#build-from-pinned-inputs) applies the state changes to a copy of the verified r24u sources, applies the r25.2 and distribution patches followed by the r25.3 fast-forward patch, builds the fixed core, then applies Auto scale and relinks the second core. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
 
 ```bash
 bash build-core.sh "$SRC" "$WORK/cores"

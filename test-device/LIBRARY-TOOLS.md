@@ -1,8 +1,12 @@
-# Library tools · 0.1.6
+# Library tools · 0.1.7
 
 Open **X → Manage** from the library for the six management cards. Use L/R to switch settings tabs, or touch the tab name. **X → Controls → START** still opens the selected title’s tools. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
 
 For developer credits and license information, open **X → System → Select**. Press B to return to the same settings row.
+
+## Installed content
+
+Open **X → Manage → X** even if no games are visible. The list comes from the core's title database. Check the selected title ID, type, size and version, press A to review, then X to remove just that title. B cancels. Removing the base game leaves updates and DLC available here. Original packages, saves and states stay on the card. Save in-game before changing content as prior states may become incompatible.
 
 ## Game details
 

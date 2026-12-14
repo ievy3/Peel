@@ -52,6 +52,22 @@ class Tests(unittest.TestCase):
         self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
         self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))
 
+    def test_notes_preview(self):
+        import io
+        data = b"v0.1.7\nnew\tPreview\n"
+        with patch.object(u, "APP", self.app), patch.object(u, "get", return_value=[data]) as fetch, \
+                patch.object(u.sys, "stdout", buffer=io.BytesIO()) as output:
+            u.run(["notes", "v0.1.7"])
+            self.assertEqual(output.buffer.getvalue(), data)
+            fetch.assert_called_once_with(f"https://raw.githubusercontent.com/{u.REPO}/v0.1.7/test-device/whats-new.tsv", 16384)
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                u.run(["notes", "v0.1.8"])
+            for invalid in ("v0.1.3", "v0.1.7/other", "v0.1.8-dev"):
+                with self.assertRaisesRegex(u.Failure, "invalid"):
+                    u.run(["notes", invalid])
+            self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(u.version(self.app), "v0.1.4")
+
     def test_digest(self):
         with patch.object(u, "get", return_value=[b"bad"]):
             with self.assertRaisesRegex(u.Failure, "invalid"):

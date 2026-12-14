@@ -30,6 +30,24 @@ int main() {
         puts("PASS balanced help, Korean, English, shortcuts, CJK punctuation and long tokens");
     }
     assert(!m.cardOpen);
+    for(auto tag:{"ko","en","zh-cn","zh-hant"}) for(int w:{640,1024}) {
+        auto words=language(tag);
+        View v(w,w*3/4,words.lang);
+        rnds::TextStyle style{v.font,float(v.px(18))};
+        for(int i=peel::graphicsRow;i<=peel::modRow;i++) {
+            const auto& opt=peel::options[i];
+            auto row=card_graphics_text(i-peel::graphicsRow,words.lang);
+            assert(row.label && !strcmp(row.label,opt.name.get(words.lang)));
+            assert(row.help && !strcmp(row.help,opt.help.get(words.lang)));
+            char lines[3][HELP_BYTES];
+            int n=help_wrap(row.help,v.px(514),lines,3,[](const char* text,void* ctx) {
+                auto& st=*static_cast<rnds::TextStyle*>(ctx);
+                return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
+            },&style);
+            assert(n>0 && !strstr(lines[n-1],"…"));
+        }
+    }
+    puts("PASS shared graphics help fits the library in all four languages");
     {
         Catalog ui(games);
         ui.welcome=true;
@@ -90,6 +108,87 @@ int main() {
         menu.tap(96,428); assert(!u.open);
         puts("PASS Update settings, confirmation, cancel, toggle, touch and progress lock");
     }
+    {
+        Catalog first(games);
+        auto& u=first.updates;
+        u.current="v0.1.7-dev";
+        u.localNotes=ReleaseNotes::installed(u.current);
+        assert(u.localNotes.items.size()==7 && !ReleaseNotes::installed("v0.1.8").items.size());
+        assert(!ReleaseNotes::parse("v0.1.7\nnew\tshort","v0.1.7").items.size());
+        first.welcome=true;
+        first.showNewVersion();
+        assert(!u.reading());
+        first.key(Key::A);
+        assert(u.reading() && !first.launch && !u.open);
+        first.key(Key::DOWN);
+        assert(u.notes().selected==1);
+        first.tap(70,252);
+        assert(u.notes().selected==2);
+        first.tap(584,440);
+        assert(!u.reading() && !first.launch && !first.back);
+        Catalog again(games);
+        auto& a=again.updates;
+        a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
+        again.showNewVersion(); assert(!a.reading());
+        a.current="v0.1.7"; again.showNewVersion();
+        assert(a.reading());
+        again.key(Key::B); assert(!a.reading() && !again.back);
+        again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
+        assert(a.open);
+        again.tap(208,436);
+        assert(a.notesPage==Updates::Installed && a.notes().selected==0);
+        for (auto lang:{"ko","en","zh-cn","zh-hant"}) for(int w:{640,1024}) {
+            auto words=language(lang);
+            View v(w,w*3/4,words.lang);
+            for(int j=0;j<int(a.notes().items.size());j++) {
+                assert(a.notes().selected==j);
+                v.whatsNew(words,a);
+                if(w==640) {
+                    for(int p=0;p<2;p++) {
+                        std::ofstream out("notes-"+string(lang)+std::to_string(j)+"-"+std::to_string(p)+".rgb",std::ios::binary);
+                        out.write(reinterpret_cast<char*>(v.panels[p].data()),w*w*3);
+                    }
+                }
+                again.key(Key::DOWN);
+            }
+        }
+        again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
+        a.message("available v0.1.8 123 digest");
+        auto waitForNotes=[&] {
+            assert(a.fetchingNotes && a.fd>=0);
+            while (a.fd>=0) {
+                pollfd ev{a.fd,POLLIN,0};
+                assert(poll(&ev,1,5000)>0);
+                a.drain();
+            }
+            assert(!a.fetchingNotes && a.state==Updates::Available && a.digest=="digest");
+        };
+        {
+            auto words=language("ko");
+            View v(640,480,words.lang);
+            v.software(words,a);
+            std::ofstream out("notes-footer.rgb",std::ios::binary);
+            out.write(reinterpret_cast<char*>(v.panels[1].data()),640*480*4);
+        }
+        again.tap(386,450);
+        assert(a.notesPage==Updates::Preview);
+        waitForNotes();
+        assert(a.notes().tag=="v0.1.8" && a.notes().items.size()==7);
+        again.key(Key::B); again.key(Key::Y);
+        assert(a.worker<0 && a.notes().tag=="v0.1.8");
+        again.key(Key::B);
+        a.message("available v0.1.9 123 digest");
+        again.key(Key::Y);
+        waitForNotes();
+        assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
+        again.key(Key::B); assert(!a.reading() && a.state==Updates::Available && !a.confirm);
+        again.tap(239,288); assert(a.confirm);
+        again.key(Key::Y); again.key(Key::X); assert(a.confirm && !a.reading());
+        again.key(Key::B);
+        a.message("progress 50"); again.key(Key::X); again.key(Key::Y);
+        assert(!a.reading() && a.busy());
+        puts("PASS release notes once per version, touch, preview, lock, four languages and two panel sizes");
+    }
     auto path=m.prefs.path;
     card_record rec{};
     assert(card_read(path.replace_extension(".play").c_str(),&rec));
@@ -105,14 +204,43 @@ int main() {
         v.settings(labels,games[0],m.prefs,false);
         m.prefs.move(1);
         v.settings(labels,games[0],m.prefs,false);
-        assert(v.nextTick);
-        banana::Damage dirty[2]{};
-        v.animate(v.motion.start+160,dirty);
-        assert(!v.nextTick && !dirty[1].empty());
+        assert(!v.nextTick && v.motion.fromY==v.motion.toY);
         std::ofstream f("settings-ko.rgb",std::ios::binary);
         f.write(reinterpret_cast<char*>(v.panels[1].data()),640*480*4);
         m.prefs.move(-1);
     }
+    // Check the very first draw, before any timer tick or additional input.
+    for (int w : {640,1024}) {
+        using S=peel::SettingsLayout;
+        auto labels=language("en");
+        View v(w,w*3/4,labels.lang);
+        Catalog menu(games);
+        menu.key(Key::X);
+        menu.changePage(1);
+        auto& p=menu.prefs;
+        auto draw=[&] { v.settings(labels,games[0],p,false,&menu); };
+        auto settle=[&] {
+            auto now=v.motion.start+5;
+            assert(!v.nextTick && v.motion.fromY==v.motion.toY);
+            assert(v.animationTimeout(-1,now)==-1);
+            assert(v.animationTimeout(600,now)==600);
+            // The gutter must line up with the highlighted row, with no old marker.
+            for (int i=0; i<peel::sections[2]-p.first(1); ++i) {
+                const int y=v.px(S::list+i*p.pitch()+(p.pitch()-S::rowGap)/2);
+                const auto* row=v.panels[1].data()+y*w;
+                const bool selected=p.row==p.first(1)+i;
+                assert((row[v.px(29)]==v.ui(gold))==selected);
+                assert(row[v.px(11)]==v.ui(selected?gold:ink));
+            }
+        };
+        draw();
+        menu.key(Key::DOWN); draw(); settle();
+        menu.key(Key::UP); draw(); settle();
+        menu.key(Key::DOWN); draw();
+        menu.key(Key::DOWN); draw();
+        menu.key(Key::UP); draw(); settle();
+    }
+    puts("PASS immediate settings marker after down, up and rapid reversal at 640 and 1024");
     m.key(Key::X);
     assert(m.editing);
     m.key(Key::Y);
@@ -197,6 +325,13 @@ int main() {
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
                 assert(p.row==peel::sections[group+1]-1);
+                if(group==4) {
+                    assert(p.row==peel::modRow);
+                    layout.tap(580,end-p.pitch()-16);
+                    assert(p.row==peel::modRow-1 && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    layout.tap(580,S::top+20);
+                    assert(!p.failed && p.index(p.row,false)==0);
+                }
                 if(group!=1)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
@@ -304,6 +439,55 @@ int main() {
                 }
             }
         };
+        // Run the real management subprocess against an isolated fake title list.
+        {
+            Catalog manageBlank(games);
+            manageBlank.key(Key::X);manageBlank.changePage(5);
+            std::ofstream("runtime/peel-cia")<<"#!/bin/sh\n[ \"$1\" = list ]\n";
+            chmod("runtime/peel-cia",0700);
+            manageBlank.tap(270,444);
+            auto& t=manageBlank.tools;
+            auto waitList=[&] {
+                while(t.busy()) {
+                    pollfd e{t.fd,POLLIN,0};
+                    assert(poll(&e,1,10000)>0);t.drain();
+                }
+                if(!t.notice.empty())fprintf(stderr,"list reply: %s %s\n",t.reason.c_str(),t.reply.c_str());
+                assert(t.notice.empty());
+            };
+            waitList();assert(t.page==4 && !t.visibleContent());
+            manageBlank.key(Key::B);
+            assert(manageBlank.editing && manageBlank.hub);
+            std::ofstream("runtime/peel-cia")<<R"TEST(#!/usr/bin/python3
+import json,os,sys
+from pathlib import Path
+assert sys.argv[1:] == ["list"]
+base=Path(os.environ["PEEL_SAVE"])
+assert base.resolve()==Path("data/peel/save").resolve()
+for i in range(5):
+    tid="00040000%08x"%(i+1)
+    (base/"Azahar/sdmc/Nintendo 3DS"/("0"*32)/("0"*32)/"title"/tid[:8]/tid[8:]/"content").mkdir(parents=True,exist_ok=True)
+    print(json.dumps(dict(title_id=tid,kind="game",version=1,bytes=5248,name="Test Title "+str(i))))
+)TEST";
+            chmod("runtime/peel-cia",0700);
+            fs::create_directories("data/peel/save");
+            manageBlank.key(Key::X);waitList();
+            assert(t.total==5 && t.visibleContent()==4 && t.contents[0].name=="Test Title 0");
+            manageBlank.key(Key::UP);waitList();assert(t.offset==4 && t.visibleContent()==1);
+            manageBlank.tap(565,35);waitList();assert(t.offset==0);
+            manageBlank.tap(82,160);assert(t.row==1 && !t.armed);
+            manageBlank.tap(500,440);manageBlank.tap(500,440);
+            assert(t.armed && !t.busy());
+            capture(manageBlank,"remove");
+            manageBlank.key(Key::DOWN);assert(t.row==2 && !t.armed);
+            manageBlank.key(Key::X);assert(!t.busy());
+            manageBlank.key(Key::A);manageBlank.key(Key::A);
+            assert(t.armed && !t.busy());
+            manageBlank.key(Key::B);assert(!t.armed && t.open);
+            manageBlank.key(Key::B);assert(manageBlank.hub && !t.open);
+            fs::remove("runtime/peel-cia");
+            puts("PASS installed content, empty, 5 entries, pagination, cancel, double tap and repeat guards");
+        }
         vector<Item> mixed=installed;
         auto makePackage=[&](string name,int type,bool encrypted=false){
             unsigned char hdr[0x20c0]={};

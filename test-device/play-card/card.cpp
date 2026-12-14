@@ -49,6 +49,30 @@ extern "C" size_t card_tone(int cue,const int16_t** stereo) {
     } catch (...) { return 0; }
 }
 
+// With a path, read before core startup. While paused, use the live profile.
+extern "C" int card_half_override(const char* profile) {
+    try {
+        if (profile && *profile) return peel::halfOverride(peel::read(profile));
+        return menu?peel::halfOverride(menu->game):-1;
+    } catch (...) {return -1;}
+}
+extern "C" int card_half_change(int step) {
+    if(!menu)return -1;
+    try {
+        menu->row=peel::halfRow;
+        menu->change(step);
+        return menu->failed?-1:0;
+    } catch (...) {return -1;}
+}
+
+// Graphics and mods also work on direct launches without a play card.
+extern "C" card_text card_graphics_text(int i,int lang) {
+    if (i<0 || i>peel::modRow-peel::graphicsRow) return {};
+    const auto& opt=peel::options[peel::graphicsRow+i];
+    auto locale=static_cast<peel::Language>(lang);
+    return {opt.name.get(locale),opt.help.get(locale)};
+}
+
 extern "C" int card_get(int i,int lang,card_row* row) {
     if (!menu || !row || i<0 || i>CONTROL_FF_LIMIT) return 0;
     auto locale=static_cast<peel::Language>(lang);

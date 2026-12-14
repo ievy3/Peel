@@ -3,7 +3,27 @@
 static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
+static int fit_check;
 static void simulate_press(void) {
+    if (fit_check) {
+        // Open Pause or Quick, focus Top screen fit, cycle all four choices and resume.
+        static const int seq[]={0,1<<5,1<<5,1<<5,1<<7,1<<7,1<<7,1<<7,1<<3};
+        static const int quick_seq[]={0,1<<11,1<<5,1<<7,1<<7,1<<7,1<<7,1<<3};
+        int start=fit_check==1?4:3;
+        assert(event_i<=start+4);
+        if (event_i>=start) assert(fit_pick==(FIT_STRETCH+event_i-start)%FIT_N);
+        if (event_i>=start) {
+            int n=fit_check==1?M_N:QUICK_COUNT, sel=fit_check==1?M_FIT:1;
+            int row=PH+pm_u(pm_row_y(n,sel)+pm_row_h(n,sel)/2);
+            assert(m_px[row*m_pitch+pm_u(11)]==PM_ACCENT);
+        }
+        if (event_i==start+2 && PW==640 && fit_check==1) {
+            FILE *fp=fopen("fit-pause.rgb","wb");
+            assert(fp && m_pitch==PW && fwrite(m_px,4,PW*PH*2,fp)==PW*PH*2 && !fclose(fp));
+        }
+        pad_hit=(fit_check==1?seq:quick_seq)[event_i++];
+        return;
+    }
     // The first poll drops keys pressed before display commit.
     static const int events[]={0,1<<1,1<<11,1<<6,1<<7,1<<2,1<<2,1,1<<9,1,-1,-2,-3,-4};
     assert(event_i<sizeof events/sizeof events[0]);
@@ -121,6 +141,15 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(pauses==i+1 && resumes==i+1 && !m_px && !pm_ft.lib);
         assert(fps_on==(i+1)%3);
     }
+    for (int w=640;w<=1024;w+=384) for (fit_check=1;fit_check<=2;fit_check++) {
+        PW=w;PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
+        fit_mode=fit_pick=fit_shown=FIT_STRETCH;
+        setenv("PEEL_MENU_LANGUAGE","ko",1);
+        simulate_menu();
+        assert(!quit_req && fit_pick==FIT_STRETCH && !m_px);
+    }
+    fit_check=0;
+    puts("PASS Stretch to Crop to Half-way to Aspect to Stretch via Pause and Quick on both panels");
     trial_available=1; meter.invalid=0; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
     assert(event_i==2 && meter.phase==TR_ARMED);

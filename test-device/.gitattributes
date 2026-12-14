@@ -8,6 +8,7 @@
 vendor/*.txt -text -whitespace
 
 *.py text eol=lf
+*.tsv text eol=lf
 *.patch -text -whitespace
 run-peel text eol=lf
 runtime/core-options.cfg text eol=lf

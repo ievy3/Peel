@@ -181,6 +181,61 @@ def describe(path, install=False, expected=""):
     emit("installed")
 
 
+CONTENT_GROUPS = {"00040000":"game", "0004000e":"update", "0004008c":"dlc"}
+
+
+def title_command(*args):
+    save = checked(LEGACY if LEGACY.is_dir() else ROOT/"save")
+    if args == ("list",) and not save.exists():
+        return ""
+    require(INSTALLER.is_file(), "missing")
+    try:
+        child = subprocess.run([str(INSTALLER), *args], stdout=subprocess.PIPE,
+                               encoding="utf8", errors="replace", env=dict(os.environ, PEEL_SAVE=str(save)),
+                               timeout=30 if args == ("list",) else None)
+    except subprocess.TimeoutExpired:
+        raise ValueError("busy")
+    require(child.returncode == 0, "busy" if child.returncode == 9 else "storage")
+    return child.stdout
+
+
+def content_rows():
+    rows = []
+    for line in title_command("list").splitlines():
+        item = json.loads(line)
+        tid = item["title_id"].lower()
+        group, low = tid[:8], tid[8:]
+        if group not in CONTENT_GROUPS:
+            continue
+        require(re.fullmatch("[0-9a-f]{16}", tid) and CONTENT_GROUPS[group] == item["kind"])
+        folder = checked(titles()/group/low/"content")
+        # Invalidate a stale selection even on a same-version reinstall.
+        stamp = folder.stat()
+        token = hashlib.sha256(f"{line}:{stamp.st_ino}:{stamp.st_mtime_ns}".encode()).hexdigest()
+        name = item.get("name") or ""
+        if not name:
+            label = checked(ROOT/"installed"/(low+".name"))
+            if label.is_file() and label.stat().st_size <= 1024:
+                name = label.read_text(encoding="utf8", errors="replace")
+        rows.append((tid, item["kind"], int(item["version"]), int(item["bytes"]), token,
+                     " ".join(name.split())[:100] or tid))
+    return sorted(rows, key=lambda r: (r[0][8:], r[0][:8]))
+
+
+def manage_content(op, tid, offset, expected):
+    rows = content_rows()
+    if op == "contents":
+        require(offset >= 0 and offset % 4 == 0)
+        offset = min(offset, max(0, (len(rows)-1)//4*4))
+        emit("contents", len(rows), offset)
+        for row in rows[offset:offset+4]:
+            emit(*row)
+        return
+    require(any(row[0] == tid and row[4] == expected for row in rows), "changed")
+    title_command("remove", tid)
+    emit("installed")  # Rescan, including after the last base game disappears.
+
+
 def file_hash(f):
     h = hashlib.sha256()
     with f.open("rb") as inp:
@@ -402,10 +457,31 @@ def capture_metrics(text):
             "states":[dict(op=op, result=int(rc), before=int(a), after=int(b)) for op,rc,a,b in states[-32:]]}
 
 
+def retain_interrupted():
+    # Keep one private tail through subsequent launches. Export only parsed metrics.
+    path = checked(ROOT/"last.log")
+    with path.open("rb") as stream:
+        stream.seek(max(0, path.stat().st_size - 256*1024))
+        data = stream.read(256*1024)
+    if not data.strip() or b"[launcher] exit=" in data:
+        return
+    target = checked(ROOT/"last.interrupted.log")
+    with tempfile.NamedTemporaryFile(dir=ROOT, delete=False) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    try:
+        os.utime(tmp.name, (time.time(), path.stat().st_mtime))
+        os.replace(tmp.name, target)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def diagnostics():
     # Only export counters and categories. Avoid paths, titles, usernames and game data.
     report = {}
     for key, name in (("runtime", "last.log"), ("previous", "last.1.log"),
+                      ("interrupted", "last.interrupted.log"),
                       ("launcher", "standalone.log"), ("memory", "guard.log")):
         path = checked(ROOT/name)
         if not path.is_file():
@@ -564,11 +640,16 @@ def exit_summary(path, pid):
 
 
 def main(args):
+    if args == ["retain"]:
+        retain_interrupted()
+        return
     if len(args)==3 and args[0]=="exit-record":
         exit_summary(args[1],int(args[2]))
         return
     op, title, key, slot, path, expected = args
-    if op == "cheat-add":
+    if op in ("contents", "uninstall"):
+        manage_content(op, title, int(slot), expected)
+    elif op == "cheat-add":
         add_cheat(title, int(slot), path, expected)
     elif op in ("cheats", "cheat-toggle", "cheats-off"):
         cheat_action(op, title, int(slot), expected)

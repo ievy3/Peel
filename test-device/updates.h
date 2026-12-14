@@ -4,6 +4,7 @@
 #include <sys/wait.h>
 #include <sstream>
 #include <signal.h>
+#include "release-notes.h"
 
 // The child owns HTTPS, ZIP validation and the filesystem transaction. The picker
 // keeps both displays and polls the child's short status lines alongside input.
@@ -15,6 +16,24 @@ struct Updates {
     int row=0, percent=0, revision=0, fd=-1;
     pid_t worker=-1;
     string current, previous, latest, bytes, digest, error, buffer;
+
+    enum NotesPage { Closed, Installed, Preview };
+    NotesPage notesPage=Closed;
+    ReleaseNotes localNotes, remoteNotes;
+    bool fetchingNotes=false;
+    bool reading() const { return notesPage!=Closed; }
+    const ReleaseNotes& notes() const { return notesPage==Preview?remoteNotes:localNotes; }
+    bool canRead() const {return !localNotes.items.empty() && !busy() && !confirm;}
+    bool canPreview() const {return state==Available && !confirm && (worker<0 || fetchingNotes);}
+    void readInstalled() { localNotes.selected=0; notesPage=Installed; }
+    void readPreview() {
+        notesPage=Preview;
+        remoteNotes.selected=0;
+        if (remoteNotes.tag!=latest && !fetchingNotes) {
+            remoteNotes={};
+            start("notes");
+        }
+    }
 
     static string release(const fs::path& dir) {
         std::ifstream f(dir/"runtime/peel-runtime.json");
@@ -31,6 +50,7 @@ struct Updates {
     }
     Updates() {
         current=release(".");
+        localNotes=ReleaseNotes::installed(current);
         previous=release("/data/peel/updates/previous");
         try {
             auto cfg=peel::read(config);
@@ -40,17 +60,20 @@ struct Updates {
     }
     ~Updates() {
         if (fd>=0) close(fd);
-        if (worker>0 && state==Checking) kill(worker,SIGTERM);
+        if (worker>0 && (state==Checking || fetchingNotes)) kill(worker,SIGTERM);
         if (worker>0) waitpid(worker,nullptr,WNOHANG);
     }
     bool busy() const { return state>=Download && state<=Restart; }
     void fail(string why) { state=Error; error=why; confirm=false; }
     void start(const string& action) {
         if (worker>0) return;
+        bool preview=action=="notes";
+        auto startFailed=[&]() { if (!preview) fail("storage"); };
         int p[2];
-        if (pipe2(p,O_CLOEXEC)<0) { fail("storage"); return; }
+        if (pipe2(p,O_CLOEXEC)<0) { startFailed(); return; }
         vector<string> args={"/usr/bin/python3","-IB","./update.py",action};
-        if (action=="restore") args.push_back(previous);
+        if (preview) args.push_back(latest);
+        else if (action=="restore") args.push_back(previous);
         else {
             args.push_back(previews?"1":"0");
             if (action=="install") args.insert(args.end(),{latest,bytes,digest});
@@ -65,11 +88,14 @@ struct Updates {
         int rc=posix_spawn(&pid,argv[0],&io,nullptr,argv.data(),environ);
         posix_spawn_file_actions_destroy(&io);
         close(p[1]);
-        if (rc) { close(p[0]); fail("storage"); return; }
+        if (rc) { close(p[0]); startFailed(); return; }
         worker=pid; fd=p[0]; fcntl(fd,F_SETFL,O_NONBLOCK);
-        buffer.clear(); error.clear(); percent=0; confirm=false;
+        buffer.clear();
+        fetchingNotes=preview;
+        if (preview) return;
+        error.clear(); percent=0; confirm=false;
         if (action=="check") {
-            state=Checking; latest.clear(); bytes.clear(); digest.clear();
+            state=Checking; remoteNotes={}; latest.clear(); bytes.clear(); digest.clear();
         } else state=action=="restore"?Verify:Download;
     }
     void message(const string& line) {
@@ -96,8 +122,20 @@ struct Updates {
                 int status=0;
                 while (waitpid(worker,&status,0)<0 && errno==EINTR) {}
                 worker=-1;
+                if (fetchingNotes) {
+                    fetchingNotes=false;
+                    if (WIFEXITED(status) && WEXITSTATUS(status)==0)
+                        remoteNotes=ReleaseNotes::parse(buffer,latest);
+                    buffer.clear();
+                    break;
+                }
                 if (state==Checking || (busy() && state!=Restart)) fail("storage");
                 break;
+            }
+            // Never pass preview data to the update command parser.
+            if (fetchingNotes) {
+                if (buffer.size()<=ReleaseNotes::maxBytes) buffer.append(data,n);
+                continue;
             }
             buffer.append(data,n);
             size_t pos;
@@ -111,6 +149,8 @@ struct Updates {
     void key(Key k) {
         if (busy()) return;
         ++revision;
+        if (k==Key::X && canRead()) {readInstalled();return;}
+        if (k==Key::Y && canPreview()) {readPreview();return;}
         if (k==Key::B || k==Key::MENU) {
             if (confirm) confirm=false; else open=false;
             return;
@@ -140,8 +180,10 @@ struct Updates {
     void tap(int x,int y) {
         if (busy() || x<22 || x>=618) return;
         if (y>=415 && y<470) {
-            if (x<200) key(Key::B);
-            if (x>=430) key(Key::A);
+            if (x<146) key(Key::B);
+            else if (x>=154 && x<320 && canRead()) key(Key::X);
+            else if (x>=328 && x<476 && canPreview()) key(Key::Y);
+            else if (x>=484) key(Key::A);
         } else if (y>=72 && y<397 && (y-72)%65<56) {
             int i=(y-72)/65;
             if (row!=i) confirm=false;

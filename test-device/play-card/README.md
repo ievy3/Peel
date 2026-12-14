@@ -1,6 +1,6 @@
-# Peel 3DS v0.1.6 · Play Card
+# Peel 3DS v0.1.7 · Play Card
 
-Fixed mode uses the state-enabled r25.2 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
+Fixed mode uses the state-enabled r25.3 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -11,7 +11,7 @@ Both variants support [manual save states](../state/README.md) from the Pause ta
 - In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
 - Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
 - Continue with **R** for Graphics, System and Controls. These 14 additional rows use the same per-game values as the library. Changes apply at the next launch. Press **Y** to restore a row to its inherited value. The interface language stays in library settings.
-- **F → X** opens the existing Graphics & mods page. Five graphics settings are global. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. B returns to Pause, then resumes the game. Start resumes directly.
+- **F → X** opens Graphics & mods. The first five settings are global. Half-scale targets follow the global default until a game override is saved. Press Y on this row to inherit again, then relaunch. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. All seven settings use the same descriptions as the library. B returns to Pause, then resumes the game. Start resumes directly.
 - The normal panel-resolution menu uses the app's Korean font when available. The classic fallback retains the older menu if the device cannot prepare the full-size display.
 
 ## Visual and audio feedback
@@ -74,17 +74,17 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.1.6 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.1.7 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.6 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r25.2 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.7 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.7/Peel-3DS-v0.1.7-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r25.3 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.1.6 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.1.7 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.6
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.7
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
@@ -92,7 +92,13 @@ The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSa
 ## ARM64 session check
 
 With QEMU user mode and the AArch64 cross toolchain installed, run
-`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.6-source /path/to/extracted-app/runtime`.
-This exercises both r25.2 cores' native Gateway readers and their fast-forward queries
+`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.7-source /path/to/extracted-app/runtime`.
+This exercises both r25.3 cores' native Gateway readers and their fast-forward queries
 against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
 The test loads inert example data in a temporary directory. It never executes those codes.
+
+## Top display verification
+
+640 × 480 panels keep the top plane upright and at panel size for both play and pause. An OpenGL ES blit applies the fit and any counter margin before the buffer is queued. Four 640 × 480 XRGB buffers use about 4.7 MiB. Larger panels retain the direct scanout path. For comparison only, set PEEL_FIXED_TOP=1 to force the blit or PEEL_FIXED_TOP=0 to select direct scanout before launching. Look for "Top panel: fixed" in the game log.
+
+Cycle Stretch, Crop sides, Half-way, Keep aspect and Stretch with both Pause and Quick. Check the game after resuming, with and without the FPS overlay, then reopen the library. Reconnect both displays in Manage explicitly cycles both display controllers. Check for a visible picture on each physical panel. A successful commit or a framebuffer dump alone cannot verify panel output.

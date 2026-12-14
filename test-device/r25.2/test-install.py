@@ -71,3 +71,34 @@ with tempfile.TemporaryDirectory() as tmp:
     check(0, "recover")
     assert m.installed(row[1]) == ["16", "1040", "0"]
     print("PASS hash override refused, rollback, recovery, installed versions")
+    records.clear()
+    m.main(["contents","","","0","",""])
+    assert records[0] == ("contents",3,0), records
+    entries = records[1:]
+    assert [e[1] for e in entries] == ["game","update","dlc"]
+    tid = entries[0][0]
+    saved = m.titles()/tid[:8]/tid[8:]/"data"/"save.bin"
+    state = root/"states/r24u"/"slot1"
+    for file in (saved, state):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"keep")
+    for ident, token in ((tid,"bad"), ("../",entries[0][4]), (tid,entries[1][4])):
+        try:
+            m.main(["uninstall",ident,"","0","",token])
+        except ValueError as exc:
+            assert str(exc)=="changed"
+        else:
+            raise AssertionError(ident)
+    versions = ["16","1040","0"]
+    for i, entry in enumerate(entries):
+        assert m.installed(tid)==versions
+        current = m.content_rows()[0]
+        assert current[0] == entry[0]
+        m.main(["uninstall",current[0],"","0","",current[4]])
+        versions[i] = "-"
+        assert m.installed(tid)==versions
+        assert saved.read_bytes()==state.read_bytes()==b"keep"
+        for name in ("app-v16","update","dlc-full"):
+            assert (root/(name+".cia")).read_bytes()==data[name][0]
+    assert not m.content_rows()
+    print("PASS separate removal, stale/wrong selection refused, saves/states/CIAs preserved")

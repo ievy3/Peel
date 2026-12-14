@@ -1,6 +1,6 @@
-# Peel 3DS · v0.1.6 · BananaOS
+# Peel 3DS · v0.1.7 · BananaOS
 
-This pre-release targets the RG DS Plus running stock BananaOS 0.7.0. It rebuilds the library and the game frontend using the fixed and dynamic r25.2 cores and Mesa from v0.1.4. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This development build targets the RG DS Plus running stock BananaOS 0.7.0. It rebuilds the library and the game frontend using the fixed and dynamic r25.3 cores and Mesa from v0.1.4. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch a quick guide introduces the shortcuts. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -14,13 +14,17 @@ Open **X → Manage** for the six tool cards. For the selected title, use **X �
 
 Once a newer version is published, open **X → System (R twice) → START** in the library, or tap Updates in the System footer. Checking on startup and including pre-releases default to on. The app reads public GitHub releases for `ievy3/Peel-3DS` over HTTPS. A check never installs anything. Choose Download and install, then press A again to confirm. B cancels the prompt. Leave the handheld powered on until the library returns.
 
+Starting with v0.1.7, the library shows What's new once per version. In Updates, **X** opens the installed notes offline. **Y** requests a preview for an available update. It does not download or install the ZIP. The updater in v0.1.6 cannot preview this release.
+
+When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. The first line must match the numeric release tag. Each tab-separated row contains a category (`new`, `fix`, `change` or `ui`), four titles, then four descriptions. Both groups use English, Korean, Simplified Chinese and Traditional Chinese in that order. Keep the file under 16 KiB, with at most 24 entries. The app reads the preview from `test-device/whats-new.tsv` at the selected GitHub tag. The installed copy lives in `runtime/whats-new.tsv`.
+
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Installing the ZIP manually does not create this backup.
 
-The v0.1.6 package includes both r25.2 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The v0.1.7 package includes both r25.3 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
-1. Back up any existing `peel` and `3ds-dev` data on the system card. The r25.2 launcher reuses existing saves and settings. This pre-release retains the v0.1.2 Mesa driver and cache settings.
+1. Back up any existing `peel` and `3ds-dev` data on the system card. The r25.3 launcher reuses existing saves and settings. This pre-release retains the v0.1.2 Mesa driver and cache settings.
 2. With the device off, extract the ZIP into the root of the **data partition** on the first card. Merge the `store` folder with the existing one. Keep all other apps. The tile should be at `store/tiles/Peel 3DS.sh`.
 3. Optionally place your own decrypted games or homebrew in `roms/3ds` on either card. The picker scans that folder and up to seven levels of subfolders when it opens. It ignores hidden files, symlinks and Pocket Native scripts.
 4. Open **Apps → Peel 3DS**. Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. With no games on the card, **Test controls** opens the bundled 3DSX test. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
@@ -30,7 +34,7 @@ To remove this build, delete only `store/tiles/Peel 3DS.sh`, `store/tiles/media/
 
 ## Save states
 
-During play press **F**, highlight **Save state** or **Load state**, choose slot 1–5 with **Left/Right** and press **A** twice. Press B to cancel a pending confirmation. Keep regular game saves. The [state guide](state/README.md) covers compatibility, storage and testing. Both r25.2 variants and the frontend must be updated together.
+During play press **F**, highlight **Save state** or **Load state**, choose slot 1–5 with **Left/Right** and press **A** twice. Press B to cancel a pending confirmation. Keep regular game saves. The [state guide](state/README.md) covers compatibility, storage and testing. Both r25.3 variants and the frontend must be updated together.
 
 During play, hold **F** and tap **R1** to save or **L1** to load the selected slot. **Quick save immediately replaces that slot.** A normal launch starts on slot 1. Use Left/Right on the pause menu's Save or Load row to change slots. A small notice at the top shows progress, completion or the reason an action failed.
 
@@ -38,7 +42,7 @@ To undo a manual load, open **F → Load state**, select slot 1, press **Left** 
 
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r25.2 build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r25.3 build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 
@@ -62,10 +66,10 @@ In the game list press **X** for the defaults. Press **Y** there to edit only th
 - **Upscaling** applies SGSR to the rendered image. **FPS counter** offers Off, On and FPS + °C. The last mode shows CPU and GPU temperatures next to speed on the upper screen. Auto frame skip is independent.
 - **Graphics** includes SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared driver cache limit.
 - **System** includes console language, region, model, emulated CPU clock and Reclaim menu memory. **Controls** includes right stick mode, dead zone, microphone noise and the fast-forward limit (2× by default).
-- The r25.2 defaults turn accurate multiplication and mods off, set the Mesa shader cache limit to 2 GB, keep automatic frame skipping on and render pacing on Auto. Skipping can improve emulation speed at the cost of fewer distinct images. Frame generation stays off. Existing overrides take priority.
+- The r25.3 defaults turn accurate multiplication and mods off, set the Mesa shader cache limit to 2 GB, keep automatic frame skipping on and render pacing on Auto. Skipping can improve emulation speed at the cost of fewer distinct images. Frame generation stays off. Existing overrides take priority.
 - Most game settings take effect on launch. The overlay, screen fit and fast-forward limit also work immediately from the pause menu. Press F to pause, F + L3 to cycle screen fit, F + Y to toggle the overlay or F + R2 to toggle fast-forward.
 
-Open **Graphics & mods** with **X → L** in the library or **F → X** during play. The five graphics rows share `peel-gles.cfg` in the active save directory. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. X resets a row. The scope of each row on this page is fixed. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
+Open **Graphics & mods** with **X → L → L** in the library or **F → X** during play. The six graphics rows share `peel-gles.cfg` in the active save directory. Half-scale targets default to Off in 0.1.7. Older five-field settings keep their values and start with this option off. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. In the library, X resets a row. During play, press Select to see the same help on the top screen. On Half-scale targets press Y to switch to a game override, then X to reset it. During play the row is per game and Y restores inheritance. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
 
 On RG DS Plus with BananaOS 0.7.0, the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
 
@@ -75,7 +79,7 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-Download the [v0.1.6 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+Download the [v0.1.7 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.7/Peel-3DS-v0.1.7-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
 On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use the v0.1.4 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
 
@@ -95,7 +99,7 @@ g++ -std=c++17 -Istandalone r22/menu-test.cpp -l:libasound.so.2 -pthread -o menu
 An optional integration test uses a **disposable stock QEMU fixture** with files named `Image`, `card.img` and `ssh-key`. The fixture needs a configured 0.7.0 data partition with no games, root SSH access using that key and two virtual outputs. The test uses snapshot mode, installs the ZIP inside the VM, runs the stock Store launcher and drives the picker through virtual key presses. It writes screen captures and logs to a temporary directory.
 
 ```sh
-bash standalone/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.6-BananaOS-aarch64.zip
+bash standalone/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.7-BananaOS-aarch64.zip
 ```
 
-A simulated normal game exit tests return to the picker and checks the active r25.2 environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.
+A simulated normal game exit tests return to the picker and checks the active r25.3 environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.

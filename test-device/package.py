@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r25.2 cores and r24u Mesa."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r25.3 cores and r24u Mesa."""
 import argparse
 import hashlib
 import json
@@ -22,16 +22,16 @@ def package(base, src, dest, rebuilt=False):
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6"):
+    if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2", "r25.3") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r25.2", release="v0.1.6", core_build_date="2026-12-14",
-                    core_note="r25.2 fixed and dynamic cores. Shared r24u state format. Mesa matches v0.1.4.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch"):
+    manifest.update(version="r25.3", release="v0.1.7", core_build_date="2026-12-15",
+                    core_note="r25.3 fixed and dynamic cores with fast-forward audio timing changes. Shared r24u state format. Mesa matches v0.1.4.")
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r25.2", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r25.3", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
@@ -47,6 +47,7 @@ def package(base, src, dest, rebuilt=False):
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
     })
     manifest["launcher_environment"].update({
+        "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
@@ -75,6 +76,7 @@ def package(base, src, dest, rebuilt=False):
         "run-peel": src / "standalone/run-peel",
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
+        "runtime/whats-new.tsv": HERE / "whats-new.tsv",
         "runtime/opendsp.cdc": HERE / "vendor/opendsp.cdc",
         "runtime/licenses/OpenDSP-LICENSE.txt": HERE / "vendor/OpenDSP-LICENSE.txt",
         "runtime/peel-cia": src / "build/peel-cia",
@@ -88,15 +90,17 @@ def package(base, src, dest, rebuilt=False):
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()
     files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
+    if files[RUNTIME + "whats-new.tsv"].decode("utf-8").splitlines()[:1] != [manifest["release"].removesuffix("-dev")]:
+        raise SystemExit("Release notes must match this build")
     fixed = files[RUNTIME + "azahar_libretro.so"]
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
-    pins = {n:h for h,n in (line.split() for line in (HERE / "r25.2/SHA256SUMS").read_text().splitlines())}
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r25.3/SHA256SUMS").read_text().splitlines())}
     if not rebuilt:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
-                raise SystemExit("Wrong r25.2 input: " + name)
+                raise SystemExit("Wrong r25.3 input: " + name)
     for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
             raise SystemExit("Missing r25.2 API")
@@ -108,7 +112,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.1.6-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.1.7-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
@@ -120,6 +124,7 @@ def package(base, src, dest, rebuilt=False):
         "../update.py": sha(files[APP + "update.py"]),
         "../play.sh": sha(files[APP + "play.sh"]),
         "../run-peel": sha(files[APP + "run-peel"]),
+        "whats-new.tsv": sha(files[RUNTIME + "whats-new.tsv"]),
         "opendsp.cdc": sha(files[RUNTIME + "opendsp.cdc"]),
         "licenses/OpenDSP-LICENSE.txt": sha(files[RUNTIME + "licenses/OpenDSP-LICENSE.txt"]),
         "peel-cia": sha(files[RUNTIME + "peel-cia"]),

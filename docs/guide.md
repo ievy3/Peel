@@ -22,6 +22,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Check on startup** and **Include pre-releases** are on by default. The startup check leaves installation up to you. Turning off pre-releases limits checks to stable builds. If GitHub lists only pre-releases, no update will appear.
 
+### What's new
+
+Starting with 0.1.7, notes open once per version after an in-app or manual install. Select an item on the lower screen to read the details above. Press **A** or **B** to close.
+
+- **System → Updates → X** shows the installed version's notes offline.
+- When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
+
 ### Restore a previous version
 
 1. Press **X → R twice → START** from the library. Highlight **Restore previous version**. The top screen now shows **Backup** in place of **Latest release**.
@@ -66,6 +73,8 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 
 **During play.** Press **F** to pause, **F + L3** to cycle the top-screen fit or **F + Y** to toggle the FPS counter. Save in the game before choosing **Quit game** or pressing **F + Start**. A normal exit restores your tab, filter and selection. A failed launch or forced exit can return you to BananaOS.
 
+**Fast-forward.** Press **F + R2** to switch between normal speed and fast-forward. Version 0.1.7 updates audio timing during fast-forward to prevent freezes during video playback. If a scene still stalls, try normal speed and include the selected speed limit when reporting it.
+
 Choose **Quick settings → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
 
 ## Play Card and performance
@@ -74,7 +83,7 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 For [a guided comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. Advice needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r25.2 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r25.3 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
@@ -88,6 +97,8 @@ The second confirmation replaces the slot or discards unsaved progress. Keep mak
 
 Only your own dumps are supported. Encrypted files cannot be installed. Put the `.cia` in `roms/3ds`, open **Install** and press **A** to review the file. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
 
+**Remove installed content (0.1.7)** · In the library press **X → L** to reach Manage, then **X** for Installed content. Select the game, update or DLC and check its title ID, version, size and folder on the upper screen. Press **A** to review, then **X** to remove that item. **B** cancels. Removing a game leaves updates and DLC available here, even with an empty library. They can also affect cartridge dumps. Save files, save states and the original CIA stay on the card. Save in-game before changing installed content because old states may fail to load.
+
 ## Tune one game or the whole library
 
 Press **X** in the library for defaults. Press **Y** inside settings to switch to the selected game. L/R changes pages. Up/Down selects a row and Left/Right or A changes its value. Changes save immediately and game options apply at the next launch. An asterisk marks a game override. **X** on that row restores the global value. **B** returns to the library.
@@ -98,7 +109,7 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | [Graphics](../assets/screenshots/graphics-en.png) | SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared shader cache limit |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Controls | Right stick mode, dead zone and microphone noise |
-| Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log and title-specific mods |
+| Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log, half-scale targets and title-specific mods |
 
 **Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
 
@@ -113,18 +124,25 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → R → R → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
+**If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. Pause and Quick preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
+
 ## Graphics and mod profiles
 
-Press **X → L** in the library or **F → X** in a game. Both menus use the same files. On this page the scope is fixed for each row. A dash means the picker could not read the title ID. Try the pause menu in that case. Left and right change a value. Save your game, quit and relaunch. The graphics switches apply to all games. **Game Mods** selects one profile per title.
+Press **X → L → L** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
+
+Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. The first five graphics options apply to all games. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
+- **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.
 
 ## Saves, troubleshooting and removal
 
 Paths below are relative to the first card’s data partition.
+
+**After an unexpected shutdown** · In Manage, open Diagnostics and choose **Export & GitHub QR**. The report is in `/data/peel/diagnostics/*.json`. On the next game launch Peel retains the last available interrupted log separately. The report includes counters under `logs.interrupted` when available. A forced reboot can still lose the latest samples. Review the JSON and attach it yourself if needed. The QR code opens a draft.
 
 | Symptom or task | Where to look |
 | --- | --- |

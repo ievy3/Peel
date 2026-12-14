@@ -4,7 +4,11 @@ void toolsView(const Labels& words,const Catalog& m) {
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
     auto num=[](const string& path){long n=-1;std::ifstream f(path);if(!(f>>n))return -1L;return n;};
-    auto size=[](uint64_t n){char a[48];snprintf(a,sizeof a,"%.1f MiB",n/1048576.0);return string(a);};
+    auto size=[](uint64_t n){
+        if(n<1024)return std::to_string(n)+" B";
+        if(n<1024*1024)return std::to_string((n+512)/1024)+" KiB";
+        char a[48];snprintf(a,sizeof a,"%.1f MiB",n/1048576.0);return string(a);
+    };
     auto ver=[](string s){return s=="-"?string("—"):"v"+s;};
     auto info=[&](int i,string name,string value) {
         int y=105+i*57;
@@ -69,6 +73,47 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!c.reset) cardButton(209,416,160,56,"X",tr({"Reset","초기화","重置","重設"}));
         if(ok || c.reset) cardButton(375,416,243,56,"A",c.reset?tr({"Confirm","확인","确认","確認"}):
             c.measuring?tr({"Save","저장","保存","儲存"}):tr({"Start","시작","开始","開始"}),true);
+        return;
+    }
+    if(t.page==4) {
+        auto title=tr({"Installed content","설치 콘텐츠","已安装内容","已安裝內容"});
+        auto type=[&](const string& k) {
+            return k=="game"?tr({"Game","본편","游戏","遊戲"}):k=="update"?tr({"Update","업데이트","更新","更新"}):string("DLC");
+        };
+        textAt(1,title,105,21,24,gold,430,1);
+        if(t.total>4) {
+            textAt(1,"< L",25,24,19,muted,70,1);
+            textAt(1,"R >",545,24,19,muted,70,1);
+        }
+        bool ready=t.visibleContent() && t.notice!="error" && !t.busy();
+        if(ready) {
+            auto& sel=t.contents[t.row];
+            textAt(0,sel.name,24,24,24,paper,592,1);
+            textAt(0,"…/title/"+sel.tid.substr(0,8)+"/"+sel.tid.substr(8)+"/content",24,66,16,muted,592,1);
+            info(0,tr({"Content","유형","类型","類型"}),type(sel.kind));
+            info(1,"Title ID",sel.tid);
+            info(2,tr({"Version","버전","版本","版本"}),ver(sel.version));
+            info(3,tr({"Size","용량","大小","大小"}),size(sel.bytes));
+            textAt(0,tr({"Only this item will be removed.","선택한 항목 하나만 삭제합니다.","仅删除所选项目。","僅刪除所選項目。"}),24,346,19,gold,592,1);
+            textAt(0,tr({"Saves, states and CIA files stay on the device.","세이브, 스테이트, 원본 CIA 파일은 유지됩니다.","保留存档、即时存档和 CIA 文件。","保留存檔、即時存檔和 CIA 檔案。"}),24,388,17,paper,592,1);
+            textAt(0,tr({"Old states may no longer load. Use in-game saves.","기존 스테이트가 호환되지 않을 수 있어요. 게임 내 저장을 사용하세요.","旧即时存档可能不兼容。请用游戏内存档。","舊即時存檔可能不相容。請使用遊戲內存檔。"}),24,426,16,muted,592,1);
+            for(int i=0;i<t.visibleContent();i++) {
+                auto& e=t.contents[i];
+                option(i,e.name,type(e.kind)+"  "+size(e.bytes));
+            }
+            string hint=t.armed?tr({"Remove","삭제할 항목","删除","刪除"})+"  "+type(sel.kind)+"  ·  "+sel.tid:
+                std::to_string(t.offset+t.row+1)+" / "+std::to_string(t.total);
+            textAt(1,hint,22,359,18,t.armed?gold:muted,596,1);
+            if(t.armed)cardButton(209,416,160,56,"X",tr({"Delete","삭제","删除","刪除"}),true);
+            else cardButton(375,416,243,56,"A",tr({"Review","삭제 검토","查看详情","檢視詳情"}));
+        } else {
+            textAt(0,title,22,215,26,gold,596,1);
+            string status=t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
+                t.notice=="error"?tr({"Could not complete. Reopen the list.","처리할 수 없습니다. 목록을 다시 열어 주세요.","操作失败，请重新打开列表。","操作失敗，請重新開啟清單。"}):
+                tr({"No installed content","설치된 콘텐츠가 없습니다.","没有已安装的内容。","沒有已安裝的內容。"});
+            textAt(1,status,22,210,19,paper,596,1);
+        }
+        if(!t.busy())cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         return;
     }
     string head=t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
@@ -156,7 +201,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(t.row==2) sub="sdmc:/3ds/   ·   dspfirm.cdc   /   opendsp.cdc";
         hint=t.row==3?tr({"Measure the center and all four directions.","중심과 네 방향의 최대 범위를 측정합니다.","测量中心和四个方向的范围。","測量中心和四個方向的範圍。"}):
             t.row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
-            t.row?tr({"Restart the library and reopen both displays.","게임 목록을 재시작하고 두 화면을 다시 엽니다.","重启游戏库并重新连接双屏。","重新啟動遊戲庫並重新連接雙螢幕。"}):
+            t.row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
             tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
         if(!t.row) sub="/data/peel/diagnostics/"+t.exported;
     } else if(t.page==1) {

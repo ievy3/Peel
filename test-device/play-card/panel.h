@@ -3,6 +3,7 @@
 #pragma once
 #include "card.h"
 #include "marks.h"
+#include "fit-help.h"
 static void card_center(double x,double y,double size,int bold,uint32_t ink,const char* text) {
     pm_text(x-pm_textw(size,bold,text)/(2*pm_X),y,size,bold,ink,text);
 }
@@ -65,8 +66,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                     pm_pick(l,"L2   Test 180 s","L2   180초 측정","L2   测试 180 秒","L2   測試 180 秒"));
             }
         }
-        if (v->page==PAGE_GRAPHICS && i<6)
-            pm_rtext(387,y+15,13,0,dim,i==5?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
+        if (v->page==PAGE_GRAPHICS && i<v->n-1)
+            pm_rtext(387,y+15,13,0,dim,(i==v->n-2 || (i==v->n-3 && v->profile))?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
                          pm_pick(l,"All games","전체 게임","所有游戏","所有遊戲"));
     }
     if (v->page>0 && v->page<PAGE_GRAPHICS) {
@@ -87,6 +88,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     else pm_chip(144,PM_FOOT_Y,"SELECT",v->details?pm_pick(l,"Scene","장면","画面","畫面"):
                                                    pm_pick(l,"Info","정보","详情","詳情"),0);
     if (v->notice) card_center(402,441,15,1,PM_ACCENT,v->notice);
+    else if (v->page==PAGE_GRAPHICS && v->profile && v->sel==v->n-3)
+        pm_chip(328,PM_FOOT_Y,"Y",pm_pick(l,"Use global","전체값 복원","使用全局","使用全域"),0);
     else if (v->page==PAGE_GRAPHICS) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
     else if (v->profile) pm_chip(328,PM_FOOT_Y,"Y",v->page==1 && v->sel==QUICK_SCALE?
         pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page>0?
@@ -94,4 +97,16 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_pick(l,"Pin scene","장면 기록","记录画面","記錄畫面"),0);
     pm_chip(620,PM_FOOT_Y,"A",v->stepper[v->sel] && (v->page || v->sel<6)?
         pm_pick(l,"Change","변경","更改","變更"):pm_pick(l,"OK","확인","确定","確定"),1);
+}
+
+// A small top-screen legend while adjusting the fit. Never part of the pinned frame.
+static void fit_caption(int mode,int lang) {
+    int old=pm_oy;
+    pm_oy=0;
+    const char *help=fit_help(mode,lang);
+    double w=pm_textw(15,1,help)/pm_X+44, left=(640-w)/2;
+    pm_box(left,10,w,32,12,0x17191e,237,0,0);
+    pm_box(left+13,20,4,12,2,0xff9b45,255,0,0);
+    pm_text(left+26,17,15,1,0xffffff,help);
+    pm_oy=old;
 }

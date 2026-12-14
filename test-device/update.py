@@ -120,6 +120,8 @@ def validate(app, tag, legacy=False):
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
     if not legacy:
+        if "whats-new.tsv" in meta["standalone_sha256"]:
+            files["runtime/whats-new.tsv"] = meta["standalone_sha256"]["whats-new.tsv"]
         if number(tag) >= number("v0.1.5-dev"):
             files["play.sh"] = meta["standalone_sha256"]["../play.sh"]
         if number(tag) >= number("v0.1.5") or meta.get("version") == "r25.2":
@@ -230,6 +232,16 @@ def switch(app, work, candidate):
 def run(args):
     action = args[0]
     current = version(APP)
+    if action == "notes":
+        tag = args[1]
+        if not TAG.fullmatch(tag) or number(tag) <= number(current):
+            raise Failure("invalid")
+        url = f"https://raw.githubusercontent.com/{REPO}/{tag}/test-device/whats-new.tsv"
+        data = b"".join(get(url, 16384))
+        if data.decode("utf-8").splitlines()[:1] != [tag]:
+            raise Failure("invalid")
+        sys.stdout.buffer.write(data)
+        return
     if action == "check":
         best = latest(args[1] == "1")
         if best and number(best[0]) > number(current):

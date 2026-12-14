@@ -39,6 +39,10 @@ static inline int card_first(int page) {
     return first[page];
 }
 static inline int card_count(int page) { return card_first(page+1)-card_first(page); }
+struct card_text {
+    const char* label;
+    const char* help;
+};
 struct card_row {
     const char* label;
     const char* help;
@@ -53,6 +57,9 @@ size_t card_tone(int cue,const int16_t** stereo);
 int card_open(const char* profile);
 void card_close(void);
 int card_scale_ready(void);
+int card_half_override(const char* profile);
+int card_half_change(int step);
+struct card_text card_graphics_text(int i,int lang);
 int card_get(int i,int lang,struct card_row* row);
 int card_change(int i,int step,int live);
 const char* card_live_value(int i,int idx,int lang);

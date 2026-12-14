@@ -4,6 +4,7 @@
 #include <map>
 #include <utility>
 #include "graphics.h"
+#include "play-card/fit-help.h"
 
 namespace peel {
 using namespace std;
@@ -29,7 +30,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,28> options{{
+inline const array<Setting,29> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -97,18 +98,41 @@ inline const array<Setting,28> options{{
      {"F + R2 toggles fast-forward. Actual speed depends on the game.","F + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","F + R2 开关快进，实际速度取决于游戏。","F + R2 開關快轉，實際速度取決於遊戲。"},
      {Choice("1.5","1.5×"),Choice("2","2×"),Choice("3","3×"),Choice("4","4×"),{"unlimited",{"Unlimited","무제한","无限制","無限制"}}},1},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
-     {"Reuse shaders that differ only in unused code.","사용하지 않는 코드만 다른 셰이더를 재사용합니다.","复用仅未使用代码不同的着色器。","重用僅未使用程式碼不同的著色器。"}, {off,on},1},
+     {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
+      "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
+      "复用效果相同的顶点着色器，减少编译。模型显示异常时请关闭。",
+      "重用效果相同的頂點著色器，減少編譯。模型顯示異常時請關閉。"}, {off,on},1},
     {"PEEL_GL_VERTEX_W",{"Vertex W depth","W 버퍼 최적화","顶点 W 深度","頂點 W 深度"},
-     {"Compute W depth at vertices. Turn off if objects overlap incorrectly.","정점에서 깊이를 계산합니다. 물체가 잘못 겹치면 꺼 보세요.","在顶点计算深度。遮挡异常时请关闭。","在頂點計算深度。遮擋異常時請關閉。"}, {off,on},1},
+     {"Calculate depth at vertices to reduce GPU work. Turn off if objects overlap incorrectly.",
+      "정점에서 깊이를 계산해 GPU 부하를 줄입니다. 물체가 잘못 겹쳐 보이면 끄세요.",
+      "在顶点计算深度以降低 GPU 负载。物体遮挡关系异常时请关闭。",
+      "在頂點計算深度以降低 GPU 負載。物件遮擋關係異常時請關閉。"}, {off,on},1},
     {"PEEL_BOTTOM_SCALE",{"Bottom resolution","하단 해상도","下屏分辨率","下螢幕解析度"},
-     {"Default follows internal resolution. Shared buffers may use the main scale.","기본은 내부 해상도를 따릅니다. 공용 버퍼를 쓰는 게임은 배율이 유지될 수 있습니다.","默认跟随内部分辨率。共享缓冲区时可能无效。","預設跟隨內部解析度。共用緩衝區時可能無效。"},
+     {"Lower the bottom screen scale to save GPU time. If text blurs, return to Default.",
+      "하단 해상도를 낮추면 GPU 부하가 줄어듭니다. 글자가 흐려지면 기본값으로 돌리세요.",
+      "降低下屏分辨率可减轻 GPU 负载。文字模糊时请恢复默认值。",
+      "降低下螢幕解析度可減輕 GPU 負載。文字模糊時請恢復預設值。"},
      {{"0",{"Default","기본","默认","預設"}},Choice("0.75","0.75×"),Choice("1","1×"),Choice("1.25","1.25×"),Choice("1.5","1.5×"),Choice("2","2×")},0},
     {"PEEL_GL_BOTTOM_REUSE",{"Reuse bottom","하단 화면 재사용","复用下屏","重用下螢幕"},
-     {"Reuse the lower panel image when it has not changed.","하단 화면에 변화가 없으면 이전 합성 결과를 재사용합니다.","下屏没有变化时复用画面。","下螢幕沒有變化時重用畫面。"}, {off,on},1},
+     {"Reuse an unchanged bottom image to skip extra GPU work. Turn off if updates freeze.",
+      "하단 화면이 그대로면 이전 이미지를 재사용해 GPU 부하를 줄입니다. 화면이 멈추면 끄세요.",
+      "下屏画面不变时复用上一帧，降低 GPU 负载。下屏停止刷新时请关闭。",
+      "下螢幕畫面不變時重用上一幀，降低 GPU 負載。下螢幕停止更新時請關閉。"}, {off,on},1},
     {"PEEL_GL_METRICS",{"Shader log","셰이더 측정 로그","着色器日志","著色器日誌"},
-     {"Write shader waits and bottom reuse counts on normal exit.","정상 종료할 때 셰이더 대기 시간과 하단 화면 재사용 횟수를 기록합니다.","退出时记录着色器等待与下屏复用次数。","退出時記錄著色器等待與下螢幕重用次數。"}, {off,on},0},
+     {"Log shader waits and bottom reuse to diagnose stutter. Exit normally to save peel-gles.log.",
+      "셰이더 대기 시간과 하단 화면 재사용 횟수로 끊김을 진단합니다. 정상 종료하면 peel-gles.log에 기록됩니다.",
+      "记录着色器等待时间和下屏复用次数，帮助排查卡顿。正常退出才能保存 peel-gles.log。",
+      "記錄著色器等待時間和下螢幕重用次數，協助排查卡頓。正常離開才能儲存 peel-gles.log。"}, {off,on},0},
+    {"AZAHAR_GL_HALF_SCALE_TARGETS",{"Half-scale targets","렌더 타깃 축소","渲染目标减半","算繪目標減半"},
+     {"Halve some 3D targets to reduce GPU load. Turn off if text blurs. Relaunch to apply.",
+      "일부 3D 장면을 절반 크기로 그려 GPU 부하를 줄입니다. 글자가 흐려지면 끄세요. 재실행 시 적용됩니다.",
+      "部分 3D 场景以一半尺寸渲染，降低 GPU 负载。文字模糊时请关闭。重启游戏后生效。",
+      "部分 3D 場景以一半尺寸算繪，降低 GPU 負載。文字模糊時請關閉。重啟遊戲後生效。"}, {off,on},0},
     {"mods",{"Game mods","게임별 모드","游戏模组","遊戲模組"},
-     {"Select a mod profile for this title. X turns mods off.","이 게임의 모드 프로필을 선택합니다. X로 모드를 끕니다.","选择此游戏的模组。按 X 关闭。","選擇此遊戲的模組。按 X 關閉。"}, {off},0},
+     {"Pick a mod profile for this game. Turn off if it fails to start.",
+      "이 게임에 쓸 모드 프로필을 고릅니다. 실행이 안 되면 끄세요.",
+      "为此游戏选择模组配置。游戏无法启动时请关闭。",
+      "為此遊戲選擇模組設定。遊戲無法啟動時請關閉。"}, {off},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -123,8 +147,9 @@ struct SettingsLayout {
     }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
-inline constexpr int sections[]={0,5,11,18,22,28};
-inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+5;
+inline constexpr int sections[]={0,5,11,18,22,29};
+inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+graphics::Shared::mods;
+inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
@@ -171,6 +196,12 @@ inline fs::path profile(const string& id) {
     return fs::path("/data/peel/games")/(to_string(hash)+".conf");
 }
 
+// -1 inherits the global GLES flag. Explicit values survive a change of default.
+inline int halfOverride(const Values& game) {
+    auto it=game.find(options[halfRow].key);
+    if(it==game.end())return -1;
+    return it->second=="on"?1:it->second=="off"?0:-1;
+}
 struct Preferences {
     const fs::path defaults="/data/peel/settings.conf";
     Values system=read("/data/banana/settings.conf"), global=read(defaults), game;
@@ -186,6 +217,8 @@ struct Preferences {
         local=failed=false;
     }
     std::string value(int i,Language lang) const {
+        if (i==halfRow && local && halfOverride(game)<0)
+            return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
         if (shared.root.empty()) return "—";
         if (shared.profile==".default") return Text{"Legacy","기존 모드","旧版模组","舊版模組"}.get(lang);
@@ -205,7 +238,7 @@ struct Preferences {
         do { row=(row+n+step)%n; } while(local && globalOnly(row));
     }
     void toggleScope() {
-        if (row>=graphicsRow) return;
+        if (row>=graphicsRow && row!=halfRow) return;
         local=!local;
         if(local && globalOnly(row)) move(1);
     }
@@ -225,6 +258,7 @@ struct Preferences {
 
     // The launcher reads the same three layers in this order.
     int index(int i, bool includeGame) const {
+        if (i==halfRow && includeGame && halfOverride(game)>=0) return halfOverride(game);
         if (i>=graphicsRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
         for (auto layer:{&game,&global,&system}) {
@@ -239,6 +273,18 @@ struct Preferences {
         return o.initial;
     }
     void change(int delta) {
+        if (row==halfRow && local) {
+            auto next=game;
+            // Cycle inherit -> on -> off. Reset always restores inheritance.
+            int mode=halfOverride(game);
+            int value=delta ? (mode+3-delta)%3 : 2;
+            auto& key=options[halfRow].key;
+            if(value==2)next.erase(key);
+            else next[key]=value?"on":"off";
+            failed=next!=game && (path.empty() || read(path)!=game || !save(path,next));
+            if(!failed)game.swap(next);
+            return;
+        }
         if (row>=graphicsRow) {
             int n=int(options[row].choices.size());
             int choice=delta ? (index(row,false)+n+delta)%n : options[row].initial;

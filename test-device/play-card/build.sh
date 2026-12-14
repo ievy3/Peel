@@ -21,6 +21,8 @@ mkdir banana
 cp -R "$base/banana/ui" banana/
 sed -i 's/\r$//' banana/ui/src/input.cpp
 patch -s -d banana/ui/src -p1 < "$td/play-card/stick-input.patch"
+sed -i 's/\r$//' banana/ui/src/kms.{h,cpp}
+patch --fuzz=0 -s -d banana/ui/src -p1 < "$td/play-card/panel-reset.patch"
 ln -s "$td" standalone
 mkdir -p build/zest
 for src in zest/light/*.comp; do

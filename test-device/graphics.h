@@ -87,15 +87,18 @@ struct Shared {
     std::string root, titleId, profile;
     // These are disk IDs, in the order displayed by the pause menu.
     static constexpr int scales[] = {0,5,1,2,3,4};
-    std::array<int,5> picks{1,1,0,1,0};
+    static constexpr int halfScale=5, mods=6;
+    std::array<int,mods> picks{1,1,0,1,0,0};
 
     void load(const fs::path& dir, uint64_t id) {
         saveDir = dir;
-        picks = {1,1,0,1,0};
+        picks = {1,1,0,1,0,0};
         if (FILE* f = fopen((dir/"peel-gles.cfg").c_str(), "r")) {
-            int a[5];
-            if (fscanf(f,"v1 %1d %1d %1d %1d %1d",a,a+1,a+2,a+3,a+4)==5)
-                for (int i=0;i<5;++i) if (a[i]>=0 && a[i]<=(i==2 ? 5 : 1)) picks[i]=a[i];
+            // Older v1 files omit the optional half-scale flag.
+            int a[mods];
+            int n=fscanf(f,"v1 %1d %1d %1d %1d %1d %1d",a,a+1,a+2,a+3,a+4,a+5);
+            if (n>=5)
+                for (int i=0;i<n;++i) if (a[i]>=0 && a[i]<=(i==2 ? 5 : 1)) picks[i]=a[i];
             fclose(f);
         }
         root.clear();
@@ -110,12 +113,12 @@ struct Shared {
         profile=Read(root);
     }
     int index(int i) const {
-        if (i==5) return 0;
+        if (i==mods) return 0;
         if (i!=2) return picks[i];
         return int(std::find(scales,scales+6,picks[2])-scales);
     }
     bool change(int i,int choice,int delta) {
-        if (i==5) {
+        if (i==mods) {
             if (root.empty()) return true;
             char name[100]{};
             if (!delta) {
@@ -135,7 +138,7 @@ struct Shared {
         if (fd<0) return false;
         auto a=picks;
         a[i]=i==2 ? scales[choice] : choice;
-        bool ok=dprintf(fd,"v1 %d %d %d %d %d\n",a[0],a[1],a[2],a[3],a[4])>0;
+        bool ok=dprintf(fd,"v1 %d %d %d %d %d %d\n",a[0],a[1],a[2],a[3],a[4],a[5])>0;
         if (close(fd) || !ok || rename(tmp.c_str(),(saveDir/"peel-gles.cfg").c_str())) {
             unlink(tmp.c_str());
             return false;

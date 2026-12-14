@@ -63,7 +63,9 @@ static inline int peel_position(int a,int b,int64_t elapsed) {
 static inline void peel_aim(struct PeelMotion* m,int x,int y,int64_t now) {
     if (m->initialized && x==m->toX && y==m->toY) return;
     m->fromX=m->initialized?peel_position(m->fromX,m->toX,now-m->start):x;
-    m->fromY=m->initialized?peel_position(m->fromY,m->toY,now-m->start):y;
+    // The filled selection changes immediately. Its left marker must never
+    // spend even one refresh on the old row. Only tabs slide horizontally.
+    m->fromY=y;
     m->toX=x; m->toY=y; m->start=now; m->initialized=1;
 }
 static inline int peel_moving(const struct PeelMotion* m,int64_t now) {

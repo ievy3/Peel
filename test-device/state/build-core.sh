@@ -14,6 +14,7 @@ printf '\n#include "peel_state_core.inc"\n' >> src/citra_libretro/citra_libretro
 printf '\ntarget_include_directories(citra_libretro PRIVATE "${PROJECT_SOURCE_DIR}/externals/zstd/lib")\n' >> src/citra_libretro/CMakeLists.txt
 patch --batch --fuzz=0 -p1 < "$here/../r25.2/peel-core-r25.patch"
 patch --batch --fuzz=0 -p1 < "$here/../r25.2/distribution.patch"
+patch --batch --fuzz=0 -p1 < "$here/../r25.3/fastforward-r25.3.patch"
 cmp "$here/../r25.2/cia/peel_api.h" src/citra_libretro/peel_api.h
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" <<'PY'

@@ -95,6 +95,12 @@ struct View {
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
     int64_t selectedAt=0, nextTick=0;
+    // poll() uses -1 for an indefinite wait, including while editing settings.
+    int animationTimeout(int idle, int64_t now) const {
+        if (!nextTick) return idle;
+        const int delay = int(std::max<int64_t>(0, nextTick-now));
+        return idle < 0 ? delay : std::min(idle, delay);
+    }
     int selection=-1;
     void resetTitles(int id) {
         for(auto& s:strips) s=Strip{};
@@ -197,7 +203,7 @@ struct View {
         if(model && model->hub){motion={};nextTick=0;hubView(words,*model);return;}
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
-        const bool shared=prefs.row>=peel::graphicsRow, mods=prefs.row==peel::modRow;
+        const bool shared=prefs.row>=peel::graphicsRow && prefs.row!=peel::halfRow, mods=prefs.row==peel::modRow;
         const bool perGame=shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
@@ -210,7 +216,8 @@ struct View {
         label(0, prefs.value(prefs.row,words.lang), 0, 171, 40, gold, 550, true);
         rnds::TextStyle style{font, float(px(18))};
         char lines[3][HELP_BYTES];
-        int count=help_wrap(opt.help.get(words.lang),px(514),lines,3,[](const char* text,void* data){
+        const char* help=prefs.row==1?fit_help(prefs.index(1,prefs.local),words.lang):opt.help.get(words.lang);
+        int count=help_wrap(help,px(514),lines,3,[](const char* text,void* data){
             auto& st=*static_cast<rnds::TextStyle*>(data);
             return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
         },&style);
@@ -228,7 +235,11 @@ struct View {
             hint = tr({"Applies immediately. X restores System Default.","즉시 적용됩니다. X를 누르면 시스템 언어로 돌아갑니다.","立即生效。按 X 恢复跟随系统。","立即生效。按 X 恢復跟隨系統。"});
         if (!shared && prefs.local)
             hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
+        if (prefs.row==peel::halfRow && prefs.local)
+            hint=tr({"Next launch   ·   X  Use global value","다음 실행 시 적용   ·   X  전체 설정 따르기","下次启动   ·   X  跟随全局","下次啟動   ·   X  跟隨全域"});
         if (shared) hint=tr({"All games   ·   Shared with F + X","전체 게임 적용   ·   게임 중 F + X와 공유","所有游戏   ·   与 F + X 同步","所有遊戲   ·   與 F + X 同步"});
+        if (prefs.row==peel::halfRow && !prefs.local && peel::halfOverride(prefs.game)>=0 && !empty)
+            hint=tr({"This game has its own value. Press Y to edit.","이 게임에 별도 설정이 있습니다. Y로 확인하세요.","此游戏有单独设置。按 Y 查看。","此遊戲有單獨設定。按 Y 查看。"});
         if (mods) hint=prefs.shared.root.empty() ? tr({"Title ID unavailable","타이틀 ID를 읽을 수 없습니다","无法读取游戏 ID","無法讀取遊戲 ID"}) : prefs.shared.titleId.c_str();
         if (prefs.failed) hint = tr({"Save failed. Check the card.","저장 실패. SD 카드를 확인하세요.","保存失败，请检查 SD 卡。","儲存失敗，請檢查 SD 卡。"});
         label(0, hint, 0, 402, 18, prefs.failed ? 0xff7268 : muted, 598, true);
@@ -251,13 +262,13 @@ struct View {
         static constexpr int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,
           MARK_SLIDERS,MARK_EYE,MARK_SPEED,MARK_CLOCK,MARK_CUBE,MARK_LIST,
           MARK_LIST,MARK_EYE,MARK_LIST,MARK_PIN,MARK_SCREENS,MARK_SPEED,MARK_CHECK,
-          MARK_PIN,MARK_SLIDERS,MARK_PLAY,MARK_SPEED,MARK_CUBE,MARK_SPEED,MARK_SCREENS,MARK_COMPARE,MARK_LIST,MARK_SPARK};
+          MARK_PIN,MARK_SLIDERS,MARK_PLAY,MARK_SPEED,MARK_CUBE,MARK_SPEED,MARK_SCREENS,MARK_COMPARE,MARK_LIST,MARK_CUBE,MARK_SPARK};
         static_assert(sizeof(symbols)/sizeof(*symbols)==peel::sections[5]);
         auto row = rnds::paintMask(px(596), px(pitch-S::rowGap), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
             bool active = i == prefs.row && !calibration;
-            bool custom = !shared && prefs.local && prefs.game.count(o.key);
+            bool custom = (i<peel::graphicsRow || i==peel::halfRow) && prefs.local && prefs.game.count(o.key);
             int top=S::list+(i-first+shift)*pitch, y=top-(60-pitch)/2;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
             mark(1,38,y+15,21,symbols[i],active?ink:muted);

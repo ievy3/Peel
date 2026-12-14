@@ -58,9 +58,24 @@ struct Catalog {
         resume=slots.latest;
         if (resume>=0) fprintf(stderr,"Resume picker slot=%d\n",resume+1);
     }
+    string notesKey() const {return "notes."+updates.current;}
+    void showNewVersion() {
+        if (!welcome && updates.canRead() && !history.count(notesKey())) updates.readInstalled();
+    }
+    void notesKeyPress(Key k) {
+        auto& u=updates;
+        if (k==Key::A || k==Key::B || k==Key::MENU || k==Key::START) {
+            if (u.notesPage==Updates::Installed && !history.count(notesKey())) {
+                history[notesKey()]="1";
+                if (!peel::save(state,history)) failed=true;
+            }
+            u.notesPage=Updates::Closed;
+        } else (u.notesPage==Updates::Installed?u.localNotes:u.remoteNotes).move(k);
+    }
     void closeWelcome() {
         welcome=false;
         history["welcome.015"]="1";
+        showNewVersion();
         if (!peel::save(state,history)) failed=true;
     }
     void resumeKey(Key k) {
@@ -187,6 +202,7 @@ struct Catalog {
         } else if(fromCal && !tools.open) {editing=true;fromCal=false;}
     }
     void key(Key k) {
+        if (updates.reading()) {notesKeyPress(k);return;}
         if (credits) {
             if (k==Key::B || k==Key::SELECT || k==Key::MENU) credits=false;
             return;
@@ -225,6 +241,7 @@ struct Catalog {
         if (editing) {
             if(k==Key::L || k==Key::R){changePage(settingsPage()+(k==Key::L?-1:1));return;}
             if(hub) {
+                if(k==Key::X){editing=false;returnHub=true;tools.show(nullptr,slots,4);return;}
                 if(k==Key::B){editing=hub=false;return;}
                 if(k==Key::A || k==Key::START)openTile();
                 else if(k==Key::LEFT || k==Key::RIGHT || k==Key::DOWN || k==Key::UP)
@@ -309,6 +326,17 @@ struct Catalog {
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
+        if (updates.reading()) {
+            auto& notes=updates.notesPage==Updates::Installed?updates.localNotes:updates.remoteNotes;
+            if (y>=415 && y<466 && x>=22 && x<618) {
+                if (x<154 || x>=456) key(Key::B);
+                else if (notes.items.size()>ReleaseNotes::pageSize) {
+                    if (x>=166 && x<299) key(Key::LEFT);
+                    if (x>=311 && x<444) key(Key::RIGHT);
+                }
+            } else notes.tap(x,y);
+            return;
+        }
         if (credits) {
             if (y>=415 && y<472 && x>=22 && x<618) key(Key::B);
             return;
@@ -360,6 +388,7 @@ struct Catalog {
                     openTile();
                 } else if(y>=424 && y<470) {
                     if(x>=22 && x<172)key(Key::B);
+                    else if(x>=181 && x<429)key(Key::X);
                     else if(x>=438 && x<618)key(Key::A);
                 }
             }

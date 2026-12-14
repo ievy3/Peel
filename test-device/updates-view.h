@@ -80,8 +80,79 @@ void software(const Labels& words,const Updates& u) {
         textAt(1,value,422,y+17,17,active?ink:disabled?muted:gold,172,2);
     }
     if (!u.busy()) {
-        cardButton(22,415,178,51,"B",u.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+        cardButton(22,415,124,51,"B",u.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+        if (u.canRead()) cardButton(154,415,166,51,"X",tr({"What's new","변경 사항","更新说明","更新說明"}));
+        if (u.canPreview()) cardButton(328,415,148,51,"Y",tr({"Preview","미리보기","预览","預覽"}));
         if (u.worker<0 && !(u.row==3 && !available) && !(restore && u.previous.empty()))
-            cardButton(430,415,188,51,"A",u.confirm?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
+            cardButton(484,415,134,51,"A",u.confirm?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
     }
+}
+
+// Included by View. Keep the update actions outside the read-only notes screen.
+void whatsNew(const Labels& words,const Updates& u) {
+    resetTitles(-1);
+    motion={};
+    for (auto& p:panels) std::fill(p.begin(),p.end(),ui(ink));
+    auto tr=[&](peel::Text t){return t.get(words.lang);};
+    const auto& notes=u.notes();
+    const bool preview=u.notesPage==Updates::Preview;
+    const int count=int(notes.items.size());
+    const int lang=words.lang;
+    auto category=[&](const string& kind){
+        if (kind=="new") return tr({"New","신규","新增","新增"});
+        if (kind=="fix") return tr({"Fix","수정","修复","修正"});
+        if (kind=="ui") return tr({"UI","화면","界面","介面"});
+        return tr({"Change","변경","调整","變更"});
+    };
+    auto icon=[](const string& kind) {
+        return kind=="new"?MARK_SPARK:kind=="fix"?MARK_CHECK:kind=="ui"?MARK_SCREENS:MARK_SLIDERS;
+    };
+    auto tint=[&](const string& kind) {
+        if (light) return kind=="new"?0x00654fu:kind=="fix"?0x00659au:kind=="ui"?muted:gold;
+        return kind=="new"?0x79dfc2u:kind=="fix"?0x7fd1ffu:kind=="ui"?0xc6c4ceu:gold;
+    };
+    header(0);
+    box(0,22,84,596,303,20,0x202126);
+    mark(1,24,25,23,MARK_SPARK,gold);
+    textAt(1,preview?tr({"Update preview","업데이트 미리보기","更新预览","更新預覽"}):
+        tr({"What's new","업데이트 노트","更新说明","更新說明"}),60,19,23,paper,340);
+    textAt(1,preview?u.latest:u.current,403,24,17,gold,207,2);
+    if (count) {
+        const auto& item=notes.items[notes.selected];
+        const auto accent=tint(item.kind);
+        mark(0,49,112,24,icon(item.kind),accent);
+        textAt(0,category(item.kind),85,111,18,accent,220);
+        textAt(0,std::to_string(notes.selected+1)+" / "+std::to_string(count),403,111,17,muted,184,2);
+        textAt(0,item.title[lang],48,158,26,paper,544);
+        box(0,48,211,544,2,1,0x393a44);
+        rnds::TextStyle style{font,float(px(19))};
+        char lines[4][HELP_BYTES];
+        int n=help_wrap(item.detail[lang].c_str(),px(544),lines,4,[](const char* s,void* data){
+            auto& st=*static_cast<rnds::TextStyle*>(data);
+            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(s),st).width));
+        },&style);
+        for(int i=0;i<n;i++)textAt(0,lines[i],48,236+i*32,19,paper,545);
+        textAt(0,preview?tr({"Preview only. Install from Updates.","미리보기입니다. 설치는 업데이트 메뉴에서 진행하세요.","仅供预览。请从更新菜单安装。","僅供預覽。請從更新選單安裝。"}):
+            tr({"Read again in System  /  Updates  /  X","시스템  /  업데이트  /  X로 다시 보기","在系统  /  更新中按 X 再次查看","在系統  /  更新中按 X 再次查看"}),22,421,16,muted,596,1);
+        for (int i=notes.first();i<std::min(count,notes.first()+ReleaseNotes::pageSize);i++) {
+            const auto& e=notes.items[i];
+            bool active=i==notes.selected;
+            int y=ReleaseNotes::top+(i-notes.first())*ReleaseNotes::pitch;
+            box(1,22,y,596,ReleaseNotes::height,14,active?gold:0x272831);
+            mark(1,42,y+23,24,icon(e.kind),active?ink:tint(e.kind));
+            textAt(1,e.title[lang],83,y+22,19,active?ink:paper,406);
+            textAt(1,category(e.kind),495,y+24,16,active?ink:tint(e.kind),100,2);
+        }
+    } else {
+        const char* hint=u.fetchingNotes?tr({"Loading preview…","미리보기를 불러오는 중…","正在加载预览…","正在載入預覽…"}):
+            tr({"Preview unavailable","미리보기를 불러올 수 없습니다","无法预览","無法預覽"});
+        textAt(0,hint,32,213,23,gold,576,1);
+        textAt(1,hint,32,213,19,muted,576,1);
+    }
+    cardButton(22,415,132,51,"B",tr({"Back","뒤로","返回","返回"}));
+    if(count>ReleaseNotes::pageSize) {
+        cardButton(166,415,133,51,"←",tr({"Prev","이전","上一页","上一頁"}));
+        cardButton(311,415,133,51,"→",tr({"Next","다음","下一页","下一頁"}));
+    } else if (count) textAt(1,tr({"Up / Down   Details","위 / 아래   자세히 보기","上下选择查看详情","上下選擇查看詳情"}),162,429,16,muted,286,1);
+    cardButton(456,415,162,51,"A",tr({"Done","확인","完成","完成"}),true);
 }

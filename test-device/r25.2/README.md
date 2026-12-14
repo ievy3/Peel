@@ -1,8 +1,10 @@
-# Peel 3DS v0.1.6 · r25.2 distribution build
+# Peel 3DS v0.1.7 · r25.2 distribution build
 
 The input is the r24u source tree in the release source archive. The fixed core uses the streaming save-state changes in `standalone/state`, then `peel-core-r25.patch` and `distribution.patch`. The dynamic build also uses `dynamic-core-r25.patch`. The two cores share the r24u state folder. Use regular in-game saves when changing games, updates or builds.
 
 The r25.2 changes release resources after state loads, detach waiting threads on shutdown, adjust GPU work and shader updates, and add title management, runtime counters and exit reporting. See [API.md](API.md). The distribution patch removes the ClCertA fallback, requires matching DLC tickets and makes TMD content hashes mandatory. The two fallback headers are absent from the source bundle. Built-in key data stays disabled. See the [build guide](../README.md#build-from-pinned-inputs).
+
+For v0.1.7, apply the [r25.3 changes](../r25.3/README.md) on top of this base before building either variant.
 
 ## Build settings
 
@@ -25,7 +27,7 @@ The installer tests use synthetic packages and disposable save directories. They
 
 ## Driver sources
 
-The normal app build uses the same Mesa binaries as v0.1.4 and needs only the bundled development headers. To rebuild that unchanged driver separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.6 source archive run
+The normal app build uses the same Mesa binaries as v0.1.4 and needs only the bundled development headers. To rebuild that unchanged driver separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.7 source archive run
 
 ```sh
 python3 standalone/r25.2/mesa-source.py /path/to/Peel-3DS-v0.1.4-source.tar.gz

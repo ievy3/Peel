@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build v0.1.6 with the checked r25.2 pair, the release CIA helper and v0.1.4 Mesa.
+# Build v0.1.7 with the checked r25.3 pair, the release CIA helper and v0.1.4 Mesa.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "${1:?v0.1.0 installation ZIP}")
 src=$(realpath "${2:?extracted v0.1.4 source directory}")
 release=$(realpath "${3:?v0.1.4 installation ZIP}")
-new=$(realpath "${5:?r25.2 handoff directory}")
-(cd "$new" && sha256sum -c "$td/r25.2/SHA256SUMS")
+new=$(realpath "${5:?r25.3 handoff directory}")
+(cd "$new" && sha256sum -c "$td/r25.3/SHA256SUMS")
 output=$(realpath -m "${4:?new ZIP path}")
 echo "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830  $release" | sha256sum -c -
 tmp=$(mktemp -d)

@@ -159,15 +159,19 @@ struct Feedback {
     bool lab, confirmed;
     int labPage;
     bool updating; int updateRevision;
+    bool reading; int noteIndex;
     bool editing, searching, local, favorite, card;
     string query, value;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
           hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+          reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if (reading!=m.updates.reading()) return reading?Cue::Back:Cue::Select;
+        if (reading) return noteIndex!=m.updates.notes().selected?Cue::Move:Cue::Silent;
         if (managing!=m.tools.open) return managing?Cue::Back:Cue::Select;
         if (managing) return m.tools.armed?Cue::Select:Cue::Move;
         if (credits!=m.credits) return credits?Cue::Back:Cue::Select;
@@ -208,6 +212,8 @@ static Launch choose(int argc, char** argv) {
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
     model.welcome=argc==1 && !model.history.count("welcome.015");
+    const bool updated=argc==2 && string(argv[1])=="--updated";
+    if (argc==1 || updated) model.showNewVersion();
     auto& updates=model.updates;
     if (updates.startup && argc==1) updates.start("check");
     banana::Display display;
@@ -222,7 +228,7 @@ static Launch choose(int argc, char** argv) {
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
     open();
     int downX=-1, downY=-1;
-    bool redraw=true, acknowledge=argc==2 && string(argv[1])=="--updated";
+    bool redraw=true, acknowledge=updated;
     time_t minute=0;
     while (!model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         int fds[32];
@@ -239,7 +245,9 @@ static Launch choose(int argc, char** argv) {
                 probe.title=words.test;
                 probe.source=words.bundled;
             }
-            if (updates.open) {
+            if (updates.reading()) {
+                view.whatsNew(words,updates);
+            } else if (updates.open) {
                 view.software(words,updates);
             } else if (model.credits) {
                 view.showCredits(words,updates.current);
@@ -249,7 +257,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.calFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || (prefs.row<peel::graphicsRow && prefs.local)) ? "game" : "global",
+                if(!model.calFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || prefs.row==peel::halfRow) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
@@ -277,8 +285,8 @@ static Launch choose(int argc, char** argv) {
         pollfd events[35] = {{display.pollFd(), POLLIN, 0}};
         for (int i=0; i<n; ++i) events[i+1] = {fds[i], POLLIN, 0};
         int timeout=model.editing?-1:int((60-time(nullptr)%60)*1000);
-        if(view.nextTick && !display.flipPending())
-            timeout=std::min(timeout,std::max(0,int(view.nextTick-View::ticks())));
+        if (view.nextTick && !display.flipPending())
+            timeout=view.animationTimeout(timeout,View::ticks());
         events[n+1]={updates.fd,POLLIN,0};
         events[n+2]={model.tools.fd,POLLIN,0};
         if(model.tools.open && model.tools.page==2 && !display.flipPending()) {
@@ -341,7 +349,15 @@ static Launch choose(int argc, char** argv) {
         }
         if (input.rescanDue()) open();
     }
-    if(model.tools.restart) return {{},"reconnect",model.empty()?"":model.keys[model.index()],model.query};
+    if (model.tools.restart) {
+        // Let an outstanding flip finish, but never wait indefinitely for a dark panel.
+        for (int i=0;i<5 && display.flipPending();++i) {
+            pollfd p{display.pollFd(),POLLIN,0};
+            if (poll(&p,1,40)>0 && (p.revents&POLLIN)) display.handleEvents();
+        }
+        display.restartPanels();
+        return {{},"reconnect",model.empty()?"":model.keys[model.index()],model.query};
+    }
     if (updates.state==Updates::Restart) return {{},"restart",{},{}};
     if (model.back) return {};
     const Item& chosen=model.empty()?probe:items[model.index()];
@@ -372,7 +388,7 @@ int main(int argc, char** argv) try {
     if (argc==2 && string(argv[1])=="--update-test") {
         if (access(helper,X_OK)!=0) return 1;
         View probe(640,480,peel::EN);
-        return Updates::release(".").empty() || !fs::exists("runtime/peel");
+        return ReleaseNotes::installed(Updates::release(".")).items.empty() || !fs::exists("runtime/peel");
     }
     auto [file,tab,id,query] = choose(argc,argv);
     if (tab=="reconnect") {
