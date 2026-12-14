@@ -16,7 +16,11 @@ patch -s -d "$tmp/front" -p1 < "$td/play-card/front.patch"
 cd "$tmp"
 ln -s "$base/core" core
 ln -s "$base/zest" zest
-ln -s "$base/banana" banana
+# Mark synthesized stick presses separately from physical D-pad events.
+mkdir banana
+cp -R "$base/banana/ui" banana/
+sed -i 's/\r$//' banana/ui/src/input.cpp
+patch -s -d banana/ui/src -p1 < "$td/play-card/stick-input.patch"
 ln -s "$td" standalone
 mkdir -p build/zest
 for src in zest/light/*.comp; do

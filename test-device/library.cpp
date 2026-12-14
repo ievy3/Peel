@@ -25,6 +25,8 @@ using banana::Key;
 using banana::InputEvent;
 #include "settings.h"
 #include "sound.h"
+#include "play-card/help-wrap.h"
+#include "install-index.h"
 
 struct Item {
     fs::path file;
@@ -125,9 +127,7 @@ static vector<Item> library() {
     std::error_code ec;
     if (std::getline(sd, second) && fs::path(second).is_absolute() && !fs::equivalent(main, second, ec))
         scan(items, fs::path(second) / "3ds", "SD 2");
-    fs::path saves=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
-    string zeros(32,'0');
-    installedGames(items,saves/"Azahar/sdmc/Nintendo 3DS"/zeros/zeros/"title/00040000");
+    installedGames(items,InstallInfo::titlesRoot()/"00040000");
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         int cmp = strcasecmp(a.title.c_str(), b.title.c_str());
         return cmp ? cmp < 0 : a.file < b.file;
@@ -154,20 +154,27 @@ struct Launch {
 // Compare visible state once per key or completed gesture, including touch shortcuts.
 struct Feedback {
     int tab, cursor, row, letter, revision;
-    bool managing;
+    bool managing, hub, calibration, credits;
+    int tile;
     bool lab, confirmed;
     int labPage;
     bool updating; int updateRevision;
     bool editing, searching, local, favorite, card;
     string query, value;
     explicit Feedback(const Catalog& m)
-        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
+          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if (managing!=m.tools.open) return managing?Cue::Back:Cue::Select;
         if (managing) return m.tools.armed?Cue::Select:Cue::Move;
+        if (credits!=m.credits) return credits?Cue::Back:Cue::Select;
+        // Manage and calibration have their own focus outside the settings rows.
+        if (editing && m.editing && (hub!=m.hub || tile!=m.tile || calibration!=m.calFocus))
+            return Cue::Move;
+        if (editing && hub && !m.editing && m.installing()) return Cue::Select;
         if (updating!=m.updates.open) return updating?Cue::Back:Cue::Select;
         if (updating) return updateRevision!=m.updates.revision?Cue::Move:Cue::Silent;
         if (m.launch) return Cue::Select;
@@ -218,6 +225,8 @@ static Launch choose(int argc, char** argv) {
     bool redraw=true, acknowledge=argc==2 && string(argv[1])=="--updated";
     time_t minute=0;
     while (!model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
+        int fds[32];
+        int n = input.fds(fds, 32);
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
         if (redraw && !display.flipPending()) {
             minute=time(nullptr)/60;
@@ -237,15 +246,16 @@ static Launch choose(int argc, char** argv) {
                 fprintf(stderr,"Credits opened\n");
             } else if (model.editing) {
                 auto& prefs=model.prefs;
-                view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty());
+                if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
+                view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || (prefs.row<peel::graphicsRow && prefs.local)) ? "game" : "global",
+                if(!model.calFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || (prefs.row<peel::graphicsRow && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
                 view.render(words,probe,model);
                 if(!model.tools.cal.active) fprintf(stderr, "Library: %d games, selected %d, tab %d, visible %zu\n",
-                    int(items.size()), model.cursor+1, model.tab, model.visible.size());
+                    model.playable, model.cursor+1, model.tab, model.visible.size());
             }
             const uint32_t* screens[] = {view.panels[0].data(), view.panels[1].data()};
             banana::Damage full{0,0,view.w,view.h};
@@ -264,8 +274,6 @@ static Launch choose(int argc, char** argv) {
             if ((!damage[0].empty() || !damage[1].empty()) && !display.present(screens,damage))
                 throw std::runtime_error("Title update failed");
         }
-        int fds[32];
-        int n = input.fds(fds, 32);
         pollfd events[35] = {{display.pollFd(), POLLIN, 0}};
         for (int i=0; i<n; ++i) events[i+1] = {fds[i], POLLIN, 0};
         int timeout=model.editing?-1:int((60-time(nullptr)%60)*1000);
@@ -283,6 +291,13 @@ static Launch choose(int argc, char** argv) {
         }
         if (model.tools.open && model.tools.page==2 && !display.flipPending()) redraw=true;
         if (model.tools.cal.active) model.tools.cal.pollPad(fds,n);
+        if(model.editing && model.calFocus && !model.hub && !model.updates.open) {
+            auto& info=model.preview;
+            int x=info.raw[0],y=info.raw[1];
+            bool online=info.connected;
+            info.pollPad(fds,n);
+            if(online!=info.connected || x!=info.raw[0] || y!=info.raw[1])redraw=true;
+        }
         if (events[n+2].revents) {
             model.tools.drain(); redraw=true;
             if (model.tools.refresh) {
@@ -302,6 +317,8 @@ static Launch choose(int argc, char** argv) {
             input.read(fds[i], [&](const InputEvent& e) {
                 if (model.launch || model.back) return;
                 if (e.type==InputEvent::PRESS) {
+                    // Keep the D-pad available while the stick drives the live gauge.
+                    if(e.code==-1 && model.editing && model.calFocus && !model.hub && !updates.open) return;
                     downX=-1;
                     Feedback before(model);
                     model.key(e.key);

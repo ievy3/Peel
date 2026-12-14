@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build v0.1.5 with the checked r25.2 pair, the release CIA helper and v0.1.4 Mesa.
+# Build v0.1.6 with the checked r25.2 pair, the release CIA helper and v0.1.4 Mesa.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "${1:?v0.1.0 installation ZIP}")

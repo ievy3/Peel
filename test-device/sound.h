@@ -18,35 +18,30 @@ enum class Cue { Silent, Move, Select, Back, Saved, Unavailable };
 using Samples = std::vector<int16_t>;
 
 // Original 48 kHz tones. Each note has a soft attack and a short, damped overtone.
-// The pause menu keeps its base levels. Only the library boosts Move and Saved.
-enum class SoundMix { Pause, Library };
-inline Samples synth(Cue cue, SoundMix mix=SoundMix::Pause) {
+// Both menus share the same level. A short upper partial keeps navigation
+// audible on the handheld's tuned speaker EQ without raising game volume.
+inline Samples synth(Cue cue) {
     Samples out;
-    const double moveGain=mix==SoundMix::Library ? std::pow(10.0,3.0/20.0) : 1.0;
-    const double savedGain=mix==SoundMix::Library ? std::pow(10.0,5.0/20.0) : 1.0;
     auto note=[&](int start,int duration,double hz,double gain) {
         out.resize(std::max(out.size(),size_t((start+duration)*48)));
         for (int i=0;i<duration*48;++i) {
             double t=i/48000., u=double(i)/(duration*48-1);
             double a=std::min(1.,t/.003), phase=6.283185307179586*hz*t;
-            double env=a*a*(3-2*a)*(1-u)*(1-u)*std::exp(-1.6*u);
-            double sample=std::sin(phase)+.17*std::exp(-7*u)*std::sin(2.01*phase);
-            out[start*48+i]+=int16_t(std::lround(gain*env*sample));
+            double env=a*a*(3-2*a)*(1-u)*(1-u)*std::exp(-1.25*u);
+            double sample=std::sin(phase)+.32*std::exp(-4*u)*std::sin(2.01*phase);
+            auto& dst=out[start*48+i];
+            dst=int16_t(std::clamp<long>(dst+std::lround(gain*env*sample),-32767,32767));
         }
     };
     switch (cue) {
-        case Cue::Move: note(0,46,830.61,6950*moveGain); break;
-        case Cue::Select: note(0,86,659.25,15850); note(46,109,987.77,14240); break;
-        case Cue::Back: note(0,69,739.99,14700); note(39,92,493.88,14350); break;
-        case Cue::Saved: note(0,54,783.99,8900*savedGain); note(33,75,1174.66,8800*savedGain); break;
-        case Cue::Unavailable: note(0,69,369.99,8200); note(41,71,311.13,7900); break;
+        case Cue::Move: note(0,60,1174.66,11100); break;
+        case Cue::Select: note(0,86,783.99,20400); note(46,109,1318.51,18500); break;
+        case Cue::Back: note(0,72,1318.51,18900); note(39,96,739.99,18500); break;
+        case Cue::Saved: note(0,54,880.00,17700); note(33,75,1396.91,17000); break;
+        case Cue::Unavailable: note(0,69,493.88,10500); note(41,71,415.30,10100); break;
         default: break;
     }
     return out;
-}
-
-inline Samples libraryTone(Cue cue) {
-    return synth(cue,SoundMix::Library);
 }
 
 class MenuAudio {
@@ -62,8 +57,8 @@ class MenuAudio {
         return s.st_mtim.tv_sec*1000000000LL+s.st_mtim.tv_nsec+static_cast<long long>(s.st_ino);
     }
     void run() {
-        std::array<Samples,6> tones{{{},libraryTone(Cue::Move),libraryTone(Cue::Select),libraryTone(Cue::Back),
-                                      libraryTone(Cue::Saved),libraryTone(Cue::Unavailable)}};
+        std::array<Samples,6> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back),
+                                      synth(Cue::Saved),synth(Cue::Unavailable)}};
         snd_pcm_t* pcm=nullptr;
         auto closeStream=[&] {
             if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); pcm=nullptr; }

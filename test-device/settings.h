@@ -60,7 +60,7 @@ inline const array<Setting,28> options{{
     {"peel_accurate_mul", {"Accurate multiplication","정밀 곱셈","精确乘法","精確乘法"},
      {"Turning this off can improve speed but may distort graphics. Changes rebuild shaders.","끄면 빨라질 수 있지만 화면이 깨질 수 있습니다. 변경 시 셰이더를 다시 만듭니다.","关闭可能提速但会导致画面异常。切换后需重建着色器。","關閉可能提速但會導致畫面異常。切換後需重建著色器。"}, {off,on},0},
     {"peel_shader_cache", {"Shader cache limit","셰이더 캐시 한도","着色器缓存上限","著色器快取上限"},
-     {"Limits the shared driver cache on the SD card for this session.","이번 실행에서 모든 게임이 공유하는 SD 카드의 드라이버 캐시 한도를 정합니다.","本次运行使用的 SD 卡共享驱动缓存上限。","本次執行使用的 SD 卡共用驅動快取上限。"},
+     {"Limits the shared driver cache on the SD card for this session.","SD 카드의 셰이더 캐시 용량을 제한합니다. 모든 게임이 이 캐시를 공유합니다.","本次运行使用的 SD 卡共享驱动缓存上限。","本次執行使用的 SD 卡共用驅動快取上限。"},
      {Choice("512M","512 MB"),Choice("1G","1 GB"),Choice("2G","2 GB")},2},
     // run-peel reads this key for the pause menu. Erasing it inherits BananaOS.
     {"language", {"Interface language","인터페이스 언어","界面语言","介面語言"},
@@ -116,7 +116,11 @@ struct SettingsLayout {
     static constexpr int back=22, side=110, gap=8, reset=640-back-side;
     static constexpr int center=back+side+gap, span=reset-gap-center;
     static constexpr int half=(span-gap)/2, credits=center+half+gap;
-    static constexpr int top=424, height=46, pager=229, scope=422;
+    static constexpr int top=424, height=46, list=100, scope=328;
+    static constexpr int rowGap=7, footerGap=9;
+    static constexpr int pitch(int rows) {
+        return std::min(63,(top-list-footerGap+rowGap)/rows);
+    }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
 inline constexpr int sections[]={0,5,11,18,22,28};
@@ -189,7 +193,11 @@ struct Preferences {
     }
     int section() const { return int(upper_bound(begin(sections),end(sections),row)-begin(sections))-1; }
     int first(int group) const { return sections[group]+(local && group==2 ? 2 : 0); }
-    int pitch() const { return section()==2 && !local ? 51 : 60; }
+    int pitch() const {
+        const int group=section();
+        // Controls includes the calibration action before its settings.
+        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3));
+    }
     bool light() const { return index(themeRow,false)==1; }
     void page(int step) { row=first((section()+5+step)%5); }
     void move(int step) {

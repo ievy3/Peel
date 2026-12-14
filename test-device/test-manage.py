@@ -61,6 +61,27 @@ class LibraryTests(unittest.TestCase):
                 m.install_dsp()
             self.assertFalse((m.ROOT/"outside").exists())
 
+    def test_add_cheat(self):
+        path=m.cheat_file(self.title)
+        self.assertFalse(path.exists())
+        code="0123456789ABCDEF"*2
+        m.main(["cheat-add",self.title,"","0","Example:"+code,"-"])
+        first=b"[Example]\n01234567 89ABCDEF\n01234567 89ABCDEF\n"
+        self.assertEqual(path.read_bytes(),first)
+        self.assertEqual(m.cheat_sections(first)[1][0][2],[])
+        path.write_bytes(first.replace(b"\n", b"\r\n").rstrip()+b"\r\n*preserve")
+        initial=path.read_bytes()
+        sha=m.hashlib.sha256(initial).hexdigest()
+        for label,raw,expected in [("example",code,sha),("  ",code,sha),("New",code,"-"),
+            ("New",code[:-1],sha),("New","G"*16,sha),("Bad]\n[Name",code,sha),
+            ("New",code*65,sha),("New",code,"0"*64)]:
+            with self.assertRaises(ValueError):
+                m.add_cheat(self.title,1,label+":"+raw,expected)
+            self.assertEqual(path.read_bytes(),initial)
+        m.add_cheat(self.title,1,"Other:"+code,sha)
+        self.assertEqual(path.read_bytes(),initial+b"\r\n[Other]\r\n01234567 89ABCDEF\r\n01234567 89ABCDEF\r\n")
+        self.assertEqual(len(m.cheat_sections(path.read_bytes())[1]),2)
+
     def test_cheat_switches(self):
         path=m.cheat_file(self.title)
         path.parent.mkdir(parents=True)

@@ -1,10 +1,10 @@
-# Peel 3DS v0.1.5 · Credits and source guide
+# Peel 3DS v0.1.6 · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.5) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.6) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.1.5 · Peel r25.2
+## Peel 3DS v0.1.6 · Peel r25.2
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
 - [OpenDSP v1.3.1](https://github.com/Cellenseres/OpenDSP/tree/f115ee7564f1d09a3110bda4bdbd70a8d4cb7a63) by Cellenseres provides the optional, unmodified `firmware/opendsp.cdc`. Its [BSD 2-Clause notice](test-device/vendor/OpenDSP-LICENSE.txt) also ships in `runtime/licenses/`.
 - The [r21 patch notes](test-device/changes/README.md) trace the AArch64 PICA JIT, Dynarmic, scheduler and save I/O backports.
@@ -13,7 +13,7 @@ The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/do
 
 - The [in-app updater](test-device/update.py) uses BananaOS Python 3 and curl to check GitHub releases. Mesa matches v0.1.4. The [r25.2 changes](test-device/r25.2) add memory and renderer improvements, exit reporting and the unencrypted title installer. The distribution patch excludes the HTTP credential fallback and requires a matching DLC ticket and content hashes. QR codes use [Nayuki’s generator](test-device/vendor/qrcodegen.py) under the MIT license.
 - The [save state port](test-device/state) adapts Peel’s experimental r20 streaming format to r24u. It uses the existing Azahar RF serialization hooks, Boost archives, Zstandard and xxHash. The archive contains the implementation and notices.
-- The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The v0.1.5 archive includes the Mesa headers, patches and notices. The unchanged driver sources are in the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). See the [verified extraction script](test-device/r25.2/mesa-source.py). The driver build ID is unchanged from v0.1.2.
+- The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The v0.1.6 archive includes the Mesa headers, patches and notices. The unchanged driver sources are in the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). See the [verified extraction script](test-device/r25.2/mesa-source.py). The driver build ID is unchanged from v0.1.2.
 - Peel's [Play Card](test-device/play-card) adds local history, manual A/B tests and reversible recommendations. The optional automatic scale variant adds the dynamic patch and controller to the same r25.2 source. Fixed mode uses the state-enabled r25.2 core.
 
 ## Historical package · v0.1.0
@@ -87,7 +87,7 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 
 ## Finding the sources for the release
 
-Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.1.5 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-source.tar.gz) and [v0.1.5 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.5/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
+Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.1.6 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz) and [v0.1.6 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.6/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
 
 The following source chain documents the earlier r20 runtime and the Mesa base used before the r24u patch. Start with the base and apply the incremental updates in order.
 

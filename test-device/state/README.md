@@ -1,4 +1,4 @@
-# Peel 3DS v0.1.5 · r25.2 save states
+# Peel 3DS v0.1.6 · r25.2 save states
 
 ## On the handheld
 

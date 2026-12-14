@@ -22,9 +22,9 @@ def package(base, src, dest, rebuilt=False):
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
-    if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5"):
+    if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6"):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r25.2", release="v0.1.5", core_build_date="2026-12-14",
+    manifest.update(version="r25.2", release="v0.1.6", core_build_date="2026-12-14",
                     core_note="r25.2 fixed and dynamic cores. Shared r24u state format. Mesa matches v0.1.4.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch"):
         if patch not in manifest["core_patches"]:
@@ -32,6 +32,8 @@ def package(base, src, dest, rebuilt=False):
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
     manifest["dynamic_core"].update(base="r25.2", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["library_ui"] = {"install_tab": True, "management_cards": True,
+                              "live_stick_preview": True, "gateway_entry": True}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
     manifest["cia"] = {"helper":"peel-cia", "encrypted":False, "verify_content_hashes":True, "dlc_requires_matching_ticket":True}
     manifest["save_states"]["undo_before_manual_load"] = True
@@ -106,7 +108,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.1.5-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.1.6-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"

@@ -13,10 +13,10 @@
 
 <p align="center">A standalone, dual-screen Nintendo 3DS emulator with a core and graphics driver tuned for the RG DS Plus.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.5"><strong>v0.1.5 · Pre-release</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.6"><strong>v0.1.6 · Pre-release</strong></a> · BananaOS 0.7.0</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 32.8 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="THIRD_PARTY.md">Credits and sources</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 32.8 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="THIRD_PARTY.md">Credits and sources</a>
 </p>
 
 <p align="center">
@@ -26,21 +26,27 @@
 
 <sub>Left — AI-generated library mockup with eight fictional games. The games shown are not included. Right — System settings captured on an RG DS Plus running Peel 3DS v0.1.4 on BananaOS 0.7.0.</sub>
 
-## New in v0.1.5
+## New in v0.1.6
+
+- **Install** separates CIA packages from playable games and labels games, updates and DLC.
+- **X → Manage** brings six tools together. Open **Cheats** and press **X** to enter a code by touch or with the D-pad.
+- The FPS counter moves to the upper left of the top screen. **F → SELECT** shows CPU and GPU temperatures in the pause menu. Settings help wraps above the footer, and Manage now has sound.
+
+## Using Peel 3DS
 
 Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmware](https://github.com/ievy3/PeeledOS) has ended. This ZIP installs the standalone app on BananaOS 0.7.0.
 
-- **Updating from v0.1.4?** Enable pre-releases and check for updates. On older versions, install the ZIP manually.
+- **Updating from v0.1.4 or v0.1.5?** Enable pre-releases and check for updates. On older versions, install the ZIP manually.
 - **[In-app updates](docs/guide.md#in-app-updates)** · From the library, press **X → R twice → START**. When a newer version is available, select **Download and install** and press **A** twice.
 - **[Restore a previous version](docs/guide.md#restore-a-previous-version)** · After an in-app update, select the backup in the same menu to switch back. A manual ZIP installation creates no backup.
 - **Save states** · Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
-- **CIA** · Only your own dumps are supported. Encrypted files cannot be installed. Select a `.cia` in `roms/3ds` and press **A** to review it. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
+- **CIA** · Only your own dumps are supported. Encrypted files cannot be installed. Put the `.cia` in `roms/3ds`, open **Install** and press **A** to review the file. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
 - **F** opens a Play Card with a pinned scene, play time, recent performance and settings comparisons. Review a suggestion before applying it and use Undo to restore previous overrides.
 - **Reclaim menu memory** runs at launch on RG DS Plus with BananaOS 0.7.0. Turn it off under **X → System** if the home menu has trouble resuming.
 - **Auto scale** is experimental and off by default. At 1×, press **F → Select** in the library to enable it for a game. The library and pause menu share visual cues and five sounds.
 - **Defaults** are accurate multiplication off, mods off and a 2 GB driver cache limit. Existing choices take priority.
 
-[Graphics and mod profiles](docs/guide.md#graphics-and-mod-profiles) · [Runtime source bundle](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-source.tar.gz)
+[Graphics and mod profiles](docs/guide.md#graphics-and-mod-profiles) · [Runtime source bundle](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz)
 
 ## What makes Peel different?
 
@@ -55,7 +61,7 @@ Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmw
 
 On **RG DS Plus**, testing covered menus and short game sessions. **RG DS** support is experimental. Only the 640×480 layout has been checked in software.
 
-1. Download the [v0.1.5 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-BananaOS-aarch64.zip). Replace the previous app files when upgrading from an earlier version.
+1. Download the [v0.1.6 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-BananaOS-aarch64.zip). Replace the previous app files when upgrading from an earlier version.
 2. Power off the handheld and remove the first SD card. Back up `peel/` and `3ds-dev/` if present.
 3. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, keeping other apps. Check for `store/tiles/Peel 3DS.sh`.
 4. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP contains no commercial games or console keys.

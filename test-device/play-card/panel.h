@@ -77,10 +77,9 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
         pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
-        char detail[384];
-        snprintf(detail,sizeof detail,"%s",v->help[v->sel]);
-        pm_fit(detail,15,0,560);
-        pm_text(38,395,15,0,PM_INK,detail);
+        const char *detail=v->help[v->sel]?v->help[v->sel]:"";
+        if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);
+        else pm_para(38,387,560,14,17,2,PM_INK,detail);
     }
     pm_chip(20,PM_FOOT_Y,"B",pm_pick(l,"Back","뒤로","返回","返回"),0);
     if (!v->page && (v->sel==6 || v->sel==7))

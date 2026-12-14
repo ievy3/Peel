@@ -1,4 +1,4 @@
-# Peel 3DS · v0.1.5 · BananaOS
+# Peel 3DS · v0.1.6 · BananaOS
 
 This pre-release targets the RG DS Plus running stock BananaOS 0.7.0. It rebuilds the library and the game frontend using the fixed and dynamic r25.2 cores and Mesa from v0.1.4. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
@@ -6,7 +6,7 @@ On first launch a quick guide introduces the shortcuts. The selected title shows
 
 ## Library tools
 
-Open **X → Controls → START**, or **F → Up** on a selected game. See [Library tools](LIBRARY-TOOLS.md) for left stick calibration, OpenDSP installation, cheat files, thermal display, fast-forward limits, save backups, game information, compatibility, GitHub reporting and CIA installation.
+Open **X → Manage** for the six tool cards. For the selected title, use **X → Controls → START** or **F → Up** on a selected game. See [Library tools](LIBRARY-TOOLS.md) for left stick calibration, OpenDSP installation, cheat files, thermal display, fast-forward limits, save backups, game information, compatibility, GitHub reporting and CIA installation.
 
 ## Future in-app updates
 
@@ -16,7 +16,7 @@ Once a newer version is published, open **X → System (R twice) → START** in 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Installing the ZIP manually does not create this backup.
 
-The v0.1.5 package includes both r25.2 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The v0.1.6 package includes both r25.2 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
@@ -56,7 +56,7 @@ Press **X → R → R** in the library. Select **System → Theme** and choose L
 
 Press **X** in the game list, then **R** twice to open **System → Interface language**. Choose System Default, English, 한국어, 简体中文 or 繁體中文. The library switches immediately. The pause menu uses the same choice the next time a game starts. Press X on the language row to follow BananaOS again. This setting is app-wide and stored only in `peel/settings.conf`. The separate **3DS language** row controls supported games.
 
-In the game list press **X** for the defaults. Press **Y** there to edit only the highlighted game. Use L/R or tap the page arrows to switch between Quick settings, Graphics, System, Controls and Graphics & mods. Use Up/Down to select a row and Left/Right or A to change it. Each change is saved immediately. Press X on a row to reset it, or B to return to the list.
+In the game list press **X** for the defaults. Press **Y** there to edit only the highlighted game. Use L/R or tap the page arrows to switch between Quick settings, Graphics, System, Controls, GFX + Mods and Manage. Use Up/Down to select a row and Left/Right or A to change it. Each change is saved immediately. Press X on a row to reset it, or B to return to the list.
 
 - **Internal resolution** changes 3D rendering from 0.75× to 2× in 0.25× steps. The bundled core starts at 1×. **Top screen fit** changes only how the image fills the panel.
 - **Upscaling** applies SGSR to the rendered image. **FPS counter** offers Off, On and FPS + °C. The last mode shows CPU and GPU temperatures next to speed on the upper screen. Auto frame skip is independent.
@@ -75,7 +75,7 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-Download the [v0.1.5 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.5/Peel-3DS-v0.1.5-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+Download the [v0.1.6 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.6/Peel-3DS-v0.1.6-source.tar.gz) and keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
 On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use the v0.1.4 install ZIP for the exact driver. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
 
@@ -95,7 +95,7 @@ g++ -std=c++17 -Istandalone r22/menu-test.cpp -l:libasound.so.2 -pthread -o menu
 An optional integration test uses a **disposable stock QEMU fixture** with files named `Image`, `card.img` and `ssh-key`. The fixture needs a configured 0.7.0 data partition with no games, root SSH access using that key and two virtual outputs. The test uses snapshot mode, installs the ZIP inside the VM, runs the stock Store launcher and drives the picker through virtual key presses. It writes screen captures and logs to a temporary directory.
 
 ```sh
-bash standalone/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.5-BananaOS-aarch64.zip
+bash standalone/smoke-vm.sh /path/to/qemu-stock Peel-3DS-v0.1.6-BananaOS-aarch64.zip
 ```
 
 A simulated normal game exit tests return to the picker and checks the active r25.2 environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.

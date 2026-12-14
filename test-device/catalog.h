@@ -3,15 +3,47 @@
 #include "updates.h"
 #include "state/slots.h"
 #include "library-tools.h"
+#include "install-index.h"
 #include "play-card/controls.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 struct Catalog {
     static constexpr int columns=4, page=8;
     const vector<Item>& games;
+    static constexpr int installs=3, rows=5;
+    int playable=0;
+    bool installing() const {return tab==installs;}
+    std::array<InstallInfo,rows> details{};
+    int loadedPage=-1;
+    void loadPage() {
+        int start=cursor/rows*rows;
+        if(!installing() || start==loadedPage)return;
+        loadedPage=start;
+        for(int i=0;i<rows && start+i<int(visible.size());++i)
+            details[i]=InstallInfo::read(games[visible[start+i]].file);
+    }
     Updates updates;
     LibraryTools tools;
     bool package() const {return !empty() && packageFile(games[index()]);}
+    bool hub=false,calFocus=false,returnHub=false,fromCal=false;
+    int tile=0;
+    StickWizard preview;
+    int settingsPage() const {return hub?5:prefs.section();}
+    void changePage(int group) {
+        group=(group+6)%6;
+        hub=group==5;
+        calFocus=group==3;
+        if(!hub)prefs.row=prefs.first(group);
+    }
+    void openTile() {
+        if(tile==0) {
+            editing=hub=false;query.clear();filter(installs);return;
+        }
+        if(empty() && tile>=1 && tile<=3)return;
+        editing=false;returnHub=true;
+        if(tile>=4) {tools.show(nullptr,slots);tools.row=tile==4?0:2;}
+        else tools.show(&games[index()],slots,tile==2?3:tile==3?1:0);
+    }
     void manage() {
         editing=false;
         tools.show(empty()?nullptr:&games[index()],slots);
@@ -56,7 +88,8 @@ struct Catalog {
     bool cardOpen=false, editing=false, failed=false, launch=false, back=false;
     explicit Catalog(const vector<Item>& items) : games(items), search(items), history(peel::read(state)) {
         for (auto& game:games) keys.push_back(peel::profile(game.source).stem().string());
-        filter(0);
+        for(const auto& game:games) if(!packageFile(game)) ++playable;
+        filter(!playable && !games.empty()?installs:0);
     }
     bool empty() const { return visible.empty(); }
     int index() const { return empty() ? -1 : visible[cursor]; }
@@ -68,7 +101,8 @@ struct Catalog {
     uint64_t recent(int i) const { return number("run."+keys[i]); }
     void select(int i) {
         cursor=empty()?0:std::clamp(i,0,int(visible.size())-1);
-        if (!empty()) prefs.open(games[index()].source);
+        if (installing()) loadPage();
+        else if (!empty()) prefs.open(games[index()].source);
         else prefs.open("probe.3dsx");
         slots={}; slots.latest=-1; resume=-1; played.clear(); lastPlayed.clear(); lastFPS=-1;
         if (!empty() && !package()) {
@@ -91,17 +125,21 @@ struct Catalog {
     }
     void filter(int value) {
         int previous=index();
-        tab=(value+3)%3;
+        tab=(value+4)%4;
+        loadedPage=-1;
+        if(installing()) query.clear();
         visible.clear();
         auto needle=TitleSearch::normalize(query);
         for (int i=0;i<int(games.size());++i)
-            if ((tab==0 || (tab==1 && recent(i)) || (tab==2 && star(i))) && search.match(i,needle)) visible.push_back(i);
+            if (installing()?packageFile(games[i]):
+                !packageFile(games[i]) && (tab==0 || (tab==1 && recent(i)) || (tab==2 && star(i))) &&
+                search.match(i,needle)) visible.push_back(i);
         if (tab==1) std::stable_sort(visible.begin(),visible.end(),[&](int a,int b){return recent(a)>recent(b);});
         auto pos=std::find(visible.begin(),visible.end(),previous);
         select(pos==visible.end()?0:int(pos-visible.begin()));
     }
     void restore(int shelf,const string& id,const string& text) {
-        if (shelf<0 || shelf>2) return;
+        if (shelf<0 || shelf>installs) return;
         query=text;
         filter(shelf);
         auto it=std::find_if(visible.begin(),visible.end(),[&](int i){return keys[i]==id;});
@@ -125,7 +163,7 @@ struct Catalog {
         filter(tab);
     }
     void favorite() {
-        if (empty()) return;
+        if (empty() || installing()) return;
         auto next=history;
         auto key="fav."+keys[index()];
         if (!next.erase(key)) next[key]="1";
@@ -136,20 +174,26 @@ struct Catalog {
         }
     }
     void markLaunch() {
-        if (empty()) return;
+        if (empty() || installing()) return;
         auto id=std::to_string(number("counter")+1);
         history["counter"]=id;
         history["run."+keys[index()]]=id;
         if (!peel::save(state,history)) std::perror("Peel history");
+    }
+    void returnFromTools() {
+        if(!tools.open && returnHub){editing=true;returnHub=false;}
+        if(fromCal && !tools.cal.active && tools.notice.empty()) {
+            tools.open=false;editing=true;fromCal=false;
+        } else if(fromCal && !tools.open) {editing=true;fromCal=false;}
     }
     void key(Key k) {
         if (credits) {
             if (k==Key::B || k==Key::SELECT || k==Key::MENU) credits=false;
             return;
         }
-        if (tools.open) {tools.press(k,prefs);return;}
+        if (tools.open) {tools.press(k,prefs);returnFromTools();return;}
         if (!welcome && !updates.open && !editing && !searching && !lab.open && resume<0 &&
-            ((cardOpen && k==Key::UP) || (empty() && k==Key::MENU) ||
+            ((cardOpen && k==Key::UP) || (empty() && !installing() && k==Key::MENU) ||
              (package() && (k==Key::A || k==Key::START || k==Key::MENU)))) {
             manage(); return;
         }
@@ -179,8 +223,32 @@ struct Catalog {
         }
         if (searching) { searchKey(k); return; }
         if (editing) {
-            if (prefs.section()==3 && k==Key::SELECT) {
+            if(k==Key::L || k==Key::R){changePage(settingsPage()+(k==Key::L?-1:1));return;}
+            if(hub) {
+                if(k==Key::B){editing=hub=false;return;}
+                if(k==Key::A || k==Key::START)openTile();
+                else if(k==Key::LEFT || k==Key::RIGHT || k==Key::DOWN || k==Key::UP)
+                    tile=(tile+6+(k==Key::LEFT?-1:k==Key::RIGHT?1:3))%6;
+                return;
+            }
+            if (prefs.section()==3 && (k==Key::SELECT || (calFocus && k==Key::A))) {
+                preview=StickWizard{};fromCal=true;
                 editing=false;tools.show(nullptr,slots);tools.row=3;tools.cal.start();return;
+            }
+            if(prefs.section()==3 && calFocus) {
+                if(k==Key::DOWN || k==Key::UP) {
+                    calFocus=false;
+                    prefs.row=k==Key::DOWN?peel::stickRow:peel::graphicsRow-1;
+                } else if(k==Key::B)editing=false;
+                else if(k==Key::START)manage();
+                return;
+            }
+            if(k==Key::UP || k==Key::DOWN) {
+                int group=prefs.section(),first=prefs.first(group),end=peel::sections[group+1];
+                if(group==3 && ((k==Key::UP && prefs.row==first)||(k==Key::DOWN && prefs.row==end-1)))
+                    calFocus=true;
+                else prefs.row=first+(prefs.row-first+(k==Key::UP?-1:1)+end-first)%(end-first);
+                return;
             }
             if (prefs.section()==2 && k==Key::SELECT) {credits=true;return;}
             switch (k) {
@@ -192,10 +260,6 @@ struct Catalog {
                         editing=false; cardOpen=true; key(Key::SELECT);
                     }
                     break;
-                case Key::L: prefs.page(-1); break;
-                case Key::R: prefs.page(1); break;
-                case Key::UP: prefs.move(-1); break;
-                case Key::DOWN: prefs.move(1); break;
                 case Key::LEFT: prefs.change(-1); break;
                 case Key::RIGHT: case Key::A: prefs.change(1); break;
                 case Key::X: prefs.change(0); break;
@@ -206,6 +270,16 @@ struct Catalog {
             return;
         }
         int n=int(visible.size());
+        if(installing()) {
+            if(k==Key::B)filter(0);
+            else if(k==Key::L || k==Key::R)filter(tab+(k==Key::L?-1:1));
+            else if(n && (k==Key::UP || k==Key::DOWN))select((cursor+n+(k==Key::UP?-1:1))%n);
+            else if(n && (k==Key::LEFT || k==Key::RIGHT)) {
+                int pages=(n+rows-1)/rows;
+                select(((cursor/rows+pages+(k==Key::LEFT?-1:1))%pages)*rows);
+            }
+            return;
+        }
         switch (k) {
             case Key::L: query.clear(); filter(tab-1); break;
             case Key::R: query.clear(); filter(tab+1); break;
@@ -216,7 +290,7 @@ struct Catalog {
             case Key::DOWN: if(n) select(cursor+columns<n ? cursor+columns :
                 ((cursor/columns+1)*columns<n ? n-1 : cursor%columns)); break;
             case Key::MENU: if (n) cardOpen=true; break;
-            case Key::X: prefs.prepare(empty()?fs::path{}:games[index()].file); editing=true; break;
+            case Key::X: hub=calFocus=false; prefs.prepare(empty()?fs::path{}:games[index()].file); editing=true; break;
             case Key::SELECT:
                 savedQuery=query; savedCursor=cursor; searching=true; search.cursor=0; break;
             case Key::Y: favorite(); break;
@@ -239,7 +313,7 @@ struct Catalog {
             if (y>=415 && y<472 && x>=22 && x<618) key(Key::B);
             return;
         }
-        if (tools.open) {tools.tap(x,y,prefs);return;}
+        if (tools.open) {tools.tap(x,y,prefs);returnFromTools();return;}
         if (welcome) { if (y>=383 && x>=22 && x<618) closeWelcome(); return; }
         if (resume>=0) {
             if (y>=385 && y<462) {
@@ -279,27 +353,48 @@ struct Catalog {
         }
         if (editing) {
             using S=peel::SettingsLayout;
-            if (y<60 && x>=S::scope) key(Key::Y);
-            else if (y<60 && x>=S::pager && x<640-S::pager) key(x<320?Key::L:Key::R);
+            if(y>=12 && y<56 && x>=20 && x<620)changePage((x-20)/100);
+            else if(hub) {
+                if(y>=95 && y<409 && x>=22 && x<618 && (x-22)%202<192 && (y-95)%160<150) {
+                    tile=(y-95)/160*3+(x-22)/202;
+                    openTile();
+                } else if(y>=424 && y<470) {
+                    if(x>=22 && x<172)key(Key::B);
+                    else if(x>=438 && x<618)key(Key::A);
+                }
+            }
+            else if(y>=59 && y<97 && x>=S::scope)key(Key::Y);
             else if (y>=S::top && y<S::top+S::height) {
                 if (S::hit(x,S::back,S::side)) key(Key::B);
                 else if (S::hit(x,S::reset,S::side)) key(Key::X);
                 else if ((prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
                 else if (S::hit(x,S::center,(prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }
-            else if (y>=66 && y<426 && x>=22 && x<618 && (y-66)%prefs.pitch()<prefs.pitch()-8) {
+            else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-S::rowGap) {
                 int section=prefs.section();
-                int next=prefs.first(section)+(y-66)/prefs.pitch();
+                int line=(y-S::list)/prefs.pitch();
+                if(section==3 && !line){calFocus=true;key(Key::SELECT);return;}
+                int next=prefs.first(section)+line-(section==3);
                 if (next>=peel::sections[section+1]) return;
-                prefs.row=next;
+                calFocus=false;prefs.row=next;
                 if (x>=348) prefs.change(x<475?-1:1);
             }
             return;
         }
         if (y>=18 && y<78) {
-            if (x<88) key(Key::LEFT);
-            else if (x>552) key(Key::RIGHT);
-            else { query.clear(); filter(std::clamp((x-88)/155,0,2)); }
+            if (x<88) key(installing()?Key::L:Key::LEFT);
+            else if (x>=552) key(installing()?Key::R:Key::RIGHT);
+            else { query.clear(); filter((x-88)/116); }
+        } else if(installing()) {
+            if(x<22 || x>=618)return;
+            if(y>=88 && y<388 && (y-88)%60<54) {
+                int i=cursor/rows*rows+(y-88)/60;
+                if(i<int(visible.size())) {select(i);key(Key::A);}
+            } else if(y>=410 && y<470) {
+                if(x<162) key(Key::B);
+                else if(x>=440) key(Key::A);
+                else if(x>=178 && x<420) key(x<299?Key::LEFT:Key::RIGHT);
+            }
         } else if (y>=90 && y<218 && x>=510) favorite();
         else if (y>=90 && y<218 && x>=22 && x<510 && !empty()) key(Key::MENU);
         else if (y>=235 && y<326 && x>=22 && x<618 && !empty()) {

@@ -41,19 +41,12 @@ void toolsView(const Labels& words,const Catalog& m) {
         cardButton(22,416,596,56,"B",tr({"Close","닫기","关闭","關閉"}));
         return;
     }
+    if(t.entry.open) {cheatEntry(words,t);return;}
     if(t.cal.active) {
         const auto &c=t.cal;
         bool ok=c.centered() && (!c.measuring || c.complete());
         auto title=tr({"Left stick calibration","왼쪽 스틱 보정","左摇杆校准","左搖桿校準"});
-        textAt(0,title,24,22,24,gold,592);
-        textAt(0,"RG DS  ·  RG DS Plus",24,62,17,muted,592);
-        for(int i=0;i<2;i++) {
-            info(i,i?"Y":"X",c.connected?std::to_string(c.raw[i]):"—");
-            int value=stick_scale(c.axes[i],c.raw[i],!c.measuring && c.saved);
-            info(3+i,i?"Y  %":"X  %",c.connected?std::to_string(value*100/32767)+"%":"—");
-        }
-        info(2,tr({"Input preview","입력 미리보기","输入预览","輸入預覽"}),
-             !c.measuring && c.saved?tr({"Calibrated","보정 적용","已校准","已校準"}):tr({"Default","기본값","默认","預設"}));
+        stickPanel(words,c);
         textAt(1,title,22,24,23,gold,596,1);
         string names[]={tr({"Left","왼쪽","左","左"}),tr({"Right","오른쪽","右","右"}),
                         tr({"Up","위","上","上"}),tr({"Down","아래","下","下"})};
@@ -84,7 +77,7 @@ void toolsView(const Labels& words,const Catalog& m) {
                 tr({"Game details","게임 정보","游戏信息","遊戲資訊"});
     textAt(0,head,27,18,17,gold,585);
     textAt(0,t.page==2?"Peel 3DS  "+m.updates.current:m.games[m.index()].title,26,49,25,paper,580);
-    if(!t.file.empty()) {
+    if(!t.file.empty() && !t.package) {
         box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
         textAt(1,"L",22,29,20,paper,74,1);textAt(1,"R",544,29,20,paper,74,1);
     }
@@ -108,7 +101,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             }
         } else if(!t.busy()) {
             box(1,22,104,596,190,15,0x24252d);
-            string msg=t.notice!="error"?tr({"Place a Gateway file here","이 위치에 Gateway 파일을 넣으세요","将 Gateway 文件放在此处","將 Gateway 檔案放在此處"}):
+            string msg=t.notice!="error"?tr({"Press X to enter a cheat or import a file here","X로 직접 입력하거나 아래에 파일을 넣으세요","按 X 输入或导入文件","按 X 輸入或匯入檔案"}):
                 t.reason=="changed"?tr({"File changed. Reopen Cheats.","파일이 변경됐습니다. 치트를 다시 여세요.","文件已更改。请重新打开。","檔案已變更。請重新開啟。"}):
                 tr({"Check file format and storage","파일 형식과 저장 공간을 확인하세요","请检查格式和存储空间","請檢查格式與儲存空間"});
             textAt(1,msg,35,130,20,paper,570,1);
@@ -117,15 +110,18 @@ void toolsView(const Labels& words,const Catalog& m) {
         }
         string help=t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
               t.armed?tr({"Press Y again to disable all","Y를 한 번 더 누르면 모두 해제합니다","再按 Y 全部关闭","再按 Y 全部關閉"}):
+              t.notice=="ok" && t.job=="cheat-add"?tr({"Saved · Press A to enable","저장 완료 · A로 활성화","已保存 · 按 A 启用","已儲存 · 按 A 啟用"}):
               ready?tr({"L / R   Change page","L / R   페이지 이동","L / R   翻页","L / R   翻頁"}):
               tr({"Reopen Cheats after copying the file.","파일을 넣은 뒤 치트를 다시 여세요.","复制后重新打开。","複製後重新開啟。"});
         textAt(1,help,22,342,17,t.armed?gold:paper,596,1);
         if(ready) textAt(1,t.cheatPath,22,374,15,muted,596,1);
         if(!t.busy()) {
-            cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+            cardButton(22,416,133,56,"B",tr({"Back","뒤로","返回","返回"}));
+            if(t.notice!="error" && t.cheatTotal<4096)
+                cardButton(163,416,131,56,"X",tr({"Add","추가","添加","新增"}),!ready);
             if(ready && t.cheatEnabled)
-                cardButton(209,416,160,56,"Y",tr({"All off","모두 끄기","全关","全關"}),t.armed);
-            if(ready) cardButton(375,416,243,56,"A",tr({"Toggle","전환","切换","切換"}),!t.armed);
+                cardButton(302,416,154,56,"Y",tr({"All off","모두 끄기","全关","全關"}),t.armed);
+            if(ready) cardButton(464,416,154,56,"A",tr({"Toggle","전환","切换","切換"}),!t.armed);
         }
         return;
     }
@@ -203,6 +199,10 @@ void toolsView(const Labels& words,const Catalog& m) {
             else if(t.gate=="space") hint=tr({"Insufficient space","저장 공간 부족","空间不足","空間不足"});
             else if(t.gate=="unsupported" || t.gate=="invalid") hint=tr({"Unsupported package or invalid ticket","지원하지 않는 파일 또는 유효하지 않은 티켓","不支持的文件或无效票据","不支援的檔案或無效票證"});
             else if(t.gate=="busy") hint=tr({"Title storage is busy. Try again.","설치 저장소 사용 중. 다시 시도하세요.","存储忙，请重试","儲存空間忙碌，請重試"});
+            else if(allow && t.version==(t.kind=="game"?t.base:t.kind=="update"?t.update:t.dlc))
+                hint=tr({"Already installed. Reinstall this version?","이미 설치된 버전입니다. 다시 설치할까요?","已安装此版本。重新安装？","已安裝此版本。重新安裝？"});
+            else if(allow && std::atoi(t.version.c_str())<std::atoi((t.kind=="game"?t.base:t.kind=="update"?t.update:t.dlc).c_str()))
+                hint=tr({"Older version. Replace the newer installation?","더 오래된 버전입니다. 설치된 최신 버전을 교체할까요?","将替换较新版本。继续？","將取代較新版本。繼續？"});
             else if(allow && (t.kind=="dlc" || t.kind=="update")) hint=tr({"Old states may fail. Use in-game saves.","이전 상태는 호환되지 않을 수 있어요. 게임 내 저장을 사용하세요.","旧即时存档可能不兼容。请用游戏内存档。","舊即時存檔可能不相容。請使用遊戲內存檔。"});
             else if(allow) hint=tr({"Install or replace this title?","이 타이틀을 설치하거나 교체할까요?","安装或替换此内容？","安裝或替換此內容？"});
             sub=tr({"Only your own dumps are supported. Encrypted files cannot be installed.","직접 덤프한 파일만 지원하며, 암호화된 파일은 설치되지 않습니다.","仅支持自行导出的文件，无法安装加密文件。","僅支援自行匯出的檔案，無法安裝加密檔案。"});

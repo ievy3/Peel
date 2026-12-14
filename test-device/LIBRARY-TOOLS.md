@@ -1,6 +1,6 @@
-# Library tools · 0.1.5
+# Library tools · 0.1.6
 
-Open **X → Controls → START** in the library. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
+Open **X → Manage** from the library for the six management cards. Use L/R to switch settings tabs, or touch the tab name. **X → Controls → START** still opens the selected title’s tools. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
 
 For developer credits and license information, open **X → System → Select**. Press B to return to the same settings row.
 
@@ -12,13 +12,26 @@ The new right-stick default is C-Stick. Existing saved settings still take prece
 
 ## Temperature and fast-forward
 
+- During play, open the pause menu with **F** and press **SELECT → Info**. CPU and GPU temperatures appear below the game title even with the FPS counter off. Each reading refreshes once per second. A dash indicates an unavailable sensor. Press SELECT again to return to the scene.
+- The counter uses the upper-left margin of the top LCD in Aspect and Half modes. Stretch and Crop fill the LCD, so the counter overlays the top-left corner of the picture. Displays that reject the extended margin also use the in-picture position.
 - In **Quick settings → FPS counter**, choose **FPS + °C**. The display shows emulation calls per second, speed as a percentage and the CPU temperature in blue and GPU temperature in green. The upper left of the top screen shows a single line such as `60 100% CPU 54°C GPU 51°C`. Temperatures refresh once a second while visible. If a sensor is unavailable only that reading is omitted. F + Y hides and restores the overlay during play.
 - In **Controls → Fast-forward limit**, choose 1.5×, 2× (default), 3×, 4× or Unlimited. F + R2 toggles fast-forward. You can also change the limit during play from the Controls tab. The setting is a ceiling. A 2× limit targets up to 120 emulation calls per second on the 60 Hz core. Game rendering and panel refresh are separate. Actual speed varies with load.
 - The frontend now reports fast-forward to the core, paces every emulation call including duplicate frames, and resets audio on return to normal speed. Loading a state returns to normal speed. Local diagnostic JSON includes recent fast-forward counters for the cap, calls, duplicate frames and audio samples. A real-game fix for issue #3 still needs confirmation on a standard RG DS.
 
 ## Cheats
 
-1. Select a game with a readable Title ID. Open **F → Up → Cheats**. The empty view shows the exact path for this title. No cheat database is bundled.
+Select a game with a readable Title ID and open **X → Manage → Cheats** or **F → Up → Cheats**.
+
+### Enter a code on the handheld
+
+1. Press **X** to add a cheat. The default name is Code plus a number. Use **Y** to change the name using letters, digits, spaces, dashes or underscores. Return with **Y** or **START**.
+2. Use the touchscreen or D-pad and A to enter hexadecimal digits. Spaces and new lines are automatic. Each line contains two groups of eight digits. L and R move the cursor and X deletes the preceding digit. Enter up to 128 lines.
+3. Press **START** to review complete lines, then **A** to save. B returns to editing. B from the editor asks before discarding a draft. New cheats are saved disabled. Select the entry and press **A** to enable it on the next launch.
+4. Use codes intended for the installed version. Back up saves before testing. Format checks cannot establish that a code is safe.
+
+### Import a file
+
+1. Open **F → Up → Cheats**. The empty view shows the exact path for this title. No cheat database is bundled.
 2. With the game stopped, put your own Citra-compatible Gateway TXT file in the folder shown. The default is `/data/peel/save/Azahar/cheats/<TITLE_ID>.txt`. Legacy profiles use `/data/3ds-dev/save/Azahar/cheats/`. Use the 16-digit uppercase hexadecimal Title ID. Two copies of a game with the same ID share this file.
 3. Reopen Cheats. Move with Up/Down, change pages with L/R or Left/Right, and press A or tap a code to toggle it. Press Y twice to disable all. B cancels a pending reset. Changes are saved immediately and apply on the next game launch.
 4. Back up your game saves and the original TXT file. Only use codes you trust for the correct game version. The core can activate existing enabled entries even before you first open the menu. The editor checks file structure, not the effect of the codes.
@@ -45,7 +58,7 @@ The QR encoder is Project Nayuki's QR Code generator library 1.8.0 (MIT, license
 
 ## CIA integration
 
-Only your own dumps are supported. Encrypted files cannot be installed. The library recognizes .cia packages on either card. Press A for a review of the title, content type, version, size and available space. A package is never passed directly to the emulator. Encrypted, invalid and unsupported packages are blocked. Confirm only packages you are authorized to use. Updates and DLC can make earlier save states incompatible. Make an in-game save and a backup first.
+Only your own dumps are supported. Encrypted files cannot be installed. Use the **Install** tab on the game list or **X → Manage → CIA installer**. The library reads .cia packages in roms/3ds on either card. Only the installer lists the original packages. Game, update and DLC labels come from the package metadata. The review checks the package against the currently installed version. A matching version does not establish that all optional DLC was installed. Press A for a review of the title, content type, version, size and available space. A package is never passed directly to the emulator. Encrypted, invalid and unsupported packages are blocked. Confirm only packages you are authorized to use. Updates and DLC can make earlier save states incompatible. Make an in-game save and a backup first.
 
 The bundled `runtime/peel-cia` helper checks content hashes during installation. Unsupported encryption, a mismatched hash or a missing or mismatched DLC ticket stops installation. Peel cannot tell who created a dump. These checks do not prove ownership or authenticate the publisher. The original file stays on the card. After success the library rescans installed base games. Updates and DLC have no launch entry. See the [installer API](r25.2/API.md).
 

@@ -53,7 +53,7 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 | In the library | Action |
 | --- | --- |
 | D-pad or swipe left/right | Move between games |
-| L / R | Switch between All games, Recent and Favorites |
+| L / R | Switch between All games, Recent, Favorites and Install |
 | Y or the star | Add or remove a favorite |
 | Select | [Search the current tab](../assets/screenshots/search-en.png) |
 | X | Open settings for all games. Press Y there for the selected game |
@@ -86,7 +86,7 @@ The second confirmation replaces the slot or discards unsaved progress. Keep mak
 
 ## CIA
 
-Only your own dumps are supported. Encrypted files cannot be installed. Select a `.cia` in `roms/3ds` and press **A** to review it. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
+Only your own dumps are supported. Encrypted files cannot be installed. Put the `.cia` in `roms/3ds`, open **Install** and press **A** to review the file. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
 
 ## Tune one game or the whole library
 

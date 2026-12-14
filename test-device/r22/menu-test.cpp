@@ -51,24 +51,21 @@ int main(int argc,char** argv) {
     assert(p.row==0);
     p.toggleScope(); p.page(1); p.page(1);
     assert(p.row==peel::themeRow+1);
+    assert(peel::synth(peel::Cue::Silent).empty());
     for (auto cue:{peel::Cue::Move,peel::Cue::Select,peel::Cue::Back,
                    peel::Cue::Saved,peel::Cue::Unavailable}) {
-        auto base=peel::synth(cue);
-        auto audio=peel::libraryTone(cue);
-        assert(!audio.empty() && audio.size()==base.size());
-        auto energy=[](const peel::Samples& samples) {
-            double sum=0;
-            for (auto v:samples) sum+=double(v)*v;
-            return sum;
-        };
-        const double db=10*std::log10(energy(audio)/energy(base));
-        if (cue==peel::Cue::Move) assert(std::abs(db-3.0)<0.01);
-        else if (cue==peel::Cue::Saved) assert(std::abs(db-5.0)<0.01);
-        else assert(audio==base);
+        auto audio=peel::synth(cue);
+        assert(!audio.empty() && audio.size()<9600);
+        // Equal 200 ms windows include the tail of short navigation clicks.
+        double energy=0;
+        for(auto sample:audio)energy+=double(sample)*sample;
+        const double db=10*std::log10(energy/(9600.0*32768*32768));
+        constexpr double target[]={0,-27.0,-16.7,-17.7,-19.8,-23.9};
+        assert(std::abs(db-target[int(cue)])<0.5);
         assert(audio.front()==0 && audio.back()==0);
         int peak=0;
         for (auto v:audio) peak=std::max(peak,std::abs(int(v)));
-        assert(peak>5000 && peak<16384);
+        assert(peak>7500 && peak<26000);
         std::ofstream out(dir/(std::to_string(int(cue))+".pcm"),std::ios::binary);
         out.write(reinterpret_cast<char*>(audio.data()),audio.size()*2);
         printf("Cue %d, %zu ms, peak %d, %+.3f dB\n",int(cue),audio.size()/48,peak,db);

@@ -3,6 +3,46 @@
 #include "peel.c"
 #undef main
 #include <assert.h>
+
+static void fake_bind(unsigned target,unsigned name) {}
+static void fake_flag(unsigned value) {}
+static void fake_color(float r,float g,float b,float a) {}
+static int rectangles;
+static void check_hud(int x,int y,int w,int h) {
+    int cut=top_cut(fit_mode);
+    assert(x>=0 && w>0 && x+w<=FW && h>0 && y+h<=FH+bufs[cur].hud_rows);
+    if(bufs[cur].hud_rows) assert(y>=FH);
+    else assert(x>=cut && x+w<=FW-cut && y>=FH-FW*240/400);
+    if(!rectangles++) {
+        if(bufs[cur].hud_rows) assert(x==0 && y==FH && h==bufs[cur].hud_rows);
+        else assert(x-cut<=FW/200+1 && FH-y-h<=FW/200+1);
+    }
+}
+static void test_hud(void) {
+    glBindFramebuffer=fake_bind;glEnable=glDisable=glClear=fake_flag;
+    glClearColor=fake_color;glScissor=check_hud;
+    for(PW=640;PW<=1024;PW+=384) {
+        PH=PW*3/4;
+        for(FW=400;FW<=1600;FW+=100) {
+            FH=FW*480/400;
+            hud_capacity=margin_capacity(FW);
+            for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
+                for(fps_on=1;fps_on<=2;fps_on++) {
+                    rectangles=0;fps_draw(120,120,60);
+                    assert(rectangles>1);
+                    int n=frame_margin(cur);
+                    if(fit_mode==FIT_HALF || fit_mode==FIT_ASPECT)
+                        assert(n>0 && n<=hud_capacity);
+                    else assert(!n);
+                }
+            }
+        }
+    }
+    fit_mode=FIT_ASPECT;FW=400;FH=480;PW=640;PH=480;
+    hud_capacity=margin_capacity(FW);hud_refused=1;rectangles=0;fps_draw(60,60,60);
+    assert(!frame_margin(cur));hud_refused=fps_on=0;
+    puts("PASS HUD margin and fallback, all four fits, two LCD sizes, 1x to 4x");
+}
 #include "test-flow.h"
 
 static void test_session(void) {
@@ -65,6 +105,9 @@ static void test_session(void) {
     }
     struct overlay_temps t=overlay_temperatures(&reader,".",2.0);
     assert(t.cpu==54 && t.gpu==-1);
+    char reading[32];
+    pm_temperature(reading,sizeof reading,"CPU",t.cpu);assert(!strcmp(reading,"CPU  54°C"));
+    pm_temperature(reading,sizeof reading,"GPU",t.gpu);assert(!strcmp(reading,"GPU  —"));
     assert(temperature_read("missing.temp")==-1);
     FILE* f=fopen("temp.test","w"); assert(f); fputs("64700\n",f); fclose(f);
     assert(temperature_read("temp.test")==65);
@@ -110,6 +153,7 @@ static void test_timing(void) {
 }
 
 int main(int argc,char** argv) {
+    test_hud();
     test_session();
     test_timing();
     assert(argc==3);
@@ -160,7 +204,11 @@ int main(int argc,char** argv) {
     overlay_toggle(); assert(!fps_on);
     overlay_toggle(); assert(fps_on==2);
     assert(card_adjust(4,1) && !fps_on);
-    assert(card_adjust(CONTROL_FF_LIMIT,1) && ff_limit==2);
+    for(int step=0;step<5;step++) {
+        struct card_row speed;
+        assert(card_adjust(CONTROL_FF_LIMIT,1) && ff_limit==(step+2)%5);
+        assert(card_get(CONTROL_FF_LIMIT,0,&speed) && speed.index==ff_limit);
+    }
     assert(card_adjust(CONTROL_FF_LIMIT,0) && ff_limit==1);
     assert(card_adjust(4,0));
     assert(card_pin(NULL,NULL,0,0)==0);
@@ -200,6 +248,21 @@ int main(int argc,char** argv) {
             pm_draw(image,w,w,h,bg,&v);
             assert(image[w*h+pm_u(88)*w+pm_u(28)]==PM_ACCENT);
             assert(!memcmp(image,bg,w*h*4));
+            pm_bg(bg,w,0,w,h,buf,W,H,0,0,W,240);
+            pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
+            v.details=1;
+            v.temperatures=(struct overlay_temps){54,42};
+            snprintf(v.title,sizeof v.title,"Sample");
+            snprintf(v.sub,sizeof v.sub,"1×   ·   OpenGL ES");
+            v.battery=75;
+            snprintf(v.clock,sizeof v.clock,"12:34");
+            pm_draw(image,w,w,h,bg,&v);
+            if(w==640 && l==1) {
+                FILE *info=fopen("info-ko.rgb","wb");
+                assert(info && fwrite(image,4,w*h,info)==(size_t)w*h);
+                fclose(info);
+            }
+            v.details=0;
             if (w==640 && (l==0 || l==1)) {
                 FILE* f=fopen(l?"quick-ko.rgb":"quick-en.rgb","wb");
                 assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
@@ -214,6 +277,7 @@ int main(int argc,char** argv) {
                 assert(light && fwrite(image+w*h,4,w*h,light)==(size_t)w*h);
                 fclose(light);
                 pm_light=0;
+                pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             }
             for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
                 v.page=page; v.sel=page==PAGE_INPUT?3:0;
@@ -222,6 +286,10 @@ int main(int argc,char** argv) {
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
                 if (w==640 && l==1 && page==PAGE_INPUT) {
+                    assert(card_adjust(CONTROL_FF_LIMIT,1) && ff_limit==2);
+                    card_quick_view(&v);
+                    pm_draw(image,w,w,h,bg,&v);
+                    assert(card_adjust(CONTROL_FF_LIMIT,0) && ff_limit==1);
                     FILE* f=fopen("speed-ko.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
                     fclose(f);

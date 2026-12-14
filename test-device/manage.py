@@ -478,6 +478,48 @@ def read_cheats(path):
     return data
 
 
+def save_codes(path, original, updated):
+    require(len(updated) <= CHEAT_LIMIT)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        with tmp.open("wb") as f:
+            f.write(updated)
+            f.flush()
+            os.fsync(f.fileno())
+        if original is None:
+            require(not path.exists() and not path.is_symlink(), "changed")
+        else:
+            require(read_cheats(path) == original, "changed")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def add_cheat(title, index, payload, expected):
+    path = cheat_file(title)
+    original = read_cheats(path) if path.exists() else None
+    data = original or b""
+    require(expected == ("-" if original is None else hashlib.sha256(data).hexdigest()), "changed")
+    _, groups = cheat_sections(data)
+    require(index == len(groups) and index < 4096, "changed")
+    name, sep, code = payload.partition(":")
+    require(sep and re.fullmatch(r"[A-Za-z0-9 _-]{1,32}", name) and name.strip())
+    require(re.fullmatch(r"(?:[0-9A-Fa-f]{16}){1,128}", code))
+    label = " ".join(name.split())
+    require(all(g[1].casefold() != label.casefold() for g in groups), "duplicate")
+    rows = [code[i:i+8]+" "+code[i+8:i+16] for i in range(0,len(code),16)]
+    eol = "\r\n" if b"\r\n" in data else "\n"
+    # New codes stay disabled until the user toggles them on.
+    tail = eol.join(["["+label+"]", *rows, ""]).encode("ascii")
+    updated = data + (eol.encode() if data and not data.endswith(b"\n") else b"") + tail
+    _, parsed = cheat_sections(updated)
+    require(len(parsed)==index+1 and not parsed[-1][2] and parsed[-1][3]==len(rows))
+    save_codes(path, original, updated)
+    cheat_action("cheats", title, index, "")
+
+
 def cheat_action(op, title, index, expected):
     path = cheat_file(title)
     if op == "cheats" and not path.exists():
@@ -499,17 +541,7 @@ def cheat_action(op, title, index, expected):
         updated = b"".join(line for j, line in enumerate(lines) if j not in disabled)
         require(len(updated) <= CHEAT_LIMIT)
         if updated != data:
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-                tmp = Path(f.name)
-            try:
-                with tmp.open("wb") as f:
-                    f.write(updated)
-                    f.flush()
-                    os.fsync(f.fileno())
-                require(read_cheats(path) == data, "changed")
-                os.replace(tmp, path)
-            finally:
-                tmp.unlink(missing_ok=True)
+            save_codes(path, data, updated)
         data = updated
         _, groups = cheat_sections(data)
     offset = index // CHEAT_PAGE * CHEAT_PAGE
@@ -536,7 +568,9 @@ def main(args):
         exit_summary(args[1],int(args[2]))
         return
     op, title, key, slot, path, expected = args
-    if op in ("cheats", "cheat-toggle", "cheats-off"):
+    if op == "cheat-add":
+        add_cheat(title, int(slot), path, expected)
+    elif op in ("cheats", "cheat-toggle", "cheats-off"):
         cheat_action(op, title, int(slot), expected)
     elif op == "opendsp":
         install_dsp()
@@ -556,6 +590,6 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (ValueError, OSError, struct.error, shutil.Error) as e:
         reason = str(e)
-        emit("error", reason if reason in ("invalid","encrypted","unsupported","empty","space","install","missing","changed","hash","busy")
+        emit("error", reason if reason in ("invalid","encrypted","unsupported","empty","space","install","missing","changed","hash","busy","duplicate")
              else "space" if getattr(e,"errno",0)==28 else "storage")
         sys.exit(1)

@@ -2,6 +2,7 @@
 #pragma once
 #include <sys/stat.h>
 #include "stick-wizard.h"
+#include "cheat-entry.h"
 namespace banana { uint32_t readRegionMask(const std::string& path); }
 
 inline bool packageFile(const Item& item) {
@@ -11,6 +12,7 @@ inline bool packageFile(const Item& item) {
 // File I/O runs outside the display loop. Arguments are never shell commands.
 struct LibraryTools {
     StickWizard cal;
+    CheatEntry entry;
     bool open=false, package=false, armed=false, restart=false, refresh=false;
     int side=0;
     string qr;
@@ -51,6 +53,9 @@ struct LibraryTools {
         if(k==Key::B || k==Key::MENU) {
             if(armed) {armed=false;return;}
             page=0;row=2;notice.clear();reason.clear();return;
+        }
+        if(k==Key::X && notice!="error" && cheatTotal<4096) {
+            armed=false; notice.clear();reason.clear();entry.start(cheatTotal+1);return;
         }
         if(!cheatRows() || notice=="error") return;
         notice.clear();
@@ -93,6 +98,10 @@ struct LibraryTools {
         if(cheatList()) {
             args[6]=std::to_string(offset+row);
             args[8]=cheatHash;
+            if(op=="cheat-add") {
+                args[6]=std::to_string(cheatTotal);
+                args[7]=entry.label()+":"+entry.code;
+            }
         }
         vector<char*> argv;
         for(auto& s:args) argv.push_back(s.data());
@@ -129,7 +138,12 @@ struct LibraryTools {
         string cmd; in>>cmd;
         if(cmd=="error") { in>>reason; notice="error"; return; }
         if(got<0 || status!=0) {notice="error";return;}
-        if(cmd=="cheats" && cheatList()) {readCheats(in);return;}
+        if(cmd=="cheats" && cheatList()) {
+            if(job=="cheat-add"){offset=cheatTotal/4*4;row=cheatTotal%4;}
+            readCheats(in);
+            if(job=="cheat-add" && notice=="ok")entry=CheatEntry{};
+            return;
+        }
         if(cmd=="cia" && in>>id>>version>>kind>>needed>>freeBytes>>gate>>base>>update>>dlc) return;
         if(cmd=="titles" && in>>base>>update>>dlc) return;
         if(cmd=="save" && in>>present>>backup) return;
@@ -158,7 +172,7 @@ struct LibraryTools {
         if(page==0 && package) {gate.clear();run("inspect");}
         if(page==0 && gameSave()) run("titles");
     }
-    void show(const Item* item,const slot_set& slots) {
+    void show(const Item* item,const slot_set& slots,int initial=0) {
         *this=LibraryTools{};
         open=true;
         if(!item) {selectPage(2);return;}
@@ -176,7 +190,8 @@ struct LibraryTools {
             key=fs::path(slots.item[0].path).stem().string();
             if (!gameSave()) slot=slots.latest<0?1:slots.latest+1;
         }
-        selectPage(0);
+        if(initial==3 && canCheat()){page=3;run("cheats");}
+        else selectPage(initial==1 && (gameSave() || stateSave())?1:0);
     }
     // A compatibility preset is local to the ROM. Only restore values still owned by it.
     static bool preset(const peel::Preferences& p) {return p.game.count("compat015.active")!=0;}
@@ -210,6 +225,12 @@ struct LibraryTools {
         }
         ++revision;
         if(cal.active) {cal.press(k,notice);return;}
+        if(entry.open) {
+            if(entry.press(k))run("cheat-add");
+            if(!entry.open && notice=="error") {offset=row=0;run("cheats");}
+            else if(!entry.review && notice=="error")notice.clear();
+            return;
+        }
         if(cheatList()) {cheatPress(k);return;}
         if(page==0 && row==2 && canCheat() && k==Key::A) {
             page=3;offset=row=cheatTotal=cheatEnabled=0;armed=false;
@@ -224,7 +245,7 @@ struct LibraryTools {
             int d=k==Key::L?2:1;
             int next=(page+d)%3;
             if(next==1 && !gameSave() && !stateSave()) next=(next+d)%3;
-            if(file.empty()) return;
+            if(file.empty() || package) return;
             selectPage(next);return;
         }
         if(k==Key::UP || k==Key::DOWN) {
@@ -256,6 +277,7 @@ struct LibraryTools {
     }
     void tap(int x,int y,peel::Preferences& p) {
         if(busy() || x<22 || x>=618) return;
+        if(entry.open) { press(entry.tap(x,y),p);return; }
         if(cal.active) {
             if(y>=416 && y<472) {
                 if(x<203) press(Key::B,p);
@@ -269,8 +291,14 @@ struct LibraryTools {
             if(x<100) press(Key::L,p);
             if(x>=540) press(Key::R,p);
         } else if(y>=416 && y<472) {
+            if(cheatList()) {
+                if(x<155)press(Key::B,p);
+                else if(x>=163 && x<294)press(Key::X,p);
+                else if(x>=302 && x<456)press(Key::Y,p);
+                else if(x>=464)press(Key::A,p);
+                return;
+            }
             if(x<203) press(Key::B,p);
-            if(cheatList() && x>=210 && x<370) press(Key::Y,p);
             if(x>=375) press(Key::A,p);
         } else if(y>=88 && y<88+count()*62 && (y-88)%62<54) {
             int target=(y-88)/62;
