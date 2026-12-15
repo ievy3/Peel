@@ -416,7 +416,9 @@ def session_summary(text):
     status, guard = (int(exits[-1][0]), exits[-1][1] == "1") if exits else (None, False)
     if guard:
         end = "memory_guard"
-    elif "State restore interrupted, stopping core" in text:
+    elif status == 75 and "Quick save result=" in text:
+        end = "quick_save_failed"
+    elif "State restore interrupted, stopping core" in text or "Quick restore rejected" in text:
         end = "restore_failed"
     elif re.search(r"^\[peel\] FATAL:", text, re.M):
         end = "frontend_fatal"

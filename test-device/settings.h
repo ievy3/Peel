@@ -30,7 +30,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,29> options{{
+inline const array<Setting,30> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -44,8 +44,8 @@ inline const array<Setting,29> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"FPS, speed and optional CPU/GPU temperatures. F + Y toggles.","FPS, 속도, CPU·GPU 온도를 표시합니다. F + Y로 켜고 끕니다.","显示模拟帧率、速度和可选的 CPU/GPU 温度。F + Y 开关。","顯示模擬幀率、速度和可選的 CPU/GPU 溫度。F + Y 開關。"},
-     {off,on,Choice("temp","FPS + °C")}, 0},
+     {"Detailed adds RAM, frame times and wait hints. F + Y toggles.","상세는 메모리, 프레임 시간과 지연 단서도 표시합니다. F + Y로 켜고 끕니다.","详细模式显示温度、内存、帧耗时和等待提示。F + Y 开关。","詳細模式顯示溫度、記憶體、畫格耗時和等待提示。F + Y 開關。"},
+     {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
      {Choice("50","50%"),Choice("100","100%"),Choice("150","150%"),Choice("200","200%")},1},
@@ -97,6 +97,11 @@ inline const array<Setting,29> options{{
     {"peel_ff_limit",{"Fast-forward limit","빨리 감기 배속","快进上限","快轉上限"},
      {"F + R2 toggles fast-forward. Actual speed depends on the game.","F + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","F + R2 开关快进，实际速度取决于游戏。","F + R2 開關快轉，實際速度取決於遊戲。"},
      {Choice("1.5","1.5×"),Choice("2","2×"),Choice("3","3×"),Choice("4","4×"),{"unlimited",{"Unlimited","무제한","无限制","無限制"}}},1},
+    {"peel_r2_tilt",{"R2 tilt","R2 기울이기","R2 倾斜","R2 傾斜"},
+     {"Hold R2 and move the left stick to tilt. Release R2 to level. Replaces ZR. F + R2 still toggles fast-forward.",
+      "R2를 누른 채 왼쪽 스틱으로 기울이고, R2를 놓으면 수평으로 돌아옵니다. 켜면 ZR 대신 사용하며 F + R2 빨리 감기는 유지됩니다.",
+      "按住 R2 并移动左摇杆来倾斜，松开 R2 回正。开启后替代 ZR，F + R2 仍可快进。",
+      "按住 R2 並移動左搖桿來傾斜，放開 R2 回正。開啟後取代 ZR，F + R2 仍可快轉。"}, {off,on},0},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
      {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
       "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
@@ -147,7 +152,7 @@ struct SettingsLayout {
     }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
-inline constexpr int sections[]={0,5,11,18,22,29};
+inline constexpr int sections[]={0,5,11,18,23,30};
 inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+graphics::Shared::mods;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];

@@ -1,12 +1,12 @@
-# Peel 3DS v0.1.8 · Play Card
+# Peel 3DS v0.1.9 · Play Card
 
-Fixed mode uses the state-enabled r27 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the r26 Mesa driver.
+Fixed mode uses the state-enabled r28 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r28 Mesa driver](../r28/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
 ## On the handheld
 
-- In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. A starts the selected game normally.
+- In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. A starts the selected game or offers a Quick Resume preview when enabled.
 - The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
 - In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
 - Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
@@ -16,9 +16,50 @@ Both variants support [manual save states](../state/README.md) from the Pause ta
 
 ## Visual and audio feedback
 
-The library and pause menu draw a common set of small icons at native panel resolution. Tab and row indicators ease into place over 140 ms. Only narrow strips update while the indicators move. No animation timer runs during play. The original movement, selection and back tones are joined by two distinct short tones for successful saves and unavailable actions. The pause menu reuses the existing nonblocking PCM device. Both follow the system sounds preference.
+In 0.1.9 the library assigns a distinct icon to each of its 30 settings. The full-size pause menu uses the same symbols for matching settings across all six tabs. For example, a microphone marks microphone input, two arrows mark fast-forward, and a tilted rectangle with arrows marks R2 tilt. The renderer draws the outlines at panel resolution from 24-unit paths in `marks.h`. Tab indicators slide for 140 ms. Row markers follow the selection immediately. Only narrow strips update while the indicators move. No animation timer runs during play. The original movement, selection and back tones are joined by two distinct short tones for successful saves and unavailable actions. The pause menu reuses the existing nonblocking PCM device. Both follow the system sounds preference.
 
 **Y** toggles the summary and detailed figures in History and Advice. The A/B chart compares the medians of total held time on one scale. Speed differences are in percentage points. The resolution line compares the configured internal scales. Image quality still needs human review. Auto scale illustrates the saved range for the next launch, with the latest session shown separately below it.
+
+## Game keyboard in 0.1.9
+
+After retro_init the frontend registers a SWKBD handler with the two bundled r28 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
+
+On English and accented layouts, Shift or X capitalizes the next letter. Two presses within 350 ms lock uppercase until the next press. A temporary switch to symbols preserves the lock. Changing languages or opening a new input prompt clears it.
+
+The globe opens the same list as Y. Touch a row or use Up/Down and A. B dismisses the list. The launcher saves only a language code in `/data/peel/keyboard-language.cfg` across games. Temporary symbols and numeric prompts leave it unchanged. A missing or invalid code falls back to English.
+
+The adapter depends on the bundled C++ applet ABI. Recheck the header and run test-session-arm.sh against both cores when replacing them. The current interface does not supply password masking or initial text. Test fixtures use synthetic input and never need a game dump.
+
+The optional pinyin input uses a read-only mapping of runtime/pinyin.bin from the app root. Switching to a non-Chinese layout, confirming or canceling releases the mapping. This is a single-character dictionary with no personalization. Kana input uses local romaji rules. No text is sent online.
+
+The checked-in dictionary is built from [Unicode 17.0 Unihan](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) and filtered by the BananaOS Fusion Pixel font's supported characters. Preserve vendor/Unicode-License.txt when redistributing. For regeneration see build-pinyin.py, which requires Python and fontTools. The normal build uses the supplied binary. The Linux test suite samples the dictionary mapping in /proc/self/smaps separately from the fonts and panel buffers.
+
+## R2 tilt in 0.1.9
+
+Open **X → Controls → R2 tilt**. Use Y for the current game. The default is off, which leaves R2 mapped to ZR. Restart the game after changing this in the pause menu. Hold R2 and move the left stick to tilt. The calibrated stick uses the selected dead zone and up to 90 degrees of tilt. Release R2 to level the virtual console. Hold F first to use F + R2 for fast-forward.
+
+The frontend sends synthetic gravity and angular velocity to the bundled cores through the libretro sensor interface. No physical motion sensor is required. ZR is unavailable with this option enabled, and the left stick stops sending movement while R2 is down.
+
+## Session advice
+
+Press **F → Y** after at least a minute at fixed resolution. **X** in Advice switches between session advice and the manual A/B results. Pending 180-second samples still require review. The single-launch test uses a temporary profile, disables Quick Resume, and leaves in-game saves available. Quit normally and compare the same scene. Save only after checking image quality. Undo covers the last saved option and preserves unrelated changes and inherited settings.
+
+The following are conservative trial thresholds, not hardware ratings.
+
+- Require normal speed controls, matching launch settings and game context, CPU thread time, shader and GPU counters, and both displays. Do not promote interrupted or incomplete runs. The game thread CPU clock excludes time asleep. GPU wait is accumulated render wait time. Neither is a device-wide utilization reading.
+- At less than 97% emulation speed and GPU waits of at least 10% of the session, try the next lower resolution or disable SGSR at the minimum. For a busy main thread (at least 90%) and less than 5% GPU wait, test automatic frame skip if disabled. Shader waits at or above 1% call for repeating the scene with a warm cache.
+- With at least 99.5% speed, low wait and CPU time, and no holds, try one higher resolution. This is a quality experiment. It requires at least 99% speed after the change.
+- Both runs must last at least 60 seconds and their lengths must match within 20% of the original. For a speed change require at least two percentage points of improvement or 30% less held time from at least 100 ms/minute. Reject added held time on either display, a drop over 0.2 FPS on either display, speed loss over 0.5 percentage points or a peak gap increase over 2 ms. These are screening rules for a single trial. Scene equivalence and image quality depend on the player.
+
+## Performance data in 0.1.9
+
+Open **F → Y → START** or **X → Graphics → START** from the library. Browse with Left and Right. The two screens show averages, confidence, storage and actions. Confirm a recommendation twice with A. Only resolution, SGSR and auto frame skip can change. Undo restores the previous overrides or inherited defaults for fields still at the applied values.
+
+Clean fixed-scale sessions and one-off guided trials can update the local summary once on exit. Keep a normal speed for at least 60 seconds. State loads, fast-forward, incomplete display samples, manual trials and shader waits of at least 1% of the session exclude a run. Measurements from different scenes can differ. For a controlled check use the A/B test.
+
+The first four runs carry equal weight. Later runs carry 25% each when added. A candidate needs at least three consistent runs. Six runs with tighter speed and stall tolerances qualify for high confidence. With no current baseline, a candidate must average at least 97% speed. Otherwise it must improve speed, holds or resolution within the display and speed tolerances. Changes to the game, runtime file timestamps or active mod profile can hide older results.
+
+The local file `/data/peel/learning-v1.bin` uses 128-byte checksummed summaries and hashed profile and context identifiers. The limits are 32 combinations per game and 78,112 slots overall (9,998,336 bytes). Repeated settings update the same slot. When full, replacement considers age, performance and confidence. **A → X** clears one game's records or all records. Cleared internal slots can be reused without shrinking the file. A full reset truncates it. Saves, settings, session summaries and manual comparisons remain intact.
 
 ## History, comparison and advice
 
@@ -31,7 +72,7 @@ Open a game's card and press **X**. Switch pages with **L/R** or tap a tab.
 
 The comparison checks the game, frontend, core and bundled Mesa file metadata, relevant preferences and mod selection. This is a local comparison guard based on metadata. Record SHA-256 separately for release benchmarks. Keep the bundled launch scripts and runtime directory layout together.
 
-### Dual-screen details in 0.1.8
+### Dual-screen details in 0.1.9
 
 In History or Advice, press Y and switch pages with Left/Right or the arrows beside the footer hint. The second page compares the two most recent sessions or three-run medians. Each display counts intervals between distinct game buffers confirmed by KMS. A reused image can still be presented. Poll → top flip estimates the average time from reading a new button or touch press to the next eligible top display event. It excludes physical switch and LCD response time. Temperatures are sampled CPU and GPU peaks. A dash means there was no valid reading.
 
@@ -82,17 +123,17 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.1.7 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.1.9 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.8 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.8/Peel-3DS-v0.1.8-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r27 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.9 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r28 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.1.7 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.1.9 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.7
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.9
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
@@ -100,7 +141,7 @@ The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSa
 ## ARM64 session check
 
 With QEMU user mode and the AArch64 cross toolchain installed, run
-`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.7-source /path/to/extracted-app/runtime`.
+`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.9-source /path/to/extracted-app/runtime`.
 This tests the r26 render metrics ABI on both builds, their native Gateway readers and fast-forward queries
 against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
 The test loads inert example data in a temporary directory. It never executes those codes.

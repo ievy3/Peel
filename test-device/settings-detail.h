@@ -69,7 +69,7 @@ void graphicDiagram(int row,int mode) {
         if(row==peel::graphicsRow+2) {
             int step=mode==0?10:14-mode*2;
             grid(500-33/step*step,186-18/step*step,step,2*(33/step),2*(18/step),accent);
-        } else mark(0,483,169,33,mode?MARK_COMPARE:MARK_SCREENS,mode?accent:muted);
+        } else mark(0,483,169,33,mode?MARK_REUSE:MARK_BOTTOM,mode?accent:muted);
     } else if(row==peel::graphicsRow) {
         for(int i=0;i<3;++i) {
             int y=111+35*i;
@@ -94,7 +94,7 @@ void graphicDiagram(int row,int mode) {
         }
     } else if(row==4) {
         frame(432,113,135,92,dim);
-        if(mode)textAt(0,mode==2?"FPS   °C":"FPS",445,127,17,gold,110);
+        if(mode)textAt(0,mode==3?"FPS  °C  MB":mode==2?"FPS   °C":"FPS",445,127,17,gold,110);
     } else if(row==3 || row==7 || row==8) {
         for(int i=0;i<5;i++) {
             bool skip=(row==7?mode==2:mode!=0) && i%2;
@@ -102,7 +102,7 @@ void graphicDiagram(int row,int mode) {
             if(!skip)box(0,438+i*28,150,9,16,2,row==7 && mode==1 && i%2?gold:accent);
         }
     } else {
-        mark(0,462,122,75,row==peel::graphicsRow+4?MARK_GRAPH:MARK_CHIP,mode?gold:muted);
+        mark(0,462,122,75,peel_setting_marks[row],mode?gold:muted);
     }
 }
 const char* graphicsGoal(int row,peel::Language lang) {

@@ -13,10 +13,10 @@
 
 <p align="center">A standalone, dual-screen Nintendo 3DS emulator with a core and graphics driver tuned for the RG DS Plus.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.8"><strong>v0.1.8 · Pre-release</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.9"><strong>v0.1.9 · Pre-release</strong></a> · BananaOS 0.7.0</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.8/Peel-3DS-v0.1.8-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 32.9 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="THIRD_PARTY.md">Credits and sources</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 33.0 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="THIRD_PARTY.md">Credits and sources</a>
 </p>
 
 <p align="center">
@@ -29,12 +29,14 @@
 
 <p align="center"><sub>Peel 3DS v0.1.8 · Game library (left) and Quick settings (right). The eight fictional games use AI-generated icons. No games are included.</sub></p>
 
-## New in v0.1.8
+## New in v0.1.9
 
-- **See what a setting does.** The top screen illustrates 17 options, including screen fit, frame skipping and bottom-screen resolution. Manage cards show whether they affect the selected game, the card or the device.
-- **Preview mods before applying them.** Open **X → Manage → Y**. Browse with the D-pad, then press **A** to apply or **B** to cancel. Named profiles now read and check their own `exheader.bin`.
-- **3DS language at startup.** System shows the language and region for the next launch. The core now sets the language before the first request, including with a fixed region.
-- **Play Card** records both screens. Open History or Advice and press **Y** for details. Compare can now test half-scale targets and withhold a recommendation when the measurements are incomplete.
+- **Type in games.** Use the touchscreen or D-pad when a game asks for the 3DS keyboard. Press **Y** for languages and double-tap **Shift** or press **X** twice for Caps Lock.
+- **Tilt with the left stick.** Enable **R2 tilt** in Controls, hold **R2** and move the stick. Release R2 to level the system. Tilt is off by default.
+- **Resume on your terms.** Open **F → Down** for Game tools. Enable Quick Resume per game to save on quit without using a manual slot. On the next launch, resume or start normally.
+- **Compare your own settings.** In Advice, press **START** to compare up to 32 combinations per game. History stays on your device and uses up to 10 MB in total.
+- **Fewer shader stalls.** Both r28 cores write cache files in the background. The bundled Mesa driver reuses more shaders. You can keep your existing caches.
+- **One rollback copy.** After a successful in-app update, Peel keeps the previous installation and clears the older backup.
 
 <details>
 <summary>View the Manage menu</summary>
@@ -52,7 +54,7 @@
 
 Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmware](https://github.com/ievy3/PeeledOS) has ended. This ZIP installs the standalone app on BananaOS 0.7.0.
 
-- **Updating from v0.1.4–v0.1.7?** Enable pre-releases and check for updates. On older versions, install the ZIP manually.
+- **Updating from v0.1.4–v0.1.8?** Enable pre-releases and check for updates. On older versions, install the ZIP manually.
 - **[In-app updates](docs/guide.md#in-app-updates)** · From the library, press **X → R twice → START**. When a newer version is available, select **Download and install** and press **A** twice.
 - **[Restore a previous version](docs/guide.md#restore-a-previous-version)** · After an in-app update, select the backup in the same menu to switch back. A manual ZIP installation creates no backup.
 - **Save states** · Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
@@ -62,13 +64,13 @@ Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmw
 - **Auto scale** is experimental and off by default. At 1×, press **F → Select** in the library to enable it for a game. The library and pause menu share visual cues and five sounds.
 - **Defaults** are accurate multiplication off, mods off and a 2 GB driver cache limit. Existing choices take priority.
 
-[Graphics and mod profiles](docs/guide.md#graphics-and-mod-profiles) · [Runtime source bundle](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.8/Peel-3DS-v0.1.8-source.tar.gz)
+[Graphics and mod profiles](docs/guide.md#graphics-and-mod-profiles) · [Runtime source bundle](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-source.tar.gz)
 
 ## What makes Peel different?
 
 - **Dual-screen library.** Browse games on the top screen. Use the touchscreen to launch a game or mark a favorite.
 - **Per-game settings.** Set the resolution, top-screen fit and upscaling for each title.
-- **RG DS Plus optimizations.** The Peel r27 core and patched Mesa driver reuse shaders and reduce CPU–GPU copies on the Mali-G52. Only Peel loads the bundled driver.
+- **RG DS Plus optimizations.** The Peel r28 core and patched Mesa driver reuse shaders and reduce CPU–GPU copies on the Mali-G52. Only Peel loads the bundled driver.
 - **Frame skipping.** Automatic frame skipping can help a slow game keep up.
 
 [Core and driver changes · r1–r20 history and measurements](docs/r20.md)
@@ -77,7 +79,7 @@ Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmw
 
 On **RG DS Plus**, testing covered menus and short game sessions. **RG DS** support is experimental. Only the 640×480 layout has been checked in software.
 
-1. Download the [v0.1.8 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.8/Peel-3DS-v0.1.8-BananaOS-aarch64.zip). Replace the previous app files when upgrading from an earlier version.
+1. Download the [v0.1.9 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-BananaOS-aarch64.zip). Replace the previous app files when upgrading from an earlier version.
 2. Power off the handheld and remove the first SD card. Back up `peel/` and `3ds-dev/` if present.
 3. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, keeping other apps. Check for `store/tiles/Peel 3DS.sh`.
 4. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP contains no commercial games or console keys.
@@ -89,7 +91,7 @@ On **RG DS Plus**, testing covered menus and short game sessions. **RG DS** supp
 <summary>Verify the installation ZIP · SHA-256</summary>
 
 ```text
-387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b
+9d333780fe1d9a0db4a6148217493bdc8e70908d4c73c6d5c7581c02378c4da6
 ```
 
 </details>

@@ -8,6 +8,23 @@ static void card_center(double x,double y,double size,int bold,uint32_t ink,cons
     pm_text(x-pm_textw(size,bold,text)/(2*pm_X),y,size,bold,ink,text);
 }
 
+// The action menu has its own order. Shared settings use the very same
+// index conversion as card_get and card_change, including Auto scale.
+static inline int card_mark(int page,int row) {
+    static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SUN,MARK_FIT,
+        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_QUIT};
+    if(row<0 || page<0 || page>=PAGE_COUNT)return -1;
+    if(page==PAGE_PAUSE)return row<9 ? actions[row] : -1;
+    if(page==PAGE_GRAPHICS) {
+        int start=CONTROL_TILT+2;
+        int count=(int)(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks))-start;
+        return row<count ? peel_setting_marks[start+row] : row==count ? MARK_BACK : -1;
+    }
+    if(row>=card_count(page))return -1;
+    int option=card_option_index(card_first(page)+row);
+    return option<0 ? MARK_AUTO : peel_setting_marks[option];
+}
+
 static void pm_draw_bottom(const struct pm_view* v,int ph) {
     pm_oy=ph;
     const int l=v->lang;
@@ -33,12 +50,16 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_box(PM_ROW_X,y,PM_ROW_W,h,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
         uint32_t ink=on?(pm_light?0xffffff:0x1B1410):PM_INK, dim=pm_light?(on?0xffebd6:PM_DIM):(on?0x392A18:0xCEC9C2);
         y+=(h-44)/2;
-        if (v->page==1) {
-            static const int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,MARK_SLIDERS};
-            peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
-                      pm_u(21),symbols[i],on?ink:(pm_light?PM_DIM:0xc6c4ce));
-        }
-        pm_text(v->page==1?69:38,y+12,18,on,ink,v->label[i]);
+        peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
+                  pm_u(21),card_mark(v->page,i),on?ink:(pm_light?PM_DIM:0xc6c4ce));
+        // Keep the scope, time and arrows clear even with longer translations.
+        int width=v->page==PAGE_GRAPHICS && i<v->n-1 ? 228 :
+                  v->page==PAGE_PAUSE && !i ? 179 : v->stepper[i] ? 319 : 525;
+        char label[256];
+        snprintf(label,sizeof label,"%.248s",v->label[i]?v->label[i]:"");
+        int font=pm_textw(18,on,label)>pm_u(width)?16:18;
+        pm_fit(label,font,on,width);
+        pm_text(69,y+(font==16?13:12),font,on,ink,label);
         if (v->stepper[i]) {
             char value[96];
             snprintf(value,sizeof value,"%s",v->value[i]);

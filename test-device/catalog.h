@@ -3,8 +3,10 @@
 #include "updates.h"
 #include "state/slots.h"
 #include "library-tools.h"
+#include "session-tools.h"
 #include "install-index.h"
 #include "play-card/controls.h"
+#include "play-card/learning-panel.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 struct Catalog {
@@ -257,7 +259,21 @@ struct Catalog {
             tools.open=false;editing=true;fromCal=false;
         } else if(fromCal && !tools.open) {editing=true;fromCal=false;}
     }
+    peel::learning::Panel learning;
+    void showLearning() {
+        learning.start(prefs,empty() || package()?fs::path{}:games[index()].file);
+    }
+    void learningInput(Key k,int x=-1,int y=-1) {
+        if(x<0)learning.key(prefs,k);else learning.tap(prefs,x,y);
+        if(!learning.open && lab.open) {
+            lab.start(prefs,games[index()].file);
+            lab.go(2,prefs);
+        }
+    }
+    #include "session-actions.h"
     void key(Key k) {
+        if(learning.open){learningInput(k);return;}
+        if(session.page){sessionKey(k);return;}
         if (updates.reading()) {notesKeyPress(k);return;}
         if (credits) {
             if (k==Key::B || k==Key::SELECT || k==Key::MENU) credits=false;
@@ -280,7 +296,9 @@ struct Catalog {
         if (updates.open) { updates.key(k); return; }
         if (launch || back) return;
         if (cardOpen) {
-            if (lab.open) { lab.key(prefs,k); return; }
+            if(lab.open && lab.page==2 && !lab.confirm && k==Key::START){showLearning();return;}
+            if (lab.open) { lab.key(prefs,k); launch=!lab.trialChange.empty(); return; }
+            if(k==Key::DOWN && !empty() && !package()){session.show(SessionTools::Desk);return;}
             if (k==Key::X || k==Key::Y || k==Key::SELECT) {
                 lab.start(prefs,games[index()].file);
                 lab.go(k==Key::Y?2:k==Key::SELECT?3:0,prefs);
@@ -288,7 +306,7 @@ struct Catalog {
             }
             const int n=int(visible.size());
             if (k==Key::B || k==Key::MENU) cardOpen=false;
-            else if (k==Key::A || k==Key::START) launch=true;
+            else if (k==Key::A || k==Key::START) askLaunch();
             else if (k==Key::L || k==Key::LEFT) select((cursor+n-1)%n);
             else if (k==Key::R || k==Key::RIGHT) select((cursor+1)%n);
             return;
@@ -330,7 +348,8 @@ struct Catalog {
             if (prefs.section()==2 && k==Key::SELECT) {credits=true;return;}
             switch (k) {
                 case Key::START:
-                    if (prefs.section()==2) updates.show();
+                    if (prefs.section()==1) showLearning();
+                    else if (prefs.section()==2) updates.show();
                     else if (prefs.section()==3) manage();
                     else if (!empty() && prefs.section()==0 && package()) manage();
                     else if (!empty() && prefs.section()==0) {
@@ -373,7 +392,7 @@ struct Catalog {
             case Key::Y: favorite(); break;
             case Key::A: case Key::START:
                 if (empty() && tab!=0) filter(0);
-                else launch=true;
+                else askLaunch();
                 break;
             case Key::B:
                 if (!query.empty()) { query.clear(); filter(tab); }
@@ -386,6 +405,8 @@ struct Catalog {
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
+        if(learning.open){learningInput(Key::A,x,y);return;}
+        if(session.page){sessionTap(x,y);return;}
         if (updates.reading()) {
             auto& notes=updates.notesPage==Updates::Installed?updates.localNotes:updates.remoteNotes;
             if (y>=415 && y<466 && x>=22 && x<618) {
@@ -413,7 +434,10 @@ struct Catalog {
         if (updates.open) { updates.tap(x,y); return; }
         if (launch || back) return;
         if (cardOpen) {
-            if (lab.open) { lab.tap(prefs,x,y); return; }
+            if(lab.open && lab.page==2 && !lab.confirm && !lab.details && !lab.saved && !lab.error &&
+               x>=340 && x<620 && y>=365 && y<415){showLearning();return;}
+            if (lab.open) { lab.tap(prefs,x,y); launch=!lab.trialChange.empty(); return; }
+            if(y>=12 && y<64 && x>=325 && x<504){key(Key::DOWN);return;}
             if(y>=12 && y<64 && x>=184 && x<319) {manage();return;}
             if (y>=330 && y<379 && x>=22 && x<618) {
                 if (x<218) key(Key::X);

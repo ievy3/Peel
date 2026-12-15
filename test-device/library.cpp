@@ -27,6 +27,7 @@ using banana::InputEvent;
 #include "sound.h"
 #include "play-card/help-wrap.h"
 #include "install-index.h"
+#include "update-backup.h"
 
 struct Item {
     fs::path file;
@@ -164,14 +165,26 @@ struct Feedback {
     bool reading; int noteIndex;
     bool editing, searching, local, favorite, card;
     string query, value;
+    int dialog,dialogRow;
+    bool learningOpen,learningArmed;
+    int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
           hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
-          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
+          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),dialog(m.session.page),dialogRow(m.session.row),
+          learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
+        if(learningOpen) {
+            if(m.learning.notice)return m.learning.notice>0?Cue::Saved:Cue::Unavailable;
+            if(learningArmed!=m.learning.confirm)return learningArmed?Cue::Back:Cue::Select;
+            return learningIndex!=m.learning.row*32+m.learning.selected?Cue::Move:Cue::Silent;
+        }
+        if(dialog!=m.session.page)return m.session.page?Cue::Select:Cue::Back;
+        if(dialog)return dialogRow!=m.session.row?Cue::Move:m.session.notice<0?Cue::Unavailable:Cue::Select;
         if(modList!=m.mods.active) {
             if(!modList)return Cue::Select;
             return modChoice==m.prefs.shared.profile?Cue::Back:Cue::Saved;
@@ -218,6 +231,19 @@ static Launch choose(int argc, char** argv) {
     Item probe{fs::absolute("probe.3dsx"), words.test, words.bundled};
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
+    if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
+       model.keys[model.index()]==argv[3] && getenv("PEEL_FAILURE")) {
+        model.session.reason=atoi(getenv("PEEL_FAILURE"));
+        model.session.show(SessionTools::Recovery,model.session.reason==73?0:1);
+    }
+    if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
+       model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
+        model.cardOpen=true;
+        model.lab.start(model.prefs,items[model.index()].file);
+        model.lab.go(2,model.prefs);
+        if(!model.lab.guided(model.prefs))model.lab.flipAdvice=true;
+    }
+    unsetenv("PEEL_SHOW_ADVICE");unsetenv("PEEL_FAILURE");
     model.welcome=argc==1 && !model.history.count("welcome.015");
     const bool updated=argc==2 && string(argv[1])=="--updated";
     if (argc==1 || updated) model.showNewVersion();
@@ -235,7 +261,7 @@ static Launch choose(int argc, char** argv) {
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
     open();
     int downX=-1, downY=-1;
-    bool redraw=true, acknowledge=updated;
+    bool redraw=true, firstFrame=true;
     time_t minute=0;
     while (!model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         int fds[32];
@@ -276,9 +302,9 @@ static Launch choose(int argc, char** argv) {
             banana::Damage full{0,0,view.w,view.h};
             banana::Damage damage[] = {full,full};
             if (!display.present(screens, damage)) throw std::runtime_error("Display update failed");
-            if (acknowledge) {
-                unlink("/data/peel/updates/pending");
-                acknowledge=false;
+            if (firstFrame) {
+                if (updated || argc==1) peel::finishUpdate("/data/peel/updates",updated);
+                firstFrame=false;
             }
             redraw = false;
         }
@@ -372,11 +398,29 @@ static Launch choose(int argc, char** argv) {
     if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
     if (setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
-    unsetenv("PEEL_LAB_CONTEXT");
+    unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");
+    unsetenv("PEEL_RETRY");unsetenv("PEEL_MOD_DIR");
+    unsetenv("PEEL_ADVICE");unsetenv("PEEL_ADVICE_ORIGINAL");
+    if(!model.lab.trialChange.empty()) {
+        if(setenv("PEEL_RETRY","advice",1) || setenv("PEEL_ADVICE",model.lab.trialChange.c_str(),1))
+            throw std::runtime_error("Cannot prepare performance test");
+    } else if(model.session.retry) {
+        setenv("PEEL_RETRY",model.session.retry==1?"mods":"safe",1);
+        if(!model.prefs.shared.root.empty())
+            setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
+    } else {
+        if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
+        if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
+    }
+    unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
     try {
         model.prefs.prepare(chosen.file);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
-        if (!ctx.empty()) setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
+        if (!model.session.retry && !ctx.empty()) {
+            setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
+            auto learning=peel::lab::context(model.prefs,chosen.file,true);
+            if(!learning.empty())setenv("PEEL_LEARN_CONTEXT",learning.c_str(),1);
+        }
     } catch (...) { /* Optional display tests must not prevent launching a title. */ }
     unsetenv("PEEL_RESUME_SLOT");
     if (model.resume>=0 && setenv("PEEL_RESUME_SLOT",std::to_string(model.resume+1).c_str(),1))

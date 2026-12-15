@@ -31,12 +31,17 @@ static inline void card_pause(struct play_clock* c,double now) {
     if (c->running && now>c->start) c->elapsed+=now-c->start;
     c->running=0;
 }
-enum { QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20 };
+enum { QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_TILT=21 };
 enum { PAGE_PAUSE, PAGE_QUICK, PAGE_VIDEO, PAGE_SYSTEM, PAGE_INPUT, PAGE_GRAPHICS, PAGE_COUNT };
 // The running game has Auto scale on Quick and omits app-wide Interface language.
 static inline int card_first(int page) {
-    static const int first[]={0,0,6,12,17,21};
+    static const int first[]={0,0,6,12,17,CONTROL_TILT+1};
     return first[page];
+}
+// Quick has one extra row. System leaves out interface language and theme.
+static inline int card_option_index(int key) {
+    return key<QUICK_SCALE ? key : key==QUICK_SCALE ? -1 :
+           key<card_first(PAGE_SYSTEM) ? key-1 : key+1;
 }
 static inline int card_count(int page) { return card_first(page+1)-card_first(page); }
 struct card_text {

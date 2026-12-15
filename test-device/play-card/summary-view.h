@@ -8,7 +8,7 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     const auto last=number(m.lab.data,"run.scale");
     textAt(0,m.games[m.index()].title,24,17,21,paper,376);
     box(0,414,11,203,39,12,0x163831);
-    mark(0,432,20,20,MARK_SCREENS,mint);
+    mark(0,432,20,20,MARK_AUTO,mint);
     textAt(0,tr(modeTitles[effective]),456,18,17,mint,151,1);
     box(0,22,64,596,269,20,tile);
     // Hinge and two LCDs in their native aspect ratios.
@@ -28,7 +28,7 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
         int index=i?peel::graphicsRow+2:0;
         string fixed=peel::options[index].choices[m.prefs.index(index,!i)].title.get(words.lang);
         if (effective && !variable) fixed="1×";
-        mark(0,132,y+30,33,i?MARK_SCREENS:MARK_CUBE,color);
+        mark(0,132,y+30,33,i?MARK_BOTTOM:MARK_RESOLUTION,color);
         textAt(0,i?tr({"Bottom","하단 화면","下屏","下螢幕"}):tr({"Top 3D","상단 3D","上屏 3D","上螢幕 3D"}),282,y,16,muted,270);
         textAt(0,variable?"1×  ↔  0.75×":fixed,280,y+22,27,color,320);
         if (!variable) {
@@ -117,7 +117,7 @@ void performanceSummary(const Labels& words,const Catalog& m) {
     for (int i=0;i<2;++i) {
         int x=22+304*i;
         box(0,x,260,292,103,15,tile);
-        mark(0,x+17,277,22,i?MARK_SCREENS:MARK_SPEED,i?gold:mint);
+        mark(0,x+17,277,22,i?MARK_FPS:MARK_SPEED,i?gold:mint);
         string title=i?tr({"Display FPS","표시 FPS","显示帧率","顯示幀率"}):
                        tr({"Emulation speed","게임 속도","模拟速度","模擬速度"});
         textAt(0,(advice?"B   ":"")+title,x+49,275,17,muted,231);

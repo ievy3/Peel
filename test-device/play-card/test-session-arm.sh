@@ -7,7 +7,8 @@ runtime=$(realpath "${2:?extracted runtime directory}")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-mkdir front
+mkdir front runtime
+cp "$runtime/pinyin.bin" runtime/
 cp -R "$src/front/." front
 patch -s -d front -p1 < "$td/play-card/front.patch"
 python3 -IB - "$td" <<'PY'
@@ -30,6 +31,22 @@ cat > session.c <<'C'
 #include "front/peel.c"
 #undef main
 #include <assert.h>
+void check_motion(bool (*sensors)(struct retro_sensor_interface*)) {
+    struct retro_sensor_interface api={0};
+    assert(!sensors(&api));
+    tilt_init(true,15);
+    assert(sensors(&api));
+    assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60));
+    assert(api.set_sensor_state(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
+    tilt_poll(true,false,32767,0,1);
+    assert(api.get_sensor_input(0,RETRO_SENSOR_GYROSCOPE_Z)>0);
+    for(int i=1;i<20;++i)tilt_poll(true,false,32767,0,1+i/60.);
+    assert(api.get_sensor_input(0,RETRO_SENSOR_ACCELEROMETER_X)<-.99f);
+    assert(api.get_sensor_input(0,RETRO_SENSOR_GYROSCOPE_Z)==0);
+    for(int i=20;i<40;++i)tilt_poll(false,false,0,0,1+i/60.);
+    assert(api.get_sensor_input(0,RETRO_SENSOR_ACCELEROMETER_Y)==-1);
+    puts("PASS ARM64 sensor interface, gravity, angular rate and return to level");
+}
 void run_session(void (*init)(retro_environment_t), bool (*active)(void)) {
     logf_=stderr;
     init(env_cb);
@@ -63,6 +80,7 @@ cat > test.cpp <<'CPP'
 #include <libretro.h>
 #include "peel_api.h"
 #include "core/cheats/gateway_cheat.h"
+extern "C" void check_motion(bool (*)(retro_sensor_interface*));
 extern "C" void run_session(void (*)(retro_environment_t), bool (*)());
 int main(int argc,char** argv) {
     assert(argc==2);
@@ -83,6 +101,10 @@ int main(int argc,char** argv) {
     assert(render(&metrics)==0 && metrics.size==sizeof metrics && metrics.version==1);
     puts("PASS r26 Play Card render metrics, 32-byte prefix and full counters");
     run_session(install,ff);
+    auto sensors=reinterpret_cast<bool(*)(retro_sensor_interface*)>(
+        dlsym(core,"_ZN8LibRetro18GetSensorInterfaceEP22retro_sensor_interface"));
+    assert(sensors);
+    check_motion(sensors);
     // r24u's exported C++ ABI. Never run the dummy codes.
     auto read=reinterpret_cast<decltype(&Cheats::GatewayCheat::LoadFile)>(
         dlsym(core,"_ZN6Cheats12GatewayCheat8LoadFileERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"));
@@ -97,7 +119,9 @@ flags=(-O1 -ffunction-sections -fdata-sections -I"$src/core/externals/libretro-c
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$td/play-card" -I"$src/zest" -isystem "$src/mesa/include" \
     -isystem /usr/include -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -c session.c
 aarch64-linux-gnu-g++ "${flags[@]}" -std=c++20 -I"$td/r26" -I"$src/core/src" test.cpp session.o -Wl,--gc-sections -ldl -o check
+aarch64-linux-gnu-g++ -std=c++20 -O1 -I"$src/core/src" -I"$src/core/externals/fmt/include" "$td/play-card/test-keyboard.cpp" -ldl -o keyboard-check
 for f in azahar_libretro.so azahar_dynamic_libretro.so; do
     echo "Checking $f"
+    qemu-aarch64 -L /usr/aarch64-linux-gnu ./keyboard-check "$runtime/$f"
     qemu-aarch64 -L /usr/aarch64-linux-gnu ./check "$runtime/$f"
 done

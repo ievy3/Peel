@@ -88,12 +88,12 @@ static inline int slot_picture_write(const struct slot_info *s,struct slot_pictu
     return 1;
 }
 
-// One recovery point per ROM and scale mode, never a Continue or Save target.
-static inline int slot_undo_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
+// Dedicated state streams per ROM and scale mode, outside the manual slot list.
+static inline int slot_extra_info(struct slot_info *out,const struct slot_set *slots,unsigned mode,int quick) {
     memset(out,0,sizeof *out);
     const char *key=strrchr(slots->item[0].path,'/');
     if (!key || !key[1] || mode>2) return 0;
-    int n=snprintf(out->dir,sizeof out->dir,"%s/undo-%u",PEEL_SLOT_ROOT,mode);
+    int n=snprintf(out->dir,sizeof out->dir,quick?"%s/quick-%u":"%s/undo-%u",PEEL_SLOT_ROOT,mode);
     if (n<0 || (size_t)n>=sizeof out->dir) return 0;
     n=snprintf(out->path,sizeof out->path,"%s%s",out->dir,key);
     if (n<0 || (size_t)n>=sizeof out->path) return 0;
@@ -108,6 +108,13 @@ static inline int slot_undo_info(struct slot_info *out,const struct slot_set *sl
     return 1;
 }
 
+static inline int slot_undo_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
+    return slot_extra_info(out,slots,mode,0);
+}
+// Quick Resume is independent of all five manual slots and the undo stream.
+static inline int slot_quick_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
+    return slot_extra_info(out,slots,mode,1);
+}
 enum { SLOT_BACKUP_FAILED=8 };
 typedef int (*slot_io)(const char*,const char*,int);
 static inline int slot_protected_load(slot_io io,const char *rom,const struct slot_info *target,

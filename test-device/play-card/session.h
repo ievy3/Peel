@@ -79,7 +79,7 @@ static struct overlay_temps overlay_temperatures(struct thermal_reader *reader, 
 }
 
 // Three FPS digits, space, three speed digits, percent, then two " CPU 150°C" groups.
-enum { OVERLAY_CAPACITY=8+2*10 };
+enum { OVERLAY_CAPACITY=48 };
 struct overlay_text {
     uint16_t glyph[OVERLAY_CAPACITY];
     int count, cpu_at, gpu_at;
@@ -108,4 +108,36 @@ static struct overlay_text overlay_glyphs(int v,int pct,struct overlay_temps tem
     }
     text.count=n;
     return text;
+}
+
+// The graph is sampled only for Detailed. Each column is one retro_run.
+struct hud_stats {
+    int ms[16],head,peak,last_peak,ram;
+    double start,cpu;
+    uint64_t blocked,wait;
+    uint16_t hint;
+};
+static struct hud_stats hud;
+static inline uint16_t hud_hint(int cooling,uint64_t blocked,uint64_t wait,double cpu) {
+    if(cooling)return 072222; // T: active frequency cooling
+    if(blocked>=16000 && blocked>=wait)return 074717; // S: shader wait
+    if(wait>=16000)return 034557; // G: render wait
+    return cpu>=0.9?074447:0; // C: main thread busy
+}
+static inline void hud_detail(struct overlay_text* text,const struct hud_stats* h) {
+    static const uint16_t dg[]={075557,022222,071747,071717,055711,074717,074757,071111,075757,075717};
+    int n=text->count;
+    if(n>OVERLAY_CAPACITY-14)return;
+    uint16_t *g=text->glyph;
+    for(int i=0;i<2;i++) {
+        int v=i?h->last_peak:h->ram;
+        v=v<0?0:v>999?999:v;
+        g[n++]=0;
+        if(v>=100)g[n++]=dg[v/100];
+        if(v>=10)g[n++]=dg[v/10%10];
+        g[n++]=dg[v%10];g[n++]=057755;
+        if(i)g[n++]=074717;
+    }
+    g[n++]=0;g[n++]=h->hint;
+    text->count=n;
 }

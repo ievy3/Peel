@@ -63,7 +63,7 @@ void software(const Labels& words,const Updates& u) {
         textAt(0,tag.empty()?"—":tag,335,267,25,accent,265,1);
     }
     label(0,note,0,407,17,paper,606,true);
-    mark(1,24,24,22,MARK_CUBE,gold);
+    mark(1,24,24,22,MARK_UPDATE,gold);
     textAt(1,title,58,21,21,paper,400);
     textAt(1,"GitHub",455,24,16,muted,155,2);
     const char* on=tr({"On","켬","开","開"});
@@ -74,7 +74,9 @@ void software(const Labels& words,const Updates& u) {
         bool active=i==u.row, disabled=(i==3 && !available)||(i==4 && u.previous.empty());
         int y=72+i*65;
         box(1,22,y,596,56,13,active?gold:0x272831);
-        textAt(1,choices[i],42,y+16,19,active?ink:disabled?muted:paper,382);
+        static constexpr int actions[]={MARK_FIND,MARK_POWER,MARK_PREVIEW,MARK_DOWNLOAD,MARK_UNDO};
+        mark(1,39,y+17,22,actions[i],active?ink:disabled?muted:gold);
+        textAt(1,choices[i],72,y+16,19,active?ink:disabled?muted:paper,343);
         string value=i==0?"GitHub":i==1?(u.startup?on:off):i==2?(u.previews?on:off):
                      disabled?"—":i==3?size:u.previous;
         textAt(1,value,422,y+17,17,active?ink:disabled?muted:gold,172,2);
@@ -105,7 +107,7 @@ void whatsNew(const Labels& words,const Updates& u) {
         return tr({"Change","변경","调整","變更"});
     };
     auto icon=[](const string& kind) {
-        return kind=="new"?MARK_SPARK:kind=="fix"?MARK_CHECK:kind=="ui"?MARK_SCREENS:MARK_SLIDERS;
+        return kind=="new"?MARK_SPARK:kind=="fix"?MARK_CHECK:kind=="ui"?MARK_LAYOUT:MARK_SLIDERS;
     };
     auto tint=[&](const string& kind) {
         if (light) return kind=="new"?0x00654fu:kind=="fix"?0x00659au:kind=="ui"?muted:gold;
@@ -113,7 +115,7 @@ void whatsNew(const Labels& words,const Updates& u) {
     };
     header(0);
     box(0,22,84,596,303,20,0x202126);
-    mark(1,24,25,23,MARK_SPARK,gold);
+    mark(1,24,25,23,MARK_NOTES,gold);
     textAt(1,preview?tr({"Update preview","업데이트 미리보기","更新预览","更新預覽"}):
         tr({"What's new","업데이트 노트","更新说明","更新說明"}),60,19,23,paper,340);
     textAt(1,preview?u.latest:u.current,403,24,17,gold,207,2);

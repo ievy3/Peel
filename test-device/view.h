@@ -204,6 +204,7 @@ struct View {
         using peel::Text;
         auto tr = [&](Text t) { return t.get(words.lang); };
         for (auto& p : panels) std::fill(p.begin(), p.end(), ui(ink));
+        if(model && model->learning.open){learningView(words,*model);return;}
         if(model && model->mods.active){motion={};tabSlide={};profileList(words,*model);return;}
         if(model && model->hub){motion={};nextTick=0;hubView(words,*model);return;}
         bool calibration=model && model->calFocus && prefs.section()==3;
@@ -290,15 +291,11 @@ struct View {
         int shift=group==3;
         if(shift) {
             box(1,22,S::list,596,pitch-S::rowGap,12,calibration?gold:0x222328);
-            mark(1,38,S::list+17,22,MARK_PIN,calibration?ink:muted);
-            textAt(1,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),71,S::list+14,19,calibration?ink:paper,450);
-            arrow(580,S::list+19,16,true,calibration?ink:gold);
+            mark(1,38,S::list+(pitch-7-22)/2,22,MARK_CALIBRATE,calibration?ink:muted);
+            textAt(1,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),71,S::list+(pitch-7-28)/2,19,calibration?ink:paper,450);
+            arrow(580,S::list+(pitch-7-16)/2,16,true,calibration?ink:gold);
         }
-        static constexpr int symbols[]={MARK_CUBE,MARK_SCREENS,MARK_SPARK,MARK_SPEED,MARK_TIME,
-          MARK_SLIDERS,MARK_EYE,MARK_SPEED,MARK_CLOCK,MARK_CUBE,MARK_LIST,
-          MARK_LIST,MARK_EYE,MARK_LIST,MARK_PIN,MARK_SCREENS,MARK_SPEED,MARK_CHECK,
-          MARK_PIN,MARK_SLIDERS,MARK_PLAY,MARK_SPEED,MARK_CHIP,MARK_LAYERS,MARK_SCREENS,MARK_COMPARE,MARK_GRAPH,MARK_CUBE,MARK_FOLDER};
-        static_assert(sizeof(symbols)/sizeof(*symbols)==peel::sections[5]);
+        static_assert(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks)==peel::sections[5]);
         auto row = rnds::paintMask(px(596), px(pitch-S::rowGap), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
@@ -307,7 +304,7 @@ struct View {
                 (i<peel::graphicsRow || i==peel::halfRow) && prefs.game.count(o.key));
             int top=S::list+(i-first+shift)*pitch, y=top-(60-pitch)/2;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
-            mark(1,38,y+15,21,symbols[i],active?ink:muted);
+            mark(1,38,y+15,21,peel_setting_marks[i],active?ink:muted);
             label(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, y+12, 18, active ? ink : paper, 280);
             auto title = prefs.value(i,words.lang);
             if (i==peel::modRow && prefs.shared.root.empty()) {
@@ -319,7 +316,8 @@ struct View {
             textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
         }
         cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
-        if (group==2) {
+        if(group==1)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
+        else if (group==2) {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Updates","업데이트","更新","更新"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Credits","크레딧","致谢","致謝"}));
         }
@@ -456,6 +454,8 @@ struct View {
     #include "cheat-entry-view.h"
     #include "tools-view.h"
     #include "play-card/start-view.h"
+    #include "session-view.h"
+    #include "play-card/learning-view.h"
 
 #include "install-view.h"
     void render(const Labels& words, const Item& probe, const Catalog& m) {
@@ -469,6 +469,8 @@ struct View {
         tabSlide={};
         if (!m.lab.open || !m.cardOpen || m.empty()) motion={};
         if (m.tools.open) { toolsView(words,m); return; }
+        if(m.learning.open){learningView(words,m);return;}
+        if(m.session.page){sessionView(words,m);return;}
         if (m.welcome || m.resume>=0) { startView(words,m); return; }
         if (m.cardOpen && !m.empty()) { playCard(words,m); return; }
         if(!m.searching) {

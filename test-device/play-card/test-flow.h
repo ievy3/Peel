@@ -116,6 +116,47 @@ static int make_panel(int w,int h) {
 #include "menu-loop.inc"
 #undef menu_run
 
+static int key_step,key_restore,key_cancel_case;
+static void simulated_keyboard_press(void) {
+    switch(key_step++) {
+    case 0: pad_hit=8; t_tap=1; return; // stale START and touch when first visible
+    case 1:
+        assert(keyboard_display(0)->used==4);
+        if(key_cancel_case){pad_hit=4;return;}
+        t_x=45;t_y=175;t_tap=1;return;
+    case 2:
+        assert(!strcmp(keyboard_display(0)->tail,"Peelq"));
+        t_x=460;t_y=411;t_tap=1;t_down=1;return;
+    default:assert(0);
+    }
+}
+#undef input_poll
+#undef commit_game
+#define input_poll() simulated_keyboard_press()
+#define commit_game(b) do {assert((b)==0);key_restore++;} while(0)
+#define keyboard_run simulate_keyboard
+#define keyboard_plane() 0
+#include "keyboard-loop.inc"
+#undef keyboard_plane
+#undef keyboard_run
+#undef input_poll
+#undef commit_game
+static void test_keyboard_flow(void) {
+    extern void keyboard_fixture(int);
+    for(int w=640;w<=1024;w+=384)for(key_cancel_case=0;key_cancel_case<2;key_cancel_case++) {
+        PW=w;PH=w*3/4;key_step=key_restore=0;
+        t_down=menu_touch_block=pad_block=0;
+        keyboard_fixture(0);
+        simulate_keyboard();
+        assert(!keyboard_pending() && !quit_req && !m_px && !pm_ft.lib);
+        assert(key_restore==1 && key_step==(key_cancel_case?2:3));
+        assert(!pad_hit && !t_tap && pad_block && menu_touch_block==!key_cancel_case);
+        keyboard_fixture(-1);
+    }
+    t_down=menu_touch_block=pad_block=0;
+    puts("PASS SWKBD modal loop, stale input, touch typing, confirm, cancel and game restore");
+}
+
 static void test_flow(const char* profile,const char* fonts,const unsigned char* pixels) {
     source=pixels;
     b_front=0; FW=400; FH=480;
@@ -133,13 +174,14 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     setenv("PEEL_MENU_LANGUAGE","ko",1);
     unsetenv("PEEL_MENU_STYLE");
     unsetenv("PEEL_MENU_DUMP");
+    test_keyboard_flow();
     for (int i=0;i<10;i++) {
         PW=i==9?1024:640; PH=PW*3/4;
         event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
         assert(event_i==14 && !quit_req && pad_block && menu_touch_block);
         assert(pauses==i+1 && resumes==i+1 && !m_px && !pm_ft.lib);
-        assert(fps_on==(i+1)%3);
+        assert(fps_on==(i+1)%4);
     }
     for (int w=640;w<=1024;w+=384) for (fit_check=1;fit_check<=2;fit_check++) {
         PW=w;PH=w*3/4; event_i=0; t_down=menu_touch_block=0;

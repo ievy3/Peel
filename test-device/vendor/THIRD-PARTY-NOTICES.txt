@@ -3599,3 +3599,8 @@ Software.
 
 Copyright (C) 2025 Mikael Hildenborg
 SPDX-License-Identifier: BSD-2-Clause
+
+Peel offline pinyin dictionary
+Derived from Unicode 17.0 Unihan data, copyright Unicode, Inc.
+https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip
+The Unicode License v3 is included in Unicode-License.txt.

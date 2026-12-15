@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included in View. START opens a preview. A is always a fresh launch in the library.
+// Included in View. START opens a preview. A offers Quick Resume only for opted-in games.
 void startView(const Labels& words,const Catalog& m) {
     resetTitles(-1);
     auto tr=[&](peel::Text t){return t.get(words.lang);};
@@ -40,7 +40,8 @@ void startView(const Labels& words,const Catalog& m) {
         label(0,info.bytes?tr({"No preview","미리보기 없음","无预览","無預覽"}):tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,305,20,muted,530,true);
     }
     label(0,m.games[m.index()].title,0,404,21,paper,584,true);
-    textAt(1,tr({"Continue","이어하기","继续","繼續"}),25,23,23,paper,365);
+    mark(1,25,28,23,MARK_RESUME,gold);
+    textAt(1,tr({"Continue","이어하기","继续","繼續"}),60,23,23,paper,330);
     textAt(1,tr({"Left / Right   Slot","좌우   슬롯 선택","左右选择存档位","左右選擇存檔位"}),352,29,15,muted,260,2);
     for (int i=0;i<SLOT_COUNT;i++) {
         box(1,22+i*120,96,115,80,14,m.resume==i?gold:0x272831);

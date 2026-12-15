@@ -55,6 +55,10 @@ inline string snapshot(const Preferences& p,bool raw=false) {
 inline bool setProfile(Preferences& p,const string& code) {
     if (!valid(code,true) || read(p.path)!=p.game) return false;
     auto next=p.game;
+    // A manual A/B application takes over the single-step undo control.
+    next.erase("advice.learned");
+    for(int i:{0,2,6})next.erase("advice.prev."+to_string(i));
+    next.erase("advice.key");next.erase("advice.old");next.erase("advice.applied");
     for (size_t i=0;i<size(rows);++i) {
         const auto& opt=options[rows[i]];
         if (code[i]=='-') next.erase(opt.key);
@@ -67,7 +71,7 @@ inline bool setProfile(Preferences& p,const string& code) {
 
 // Cheap launch identity. Include all non-test controls and the actual bundled files.
 // Avoid hashing a multi-GB game each time the card is opened.
-inline string context(const Preferences& p,const fs::path& rom) {
+inline string context(const Preferences& p,const fs::path& rom,bool learning=false) {
     uint64_t h=14695981039346656037ULL;
     auto add=[&](const string& s) {
         for (unsigned char c:s) h=(h^c)*1099511628211ULL;
@@ -81,7 +85,12 @@ inline string context(const Preferences& p,const fs::path& rom) {
         return true;
     };
     if (!stamp(rom) || !stamp("runtime/azahar_libretro.so") || !stamp("runtime/peel")) return {};
-    add("dual-v1");
+    add(learning?"learning-v1":"dual-v1");
+    if(learning) {
+        ifstream in("/etc/banana/board");
+        string board;
+        if(in>>board)add(board);
+    }
     stamp("run-peel");
     stamp("runtime/menutrim");
     stamp("runtime/core-options.cfg");
@@ -95,7 +104,7 @@ inline string context(const Preferences& p,const fs::path& rom) {
     if (ec || files.empty()) return {};
     sort(files.begin(),files.end());
     for (auto& path:files) { add(path); stamp(path); }
-    for (int i=0;i<modRow;++i) if (i!=themeRow && find(begin(rows),end(rows),i)==end(rows))
+    for (int i=0;i<modRow;++i) if (i!=themeRow && !(learning && i==3) && find(begin(rows),end(rows),i)==end(rows))
         add(to_string(p.index(i,true)));
     add(p.shared.profile);
     for (auto key:{"peel_gpu_overlap","peel_fs_hoist","peel_vs_uniforms","peel_keep_attachments",

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run on Linux with python3 -B test-update.py. No network or device required."""
+"""Run on Linux with python3 -B test-update.py. Requires a C++17 compiler. No network or device required."""
+import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -100,6 +101,67 @@ class Tests(unittest.TestCase):
         self.assertEqual(u.version(self.app), "v0.1.4")
         self.assertEqual(u.version(self.previous), "v0.1.3")
         self.assertFalse((self.work / "pending").exists())
+
+    def first_frame(self, updated=True):
+        helper = self.root / "first-frame"
+        if not helper.exists():
+            subprocess.run(["c++", "-std=c++17", "-I", str(Path(__file__).resolve().parent),
+                            "-x", "c++", "-", "-o", str(helper)], input=(
+                '#include "update-backup.h"\n'
+                "int main(int argc, char** argv) { peel::finishUpdate(argv[1], argc==3); }"
+            ), text=True, check=True)
+        subprocess.run([helper, self.work] + (["updated"] if updated else []), check=True)
+
+    def test_one_backup_across_upgrades_and_restore(self):
+        retired = self.work / "retired"
+        saves = self.root / "save"
+        saves.write_text("intact")
+        for version in ("v0.1.5", "v0.1.6", "v0.1.7"):
+            self.new.mkdir(exist_ok=True)
+            (self.new / "library").touch()
+            metadata = self.new / u.MANIFEST
+            metadata.parent.mkdir(exist_ok=True)
+            metadata.write_text(json.dumps({"release": version}))
+            old = u.version(self.app)
+            u.switch(self.app, self.work, self.new)
+            self.assertTrue(retired.is_dir())
+            self.first_frame(updated=False)
+            self.assertTrue((self.work / "pending").exists())
+            self.assertTrue(retired.is_dir())
+            self.first_frame()
+            self.assertFalse((self.work / "pending").exists())
+            self.assertFalse(retired.exists())
+            self.assertEqual(u.version(self.previous), old)
+        for current, backup in (("v0.1.6","v0.1.7"), ("v0.1.7","v0.1.6")):
+            u.switch(self.app, self.work, self.previous)
+            self.first_frame()
+            self.assertEqual((u.version(self.app), u.version(self.previous)), (current, backup))
+            self.assertFalse(retired.exists())
+        self.assertEqual(saves.read_text(), "intact")
+
+    def test_cleanup_respects_lock_and_retries(self):
+        u.switch(self.app, self.work, self.new)
+        retired = self.work / "retired"
+        with (self.work / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.first_frame()
+            self.assertFalse((self.work / "pending").exists())
+            self.assertTrue(retired.exists())
+        self.first_frame(updated=False)
+        self.assertFalse(retired.exists())
+        self.assertEqual(u.version(self.previous), "v0.1.4")
+
+    def test_cleanup_ignores_unrecognized_directory_and_link(self):
+        retired = self.work / "retired"
+        retired.mkdir()
+        (retired / "unrelated").touch()
+        self.first_frame(updated=False)
+        self.assertTrue((retired / "unrelated").exists())
+        retired.rename(self.root / "other")
+        retired.symlink_to(self.app, target_is_directory=True)
+        self.first_frame(updated=False)
+        self.assertTrue(retired.is_symlink())
+        self.assertEqual(u.version(self.app), "v0.1.4")
 
     def test_boot_recovery(self):
         u.switch(self.app, self.work, self.new)

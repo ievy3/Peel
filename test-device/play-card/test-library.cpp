@@ -4,10 +4,37 @@
 #undef main
 #include <cassert>
 #include "test-lab.h"
+#include "test-advice.h"
+#include "test-learning.h"
+#include "test-session-tools.h"
 int main() {
     vector<Item> games={{"Demo.3dsx","Peel Demo","SD 1  /  Demo.3dsx"},
                         {"Other.3dsx","Other","SD 2  /  Demo.3dsx"}};
     Catalog m(games);
+    {
+        for(int side:{17,21,34,40,118,189}) {
+            std::vector<uint32_t> pixels((side+2)*(side+2));
+            std::vector<uint64_t> hashes;
+            for(int i=0;i<MARK_COUNT;i++) {
+                std::fill(pixels.begin(),pixels.end(),0u);
+                peel_mark(pixels.data()+side+3,side+2,side,i,0xffffff);
+                uint64_t hash=0;
+                for(int y=0;y<side+2;y++)for(int x=0;x<side+2;x++) {
+                    auto c=pixels[y*(side+2)+x];
+                    if(x==0 || y==0 || x==side+1 || y==side+1)assert(!c);
+                    hash=hash*131+c;
+                }
+                assert(hash && std::find(hashes.begin(),hashes.end(),hash)==hashes.end());
+                hashes.push_back(hash);
+            }
+        }
+        for(int i=0;i<peel::sections[5];i++) {
+            assert(peel_setting_marks[i]<MARK_COUNT);
+            for(int j=0;j<i;j++)assert(peel_setting_marks[i]!=peel_setting_marks[j]);
+        }
+        assert(peel_setting_marks[peel::stickRow+2]==MARK_MIC && peel_setting_marks[peel::graphicsRow-1]==MARK_TILT);
+        puts("PASS distinct menu symbols and bounded strokes at six sizes");
+    }
     {
         auto width=[](const char *s,void*){return int(rnds::utf8to32(s).size());};
         char lines[3][HELP_BYTES];
@@ -236,10 +263,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.1.8-dev";
+        u.current="v0.1.9-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
-        assert(u.localNotes.items.size()==6 && !ReleaseNotes::installed("v0.1.9").items.size());
-        assert(!ReleaseNotes::parse("v0.1.8\nnew\tshort","v0.1.8").items.size());
+        std::ifstream notesFile("runtime/whats-new.tsv");
+        std::string row;
+        assert(std::getline(notesFile,row) && row=="v0.1.9");
+        size_t noteCount=0;
+        while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.1.10").items.size());
+        assert(!ReleaseNotes::parse("v0.1.9\nnew\tshort","v0.1.9").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -255,7 +287,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.1.8"; again.showNewVersion();
+        a.current="v0.1.9"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -278,7 +310,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.1.9 123 digest");
+        a.message("available v0.1.10 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -298,11 +330,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.1.9" && a.notes().items.size()==6);
+        assert(a.notes().tag=="v0.1.10" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.1.9");
+        assert(a.worker<0 && a.notes().tag=="v0.1.10");
         again.key(Key::B);
-        a.message("available v0.1.10 123 digest");
+        a.message("available v0.1.11 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -450,12 +482,39 @@ int main() {
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
                 assert(p.row==peel::sections[group+1]-1);
+                if(!local)for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                    auto words=language(tag);
+                    View v(w,w*3/4,words.lang);
+                    v.light=w==1024;
+                    v.settings(words,games[0],p,false,&layout);
+                    if(words.lang==peel::KO || words.lang==peel::EN) {
+                        std::ofstream shot("icons-library-"+string(tag)+"-"+std::to_string(w)+"-"+std::to_string(group)+".rgb",std::ios::binary);
+                        shot.write(reinterpret_cast<char*>(v.panels[1].data()),w*w*3);
+                    }
+                }
                 if(group==4) {
                     assert(p.row==peel::modRow);
                     layout.tap(580,end-p.pitch()-16);
                     assert(p.row==peel::modRow-1 && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
                     layout.tap(580,S::top+20);
                     assert(!p.failed && p.index(p.row,false)==0);
+                }
+                if(group==3) {
+                    assert(peel::options[p.row].key=="peel_r2_tilt" && !p.index(p.row,local));
+                    layout.key(Key::RIGHT);
+                    assert(p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.settings(words,games[0],p,false,&layout);
+                        if(local && w==640)for(int j=0;j<2;j++) {
+                            std::ofstream f("tilt-"+string(tag)+std::to_string(j)+".rgb",std::ios::binary);
+                            f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+                        }
+                    }
+                    layout.key(Key::X);
+                    assert(!p.index(p.row,local));
+                    puts("PASS R2 tilt settings toggle and reset, localized help and controls");
                 }
                 if(group!=1)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
@@ -521,7 +580,10 @@ int main() {
             f.write(reinterpret_cast<char*>(light.panels[i].data()),640*480*4);
         }
     }
+    test_session_tools();
     test_lab(m);
+    test_advice();
+    test_learning();
     Feedback back(m);
     m.key(Key::B);
     assert(!m.cardOpen && !m.launch && back.after(m)==peel::Cue::Back);

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Synthetic launcher test. No connection to a device, network or real game library.
+set -euo pipefail
+td=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir -p runtime/mesa data/peel/games data/banana run
+sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-|$tmp/run/peel-|g" "$td/play.sh" >play.sh
+sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-|$tmp/run/peel-|g" "$td/run-peel" >run-peel
+cp "$td/runtime/core-options.cfg" runtime/
+touch runtime/azahar_libretro.so Session.3dsx
+export PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf" BANANA_DATA="$tmp/data/banana"
+export PEEL_MOD_DIR="$tmp/data/peel/save/Azahar/load/mods/0004000000123400/peel"
+mkdir -p "$PEEL_MOD_DIR"
+echo custom > "$PEEL_MOD_DIR/.active"
+printf '%s\n' 'peel_resolution = 2' 'peel_fps = detail' 'peel_dynamic_scale = dual' > "$PEEL_GAME_SETTINGS"
+cp "$PEEL_GAME_SETTINGS" original
+echo 'Session.3dsx = off' > "$BANANA_DATA/peel-per-game-accmul.conf"
+cat > runtime/peel <<'GAME'
+#!/bin/sh
+set -eu
+test "$PEEL_FPS" = 3
+case "${PEEL_RETRY:-}" in
+    advice)
+        test "$PEEL_ADVICE_ORIGINAL" = "$PWD/data/peel/games/123.conf"
+        test "$PEEL_LAB_CONTEXT" = measure
+        test -z "${PEEL_QUICK_SAVE:-}"
+        case "$PEEL_ADVICE" in
+            peel_resolution=1.25) grep -Fxq 'citra_resolution_factor = "1.25"' "$PEEL_OPTS" ;;
+            peel_frameskip=on) test "$PEEL_GL_FRAMESKIP" = 1 ;;
+            peel_upscaling=off) grep -Fxq 'citra_screen_upscaling = "off"' "$PEEL_OPTS" ;;
+            *) exit 90 ;;
+        esac
+        echo advice > ran ;;
+    safe)
+        grep -Fxq 'citra_resolution_factor = "1"' "$PEEL_OPTS"
+        grep -Fxq 'citra_shaders_accurate_mul = "enabled"' "$PEEL_OPTS"
+        test -z "${PEEL_QUICK_SAVE:-}"
+        echo temp >> "$PEEL_GAME_SETTINGS"
+        echo safe > ran ;;
+    mods)
+        test ! -e "$PEEL_MOD_DIR/.active"
+        echo mods > ran ;;
+    *)
+        echo normal > ran
+        test "$PEEL_QUICK_SAVE" = 1 ;;
+esac
+echo "$log_line" > "$PEEL_LOG"
+exit "$rc"
+GAME
+cat >library <<'PICKER'
+#!/bin/sh
+set -eu
+test "$1" = --return && test "$3" = 123
+test -z "${PEEL_GAME_SETTINGS:-}${PEEL_QUICK_SAVE:-}${PEEL_MOD_DIR:-}${PEEL_RETRY:-}"
+if grep -Fxq advice ran; then test "${PEEL_SHOW_ADVICE:-0}" = 1;fi
+test -z "${PEEL_ADVICE_ORIGINAL:-}${PEEL_ADVICE:-}"
+printf '%s\n' "${PEEL_FAILURE:-0}" > returned
+PICKER
+chmod +x library runtime/peel
+export rc=0 log_line=clean PEEL_QUICK_SAVE=1
+check() {
+    echo none >ran
+    sh ./play.sh Session.3dsx 0 123 ""
+    grep -Fxq "$1" returned
+    grep -Fxq "$2" ran
+    cmp original "$PEEL_GAME_SETTINGS"
+    grep -Fxq custom "$PEEL_MOD_DIR/.active"
+    test -z "$(find run -name 'peel-retry.*' -print -quit)"
+}
+check 0 normal
+export PEEL_LAB_CONTEXT=measure
+for opt in peel_resolution=1.25 peel_frameskip=on peel_upscaling=off;do
+    PEEL_RETRY=advice PEEL_ADVICE="$opt" check 0 advice
+done
+PEEL_RETRY=advice PEEL_ADVICE=bad check 76 none
+echo "PASS isolated one-launch advice for resolution, frame skip and upscaling, invalid input refused"
+rc=74 check 74 normal
+rc=75 check 75 normal
+log_line='Not started: mod code patch: damaged' check 73 normal
+log_line='[core-exit] phase=1 category=2 status=1 events=1' check 72 normal
+PEEL_RETRY=safe check 0 safe
+PEEL_RETRY=invalid check 76 none
+echo "PASS Detailed launch, status routing, temporary compatibility override and unchanged settings"
+if unshare -m --propagation private true 2>/dev/null; then
+    PEEL_RETRY=mods rc=2 check 2 mods
+    echo "PASS private mod retry, original selection survives launch failure"
+fi

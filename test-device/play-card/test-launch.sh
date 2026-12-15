@@ -34,6 +34,12 @@ test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = crop
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
+test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
+if [ "${expected_tilt:-0}" = 1 ]; then
+    test "$PEEL_TILT_DEADZONE" = 20
+    grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
+    grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
+fi
 grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
@@ -80,6 +86,16 @@ printf 'peel_language = invalid\npeel_region = outdated\n' >> "$PEEL_GAME_SETTIN
 sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"
 sh ./run-peel Demo.3dsx
+cp data/peel/settings.conf defaults.conf
+printf 'peel_r2_tilt = on\npeel_deadzone = 20\n' >> data/peel/settings.conf
+expected_tilt=1 sh ./run-peel Demo.3dsx
+echo 'peel_r2_tilt = off' >> "$PEEL_GAME_SETTINGS"
+PEEL_R2_TILT=1 sh ./run-peel Demo.3dsx
+echo 'peel_r2_tilt = on' >> "$PEEL_GAME_SETTINGS"
+expected_tilt=1 sh ./run-peel Demo.3dsx
+cp defaults.conf data/peel/settings.conf
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "PASS R2 tilt off by default, global and per-title precedence, motion options and stick dead zone"
 cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
 echo "PASS English to Spanish, region, per-game priority, invalid legacy value and reset"
 

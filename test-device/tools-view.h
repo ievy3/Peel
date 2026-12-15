@@ -16,11 +16,13 @@ void toolsView(const Labels& words,const Catalog& m) {
         textAt(0,name,40,y+12,17,muted,253);
         textAt(0,value,293,y+11,18,paper,305,2);
     };
-    auto option=[&](int i,string title,string value="") {
+    auto option=[&](int i,int symbol,string title,string value="") {
         int y=88+i*62;
         bool active=t.row==i;
         box(1,22,y,596,54,13,active?gold:0x25262e);
-        textAt(1,title,40,y+14,18,active?ink:paper,value.empty()?554:346);
+        if(symbol>=0)mark(1,39,y+16,21,symbol,active?ink:muted);
+        int gap=symbol>=0?30:0;
+        textAt(1,title,40+gap,y+14,18,active?ink:paper,(value.empty()?554:346)-gap);
         textAt(1,value,392,y+14,17,active?ink:muted,206,2);
     };
     resetTitles(-1); nextTick=0; motion={};
@@ -99,7 +101,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             textAt(0,tr({"Old states may no longer load. Use in-game saves.","기존 스테이트가 호환되지 않을 수 있어요. 게임 내 저장을 사용하세요.","旧即时存档可能不兼容。请用游戏内存档。","舊即時存檔可能不相容。請使用遊戲內存檔。"}),24,426,16,muted,592,1);
             for(int i=0;i<t.visibleContent();i++) {
                 auto& e=t.contents[i];
-                option(i,e.name,type(e.kind)+"  "+size(e.bytes));
+                option(i,-1,e.name,type(e.kind)+"  "+size(e.bytes));
             }
             string hint=t.armed?tr({"Remove","삭제할 항목","删除","刪除"})+"  "+type(sel.kind)+"  ·  "+sel.tid:
                 std::to_string(t.offset+t.row+1)+" / "+std::to_string(t.total);
@@ -142,7 +144,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(ready) {
             for(int i=0;i<t.cheatRows();++i) {
                 const auto& e=t.entries[i];
-                option(i,numText(t.offset+i+1)+"   "+e.label,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}));
+                option(i,-1,numText(t.offset+i+1)+"   "+e.label,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}));
             }
         } else if(!t.busy()) {
             box(1,22,104,596,190,15,0x24252d);
@@ -194,10 +196,10 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!stat("/data/peel/guard.log",&guard) && guard.st_size)
             strftime(when,sizeof when,"%Y-%m-%d %H:%M",localtime(&guard.st_mtime));
         info(5,tr({"Last memory guard","최근 메모리 보호 종료","上次内存保护","上次記憶體保護"}),when);
-        option(0,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
-        option(1,tr({"Reconnect both displays","두 화면 다시 연결","重新连接双屏","重新連接雙螢幕"}));
-        option(2,tr({"Install OpenDSP","OpenDSP 설치","安装 OpenDSP","安裝 OpenDSP"}),"v1.3.1");
-        option(3,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),"›");
+        option(0,MARK_EXPORT,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
+        option(1,MARK_RECONNECT,tr({"Reconnect both displays","두 화면 다시 연결","重新连接双屏","重新連接雙螢幕"}));
+        option(2,MARK_AUDIO,tr({"Install OpenDSP","OpenDSP 설치","安装 OpenDSP","安裝 OpenDSP"}),"v1.3.1");
+        option(3,MARK_CALIBRATE,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),"›");
         if(t.row==2) sub="sdmc:/3ds/   ·   dspfirm.cdc   /   opendsp.cdc";
         hint=t.row==3?tr({"Measure the center and all four directions.","중심과 네 방향의 최대 범위를 측정합니다.","测量中心和四个方向的范围。","測量中心和四個方向的範圍。"}):
             t.row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
@@ -212,10 +214,10 @@ void toolsView(const Labels& words,const Catalog& m) {
             auto& s=m.slots.item[i-1];
             info(i,(t.slot==i?"›  ":"")+slot+std::to_string(i),s.bytes?string(s.date)+"    "+size(s.bytes):"—");
         }
-        option(0,tr({"Save type","저장 종류","存档类型","存檔類型"}),"<  "+(t.slot?slot+std::to_string(t.slot):regular)+"  >");
-        option(1,tr({"Back up","백업","备份","備份"}));
-        option(2,tr({"Restore latest backup","최근 백업 복원","还原最新备份","還原最新備份"}),t.backup=="-"?"—":t.backup);
-        option(3,tr({"Back up and delete","백업 후 삭제","备份并删除","備份並刪除"}));
+        option(0,MARK_SAVE,tr({"Save type","저장 종류","存档类型","存檔類型"}),"<  "+(t.slot?slot+std::to_string(t.slot):regular)+"  >");
+        option(1,MARK_BACKUP,tr({"Back up","백업","备份","備份"}));
+        option(2,MARK_LOAD,tr({"Restore latest backup","최근 백업 복원","还原最新备份","還原最新備份"}),t.backup=="-"?"—":t.backup);
+        option(3,MARK_ERASE,tr({"Back up and delete","백업 후 삭제","备份并删除","備份並刪除"}));
         allow=t.row==0 || (t.row==2?!t.backup.empty() && t.backup!="-":t.present);
         if(!allow) hint=tr({"No data available","해당 데이터 없음","无可用数据","無可用資料"});
         else if(!t.row) hint=tr({"Left / Right to select a save","좌우로 저장 데이터 선택","左右选择存档","左右選擇存檔"});
@@ -238,7 +240,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         info(5,tr({"Update / DLC","업데이트 / DLC","更新 / DLC","更新 / DLC"}),ver(t.update)+"   /   "+ver(t.dlc));
         if(t.package) {
             allow=t.gate=="ready";
-            option(0,tr({"Install CIA","CIA 설치","安装 CIA","安裝 CIA"}),allow?"A":"—");
+            option(0,MARK_INSTALL,tr({"Install CIA","CIA 설치","安装 CIA","安裝 CIA"}),allow?"A":"—");
             if(t.gate=="encrypted") hint=tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"});
             else if(t.gate=="missing") hint=tr({"This build has no CIA installer.","현재 빌드에는 CIA 설치 모듈이 없습니다.","此版本无 CIA 安装程序。","此版本無 CIA 安裝程式。"});
             else if(t.gate=="space") hint=tr({"Insufficient space","저장 공간 부족","空间不足","空間不足"});
@@ -253,10 +255,10 @@ void toolsView(const Labels& words,const Catalog& m) {
             sub=tr({"Only your own dumps are supported. Encrypted files cannot be installed.","직접 덤프한 파일만 지원하며, 암호화된 파일은 설치되지 않습니다.","仅支持自行导出的文件，无法安装加密文件。","僅支援自行匯出的檔案，無法安裝加密檔案。"});
         } else {
             bool preset=LibraryTools::preset(m.prefs);
-            option(0,preset?tr({"Undo compatibility preset","호환성 설정 복구","撤销兼容设置","復原相容設定"}):
+            option(0,preset?MARK_UNDO:MARK_SHIELD,preset?tr({"Undo compatibility preset","호환성 설정 복구","撤销兼容设置","復原相容設定"}):
                     tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
-            option(1,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
-            if(t.canCheat()) option(2,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
+            option(1,MARK_STYLUS,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
+            if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
             hint=t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
                 t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
                 preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):

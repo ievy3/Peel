@@ -63,7 +63,7 @@ void hubView(const Labels& words,const Catalog& m) {
         {"Back up or restore this game's saves.","게임 세이브와 상태 저장을 백업하거나 복구합니다.","备份或恢复存档。","備份或還原存檔。"},
         {"Temperature, memory and local reports","온도와 메모리를 확인하고 진단을 내보냅니다.","温度、内存和本地报告","溫度、記憶體與本機報告"},
         {"Install OpenDSP without replacing existing files.","기존 파일을 유지하면서 OpenDSP를 설치합니다.","安装 OpenDSP 并保留原文件。","安裝 OpenDSP 並保留現有檔案。"}};
-    int icons[]={MARK_DOWNLOAD,MARK_LIST,MARK_SPARK,MARK_SAVE,MARK_GRAPH,MARK_AUDIO};
+    static constexpr int icons[]={MARK_INSTALL,MARK_INFO,MARK_CHEATS,MARK_SAVE,MARK_GRAPH,MARK_AUDIO};
     auto local=[](int i){return i>0 && i<4;};
     int i=m.tile;
     textAt(0,"Peel 3DS",28,20,21,gold,190);

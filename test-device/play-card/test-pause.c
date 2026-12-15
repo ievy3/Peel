@@ -23,11 +23,11 @@ static void test_hud(void) {
     glClearColor=fake_color;glScissor=check_hud;
     for(PW=640;PW<=1024;PW+=384) {
         PH=PW*3/4;
-        for(FW=400;FW<=1600;FW+=100) {
+        for(FW=300;FW<=1600;FW+=100) {
             FH=FW*480/400;
             hud_capacity=margin_capacity(FW);
             for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
-                for(fps_on=1;fps_on<=2;fps_on++) {
+                for(fps_on=1;fps_on<=3;fps_on++) {
                     rectangles=0;fps_draw(120,120,60);
                     assert(rectangles>1);
                     int n=frame_margin(cur);
@@ -41,10 +41,11 @@ static void test_hud(void) {
     fit_mode=FIT_ASPECT;FW=400;FH=480;PW=640;PH=480;
     hud_capacity=margin_capacity(FW);hud_refused=1;rectangles=0;fps_draw(60,60,60);
     assert(!frame_margin(cur));hud_refused=fps_on=0;
-    puts("PASS HUD margin and fallback, all four fits, two LCD sizes, 1x to 4x");
+    puts("PASS HUD margin and fallback, all four fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
 #include "test-flow.h"
+#include "test-tilt.h"
 
 static void test_session(void) {
     assert(!capture_state_key(BTN_TR,1));
@@ -83,7 +84,13 @@ static void test_session(void) {
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
     struct overlay_text label=overlay_glyphs(120,200,both);
-    assert(label.count==OVERLAY_CAPACITY && label.glyph[0]==022222);
+    assert(label.count==28 && label.glyph[0]==022222);
+    struct overlay_text detail=label;
+    struct hud_stats sample={.ram=913,.last_peak=150,.hint=hud_hint(0,20000,0,0)};
+    hud_detail(&detail,&sample);
+    assert(detail.count>label.count && detail.count<=OVERLAY_CAPACITY && sample.hint==074717);
+    assert(hud_hint(0,0,16000,0)==034557 && hud_hint(0,0,0,0.91)==074447);
+    assert(hud_hint(0,0,0,0)==0 && hud_hint(1,0,0,0)==072222);
     assert(label.cpu_at==9 && label.gpu_at==19);
     assert(label.glyph[label.cpu_at]==074447 && label.glyph[label.gpu_at]==034557);
     label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1});
@@ -117,6 +124,28 @@ static void test_session(void) {
     puts("PASS fast-forward latch, 60 simulated seconds per limit, no catch-up, temperature and FPS glyphs");
 }
 
+static void capture_stub(int x,int y,int w,int h,unsigned format,unsigned type,void* data) {
+    memset(data,0x55,(size_t)w*h*4);
+}
+static int state_stub(const char* dir,const char* rom,int load) {
+    struct slot_info q;
+    assert(!load && !strcmp(rom,game_path) && slot_quick_info(&q,&slots,meter.scale_mode));
+    assert(!strcmp(dir,q.dir));mkdir(dir,0755);
+    FILE *f=fopen(q.path,"wb");assert(f);fputs("state",f);fclose(f);return 0;
+}
+static void test_quick_save(void) {
+    game_path="Quick.3dsx";FILE *f=fopen(game_path,"wb");assert(f);fputs("sample",f);fclose(f);
+    glReadPixels=capture_stub;b_front=0;
+    assert(quick_save(NULL)==6);
+    for(unsigned i=0;i<3;i++) {
+        meter.scale_mode=i;assert(!quick_save(state_stub));
+        struct slot_info q;assert(slot_quick_info(&q,&slots,i));
+        assert(q.bytes==5 && slot_picture_read(&q,&saved_picture) && saved_picture.mode==i);
+        assert(slots.latest==-1 && !undo_info.bytes);
+    }
+    b_front=-1;meter.scale_mode=0;game_path=NULL;
+    puts("PASS quit-time thumbnail and isolated state writes for all three scale modes with stubbed core");
+}
 static void test_timing(void) {
     // Drive the same KMS callback used by the presenter, including both CRTCs.
     scr[0].crtc=5; scr[1].crtc=6;
@@ -175,9 +204,33 @@ static void test_timing(void) {
     puts("PASS upper KMS timing, duplicate, pause, trial boundary, clock reset and shader report");
 }
 
+static void test_menu_icons(void) {
+    // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
+    static const int first[]={0,0,5,13,18,23};
+    static const int count[]={9,6,6,5,5,8};
+    for(int p=0;p<PAGE_COUNT;p++) {
+        for(int i=0;i<count[p];i++) {
+            int mark=card_mark(p,i);
+            assert(mark>=0 && mark<MARK_COUNT);
+            for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
+            if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==7))
+                assert(mark==peel_setting_marks[first[p]+i]);
+        }
+        assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
+    }
+    assert(card_mark(PAGE_PAUSE,M_FIT)==MARK_FIT && card_mark(PAGE_PAUSE,M_FF)==MARK_FAST);
+    assert(card_mark(PAGE_PAUSE,M_SAVE)==MARK_SAVE && card_mark(PAGE_PAUSE,M_LOAD)==MARK_LOAD);
+    assert(card_mark(PAGE_QUICK,QUICK_SCALE)==MARK_AUTO);
+    assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
+    puts("PASS pause icons, six tabs, settings parity and bounds");
+}
 int main(int argc,char** argv) {
+    test_menu_icons();
+    logf_=stderr;
+    test_tilt();
     test_panel();
     test_hud();
+    test_quick_save();
     test_session();
     test_timing();
     assert(argc==3);
@@ -224,6 +277,84 @@ int main(int argc,char** argv) {
     assert(card_open(profile));
     puts("PASS five stereo UI cues, peak levels and sounds-off preference");
     assert(!pm_fonts_open(argv[2]));
+    extern void keyboard_fixture(int);
+    const char* images[]={"keyboard-en.rgb","keyboard-ko.rgb","keyboard-num.rgb","keyboard-symbols.rgb",
+                           "keyboard-hans.rgb","keyboard-hant.rgb","keyboard-hira.rgb","keyboard-kata.rgb","keyboard-caps.rgb"};
+    const int languages[]={0,1,2,3,2,3,0,0,1};
+    for(int page=0;page<9;page++) {
+        keyboard_fixture(page);
+        assert(keyboard_pending());
+        pm_light=page==2;
+        for(int w=640;w<=1024;w+=384) {
+            int h=w*3/4;
+            uint32_t* rgb=malloc(w*h*4);
+            assert(rgb);
+            keyboard_paint(rgb,w,h,languages[page]);
+            const struct keyboard_view* v=keyboard_display(languages[page]);
+            int globes=0;
+            for(int idx=0;idx<v->count;idx++){
+                const struct keyboard_key* k=&v->keys[idx];
+                if(k->action==KB_LANGUAGE){
+                    globes++;
+                    assert(pm_textw(19,1,k->label)<=pm_u(k->w-52));
+                }
+                assert(k->action!=KB_HANS && k->action!=KB_HANT && k->action!=KB_HANGUL);
+                if(k->action==KB_SPACE)assert(k->w>=238);
+            }
+            assert(globes==(page==2?0:1));
+            if(page==8){
+                assert(v->shift==KB_LOCKED && !strcmp(v->tail,"PEEL"));
+                for(int i=0;i<4;i++){
+                    const char* label=keyboard_display(i)->keys[29].label;
+                    assert(v->keys[29].action==KB_SHIFT && pm_textw(i>=2?18:17,1,label)<=pm_u(54));
+                }
+                v=keyboard_display(languages[page]);
+            }
+            if(page==4 || page==5){
+                assert(v->keys[1].action==KB_CANDIDATE);
+                assert(!strcmp(v->keys[1].label,page==4?"好":"國"));
+            }
+            if(page==6 || page==7)assert(!strcmp(v->tail,page==6?"こんにちは":"ピール"));
+            assert(v->count && !keyboard_input(0,0,0));
+            for(int i=0;i<v->count;i++) {
+                const struct keyboard_key* k=&v->keys[i];
+                assert(k->x>=0 && k->x+k->w<=640 && k->y>=0 && k->y+k->h<=440);
+                for(int j=0;j<i;j++) {
+                    const struct keyboard_key* p=&v->keys[j];
+                    assert(k->x>=p->x+p->w || k->y>=p->y+p->h);
+                }
+            }
+            if(w==640) {
+                FILE* file=fopen(images[page],"wb");assert(file);
+                assert(fwrite(rgb,4,w*h,file)==w*h);fclose(file);
+            }
+            if(page==2)assert(!keyboard_input(2,-1,-1));
+            else {
+                int used=v->used,focus=v->focus,mode=v->mode;
+                assert(keyboard_input(2,-1,-1));
+                assert(v->picker && v->current==v->cursor);
+                if(page==0){pm_light=1;assert(keyboard_input(32,-1,-1));}
+                keyboard_paint(rgb,w,h,languages[page]);
+                for(int i=0;i<KB_LANG_COUNT;i++){
+                    const struct keyboard_key* r=&v->languages[i];
+                    assert(r->x>=132 && r->x+r->w<=508 && r->y>=84 && r->y+r->h<=404);
+                    assert(pm_textw(21,1,r->label)<=pm_u(r->w-74));
+                    if(i)assert(v->languages[i-1].y+v->languages[i-1].h<=r->y);
+                }
+                if(w==640 && page<2){
+                    FILE* f=fopen(page?"keyboard-picker-ko.rgb":"keyboard-picker-en.rgb","wb");
+                    assert(f && fwrite(rgb,4,w*h,f)==w*h);fclose(f);
+                }
+                assert(keyboard_input(1,-1,-1));v=keyboard_display(languages[page]);
+                assert(!v->picker && v->used==used && v->focus==focus && v->mode==mode);
+                pm_light=0;
+            }
+            free(rgb);
+        }
+    }
+    keyboard_fixture(-1);pm_px=NULL;pm_light=0;
+    puts("PASS language picker bounds, dismissal, six choices, single globe and wider Space");
+    puts("PASS SWKBD eight layouts, bounds, both themes and both panel sizes");
     struct play_clock c={0};
     card_start(&c,120); card_pause(&c,143);
     card_pause(&c,170); card_start(&c,200); card_pause(&c,206);
@@ -236,8 +367,8 @@ int main(int argc,char** argv) {
     assert(card_adjust(0,1) && card_adjust(1,1) && fit_pick==FIT_STRETCH);
     assert(card_adjust(4,1) && fps_on);
     assert(card_adjust(4,0) && !fps_on);
-    assert(!card_adjust(21,1));
-    for (int i=6;i<21;i++) {
+    assert(!card_adjust(CONTROL_TILT+1,1));
+    for (int i=6;i<=CONTROL_TILT;i++) {
         struct card_row before, after;
         assert(card_get(i,0,&before));
         assert(card_adjust(i,1) && card_get(i,0,&after) && after.custom && after.index!=before.index);
@@ -247,6 +378,7 @@ int main(int argc,char** argv) {
     assert(card_adjust(4,1) && fps_on==2);
     overlay_toggle(); assert(!fps_on);
     overlay_toggle(); assert(fps_on==2);
+    assert(card_adjust(4,1) && fps_on==3);
     assert(card_adjust(4,1) && !fps_on);
     for(int step=0;step<5;step++) {
         struct card_row speed;
@@ -336,9 +468,15 @@ int main(int argc,char** argv) {
             for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
                 v.page=page; v.sel=page==PAGE_INPUT?3:0;
                 card_quick_view(&v);
-                assert(v.n==(page==PAGE_VIDEO?6:page==PAGE_SYSTEM?5:4));
+                assert(v.n==(page==PAGE_VIDEO?6:5));
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
+                if(w==640 && (l==0 || l==1)) {
+                    char file[64];
+                    snprintf(file,sizeof file,"icons-game-%d-%d.rgb",l,page);
+                    FILE *shot=fopen(file,"wb");
+                    assert(shot && fwrite(image+w*h,4,w*h,shot)==(size_t)w*h && !fclose(shot));
+                }
                 if (w==640 && l==1 && page==PAGE_INPUT) {
                     assert(card_adjust(CONTROL_FF_LIMIT,1) && ff_limit==2);
                     card_quick_view(&v);
@@ -347,6 +485,15 @@ int main(int argc,char** argv) {
                     FILE* f=fopen("speed-ko.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
                     fclose(f);
+                    v.sel=CONTROL_TILT-card_first(PAGE_INPUT);
+                    assert(card_adjust(CONTROL_TILT,1));
+                    card_quick_view(&v);
+                    assert(v.n==5 && !strcmp(v.value[v.sel],"* 켜기"));
+                    pm_draw(image,w,w,h,bg,&v);
+                    f=fopen("tilt-pause.rgb","wb");
+                    assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
+                    fclose(f);
+                    assert(card_adjust(CONTROL_TILT,0));
                 }
             }
             v.page=PAGE_GRAPHICS;

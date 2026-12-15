@@ -5,13 +5,12 @@
 #include "../settings.h"
 #include "../sound.h"
 #include "card.h"
-#include "lab.h"
+#include "learning.h"
 
 namespace {
 std::unique_ptr<peel::Preferences> menu;
 static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
-              peel::sections[3]==18 && peel::graphicsRow==CONTROL_FF_LIMIT+2, "Check shared menu mapping");
-int optionIndex(int i) { return i<=QUICK_SCALE ? i : i<=peel::interfaceRow ? i-1 : i+1; }
+              peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2, "Check shared menu mapping");
 }
 
 extern "C" int card_open(const char* profile) {
@@ -74,7 +73,7 @@ extern "C" card_text card_graphics_text(int i,int lang) {
 }
 
 extern "C" int card_get(int i,int lang,card_row* row) {
-    if (!menu || !row || i<0 || i>CONTROL_FF_LIMIT) return 0;
+    if (!menu || !row || i<0 || i>CONTROL_TILT) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
@@ -89,7 +88,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
               peel::lab::modeTitles[mode].get(locale),mode,int(mode!=0)};
         return 1;
     }
-    i=optionIndex(i);
+    i=card_option_index(i);
     const auto& o=peel::options[i];
     const int idx=menu->index(i,true);
     *row={o.name.get(locale),o.help.get(locale),o.choices[idx].title.get(locale),
@@ -97,14 +96,14 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     return 1;
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || i>CONTROL_FF_LIMIT || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || i>CONTROL_TILT || step < -1 || step > 1) return 0;
     try {
         if (i==QUICK_SCALE) {
             int mode=peel::lab::scaleMode(*menu);
             if (step && !card_scale_ready()) return 0;
             return peel::lab::setScale(*menu,step?(mode+step+3)%3:0);
         }
-        i=optionIndex(i);
+        i=card_option_index(i);
         menu->row=i;
         const auto& opt=peel::options[i];
         if (step && live>=0 && live!=menu->index(i,true)) {
@@ -145,7 +144,8 @@ extern "C" int card_commit(const char* profile,unsigned long long seconds) {
 }
 
 namespace {
-std::string reportPath, launchCode, launchContext;
+std::string reportPath, launchCode, launchContext, measuredCode;
+bool guidedTrial=false;
 bool comparable=false, logRequired=false;
 bool specified[std::size(peel::lab::rows)];
 }
@@ -160,17 +160,20 @@ extern "C" int card_scale_mode(const char* path) {
 extern "C" int lab_begin(const char* path,const char* ctx) {
     using namespace peel::lab;
     reportPath.clear();
-    comparable=false;
+    comparable=false;launchCode.clear();launchContext.clear();measuredCode.clear();
     if (!path || !*path) return 0;
     try {
         peel::Preferences p;
         p.path=path;
         p.game=peel::read(p.path);
-        reportPath=file(p.path);
+        const char* base=getenv("PEEL_ADVICE_ORIGINAL");
+        guidedTrial=base && *base;
+        reportPath=guidedTrial?file(base):file(p.path);
         // gl_options_load has already resolved the game, global and external values.
         const char* half=getenv("AZAHAR_GL_HALF_SCALE_TARGETS");
         if(half) p.shared.picks[peel::graphics::Shared::halfScale]=!strcmp(half,"1");
         launchCode=snapshot(p);
+        measuredCode=guideCode(p);
         if(half && launchCode.back()!=(*half=='1'?'1':'0'))return 0;
         for (size_t i=0;i<size(rows);++i) {
             const auto& key=peel::options[rows[i]].key;
@@ -181,7 +184,7 @@ extern "C" int lab_begin(const char* path,const char* ctx) {
         auto mode=getenv("AZAHAR_GL_ASYNC_SHADERS");
         auto logging=getenv("PEEL_GL_METRICS");
         logRequired=(mode && string(mode)!="2") || (logging && string(logging)=="1");
-        comparable=!scaleMode(p) && !launchContext.empty() && field(d,"context")==launchContext &&
+        comparable=!guidedTrial && !scaleMode(p) && !launchContext.empty() && field(d,"context")==launchContext &&
                    slot(d,launchCode)>=0 && !d.count("defect") && pending(d)<0;
         return comparable;
     } catch (...) { return 0; }
@@ -189,7 +192,9 @@ extern "C" int lab_begin(const char* path,const char* ctx) {
 // Reject tests when the launcher failed to supply a requested override.
 extern "C" int lab_matches(int position,const char* loaded) {
     using namespace peel::lab;
-    if (!comparable || position<0 || position>=int(size(rows))) return 0;
+    if(position==6 && measuredCode.size()==7 && loaded)
+        return peel::options[3].choices[measuredCode.back()-'0'].value==loaded;
+    if (!valid(launchCode) || position<0 || position>=int(size(rows))) return 0;
     if (!loaded) return !specified[position];
     return peel::options[rows[position]].choices[launchCode[position]-'0'].value==loaded;
 }
@@ -198,18 +203,31 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
     if (reportPath.empty() || !m) return 0;
     try {
         auto d=peel::read(reportPath);
-        eraseGroup(d,"prev.");
-        for (auto& kv:d) if (kv.first.find("run.")==0) d["prev."+kv.first.substr(4)]=kv.second;
-        eraseGroup(d,"run.");
-        if (m->scale_mode) {
-            put(d,"run.auto",m->scale_mode);
-            put(d,"run.scale",m->scale_status);
+        auto prefix=string(guidedTrial?"try.":"run.");
+        eraseGroup(d,"try.");
+        if(!guidedTrial) {
+            eraseGroup(d,"prev.");
+            for(auto& kv:d)if(kv.first.find("run.")==0)d["prev."+kv.first.substr(4)]=kv.second;
+            eraseGroup(d,"run.");
         }
-        if (m->startup) put(d,"run.load",m->startup);
-        put(d,"run.skipped",shader.skipped);
-        record(d,"run.",m->run,m->hz);
-        panelRecord(d,"run.",m->panels);
-        if(shader.blocked>=0)put(d,"run.shader",shader.blocked);
+        d[prefix+"code"]=measuredCode;
+        d[prefix+"context"]=launchContext;
+        bool clean=!m->external_stop && !m->invalid && !m->scale_mode && !m->panels.defects &&
+            (shader.skipped==0 || (!logRequired && shader.skipped<0)) && !launchContext.empty();
+        put(d,prefix+"clean",clean);
+        put(d,prefix+"bottomtime",m->panels.us);
+        put(d,prefix+"samples",std::min(m->panels.core_samples,m->panels.render_samples));
+        if(m->sampled_us && m->sampled_us>=m->run.us*8/10 && m->sampled_us<=m->run.us*12/10)
+            put(d,prefix+"thread",std::min<uint64_t>(1000,m->thread_us*1000/m->sampled_us));
+        if (m->scale_mode) {
+            put(d,prefix+"auto",m->scale_mode);
+            put(d,prefix+"scale",m->scale_status);
+        }
+        if (m->startup) put(d,prefix+"load",m->startup);
+        put(d,prefix+"skipped",shader.skipped);
+        record(d,prefix,m->run,m->hz);
+        panelRecord(d,prefix,m->panels);
+        if(shader.blocked>=0)put(d,prefix+"shader",shader.blocked);
         if (comparable && m->phase!=TR_IDLE && pending(d)<0 &&
             field(d,"context")==launchContext && slot(d,launchCode)>=0) {
             eraseGroup(d,"test.");
@@ -224,6 +242,15 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
                 if (shader.skipped>0 || m->test_panels.defects) d["defect"]="1";
             }
         }
-        return peel::save(reportPath,d);
+        if(!peel::save(reportPath,d))return 0;
+        // A learning-store failure must never invalidate play history or save data.
+        const char* platform=getenv("PEEL_LEARN_CONTEXT");
+        if(platform && *platform && clean && !m->scale_mode && m->phase==TR_IDLE) {
+            peel::learning::Record sample{};
+            if(peel::learning::observation(sample,d,prefix,launchContext,measuredCode,reportPath,platform) &&
+               !peel::learning::Database(true).add(sample))
+                fprintf(stderr,"Peel: performance learning skipped (storage unavailable)\n");
+        }
+        return 1;
     } catch (...) { return 0; }
 }

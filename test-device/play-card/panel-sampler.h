@@ -9,10 +9,20 @@ struct panel_sampler {
     int (*read_core)(struct peel_metrics*);
     int (*read_render)(struct render_sample_v1*);
     int trial;
-    double next;
+    double next,previous,thread;
 };
 static void panel_poll(struct panel_sampler* s,struct display_meter* m,pthread_mutex_t* lock,double t) {
     if(t<s->next)return;
+    struct timespec stamp;
+    if(!clock_gettime(CLOCK_THREAD_CPUTIME_ID,&stamp)) {
+        double cpu=stamp.tv_sec+stamp.tv_nsec*1e-9;
+        // Reset the window on pause. The thread clock excludes GPU and sleep time.
+        if(s->next && s->previous>0 && t>s->previous && cpu>=s->thread) {
+            m->sampled_us+=(uint64_t)((t-s->previous)*1e6);
+            m->thread_us+=(uint64_t)((cpu-s->thread)*1e6);
+        }
+        s->previous=t;s->thread=cpu;
+    }
     s->next=t+1;
     // No filesystem operations or calls into the core while holding the presenter lock.
     struct overlay_temps temps=overlay_temperatures(&s->sensors,"/sys/class/thermal",t);

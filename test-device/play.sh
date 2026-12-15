@@ -1,9 +1,80 @@
 #!/bin/sh
-# The picker execs this small supervisor. Keep Mesa, traps and HOME changes
-# inside run-peel so the new picker inherits the original Store session.
+# Keep launch-only options, Mesa and traps out of the replacement picker.
 set -u
-trap 'exit 143' HUP INT TERM
-sh ./run-peel "$1" || exit "$?"
-unset PEEL_GAME_SETTINGS PEEL_RESUME_SLOT
+tmp=
+cleanup() {
+    if [ -n "$tmp" ]; then
+        rm -f "$tmp/once.conf" "$tmp/once.play" "$tmp/once.lab" "$tmp/once.pin.png"
+        rmdir "$tmp/empty" "$tmp" 2>/dev/null || :
+    fi
+}
+trap 'cleanup; exit 143' HUP INT TERM
+export PEEL_SUPERVISED=1
+launch() {
+    case "${PEEL_RETRY:-}" in
+        safe|mods|advice) tmp=$(mktemp -d /run/peel-retry.XXXXXX) || return 76 ;;
+        '') sh ./run-peel "$1"; return $? ;;
+        *) return 76 ;;
+    esac
+    [ "$PEEL_RETRY" = advice ] || unset PEEL_LAB_CONTEXT
+    unset PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RESUME_SLOT
+    profile=${PEEL_GAME_SETTINGS:-/dev/null}
+    if [ -f "$profile" ]; then
+        cp "$profile" "$tmp/once.conf" || return 76
+    else
+        : > "$tmp/once.conf" || return 76
+    fi
+    export PEEL_GAME_SETTINGS="$tmp/once.conf"
+    if [ "$PEEL_RETRY" = advice ]; then
+        case "${PEEL_ADVICE:-}" in
+            peel_resolution=0.75|peel_resolution=1|peel_resolution=1.25|peel_resolution=1.5|peel_resolution=1.75|peel_resolution=2|peel_upscaling=off|peel_frameskip=on) ;;
+            *) return 76 ;;
+        esac
+        [ -n "${PEEL_LAB_CONTEXT:-}" ] && [ "$profile" != /dev/null ] || return 76
+        export PEEL_ADVICE_ORIGINAL="$profile"
+        printf '\n%s = %s\n' "${PEEL_ADVICE%=*}" "${PEEL_ADVICE#*=}" >> "$PEEL_GAME_SETTINGS" || return 76
+        sh ./run-peel "$1"
+        return $?
+    fi
+    if [ "$PEEL_RETRY" = safe ]; then
+        cat >> "$PEEL_GAME_SETTINGS" <<'SAFE' || return 76
+
+peel_resolution = 1
+peel_dynamic_scale = off
+peel_upscaling = off
+peel_shader_freeze = wait
+peel_accurate_mul = on
+peel_texture_sampling = GameControlled
+peel_frameskip = off
+AZAHAR_GL_HALF_SCALE_TARGETS = off
+SAFE
+        sh ./run-peel "$1"
+        return $?
+    fi
+    # The current core reads peel/.active. Hide only this title's profile
+    # directory in a private mount namespace, even if the child crashes.
+    dir=${PEEL_MOD_DIR:-}
+    case "$dir" in
+        /data/peel/save/Azahar/load/mods/*/peel|/data/3ds-dev/save/Azahar/load/mods/*/peel) ;;
+        *) return 76 ;;
+    esac
+    id=${dir%/peel}; id=${id##*/}
+    case "$id" in *[!0-9A-F]*) return 76 ;; esac
+    [ "${#id}" = 16 ] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 76
+    [ "$(readlink -f "$dir")" = "$dir" ] || return 76
+    mkdir "$tmp/empty" || return 76
+    command -v unshare >/dev/null || return 76
+    unshare -m --propagation private sh -c '
+        mount --bind "$1" "$2" || exit 76
+        exec sh ./run-peel "$3"
+    ' sh "$tmp/empty" "$dir" "$1"
+}
+status=0
+launch "$1" || status=$?
+cleanup
+if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
+unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+unset PEEL_GAME_SETTINGS PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
+if [ "$status" -ne 0 ]; then export PEEL_FAILURE="$status"; fi
 echo 'Returning to Peel library'
 exec ./library --return "$2" "$3" "$4"

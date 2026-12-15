@@ -35,6 +35,8 @@ Starting with 0.1.7, notes open once per version after an in-app or manual insta
 2. Check the backup version and press **A**. At **Restore and restart?**, press **A** again to proceed or **B** to cancel. The backup is local, so you can restore offline.
 3. When the library reopens, check **Installed**. The build you just left becomes the backup. If both builds support the updater, you can use the same menu to switch back.
 
+From 0.1.9, Peel removes the older backup after the new library displays its first frame. Restore swaps the active app and its one backup. Restoring twice returns to the version you started with.
+
 **Seeing a dash (`—`)?** A manual ZIP install creates no backup. A successful in-app update keeps one selectable copy in `/data/peel/updates/previous`. If no backup is available or you cannot open Peel, manually install the BananaOS ZIP for the version you want from [Releases](https://github.com/ievy3/Peel-3DS/releases). On v0.1.3 and earlier, the next upgrade also requires a ZIP.
 
 **Saves and settings stay on the card.** Restoring the app leaves game progress unchanged. Save in the game before changing versions and load save states only with the version that created them.
@@ -81,11 +83,19 @@ Choose **Quick settings → FPS counter → FPS + °C** for a single line in the
 
 Select a game and press **F**. Use **X** for history, **Y** for advice or **Select** for Auto scale. During play, pause with **F** and press **Y** to pin a screenshot. This image contains no save state. **F → R** opens per-game quick settings.
 
-For [a guided comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. Advice needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
+**Session advice in 0.1.9** uses at least 60 seconds of play at fixed resolution and normal speed. Avoid fast-forward and state loads. Quit from the pause menu, then press **F → Y** in the library. If the A/B results appear, press **X** to switch views.
+
+From the library, open **Performance data** with **F → Y → START** or **X → Graphics → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
+
+On a clean exit, Peel updates a 128-byte summary and weights recent results more heavily. The file holds up to 32 combinations per game and stays under 10 MB in total. Older, weaker results are replaced first. Select the reset option for one game or all games and press **A → X** to confirm. Saves, settings and A/B results are kept.
+
+**Try once** tests one option using a temporary settings file. Repeat the same route for about the same time. Quick Resume is disabled during the trial, so save in game. When you quit, Peel returns to the original settings and shows speed, both screen rates and time spent in holds per minute. Choose **Save tested setting** only if the results improved and the picture looks right. **Undo last application** restores the previous value.
+
+For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. This comparison needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r27 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r28 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
@@ -110,8 +120,15 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | [Quick settings](../assets/screenshots/quick-en.png) | Internal resolution, top-screen fit, SGSR upscaling, automatic frame skip and FPS counter |
 | [Graphics](../assets/screenshots/graphics-en.png) | SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared shader cache limit |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
-| Controls | Right stick mode, dead zone and microphone noise |
+| Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log, half-scale targets and title-specific mods |
+
+**In-game keyboard (0.1.9)** · When a game requests the 3DS system keyboard, it opens on the lower screen. Tap a key or move with the D-pad and press **A**. **B** undoes one keystroke and **START** confirms. On the English and accented layouts, tap **Shift** or press **X** once for the next capital. Press twice within 350 ms for Caps Lock. A padlock appears on Shift. Press again to unlock. **SELECT** cancels when the game offers Cancel. Tap the globe or press **Y** to open the language list. Tap an entry or use Up/Down and **A**. Press **B** to close the list without editing. Peel remembers your language across games. Use **!?#** for symbols and **ABC** to return to the previous layout. Numeric prompts open a keypad. Games with their own keyboards keep using them. Text is visible while typing, so avoid entering real passwords.
+
+- **简 / 繁** — Type pinyin without tones, using **v** for ü. Tap a character or select it with the D-pad and A. **L/R** changes pages. **X** or Space accepts the first candidate on the current page. For 你好 enter ni, pick 你, then enter hao and pick 好. The offline dictionary offers one character at a time. Choose each syllable separately if a longer reading splits differently than expected.
+- **かな / カナ** — Type romaji. **X** toggles hiragana and katakana for the current reading. For example, pi-ru becomes ピール in katakana. Use **Set** to keep the current text before changing scripts. Enter n' to separate ん from a following vowel. Kanji conversion and predictive suggestions are unavailable.
+
+**R2 tilt (0.1.9)** · Select a game, open **X → Controls**, press **Y** to switch to this game and turn on **R2 tilt**. Changes made while playing take effect on the next launch. Hold **R2** and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release R2 to return to level. This option replaces ZR and is off by default. For fast-forward, hold **F** first and then press **R2**.
 
 **Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
 

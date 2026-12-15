@@ -6,15 +6,17 @@ static int panel_fit[NBUF];
 static uint32_t game_fb(int b,int s) {
     return fixed_top && !s ? top_panel[b].fb : bufs[b].fb;
 }
-static void native_panel(drmModeAtomicReq *r,int s) {
+static void native_panel_at(drmModeAtomicReq *r,int s,int source_y) {
     struct screen *c=&scr[s];
     drmModeAtomicAddProperty(r, c->plane, c->p_crtc, c->crtc);
-    drmModeAtomicAddProperty(r, c->plane, c->p_sx, 0); drmModeAtomicAddProperty(r, c->plane, c->p_sy, (uint64_t)(s * PH) << 16);
+    drmModeAtomicAddProperty(r, c->plane, c->p_sx, 0); drmModeAtomicAddProperty(r, c->plane, c->p_sy, (uint64_t)source_y << 16);
     drmModeAtomicAddProperty(r, c->plane, c->p_sw, (uint64_t)PW << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sh, (uint64_t)PH << 16);
     drmModeAtomicAddProperty(r, c->plane, c->p_cx, 0); drmModeAtomicAddProperty(r, c->plane, c->p_cy, 0);
     drmModeAtomicAddProperty(r, c->plane, c->p_cw, PW); drmModeAtomicAddProperty(r, c->plane, c->p_ch, PH);
     if (c->p_rot && c->rot_0) drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0);
 }
+
+static void native_panel(drmModeAtomicReq *r,int s) { native_panel_at(r,s,s*PH); }
 
 // Called only on the GL thread, before publishing this slot. The source is
 // bottom-up. Reverse Y during the blit so the display never needs reflection.

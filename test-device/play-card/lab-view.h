@@ -1,4 +1,5 @@
 #include "summary-view.h"
+#include "advice-view.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included inside View. The picture is a fit preview, never a simulation of GPU quality.
 template<class Panel>
@@ -17,9 +18,10 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     const char* tabs[]={tr({"History","실행 기록","运行记录","執行記錄"}),
         tr({"Compare","설정 비교","设置对比","設定比較"}),tr({"Advice","게임별 추천","游戏建议","遊戲建議"}),
         tr({"Auto scale","자동 배율","动态分辨率","動態解析度"})};
+    static constexpr int tabMarks[]={MARK_CLOCK,MARK_COMPARE,MARK_ADVICE,MARK_AUTO};
     for (int i=0;i<4;++i) {
         box(1,20+150*i,12,148,46,12,c.page==i?0x523522:tile);
-        mark(1,31+150*i,25,20,i,c.page==i?gold:muted);
+        mark(1,31+150*i,25,20,tabMarks[i],c.page==i?gold:muted);
         textAt(1,tabs[i],54+150*i,23,17,c.page==i?gold:paper,109,1);
     }
     auto line=[&](int y,string text,bool accent=false) {
@@ -52,7 +54,9 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             bool on=c.row==i, enabled=available || !i;
             box(1,20,y,600,46,11,on?gold:tile);
             if (on) box(1,22,y+2,596,42,9,0x3c2c21);
-            textAt(1,tr(modeTitles[i]),42,y+10,18,on?gold:enabled?paper:muted,290);
+            static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO};
+            mark(1,38,y+12,21,scaleIcons[i],on?gold:muted);
+            textAt(1,tr(modeTitles[i]),71,y+10,18,on?gold:enabled?paper:muted,278);
             if (i==automatic) {
                 bool dormant=i && !available;
                 box(1,487,y+7,117,32,9,dormant?0x42434b:0x163e35);
@@ -63,9 +67,12 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             tr({"Saved for this game","이 게임에 저장된 설정입니다","本游戏已保存","本遊戲已儲存"}):
             tr({"This game only • Next launch","이 게임에만 다음 실행부터 적용","仅本游戏 · 下次启动","僅此遊戲 · 下次啟動"});
     }
-    if ((c.page==0 || c.page==2) && !c.details) performanceSummary(words,m);
+    bool guided=c.guided(m.prefs);
+    auto plan=guided?advise(d,c.ctx,m.prefs):Advice{};
+    if(guided && !c.details)adviceSummary(m,words,plan);
+    else if ((c.page==0 || c.page==2) && !c.details) performanceSummary(words,m);
     if ((c.page==0 || c.page==2) && c.details) {
-        bool advice=c.page==2;
+        bool advice=c.page==2 && !guided;
         textAt(0,m.games[m.index()].title,26,17,22,paper,588,1);
         const char* labels[]={tr({"Display time","표시 시간","显示时长","顯示時間"}),
             tr({"Holds ≥100 ms","100ms 이상 멈춤","停顿 ≥100 ms","停頓 ≥100 ms"}),
@@ -94,6 +101,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         for (int j=0;j<2;++j) {
             string title=advice?string(j?"B    ":"A    ")+to_string(countRuns(d,j))+"/3":
                 j?tr({"Latest","최근 실행","最近","最近"}):tr({"Previous","이전 실행","上次","上次"});
+            if(guided)title=j?tr({"Trial","시험 설정","试用","試用"}):tr({"Original","기존 설정","原设置","原設定"});
             textAt(0,title,239+j*183,63,19,j?gold:paper,177,2);
         }
         for (int i=0;i<(advice && !c.sensors?6:8);++i) {
@@ -103,6 +111,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             for (int j=0;j<2;++j) {
                 auto metric=c.sensors?moreKeys[i]:keys[i];
                 long long n=advice?median(d,j,metric):number(d,string(j?"run.":"prev.")+metric);
+                if(guided)n=j && plan.result==UNTRIED?-1:number(d,string(j?"try.":"run.")+metric);
                 textAt(0,fmt(n,c.sensors?moreScales[i]:scales[i],c.sensors?moreUnits[i]:units[i]),239+j*183,y+8,18,j?gold:paper,177,2);
             }
         }
@@ -186,6 +195,37 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         }
         hint=pending(d)>=0?tr({"Review the test on History first","실행 기록에서 측정 결과를 먼저 확인하세요","请先确认测试结果","請先確認測試結果"}):
             tr({"Next launch • Active","다음 실행 시 적용  ·  현재 설정","下次启动 · 当前","下次啟動 · 目前"})+string(active<0?"  —":active?"  B":"  A");
+    } else if(guided) {
+        const peel::Text causes[]={
+            {"Play at fixed resolution for at least 60 s","고정 배율로 60초 이상 플레이하세요","请用固定倍率游玩至少 60 秒","請用固定倍率遊玩至少 60 秒"},
+            {"Need a fresh session with matching settings","현재 설정으로 다시 측정해 주세요","请用当前设置重新测量","請用目前設定重新測量"},
+            {"Shader waits stand out","셰이더 대기가 두드러져요","着色器等待较多","著色器等待較多"},
+            {"Long GPU waits at reduced speed","게임 속도가 낮고 GPU 대기가 길어요","速度较低，GPU 等待较长","速度較低，GPU 等待較長"},
+            {"Main CPU thread is busy","CPU 주 스레드 부하가 높아요","CPU 主线程繁忙","CPU 主執行緒繁忙"},
+            {"Stable speed · Try more detail","속도 안정 · 한 단계 높은 해상도 시험 가능","速度稳定，可试用更高倍率","速度穩定，可試用更高倍率"},
+            {"Keep your current settings","현재 설정 유지를 권장해요","建议保持当前设置","建議保持目前設定"},
+            {"No clear bottleneck detected","병목을 특정하기 어려워요","瓶颈不明确","瓶頸不明確"}};
+        bool better=plan.result==IMPROVED,done=plan.result!=UNTRIED;
+        bool applied=adviceUndoRow(m.prefs)>=0 && c.get("try.code")==guideCode(m.prefs);
+        line(78,applied?tr({"Change saved for this game","이 게임에 추천 설정을 저장했어요","设置已保存","設定已儲存"}):
+            d.count("defect")?tr({"Visual issue · Advice paused","화질 오류로 추천 보류","画面异常，暂停建议","畫面異常，暫停建議"}):
+            better?tr({"Trial looks promising · Original settings restored","시험 결과 양호 · 현재는 기존 설정","试用效果良好，已恢复原设置","試用效果良好，已還原原設定"}):
+            plan.result==NO_GAIN?tr({"No clear gain · Original settings kept","개선 효과 부족 · 기존 설정 유지","改善不明显，保留原设置","改善不明顯，保留原設定"}):
+            done?tr({"Trial inconclusive · Original settings kept","비교 조건 미충족 · 기존 설정 유지","无法对比，保留原设置","無法比較，保留原設定"}):
+            tr(causes[plan.why]),true);
+        line(120,applied?tr({"Use Undo to restore only this setting.","적용 취소로 이 항목만 원래대로 복원할 수 있어요.","撤销可单独还原此项。","復原可單獨還原此項。"}):
+            better?tr({"Save only if the scene matched and graphics looked right.","같은 구간에서 화면이 정상일 때만 저장하세요.","仅在场景相同且画面正常时保存。","僅在場景相同且畫面正常時儲存。"}):
+            plan.available()?tr({"Play the same route for a similar duration, then Quit.","같은 구간을 비슷한 시간 동안 플레이하고 종료하세요.","请在相同路线游玩相近时长后退出。","請在相同路線遊玩相近時長後退出。"}):
+            plan.why==SHADERS?tr({"Repeat this route with the cache warmed up.","캐시가 쌓인 뒤 같은 구간을 다시 플레이하세요.","缓存预热后再试相同路线。","快取預熱後再試相同路線。"}):
+            plan.why==THREAD?tr({"Lower resolution may not improve CPU time.","해상도를 낮춰도 CPU 부하는 비슷할 수 있어요.","降低倍率可能无法改善 CPU 瓶颈。","降低倍率可能無法改善 CPU 瓶頸。"}):
+            tr({"Use normal speed, no state load, then quit from F.","일반 속도로 상태 불러오기 없이 플레이 후 F로 종료하세요.","正常速度游玩，不读即时存档，按 F 退出。","正常速度遊玩，不讀即時存檔，按 F 退出。"}));
+        line(158,plan.available() && !better?tr({"One launch · Quick Resume off · Save in game","임시 실행 · 빠른 이어하기 끔 · 게임 내 저장 권장","仅运行一次，关闭快速继续和自动保存","僅執行一次，關閉快速繼續和自動儲存"}):
+            tr({"Y for details · Compare for a controlled A/B test","Y 상세 수치 · 설정 비교에서 A/B 정밀 측정","Y 查看详情，对比页可做 A/B 测试","Y 查看詳情，對比頁可做 A/B 測試"}));
+        button(0,better?tr({"Save tested setting","시험한 설정 저장","保存试用设置","儲存試用設定"}):
+            plan.available()?tr({"Try once","한 번만 시험 실행","试用一次","試用一次"}):
+            tr({"Compare settings","설정 비교 열기","对比设置","比較設定"}));
+        button(1,tr({"Undo last application","마지막 적용 취소","撤销上次应用","復原上次套用"}),c.canUndo(m.prefs));
+        button(2,tr({"Report a visual issue","화질 오류 표시","标记画面异常","標記畫面異常"}));
     } else if (c.page==2) {
         const peel::Text reasons[]={
             {"Save two different settings","서로 다른 A와 B가 필요합니다","请保存不同的 A 和 B","請儲存不同的 A 和 B"},
@@ -222,7 +262,12 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         button(2,tr({"Report a visual issue","화질 오류 표시","标记画面异常","標記畫面異常"}));
         hint=tr({"This game only • Next launch","이 게임에만 다음 실행부터 적용","仅本游戏 · 下次启动","僅此遊戲 · 下次啟動"});
     }
-    if (c.confirm && (c.page==3 || (c.page==1 && c.row>=7) || (c.page==2 && c.row<2)))
+    if(c.page==2 && !automatic && pending(d)<0)
+        hint=guided?tr({"X   A/B results","X   A/B 측정 결과","X   A/B 结果","X   A/B 結果"}):
+            tr({"X   Session advice","X   플레이 기록으로 추천","X   游玩建议","X   遊玩建議"});
+    if(guided && c.confirm && !c.row && plan.result!=IMPROVED)
+        hint=tr({"A to start a single trial  ·  B to cancel","A 시험 실행  ·  B 취소","A 开始试用 · B 取消","A 開始試用 · B 取消"});
+    else if (c.confirm && (c.page==3 || (c.page==1 && c.row>=7) || (c.page==2 && c.row<2)))
         hint=tr({"A to apply next launch  •  B to cancel","A 확인 시 다음 실행부터 적용  ·  B 취소","按 A 确认，下次启动生效 · B 取消","按 A 確認，下次啟動生效 · B 取消"});
     else if (c.confirm) hint=c.page==1 && c.row<=6?
         tr({"A again to reset test results • B to cancel","A 다시 누르면 측정 결과 초기화  ·  B 취소","再次按 A 重置测试 · B 取消","再次按 A 重設測試 · B 取消"}):
@@ -242,7 +287,10 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         textAt(1,"‹",20,376,27,gold,47,1);
         textAt(1,"›",571,376,27,gold,47,1);
     }
-    textAt(1,hint,56,385,16,c.confirm || c.error?gold:c.saved?mint:muted,528,1);
+    if(c.page==2 && !c.confirm && !c.details && !c.error && !c.saved) {
+        textAt(1,hint,24,385,15,muted,302,1);
+        cardButton(340,370,278,46,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}));
+    } else textAt(1,hint,56,385,16,c.confirm || c.error?gold:c.saved?mint:muted,528,1);
     cardButton(20,424,166,46,"B",c.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
     if (c.page==1 && c.ready() && !c.confirm)
         cardButton(195,424,220,46,"Y",tr({"Preview A/B","A/B 미리보기","预览 A/B","預覽 A/B"}));

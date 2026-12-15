@@ -20,6 +20,7 @@ if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
 fi
 
 state=/data/peel
+export PEEL_KEYBOARD_PREF="$state/keyboard-language.cfg"
 legacy=/data/3ds-dev
 PEEL_SAVE=$state/save
 PEEL_SYSTEM=$state/system
@@ -59,6 +60,7 @@ async_shaders=${AZAHAR_GL_ASYNC_SHADERS:-2}
 shader_cache_size=${MESA_SHADER_CACHE_MAX_SIZE:-}
 unset PEEL_GL_FS_CONFIG_HOIST PAN_JM_OVERLAP PEEL_GL_VS_DIRECT_UNIFORMS PEEL_GL_KEEP_ATTACHMENTS
 unset PEEL_GL_VERTEX_CACHE PEEL_GL_VERTEX_CACHE_MB PEEL_GL_VERTEX_CACHE_LOG PEEL_GL_VS_STRAIGHT_JUMPS PEEL_GL_RENDER_PACE
+unset PEEL_R2_TILT PEEL_TILT_DEADZONE
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
@@ -98,7 +100,7 @@ if [ -r "$settings" ]; then
     case $(peel_setting peel_straight_jumps) in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
     case $(peel_setting peel_render_pace) in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
     case $(peel_setting peel_shader_cache) in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache) ;; esac
-    case $(peel_setting peel_fps) in on) fps=1 ;; temp) fps=2 ;; off) fps=0 ;; esac
+    case $(peel_setting peel_fps) in on) fps=1 ;; temp) fps=2 ;; detail) fps=3 ;; off) fps=0 ;; esac
     ff_cap=$(peel_setting peel_ff_limit)
     case "$ff_cap" in 1.5|2|3|4|unlimited) ;; *) ff_cap=2 ;; esac
     export PEEL_FF_LIMIT="$ff_cap"
@@ -107,6 +109,7 @@ if [ -r "$settings" ]; then
     accurate_mul=$(peel_setting peel_accurate_mul)
     game_accmul=$(awk -v rom="${1##*/}" '{ off = 0; t = $0; while ((i = index(t, " = ")) > 0) { off += i; t = substr(t, i + 1) } if (off && substr($0, 1, off - 1) == rom) v = substr($0, off + 3) } END { gsub(/[[:space:]]/, "", v); print v }' "$(dirname "$settings")/peel-per-game-accmul.conf" 2>/dev/null)
     case "$game_accmul" in on|off) accurate_mul=$game_accmul ;; esac
+    [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
     resolution=$(peel_setting peel_resolution)
     upscaling=$(peel_setting peel_upscaling)
     # Invalid old overrides must not mask a valid global console setting.
@@ -155,6 +158,11 @@ $1 = \"$2\""
     esac
     [ -z "$cpu_clock" ] || add_override citra_cpu_clock_percentage "$cpu_clock"
     [ -z "$texture_sampling" ] || add_override citra_texture_sampling "$texture_sampling"
+    if [ "$(peel_setting peel_r2_tilt '^(on|off)$')" = on ]; then
+        export PEEL_R2_TILT=1 PEEL_TILT_DEADZONE="${deadzone:-15}"
+        add_override citra_enable_motion enabled
+        add_override citra_motion_sensitivity 1.0
+    fi
     [ -z "$right_stick" ] || add_override citra_analog_function "$right_stick"
     [ -z "$deadzone" ] || add_override citra_analog_deadzone "$deadzone"
     [ -z "$mic" ] || add_override citra_input_type "$mic"
@@ -198,7 +206,7 @@ case "$straight_jumps" in 1) export PEEL_GL_VS_STRAIGHT_JUMPS=1 ;; esac
 case "$render_pace" in auto|2) export PEEL_GL_RENDER_PACE=$render_pace ;; esac
 case "$shader_cache_size" in "") shader_cache_size=2G ;; esac
 export MESA_SHADER_CACHE_MAX_SIZE=$shader_cache_size
-case "$fps" in 1|2) export PEEL_FPS="$fps" ;; esac
+case "$fps" in 1|2|3) export PEEL_FPS="$fps" ;; esac
 case "$gpu_overlap" in 1) ;; *) gpu_overlap=0 ;; esac
 
 HOME=$state
@@ -316,5 +324,12 @@ if [ -n "$record" ]; then
         python3 -IB "$runtime/../manage.py" exit-record "$record" "$game_pid" >>"$PEEL_LOG" || :
     fi
     rm -f "$record"
+fi
+if [ "${PEEL_SUPERVISED:-0}" = 1 ]; then
+    [ "$guard_stop" = 0 ] || exit 77
+    if [ -f "$PEEL_LOG" ]; then
+        grep -q 'Not started: mod ' "$PEEL_LOG" && exit 73
+        grep -q '^\[core-exit\].*category=[2456] ' "$PEEL_LOG" && exit 72
+    fi
 fi
 exit "$status"

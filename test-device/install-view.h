@@ -7,7 +7,7 @@ void installList(const Labels& words,const Catalog& m) {
     textAt(0,tr({"CIA installer","CIA 설치","安装 CIA","安裝 CIA"}),24,22,24,gold,350);
     textAt(0,std::to_string(count)+" CIA",380,26,18,muted,230,2);
     if(!count) {
-        mark(0,280,140,80,MARK_CUBE,gold);
+        mark(0,280,140,80,MARK_INSTALL,gold);
         textAt(0,tr({"No CIA packages","설치 파일이 없습니다","没有安装包","沒有安裝包"}),22,263,25,paper,596,1);
         textAt(1,tr({"Put your CIA files in roms/3ds on either card.","SD 카드의 roms/3ds 폴더에 CIA 파일을 넣으세요.","将 CIA 放入任一张卡的 roms/3ds。","將 CIA 放入任一張卡的 roms/3ds。"}),22,203,17,paper,596,1);
     }

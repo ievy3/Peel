@@ -127,6 +127,9 @@ def validate(app, tag, legacy=False):
         if number(tag) >= number("v0.1.5") or meta.get("version") == "r25.2":
             for name in ("peel-cia","menutrim","core-options.cfg"):
                 files["runtime/"+name] = meta["standalone_sha256"].get(name)
+        if meta.get("software_keyboard", {}).get("pinyin"):
+            for name in ("pinyin.bin","licenses/Unicode-License.txt"):
+                files["runtime/"+name] = meta["standalone_sha256"].get(name)
         if meta.get("opendsp"):
             for name in ("opendsp.cdc", "licenses/OpenDSP-LICENSE.txt"):
                 files["runtime/"+name] = meta["standalone_sha256"].get(name)

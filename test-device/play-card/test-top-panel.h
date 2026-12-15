@@ -15,6 +15,12 @@ static void test_panel(void) {
     native_panel(NULL,0);
     const uint64_t expected[]={0,21,0,0,640u<<16,480u<<16,0,0,640,480,1};
     assert(!memcmp(plane_props,expected,sizeof expected));
+    scr[1]=scr[0];
+    native_panel(NULL,1);
+    assert(plane_props[3]==(uint64_t)PH<<16);
+    native_panel_at(NULL,1,0);
+    assert(!memcmp(plane_props,expected,sizeof expected));
+    scr[1]=(struct screen){0};
     for (int b=0;b<NBUF;b++) {
         bufs[b].fb=20+b;top_panel[b].fb=30+b;
         assert(game_fb(b,0)==30+b && game_fb(b,1)==20+b);

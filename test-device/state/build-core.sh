@@ -19,6 +19,7 @@ cmp "$here/../r25.2/cia/peel_api.h" src/citra_libretro/peel_api.h
 patch --batch --fuzz=0 -p1 < "$here/../r26/render-r26.patch"
 cmp "$here/../r26/peel_api.h" src/citra_libretro/peel_api.h
 patch --batch --fuzz=0 -p1 < "$here/../r27/mods-language-r27.patch"
+patch --batch --fuzz=0 -p1 < "$here/../r28/core-r28.patch"
 cmp "$here/../r27/peel_api.h" src/citra_libretro/peel_api.h
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" <<'PY'

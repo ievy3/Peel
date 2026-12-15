@@ -47,8 +47,8 @@ struct display_meter {
     struct panel_sample panels,test_panels;
     uint64_t bottom_frame,bottom_last,input_frame,input_at,end_frame;
     struct intervals run, trial;
-    uint64_t last, frame, startup;
-    int phase, invalid;
+    uint64_t last, frame, startup, thread_us, sampled_us;
+    int phase, invalid, external_stop;
     double hz;
     unsigned scale_mode, scale_status;
 };

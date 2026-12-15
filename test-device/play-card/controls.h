@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "lab.h"
+#include "learning.h"
 
 namespace peel::lab {
 inline constexpr int comparePitch=35,compareTop=108,compareCount=int(size(rows));
@@ -12,11 +12,19 @@ struct Controls {
     bool sensors=false, details=false, open=false, previewA=false, error=false, confirm=false, saved=false;
     int page=0, row=0, revision=0, editStep=1;
     Values data;
-    string ctx;
+    string ctx,trialChange;
+    fs::path gameFile;
+    bool flipAdvice=false;
+    bool guided(const Preferences& p) const {
+        if(page!=2 || scaleMode(p) || pending(data)>=0)return false;
+        bool manual=ready() && get("A")!=get("B") && get("context")==ctx;
+        return flipAdvice==manual;
+    }
     void start(Preferences& p,const fs::path& rom) {
         *this=Controls{};
         open=true;
         try {
+            gameFile=rom;
             p.prepare(rom);
             ctx=context(p,rom);
             data=read(file(p.path));
@@ -26,7 +34,7 @@ struct Controls {
     bool ready() const { return valid(get("A")) && valid(get("B")); }
     int length() const { return page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
     void go(int tab,const Preferences& p) {
-        details=sensors=false;
+        details=sensors=flipAdvice=false;
         page=tab;
         row=tab==3?scaleMode(p):0;
         confirm=saved=error=false;
@@ -46,8 +54,30 @@ struct Controls {
         }
         return valid(undo,true) && applied==current?undo:"";
     }
-    bool canUndo(const Preferences& p) const {return !undoCode(p).empty();}
-    // Persist the recovery point first. A failed profile write cannot apply half a preset.
+    bool canUndo(const Preferences& p) const {
+        return learning::canUndo(p) || adviceUndoRow(p)>=0 || !undoCode(p).empty();
+    }
+    void saveAdvice(Preferences& p,const Advice& a,bool undo) {
+        int i=undo?adviceUndoRow(p):a.row;
+        if(i<0 || read(p.path)!=p.game || read(file(p.path))!=data) {error=true;return;}
+        const auto& opt=options[i];
+        auto next=p.game;
+        if(undo) {
+            string old=next.at("advice.old");
+            if(old=="-")next.erase(opt.key);else next[opt.key]=old;
+            eraseGroup(next,"advice.");
+        } else {
+            if(a.result!=IMPROVED){error=true;return;}
+            eraseGroup(next,"advice.");
+            next["advice.key"]=opt.key;
+            next["advice.old"]=next.count(opt.key)?next.at(opt.key):"-";
+            next["advice.applied"]=next[opt.key]=opt.choices[a.to].value;
+        }
+        if(!save(p.path,next)){error=true;return;}
+        p.game.swap(next);
+        saved=true;
+    }
+    // Persist the recovery point before writing the manual comparison settings.
     void apply(Preferences& p,string target,bool undo=false) {
         if (!valid(target,true)) { error=true; return; }
         if (read(p.path)!=p.game) { error=true; return; }
@@ -118,6 +148,30 @@ struct Controls {
             previewA=false;
             return;
         }
+        if(page==2 && row==1 && learning::canUndo(p)) {
+            if(!confirm){confirm=true;return;}
+            confirm=false;
+            saved=learning::undo(p);error=!saved;
+            if(saved)ctx=context(p,gameFile);
+            return;
+        }
+        if(page==2 && row==1 && adviceUndoRow(p)>=0) {
+            if(!confirm){confirm=true;return;}
+            confirm=false;saveAdvice(p,Advice{},true);return;
+        }
+        if(guided(p) && row==0) {
+            auto plan=advise(data,ctx,p);
+            if(!plan.available()){go(1,p);return;}
+            if(!confirm){confirm=true;return;}
+            confirm=false;
+            Preferences fresh;
+            fresh.path=p.path;fresh.game=read(p.path);fresh.prepare(gameFile);
+            if(fresh.game!=p.game || read(file(p.path))!=data || context(fresh,gameFile)!=ctx ||
+               guideCode(fresh)!=guideCode(p)){error=true;return;}
+            if(plan.result==IMPROVED)saveAdvice(p,plan,false);
+            else trialChange=plan.change();
+            return;
+        }
         if (page==2 && row==0) {
             const auto status=decision(d,ctx);
             if (scaleMode(p)) { go(3,p); return; }
@@ -155,6 +209,8 @@ struct Controls {
         if (k==Key::B || k==Key::MENU) {
             if (confirm) confirm=false;
             else open=false;
+        } else if(k==Key::X && page==2 && !confirm && !scaleMode(p) && pending(data)<0) {
+            flipAdvice=!flipAdvice;row=0;details=sensors=false;
         } else if (k==Key::L || k==Key::R) go((page+(k==Key::L?3:1))%4,p);
         else if (page==1 && row>=7 && (k==Key::LEFT || k==Key::RIGHT)) {
             row=k==Key::LEFT?7:8; confirm=false;
@@ -171,6 +227,9 @@ struct Controls {
     }
     void tap(Preferences& p,int x,int y) {
         if (x<20 || x>=620) return;
+        if(page==2 && y>=365 && y<415 && x>=80 && x<560 && !confirm && !details){
+            key(p,Key::X);return;
+        }
         if (details && !confirm && y>=365 && y<415 && (x<80 || x>=560)) {
             key(p,x<80?Key::LEFT:Key::RIGHT);return;
         }

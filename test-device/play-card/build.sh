@@ -30,7 +30,8 @@ for src in zest/light/*.comp; do
     python3 -c 'import json,pathlib,sys; print(json.dumps(pathlib.Path(sys.argv[1]).read_text()))' "$src" > "build/zest/$file.inc"
 done
 aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -c "$td/play-card/card.cpp" -o build/card.o
-aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o \
+aarch64-linux-gnu-g++ -std=c++20 -Os -mcpu=cortex-a55 -Wall -Wextra -Icore/src -Icore/externals/fmt/include -c "$td/play-card/keyboard.cpp" -o build/keyboard.o
+aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/keyboard.o \
     -I"$td/play-card" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
     -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -ldrm -lasound -ldl -lm -lpthread -lstdc++
