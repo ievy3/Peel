@@ -13,10 +13,10 @@
 
 <p align="center">RG DS Plus에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.10"><strong>v0.1.10 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0"><strong>v0.2.0 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.0 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.1 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
 </p>
 
 <p align="center">
@@ -28,6 +28,14 @@
 </p>
 
 <p align="center"><sub>Peel 3DS v0.1.8 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+
+## v0.2.0 변경 사항
+
+- **게임별 버튼 배치** — **X → 입력**에서 **버튼 배치**에 커서를 놓고 **Y**로 적용 범위를 고르세요. 십자키와 왼쪽 스틱을 교체하거나 버튼을 바꾸고 다른 게임의 배치를 복사할 수 있어요. **START**로 적용하고 **B**로 취소합니다.
+- **게임 이름 변경** — **F → 아래 → 게임 이름 변경**에서 표시 이름을 바꿔도 파일과 세이브는 그대로 유지됩니다.
+- **저장·불러오기 단축키** — **F + R1**이나 **F + L1** 사용 후 실제 버튼 상태를 다시 읽어 F를 뗐는데도 입력이 막히던 문제를 수정했습니다.
+- **메뉴와 소리** — 긴 제목을 두 줄까지 표시하고, 빠르게 이동할 때 효과음이 부드럽게 이어집니다. **시스템 → SELECT → X**로 빠른 안내를 다시 볼 수 있습니다.
+- **첫 실행 끊김 완화** — r29 코어가 컴파일된 정점 셰이더를 재사용하고 내장 드라이버가 캐시 검색과 기록 시간을 줄입니다. 기존 캐시는 그대로 사용하세요.
 
 ## v0.1.10 R2 기울이기 수정
 
@@ -58,7 +66,7 @@
 
 앞으로 Peel 개발은 **Peel 3DS**에서 이어갑니다. [PeeledOS 펌웨어](https://github.com/ievy3/PeeledOS) 개발은 종료했습니다. 이 ZIP은 BananaOS 0.7.0용 독립 앱 설치 파일입니다.
 
-- **v0.1.4~v0.1.9 사용자**는 프리릴리즈 포함을 켜고 업데이트를 확인하세요. 그보다 오래된 버전에서는 ZIP으로 직접 설치하세요.
+- **v0.1.4~v0.1.10 사용자**는 프리릴리즈 포함을 켜고 업데이트를 확인하세요. 그보다 오래된 버전에서는 ZIP으로 직접 설치하세요.
 - **[자체 업데이트](docs/guide.ko.md#자체-업데이트)** · 라이브러리에서 **X → R 두 번 → START**를 누르세요. 새 버전이 나오면 **다운로드 및 설치**를 선택하고 **A**를 두 번 누르세요.
 - **[이전 버전 복구](docs/guide.ko.md#이전-버전-복구)** · 앱 안에서 업데이트한 뒤에는 같은 메뉴에서 백업 버전을 확인하고 되돌릴 수 있습니다. ZIP으로 직접 설치하면 복구본이 생기지 않습니다.
 - **세이브 스테이트** · 일시정지 메뉴에서 **좌우**로 슬롯 1~5를 선택하고 **A**를 두 번 눌러 저장하거나 불러옵니다. **F + R1**은 선택한 슬롯에 바로 덮어쓰고 **F + L1**은 불러옵니다. 수동 로드 직전으로 돌아가려면 불러오기 1번 슬롯에서 왼쪽을 눌러 **실행 취소**를 선택하세요.
@@ -68,13 +76,13 @@
 - **자동 배율**은 기본으로 꺼져 있는 실험 기능입니다. 내부 해상도 1배에서 **F → Select**로 게임별로 켭니다. 목록과 일시정지 메뉴에 공통 아이콘과 효과음 5종을 적용했습니다.
 - **기본값**은 정밀 곱셈 끔, 모드 끔, 드라이버 캐시 한도 2GB입니다. 기존 설정은 유지됩니다.
 
-[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz)
+[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-source.tar.gz)
 
 ## Peel은 무엇이 다른가요?
 
 - **듀얼스크린 게임 목록** — 위 화면에서 게임을 고르고 아래 화면을 터치해 실행하거나 즐겨찾기에 추가하세요.
 - **게임별 설정** — 게임마다 해상도, 상단 화면 비율, 업스케일링을 따로 설정할 수 있습니다.
-- **RG DS Plus 최적화** — Peel r28 코어와 수정한 Mesa 드라이버는 Mali-G52에서 셰이더를 재사용하고 CPU와 GPU 사이의 데이터 복사를 줄입니다. 이 드라이버는 Peel에서만 사용합니다.
+- **RG DS Plus 최적화** — Peel r29 코어와 수정한 Mesa 드라이버는 Mali-G52에서 셰이더를 재사용하고 CPU와 GPU 사이의 데이터 복사를 줄입니다. 이 드라이버는 Peel에서만 사용합니다.
 - **프레임 건너뛰기** — 자동 프레임 건너뛰기는 게임 속도가 떨어질 때 상단 화면의 그리기 횟수를 줄입니다.
 
 [코어와 드라이버 변경 내역 · r1–r20 개발 이력과 실측 결과](docs/r20.ko.md)
@@ -83,7 +91,7 @@
 
 **RG DS Plus**에서는 메뉴 조작과 짧은 게임 플레이를 확인했습니다. **RG DS**는 640×480 화면 배치만 소프트웨어로 확인했으며, 실기에서는 아직 테스트하지 않았습니다.
 
-1. [v0.1.10 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
+1. [v0.2.0 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
 2. 기기 전원을 끄고 첫 번째 SD 카드를 꺼내세요. 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 3. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 다른 앱은 유지한 채 기존 `store/` 폴더와 병합하고 `store/tiles/Peel 3DS.sh`가 있는지 확인하세요.
 4. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 상용 게임과 본체 키가 없습니다.

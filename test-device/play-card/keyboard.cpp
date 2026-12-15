@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Compiled against the same Azahar applet header as the bundled r28 cores.
+// Compiled against the same Azahar applet header as the bundled r29 cores.
 // SWKBD invokes Execute during retro_run. The menu runs between frames.
 #include <algorithm>
 #include <atomic>

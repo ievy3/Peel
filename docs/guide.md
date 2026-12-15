@@ -95,7 +95,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r28 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r29 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
@@ -127,6 +127,14 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 
 - **简 / 繁** — Type pinyin without tones, using **v** for ü. Tap a character or select it with the D-pad and A. **L/R** changes pages. **X** or Space accepts the first candidate on the current page. For 你好 enter ni, pick 你, then enter hao and pick 好. The offline dictionary offers one character at a time. Choose each syllable separately if a longer reading splits differently than expected.
 - **かな / カナ** — Type romaji. **X** toggles hiragana and katakana for the current reading. For example, pi-ru becomes ピール in katakana. Use **Set** to keep the current text before changing scripts. Enter n' to separate ん from a following vowel. Kanji conversion and predictive suggestions are unavailable.
+
+**Button mapping and names (0.2.0)**
+
+Highlight a game and open **X → Controls**. Highlight **Button mapping** and press **Y** to choose the scope before opening it with **A**. **Swap stick / pad** gives the D-pad eight-way movement at full strength. The left stick takes over D-pad actions. Menu buttons and F shortcuts keep their physical assignments.
+
+In **This game**, choose **Copy from game** to preview another layout. **X** resets one assignment. **Reset all** restores inheritance from global controls. **START** applies changes and **B** cancels. After editing during play, release the buttons and center the stick. Turn off R2 tilt to use another R2 assignment.
+
+Press **F → Down → Rename game** to enter up to 56 characters. Restore the original name from the same screen. Files and saves stay in place.
 
 **R2 tilt** · Select a game, open **X → Controls**, press **Y** to switch to this game and turn on **R2 tilt**. From 0.1.10, changes in the pause menu take effect when you resume. If you held R2 in the menu, release it first. On 0.1.9, exit and relaunch the game. Hold **R2** and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release R2 to return to level. This option replaces ZR and is off by default. For fast-forward, hold **F** first and then press **R2**.
 
