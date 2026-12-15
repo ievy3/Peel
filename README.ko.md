@@ -67,6 +67,7 @@
 - **메뉴 메모리 회수**는 BananaOS 0.7.0을 쓰는 RG DS Plus에서 게임 실행 시 동작합니다. 홈 메뉴 복귀에 문제가 있으면 **X → 시스템**에서 끄세요.
 - **자동 배율**은 기본으로 꺼져 있는 실험 기능입니다. 내부 해상도 1배에서 **F → Select**로 게임별로 켭니다. 목록과 일시정지 메뉴에 공통 아이콘과 효과음 5종을 적용했습니다.
 - **기본값**은 정밀 곱셈 끔, 모드 끔, 드라이버 캐시 한도 2GB입니다. 기존 설정은 유지됩니다.
+- **사용자 지정 공유 글꼴** · 유효한 `shared_font.bin`을 `/data/peel/save/Azahar/sysdata/shared_font.bin`(기존 `/data/3ds-dev/save` 폴더가 있으면 `/data/3ds-dev/save/Azahar/sysdata/shared_font.bin`)에 넣으세요. 코어는 이 파일을 우선 사용합니다. 글꼴은 설치 파일에 포함되지 않습니다. [공유 글꼴](docs/guide.ko.md#공유-글꼴)을 참고하세요.
 
 [그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz)
 

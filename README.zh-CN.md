@@ -67,6 +67,7 @@
 - **回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上启动游戏时运行。如返回主菜单时出现问题，可在 **X → 系统** 中关闭。
 - **自动缩放**为实验功能，默认关闭。内部渲染分辨率设为 1× 后，按 **F → Select** 为单个游戏启用。游戏库和暂停菜单共用图标和五种音效。
 - **默认设置**为关闭精确乘法和模组，驱动缓存上限为 2 GB。保留已有设置。
+- **自定义共享字库** · 将有效的 `shared_font.bin` 放入 `/data/peel/save/Azahar/sysdata/shared_font.bin`（如果存在旧目录 `/data/3ds-dev/save`，则使用 `/data/3ds-dev/save/Azahar/sysdata/shared_font.bin`）。核心会优先使用它。安装包不含字库。详见[共享字库](docs/guide.zh-CN.md#共享字库)。
 
 [画面与游戏模组](docs/guide.zh-CN.md#画面与游戏模组) · [运行时源码包](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz)
 

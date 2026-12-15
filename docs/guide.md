@@ -161,6 +161,13 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.
 
+## Shared fonts
+
+Some fan translations need the 3DS shared font they were built against. Peel prefers a font you supply over the emulated NAND font and the built-in replacement.
+
+Place a valid `shared_font.bin` at `/data/peel/save/Azahar/sysdata/shared_font.bin` (or `/data/3ds-dev/save/Azahar/sysdata/shared_font.bin` when that legacy folder exists). The core loads it before the NAND font. The ZIP does not include a font. Delete the file to return to the NAND or built-in font. A malformed file can break text, so keep a known-good copy.
+- **Removal.** The ZIP does not include a font. Delete the copy to return to the NAND or built-in font. A malformed file can break text, so keep a known-good copy. The launch copy ignores symbolic links.
+
 ## Saves, troubleshooting and removal
 
 Paths below are relative to the first card’s data partition.

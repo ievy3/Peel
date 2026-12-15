@@ -95,6 +95,18 @@ On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArc
 PEEL_PGO=1 bash standalone/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.1.10-BananaOS-aarch64.zip ../Peel-3DS-local.zip
 ```
 
+For this fork's shared-font build, use the wrapper in the repository. It verifies the three pinned inputs, extracts the source archive, replaces its `standalone` directory with this `test-device` tree and then runs the same build:
+
+```sh
+bash test-device/build-sharedfont.sh \
+    /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip \
+    /path/to/Peel-3DS-v0.1.10-source.tar.gz \
+    /path/to/Peel-3DS-v0.1.10-BananaOS-aarch64.zip \
+    ../Peel-3DS-sharedfont.zip
+```
+
+It enables `PEEL_PGO=1` by default. On a host with a non-standard cross toolchain, set `PEEL_BUILD_ENV` to a script that exports the compiler and library paths or adapts the extracted tree before building. Set `WORKDIR` to keep the extracted source tree.
+
 The script builds the binaries, runs the launcher checks and writes a new ZIP. Choose an unused output path. From the extracted tree, use `python3 r22/build.py --check-only` to verify sources. The historical renderer tests are described in `r22/README.md`. To check the menu and sound synthesis on Linux with host ALSA development headers, run
 
 ```sh

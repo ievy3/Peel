@@ -67,6 +67,7 @@ Peel 3DS is now the home of Peel development. Development of the [PeeledOS firmw
 - **Reclaim menu memory** runs at launch on RG DS Plus with BananaOS 0.7.0. Turn it off under **X → System** if the home menu has trouble resuming.
 - **Auto scale** is experimental and off by default. At 1×, press **F → Select** in the library to enable it for a game. The library and pause menu share visual cues and five sounds.
 - **Defaults** are accurate multiplication off, mods off and a 2 GB driver cache limit. Existing choices take priority.
+- **Custom shared font** · Put a valid `shared_font.bin` at `/data/peel/save/Azahar/sysdata/shared_font.bin` (or `/data/3ds-dev/save/Azahar/sysdata/shared_font.bin` when that legacy folder exists). The core gives it priority over the built-in font. The ZIP does not include a font. See [Shared fonts](docs/guide.md#shared-fonts).
 
 [Graphics and mod profiles](docs/guide.md#graphics-and-mod-profiles) · [Runtime source bundle](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz)
 

@@ -29,7 +29,7 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Invalid base or key blob configuration")
     manifest.update(version="r28", release="v0.1.10", core_build_date="2026-12-15",
                     core_note="r28 fixed and dynamic cores with background shader cache writes and matching Mesa draw-time shader variant reuse.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch"):
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r28/shared-font-r28.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["bundled_http_credentials"] = False

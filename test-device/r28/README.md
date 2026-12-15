@@ -20,7 +20,7 @@ bash test-device/build-updater.sh /path/to/v0.1.0.zip /path/to/extracted-v0.1.4-
 
 ## Rebuild from source
 
-Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r28.patch](core-r28.patch) after r27 and before the dynamic scaling patch. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
+Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r28.patch](core-r28.patch) after r27 and before the dynamic scaling patch. It then applies [shared-font-r28.patch](shared-font-r28.patch) so a user-supplied `/data/peel/save/Azahar/sysdata/shared_font.bin` (or the matching path under `/data/3ds-dev/save` when that legacy folder exists) takes priority over the NAND shared font. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
 
 To reconstruct Mesa in an extracted source tree, run the following after replacing standalone with the current test-device directory.
 
