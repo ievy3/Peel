@@ -20,6 +20,23 @@
 </p>
 
 <p align="center">
+  <a href="assets/screenshots/v0.1.8/library-top-ko.png"><img src="assets/screenshots/v0.1.8/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 3DS 라이브러리에서 선택한 Skybound"></a>
+  <a href="assets/screenshots/v0.1.8/library-bottom-ko.png"><img src="assets/screenshots/v0.1.8/library-bottom-ko.png" width="48%" alt="Skybound 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
+</p>
+
+<p align="center"><sub>Peel 3DS v0.1.8 · 가상 게임 8개로 꾸민 라이브러리입니다. 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+
+## v0.1.8 변경 사항
+
+- **설정 그림 설명** · 화면 비율, 프레임 건너뛰기, 하단 해상도 등 17개 설정을 상단 화면에서 그림으로 확인할 수 있습니다. 관리 카드에는 게임, SD 카드, 기기 중 어디에 적용되는지 표시합니다.
+- **모드 미리보기** · **X → 관리 → Y**에서 방향키로 파일 구성을 확인한 뒤 **A**로 적용하거나 **B**로 취소하세요. 이제 개별 프로필의 `exheader.bin`도 읽고 검사합니다.
+- **3DS 시작 언어** · 시스템에서 다음 실행에 적용될 언어와 지역을 확인하세요. 지역을 고정해도 게임이 처음 언어를 요청할 때부터 선택값을 전달합니다.
+- **플레이 카드** · 실행 기록이나 추천에서 **Y**를 누르면 두 화면의 상세 기록을 볼 수 있습니다. 렌더 타깃 축소도 비교할 수 있고, 측정값이 부족하면 추천을 보류합니다.
+
+<details>
+<summary>빠른 설정과 관리 화면 보기</summary>
+
+<p align="center">
   <a href="assets/screenshots/v0.1.8/fit-top-ko.png"><img src="assets/screenshots/v0.1.8/fit-top-ko.png" width="44%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
   <a href="assets/screenshots/v0.1.8/manage-top-ko.png"><img src="assets/screenshots/v0.1.8/manage-top-ko.png" width="44%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
   <br>
@@ -29,12 +46,7 @@
 
 <p align="center"><sub>Peel 3DS v0.1.8 · RG DS Plus에서 캡처한 빠른 설정(왼쪽)과 관리 메뉴(오른쪽)입니다. 각 열에서 위는 상단 화면, 아래는 터치 화면입니다.</sub></p>
 
-## v0.1.8 변경 사항
-
-- **설정 그림 설명** · 화면 비율, 프레임 건너뛰기, 하단 해상도 등 17개 설정을 상단 화면에서 그림으로 확인할 수 있습니다. 관리 카드에는 게임, SD 카드, 기기 중 어디에 적용되는지 표시합니다.
-- **모드 미리보기** · **X → 관리 → Y**에서 방향키로 파일 구성을 확인한 뒤 **A**로 적용하거나 **B**로 취소하세요. 이제 개별 프로필의 `exheader.bin`도 읽고 검사합니다.
-- **3DS 시작 언어** · 시스템에서 다음 실행에 적용될 언어와 지역을 확인하세요. 지역을 고정해도 게임이 처음 언어를 요청할 때부터 선택값을 전달합니다.
-- **플레이 카드** · 실행 기록이나 추천에서 **Y**를 누르면 두 화면의 상세 기록을 볼 수 있습니다. 렌더 타깃 축소도 비교할 수 있고, 측정값이 부족하면 추천을 보류합니다.
+</details>
 
 ## Peel 3DS 사용법
 

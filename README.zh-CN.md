@@ -20,6 +20,23 @@
 </p>
 
 <p align="center">
+  <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 3DS 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
+  <a href="assets/screenshots/v0.1.8/library-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Skybound、调整分辨率和上屏显示方式"></a>
+</p>
+
+<p align="center"><sub>Peel 3DS v0.1.8 · 游戏库中的八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
+
+## v0.1.8 更新内容
+
+- **设置图解** · 上屏用图示说明画面比例、跳帧、下屏分辨率等 17 个选项。管理卡片标明功能适用于当前游戏、SD 卡还是设备。
+- **模组预览** · 打开 **X → 管理 → Y**，用方向键查看文件，按 **A** 应用或 **B** 取消。独立配置现在可以读取并检查自己的 `exheader.bin`。
+- **启动时的 3DS 语言** · 系统页会显示下次启动所用的语言和地区。即使固定地区，游戏首次查询时也能读到所选语言。
+- **游戏卡** · 在历史或建议页按 **Y** 查看双屏数据。现在可以对比渲染目标减半的效果，数据不足时会暂缓建议。
+
+<details>
+<summary>查看快捷设置和管理界面</summary>
+
+<p align="center">
   <a href="assets/screenshots/v0.1.8/fit-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-top-zh-cn.png" width="44%" alt="上屏预览保持原始比例时画面上下的留白"></a>
   <a href="assets/screenshots/v0.1.8/manage-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-top-zh-cn.png" width="44%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
   <br>
@@ -29,12 +46,7 @@
 
 <p align="center"><sub>Peel 3DS v0.1.8 · 左侧为快捷设置，右侧为管理菜单。每列上方是上屏预览，下方是触摸屏操作界面。</sub></p>
 
-## v0.1.8 更新内容
-
-- **设置图解** · 上屏用图示说明画面比例、跳帧、下屏分辨率等 17 个选项。管理卡片标明功能适用于当前游戏、SD 卡还是设备。
-- **模组预览** · 打开 **X → 管理 → Y**，用方向键查看文件，按 **A** 应用或 **B** 取消。独立配置现在可以读取并检查自己的 `exheader.bin`。
-- **启动时的 3DS 语言** · 系统页会显示下次启动所用的语言和地区。即使固定地区，游戏首次查询时也能读到所选语言。
-- **游戏卡** · 在历史或建议页按 **Y** 查看双屏数据。现在可以对比渲染目标减半的效果，数据不足时会暂缓建议。
+</details>
 
 ## 使用 Peel 3DS
 

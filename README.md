@@ -20,6 +20,23 @@
 </p>
 
 <p align="center">
+  <a href="assets/screenshots/v0.1.8/library-top-en.png"><img src="assets/screenshots/v0.1.8/library-top-en.png" width="48%" alt="Eight fictional games in the Peel 3DS library with Skybound selected"></a>
+  <a href="assets/screenshots/v0.1.8/library-bottom-en.png"><img src="assets/screenshots/v0.1.8/library-bottom-en.png" width="48%" alt="Touch controls for Skybound with Play, resolution and screen fit options"></a>
+</p>
+
+<p align="center"><sub>Peel 3DS v0.1.8 · Eight fictional games with AI-generated artwork. No games are included.</sub></p>
+
+## New in v0.1.8
+
+- **See what a setting does.** The top screen illustrates 17 options, including screen fit, frame skipping and bottom-screen resolution. Manage cards show whether they affect the selected game, the card or the device.
+- **Preview mods before applying them.** Open **X → Manage → Y**. Browse with the D-pad, then press **A** to apply or **B** to cancel. Named profiles now read and check their own `exheader.bin`.
+- **3DS language at startup.** System shows the language and region for the next launch. The core now sets the language before the first request, including with a fixed region.
+- **Play Card** records both screens. Open History or Advice and press **Y** for details. Compare can now test half-scale targets and withhold a recommendation when the measurements are incomplete.
+
+<details>
+<summary>View Quick settings and Manage</summary>
+
+<p align="center">
   <a href="assets/screenshots/v0.1.8/fit-top-en.png"><img src="assets/screenshots/v0.1.8/fit-top-en.png" width="44%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
   <a href="assets/screenshots/v0.1.8/manage-top-en.png"><img src="assets/screenshots/v0.1.8/manage-top-en.png" width="44%" alt="Manage explains what the CIA installer can install"></a>
   <br>
@@ -29,12 +46,7 @@
 
 <p align="center"><sub>Peel 3DS v0.1.8 · Quick settings (left) and Manage (right). Each column shows the top screen above the touch controls.</sub></p>
 
-## New in v0.1.8
-
-- **See what a setting does.** The top screen illustrates 17 options, including screen fit, frame skipping and bottom-screen resolution. Manage cards show whether they affect the selected game, the card or the device.
-- **Preview mods before applying them.** Open **X → Manage → Y**. Browse with the D-pad, then press **A** to apply or **B** to cancel. Named profiles now read and check their own `exheader.bin`.
-- **3DS language at startup.** System shows the language and region for the next launch. The core now sets the language before the first request, including with a fixed region.
-- **Play Card** records both screens. Open History or Advice and press **Y** for details. Compare can now test half-scale targets and withhold a recommendation when the measurements are incomplete.
+</details>
 
 ## Using Peel 3DS
 
