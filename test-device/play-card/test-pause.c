@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+static int test_pad_ioctl(int,unsigned long,void*);
+#define PEEL_PAD_IOCTL test_pad_ioctl
 #define main emulate
 #include "peel.c"
 #undef main
@@ -46,6 +48,62 @@ static void test_hud(void) {
 #include "test-top-panel.h"
 #include "test-flow.h"
 #include "test-tilt.h"
+
+static int snapshot_keys[4],snapshot_x,snapshot_hat;
+static int test_pad_ioctl(int fd,unsigned long req,void *target) {
+    if(req==EVIOCGKEY(KEY_MAX/(8*sizeof(long))*sizeof(long)+sizeof(long))) {
+        for(int i=0;i<4;i++)if(snapshot_keys[i]) {
+            int c=snapshot_keys[i];
+            ((unsigned long*)target)[c/(8*sizeof(long))]|=1ul<<(c%(8*sizeof(long)));
+        }
+        return 0;
+    }
+    if(req==EVIOCGABS(ABS_X))((struct input_absinfo*)target)->value=snapshot_x;
+    else if(req==EVIOCGABS(ABS_HAT0X))((struct input_absinfo*)target)->value=snapshot_hat;
+    else return -1;
+    return 0;
+}
+static void test_pad_recovery(void) {
+    int fds[2];
+    assert(!pipe2(fds,O_NONBLOCK));
+    pad_fd[0]=fds[0];n_pad=1;
+    st_rng[0][0]=(struct stick_axis){-32767,32767};
+    for(int shortcut=1;shortcut<=2;shortcut++) {
+        int key=shortcut==1?BTN_TR:BTN_TL;
+        tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],key,1);
+        assert(f_held && state_shortcut==shortcut);
+        // No release events survive. Old commands in the queue must not replay.
+        struct input_event stale={.type=EV_KEY,.code=BTN_START,.value=1};
+        assert(write(fds[1],&stale,sizeof stale)==sizeof stale);
+        snapshot_keys[0]=key;snapshot_keys[1]=BTN_DPAD_UP;
+        pad_after_state(shortcut);
+        game_input_poll();
+        assert(!quit_req && !f_held && !state_shortcut && !menu_req && pad_raw()==16);
+        tilt_event(fds[1],key,0);tilt_event(fds[1],BTN_DPAD_UP,0);
+        snapshot_keys[0]=BTN_MODE;snapshot_keys[1]=key;
+        pad_after_state(shortcut);
+        assert(f_held && f_combo && !pad_raw());
+        tilt_event(fds[1],BTN_MODE,0);tilt_event(fds[1],key,0);
+        assert(!menu_req && !f_held && !state_shortcut);
+    }
+    tilt_event(fds[1],BTN_MODE,1);
+    struct input_event drop[]={{.type=EV_SYN,.code=SYN_DROPPED},{.type=EV_KEY,.code=BTN_TR,.value=1}};
+    assert(write(fds[1],drop,sizeof drop)==sizeof drop);
+    input_poll();
+    assert(pad_lost[0] && !state_shortcut);
+    memset(snapshot_keys,0,sizeof snapshot_keys);
+    snapshot_x=32767;snapshot_hat=-1;
+    struct input_event report={.type=EV_SYN,.code=SYN_REPORT};
+    assert(write(fds[1],&report,sizeof report)==sizeof report);
+    input_poll();
+    assert(!f_held && !menu_req && !pad_hit && !pad_lost[0] && stick[0]==32767 && hat_x==-1);
+    snapshot_x=snapshot_hat=0;pad_after_state(0);
+    tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],BTN_MODE,0);
+    assert(menu_req && !f_held && !state_shortcut && !pad_raw());
+    menu_req=0;st_rng[0][0]=(struct stick_axis){0};
+    close(fds[0]);close(fds[1]);n_pad=0;
+    puts("PASS both state shortcuts, missing F release, held F, queued actions and split SYN_DROPPED");
+}
 
 static void test_session(void) {
     assert(!capture_state_key(BTN_TR,1));
@@ -249,6 +307,7 @@ int main(int argc,char** argv) {
     assert(!map_input(&ms,0,0,0,0).buttons && !ms.wait_neutral);
     puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
+    test_pad_recovery();
     test_tilt();
     test_panel();
     test_hud();
@@ -279,25 +338,31 @@ int main(int argc,char** argv) {
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
     assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
     unsetenv("PEEL_GAME_SETTINGS");
-    const int16_t* stereo=NULL;
-    for (int cue=CARD_MOVE;cue<=CARD_ERROR;cue++) {
-        size_t n=card_tone(cue,&stereo);
-        assert(stereo && n>500 && n<8200);
-        int peak=0;
-        for (size_t i=0;i<n;++i) {
-            assert(stereo[i*2]==stereo[i*2+1]);
-            if (abs(stereo[i*2])>peak) peak=abs(stereo[i*2]);
-        }
-        assert(peak>200 && peak<30000);
-    }
-    assert(card_tone(0,&stereo)==0);
+    assert(card_sounds_enabled());
     FILE* cfg=fopen("data/banana/settings.conf","w");
     assert(cfg); fputs("sounds = off\n",cfg); fclose(cfg);
-    assert(card_open(profile) && card_tone(CARD_SAVED,&stereo)==0);
+    assert(card_open(profile) && !card_sounds_enabled());
     cfg=fopen("data/banana/settings.conf","w");
     assert(cfg); fputs("sounds = on\n",cfg); fclose(cfg);
     assert(card_open(profile));
-    puts("PASS five stereo UI cues, peak levels and sounds-off preference");
+    assert(card_sounds_enabled());
+    puts("PASS pause cue sounds-off preference");
+    snd_pcm_t* sink=NULL;
+    assert(!snd_pcm_open(&sink,"null",SND_PCM_STREAM_PLAYBACK,SND_PCM_NONBLOCK));
+    assert(!snd_pcm_set_params(sink,SND_PCM_FORMAT_S16_LE,SND_PCM_ACCESS_RW_INTERLEAVED,2,48000,1,10000));
+    for(int i=0;i<3;i++) {
+        assert(!snd_pcm_drop(sink));
+        card_cue(sink,CARD_SELECT);
+        for(int j=0;j<20 && snd_pcm_state(sink)!=SND_PCM_STATE_RUNNING;j++)usleep(5000);
+        assert(snd_pcm_state(sink)==SND_PCM_STATE_RUNNING);
+        for(int j=0;j<40;j++)card_cue(sink,CARD_MOVE);
+        card_close();
+        assert(snd_pcm_state(sink)==SND_PCM_STATE_RUNNING);
+        assert(!snd_pcm_drop(sink) && !snd_pcm_prepare(sink));
+        assert(card_open(profile));
+    }
+    snd_pcm_close(sink);
+    puts("PASS repeated pause cues, 10ms ALSA null buffer and game stream handoff");
     assert(!pm_fonts_open(argv[2]));
     extern void keyboard_fixture(int);
     const char* images[]={"keyboard-en.rgb","keyboard-ko.rgb","keyboard-num.rgb","keyboard-symbols.rgb",

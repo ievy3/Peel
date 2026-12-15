@@ -101,16 +101,7 @@ static int card_adjust(int i,int delta) {
     return 1;
 }
 
-// The game stream is nonblocking, stereo S16 at 48 kHz and has been dropped by
-// audio_pause(1). A new cue replaces the old one. Resume discards any cue tail.
-static void play_card_cue(int cue) {
-    const int16_t* samples=NULL;
-    if (!pcm || !cue) return;
-    size_t n=card_tone(cue,&samples);
-    if (!n) return;
-    snd_pcm_drop(pcm);
-    if (snd_pcm_prepare(pcm)>=0) (void)snd_pcm_writei(pcm,samples,n);
-}
+static void play_card_cue(int cue) {card_cue(pcm,cue);}
 static int pause_cursor(const struct PeelMotion* motion,uint32_t* back,uint32_t* target,int pitch,int64_t time_ms) {
     int x=peel_position(motion->fromX,motion->toX,time_ms-motion->start);
     int y=peel_position(motion->fromY,motion->toY,time_ms-motion->start);

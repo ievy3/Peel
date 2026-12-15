@@ -8,6 +8,38 @@
 #include "test-learning.h"
 #include "test-session-tools.h"
 int main() {
+    {
+        using namespace peel;
+        for(int cue=1;cue<=5;++cue) {
+            auto tone=synth(static_cast<Cue>(cue));
+            assert(tone.size()>500 && tone.size()<8200);
+            CuePlayer p;
+            p.prime();p.start(tone);
+            size_t offset=0;
+            int peak=0;
+            while(!p.finished()) {
+                int16_t block[960];
+                p.render(block,480);
+                // Driver accepts only part of a write. Re-render after an EAGAIN too.
+                int16_t retry[960];p.render(retry,480);
+                assert(!memcmp(block,retry,sizeof block));
+                size_t n=std::min<size_t>(67,tone.size()+480-offset);
+                for(size_t j=0;j<n;++j) {
+                    int s=block[2*j];
+                    assert(s==block[2*j+1] && s==(offset+j<480?0:tone[offset+j-480]));
+                    peak=std::max(peak,std::abs(s));
+                }
+                p.advance(n);offset+=n;
+            }
+            assert(peak>200 && peak<30000 && offset==tone.size()+480);
+        }
+        auto a=synth(Cue::Move),b=synth(Cue::Select);
+        CuePlayer p;p.start(a);p.advance(333);p.start(b);
+        int16_t block[480];p.render(block,40);assert(block[0]==a[333]);
+        p.advance(40);p.render(block,180);assert(block[208]==b[144]);
+        puts("PASS five stereo tones, startup silence, 67-frame partial writes, retry and 3ms crossfade");
+    }
+
     vector<Item> games={{"Demo.3dsx","Peel Demo","SD 1  /  Demo.3dsx"},
                         {"Other.3dsx","Other","SD 2  /  Demo.3dsx"}};
     Catalog m(games);

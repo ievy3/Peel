@@ -14,7 +14,24 @@ static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
               peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2, "Check shared menu mapping");
 }
 
+// The pause menu borrows the game PCM. Its worker stops before the game
+// prepares the same handle again, even if the most recent cue is unfinished.
+static std::unique_ptr<peel::MenuAudio> pauseAudio;
+extern "C" int card_sounds_enabled() {
+    try {return menu && peel::lab::field(menu->system,"sounds")!="off";}
+    catch(...) {return 0;}
+}
+extern "C" void card_cue(struct _snd_pcm* handle,int cue) {
+    static_assert(int(peel::Cue::Unavailable)==CARD_ERROR);
+    if(!handle || cue<CARD_MOVE || cue>CARD_ERROR || !card_sounds_enabled())return;
+    try {
+        if(!pauseAudio)pauseAudio=std::make_unique<peel::MenuAudio>(true,handle);
+        pauseAudio->play(static_cast<peel::Cue>(cue));
+    }catch(...) {}
+}
+
 extern "C" int card_open(const char* profile) {
+    pauseAudio.reset();
     menu.reset();
     if (!profile || !*profile) return 0;
     try {
@@ -26,29 +43,11 @@ extern "C" int card_open(const char* profile) {
         return 1;
     } catch (...) { return 0; }
 }
-extern "C" void card_close() { menu.reset(); }
+extern "C" void card_close() { pauseAudio.reset();menu.reset(); }
 
 extern "C" int card_scale_ready() {
     return menu && peel::lab::scaleReady(*menu);
 }
-// Pause owns the existing PCM stream. Never create a competing audio device.
-extern "C" size_t card_tone(int cue,const int16_t** stereo) {
-    static_assert(int(peel::Cue::Unavailable)==CARD_ERROR);
-    if (!menu || !stereo || cue<CARD_MOVE || cue>CARD_ERROR) return 0;
-    try {
-        if (peel::lab::field(menu->system,"sounds")=="off") return 0;
-        static std::array<peel::Samples,CARD_ERROR+1> clips;
-        auto& clip=clips[cue];
-        if (clip.empty()) {
-            auto mono=peel::synth(static_cast<peel::Cue>(cue));
-            clip.resize(mono.size()*2);
-            for (size_t i=0;i<mono.size();++i) clip[i*2]=clip[i*2+1]=mono[i];
-        }
-        *stereo=clip.data();
-        return clip.size()/2;
-    } catch (...) { return 0; }
-}
-
 // With a path, read before core startup. While paused, use the live profile.
 extern "C" int card_half_override(const char* profile) {
     try {

@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <new>
 #include <system_error>
 #include <chrono>
 #include <thread>
@@ -44,7 +45,44 @@ inline Samples synth(Cue cue) {
     return out;
 }
 
+// Offsets are committed only for frames ALSA actually accepted. A newly
+// selected tone overlaps the previous tail for 3 ms, including across writes.
+class CuePlayer {
+    const Samples *current=nullptr,*tail=nullptr;
+    size_t pos=0,oldPos=0,lead=0;
+    static constexpr size_t fade=144;
+public:
+    void start(const Samples& tone) {
+        tail=current;
+        oldPos=pos;
+        current=&tone;
+        pos=0;
+    }
+    void prime() { lead=480;tail=nullptr; }
+    bool finished() const {return !current || (pos>=current->size() && !lead);}
+    void render(int16_t* dst,size_t frames) const {
+        for(size_t i=0;i<frames;++i) {
+            int sample=0;
+            if(i>=lead && current) {
+                size_t j=pos+i-lead;
+                if(j<current->size())sample=(*current)[j];
+                if(tail && j<fade && oldPos+j<tail->size()) {
+                    int a=int(j);
+                    sample=(sample*a+(*tail)[oldPos+j]*(int(fade)-a))/int(fade);
+                }
+            }
+            dst[i*2]=dst[i*2+1]=int16_t(sample);
+        }
+    }
+    void advance(size_t n) {
+        size_t silence=std::min(lead,n);
+        lead-=silence;
+        if(current)pos=std::min(current->size(),pos+n-silence);
+    }
+};
+
 class MenuAudio {
+    snd_pcm_t* const borrowed;
     std::mutex mutex;
     std::condition_variable wake;
     Cue pending=Cue::Silent;
@@ -59,68 +97,94 @@ class MenuAudio {
     void run() {
         std::array<Samples,6> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back),
                                       synth(Cue::Saved),synth(Cue::Unavailable)}};
-        snd_pcm_t* pcm=nullptr;
+        snd_pcm_t* pcm=borrowed;
+        snd_pcm_uframes_t capacity=0,period=0;
+        CuePlayer player;
+        // A paused game lends its existing handle until card_close() joins us.
+        if(borrowed) {
+            if(snd_pcm_get_params(pcm,&capacity,&period)<0 || !capacity || snd_pcm_prepare(pcm)<0)return;
+            player.prime();
+        }
         auto closeStream=[&] {
-            if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); pcm=nullptr; }
+            if(pcm && !borrowed) {snd_pcm_drop(pcm);snd_pcm_close(pcm);}
+            pcm=nullptr;
+            player=CuePlayer{};
         };
         auto currentRoute=route();
         auto last=std::chrono::steady_clock::now();
-        size_t pos=0;
-        const Samples* playing=&tones[0];
-        // Keep the clock running between taps so the handheld speaker amplifiers can start.
-        for (;;) {
+        for(;;) {
             Cue cue;
             bool finish;
             {
                 std::unique_lock<std::mutex> lock(mutex);
-                if (!pcm) wake.wait(lock,[&]{return done || pending!=Cue::Silent;});
+                if(!pcm)wake.wait(lock,[&]{return done || pending!=Cue::Silent;});
                 cue=pending;
                 pending=Cue::Silent;
                 finish=done;
             }
-            if (cue!=Cue::Silent) {
-                auto next=route();
-                if (next!=currentRoute) {
-                    closeStream();
-                    snd_config_update_free_global();
-                    currentRoute=next;
+            if(finish && borrowed)break;
+            if(cue!=Cue::Silent) {
+                if(!borrowed) {
+                    auto next=route();
+                    if(next!=currentRoute) {
+                        closeStream();
+                        snd_config_update_free_global();
+                        currentRoute=next;
+                    }
                 }
-                if (!pcm) {
-                    if (snd_pcm_open(&pcm,"default",SND_PCM_STREAM_PLAYBACK,SND_PCM_NONBLOCK)<0) {
+                if(!pcm) {
+                    if(snd_pcm_open(&pcm,"default",SND_PCM_STREAM_PLAYBACK,SND_PCM_NONBLOCK)<0) {
                         pcm=nullptr;
                         continue;
                     }
-                    if (snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,SND_PCM_ACCESS_RW_INTERLEAVED,
-                                           2,48000,1,30000)<0) { closeStream(); continue; }
+                    if(snd_pcm_set_params(pcm,SND_PCM_FORMAT_S16_LE,SND_PCM_ACCESS_RW_INTERLEAVED,
+                                          2,48000,1,30000)<0) {closeStream();continue;}
+                    player.prime();
                 }
-                playing=&tones[size_t(cue)];
-                pos=0;
+                player.start(tones[size_t(cue)]);
                 last=std::chrono::steady_clock::now();
             }
-            if (!pcm && finish) break;
+            if(!pcm && finish)break;
             auto age=std::chrono::steady_clock::now()-last;
-            if (finish && (pos>=playing->size() || age>std::chrono::milliseconds(300))) {
-                if (pcm) {
-                    for (int i=0;i<6 && snd_pcm_drain(pcm)==-EAGAIN;++i)
-                        std::this_thread::sleep_for(std::chrono::milliseconds(8));
-                }
+            if(finish && (player.finished() || age>std::chrono::milliseconds(300))) {
+                for(int i=0;i<6 && snd_pcm_drain(pcm)==-EAGAIN;++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(8));
                 break;
             }
-            if (age>std::chrono::seconds(20)) { closeStream(); continue; }
-            std::array<int16_t,960> block{};
-            for (size_t i=0;i<480 && pos+i<playing->size();++i)
-                block[i*2]=block[i*2+1]=(*playing)[pos+i];
-            auto written=snd_pcm_writei(pcm,block.data(),480);
-            if (written>0) pos+=size_t(written);
-            else if (written==-EAGAIN || !written) snd_pcm_wait(pcm,10);
-            else if (written!=-EPIPE || snd_pcm_prepare(pcm)<0) closeStream();
+            if(!borrowed && age>std::chrono::seconds(20)) {closeStream();continue;}
+            size_t frames=480;
+            if(borrowed) {
+                // The game buffer can hold 170 ms. Keep menu feedback responsive.
+                auto avail=snd_pcm_avail(pcm);
+                if(avail<0) {
+                    if(avail==-EPIPE && snd_pcm_prepare(pcm)>=0){player.prime();continue;}
+                    if(avail==-EAGAIN || avail==-EINTR){snd_pcm_wait(pcm,5);continue;}
+                    break;
+                }
+                auto free=std::min(capacity,snd_pcm_uframes_t(avail));
+                auto queued=capacity-free;
+                if(!free){snd_pcm_wait(pcm,5);continue;}
+                if(queued>=1440) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+                    continue;
+                }
+                frames=std::min<size_t>({frames,free,1440-queued});
+            }
+            std::array<int16_t,960> block;
+            player.render(block.data(),frames);
+            auto written=snd_pcm_writei(pcm,block.data(),frames);
+            if(written>0)player.advance(size_t(written));
+            else if(written==-EAGAIN || written==-EINTR || !written)snd_pcm_wait(pcm,10);
+            else if(written==-EPIPE && snd_pcm_prepare(pcm)>=0)player.prime();
+            else if(borrowed)break;
+            else closeStream();
         }
         closeStream();
     }
 public:
-    explicit MenuAudio(bool enabled) {
+    explicit MenuAudio(bool enabled,snd_pcm_t* handle=nullptr):borrowed(handle) {
         if (enabled) {
-            try { worker=std::thread([this]{run();}); }
+            try { worker=std::thread([this]{try {run();}catch(const std::bad_alloc&) {}}); }
             catch (const std::system_error&) { /* Keep the library usable without audio. */ }
         }
     }

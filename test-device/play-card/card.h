@@ -58,7 +58,9 @@ struct card_row {
 extern "C" {
 #endif
 enum { CARD_MOVE=1, CARD_SELECT, CARD_BACK, CARD_SAVED, CARD_ERROR };
-size_t card_tone(int cue,const int16_t** stereo);
+struct _snd_pcm;
+int card_sounds_enabled(void);
+void card_cue(struct _snd_pcm* handle,int cue);
 int card_open(const char* profile);
 void card_close(void);
 int card_scale_ready(void);
