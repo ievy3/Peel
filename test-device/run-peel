@@ -72,19 +72,19 @@ profile=${PEEL_GAME_SETTINGS:-/dev/null}
 [ -r "$profile" ] || profile=/dev/null
 if [ -r "$settings" ]; then
     peel_setting() {
-        awk -v key="$1" '
+        awk -v key="$1" -v allowed="${2:-}" '
             { eq = index($0, "=") }
             eq {
                 name = substr($0, 1, eq - 1)
                 gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
-                if (name == key) value = substr($0, eq + 1)
+                if (name != key) next
+                candidate = substr($0, eq + 1)
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", candidate)
+                if (candidate ~ /^".*"$/ || candidate ~ /^\047.*\047$/)
+                    candidate = substr(candidate, 2, length(candidate) - 2)
+                if (!allowed || candidate ~ allowed) value = candidate
             }
-            END {
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
-                if (value ~ /^".*"$/ || value ~ /^\047.*\047$/)
-                    value = substr(value, 2, length(value) - 2)
-                print value
-            }
+            END { print value }
         ' "$settings" "$defaults" "$profile"
     }
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
@@ -109,9 +109,10 @@ if [ -r "$settings" ]; then
     case "$game_accmul" in on|off) accurate_mul=$game_accmul ;; esac
     resolution=$(peel_setting peel_resolution)
     upscaling=$(peel_setting peel_upscaling)
-    language=$(peel_setting peel_language)
+    # Invalid old overrides must not mask a valid global console setting.
+    language=$(peel_setting peel_language '^(English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|Traditional Chinese|Simplified Chinese)$')
     sharpness=$(peel_setting peel_sharpness)
-    region=$(peel_setting peel_region)
+    region=$(peel_setting peel_region '^(Auto|Japan|USA|Europe|Australia|China|Korea|Taiwan)$')
     model=$(peel_setting peel_model)
     cpu_clock=$(peel_setting peel_cpu_clock)
     texture_sampling=$(peel_setting peel_texture_sampling)
@@ -120,12 +121,7 @@ if [ -r "$settings" ]; then
     mic=$(peel_setting peel_mic)
     case "$resolution" in 0.75|1|1.25|1.5|1.75|2) ;; *) resolution= ;; esac
     case "$upscaling" in off|sgsr1|sgsr1_edge) ;; *) upscaling= ;; esac
-    case "$language" in
-        English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|"Traditional Chinese"|"Simplified Chinese") ;;
-        *) language= ;;
-    esac
     case "$sharpness" in 50|100|150|200) ;; *) sharpness= ;; esac
-    case "$region" in Auto|Japan|USA|Europe|Australia|China|Korea|Taiwan) ;; *) region= ;; esac
     case "$cpu_clock" in 50|75|100|125|150) ;; *) cpu_clock= ;; esac
     case "$texture_sampling" in GameControlled|NearestNeighbor|Linear) ;; *) texture_sampling= ;; esac
     case "$right_stick" in c_stick_and_touchscreen|touchscreen_pointer|c_stick) ;; *) right_stick= ;; esac

@@ -83,7 +83,9 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 For [a guided comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. Advice needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r25.3 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
+
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r27 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
@@ -127,6 +129,10 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. Pause and Quick preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
 ## Graphics and mod profiles
+
+**Preview a profile.** Select a game and open **X → Manage → Y**, or press **Select** on Game mods. Up and Down preview a folder, **L/R** changes pages, **A** applies the choice and **B** cancels. The list check marks the saved profile. The top checks only show which files exist. Put any required `exheader.bin` directly in the named profile folder. Peel checks the header at launch. For Legacy, keep the files directly in the title folder. Press **X** on the Game mods row to disable mods without deleting files.
+
+**3DS language.** Check the next launch language and region in System. When a per-game setting takes priority, press **Y** from the global row, then **X** to clear just that override. Fully close and relaunch the game. Its own language preference may take priority.
 
 Press **X → L → L** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
 

@@ -1,6 +1,6 @@
-# Peel 3DS v0.1.7 · Play Card
+# Peel 3DS v0.1.8 · Play Card
 
-Fixed mode uses the state-enabled r25.3 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the same r24u Mesa files.
+Fixed mode uses the state-enabled r27 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the r26 Mesa driver.
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -25,11 +25,19 @@ The library and pause menu draw a common set of small icons at native panel reso
 Open a game's card and press **X**. Switch pages with **L/R** or tap a tab.
 
 1. **History** shows the last two normal exits, including untested play. The presenter counts intervals between new top-panel frames using the DRM flip timestamp. A hold is a gap of at least 100 ms. Its full duration counts toward total held time. Display FPS counts these intervals. Emulation speed estimates guest frames relative to the core's declared rate. Pausing breaks the interval. Initial loading ends at the first top flip. In-game loading can still contribute to holds. Shader blocking comes from this launch's final core report when Shader log is enabled and may overlap holds. A dash means no measurement.
-2. **Compare** saves the current five display settings as A. Use Left/Right on a row to change the copy B. Touch the B column to step a value. Touching the name or A column only moves focus. Highlighted rows with a side marker differ from A. **Y** compares the top-screen fit on one pinned image. Check rendering quality in the game. Select Restore A or Use B and confirm to apply on the next launch. B is a per-game override. A restores inheritance wherever the inherited value still matches the baseline. Creating a new A clears the comparison. Re-editing B clears B's samples.
+2. **Compare** saves the current six display settings including half-scale targets as A. Use Left/Right on a row to change the copy B. Touch the B column to step a value. Touching the name or A column only moves focus. Highlighted rows with a side marker differ from A. **Y** compares the top-screen fit on one pinned image. Check rendering quality in the game. Select Restore A or Use B and confirm to apply on the next launch. B is a per-game override. A restores inheritance wherever the inherited value still matches the baseline. Creating a new A clears the comparison. Re-editing B clears B's samples.
 3. With distinct A and B, launch one of them. Keep the power mode, route, save and cache conditions the same. Warm up first. At the start of that route open **F** and press **L2** on Pause or touch the test button. Play for 180 uninterrupted seconds. Opening Pause early interrupts the sample and permits a retry. Quit normally. Review the sample in History before testing again. Count only matching runs with clean visuals. Discard a cold run or a different route. Report any rendering errors. Scene, power and warm-cache checks are manual. Skip-draw shader mode requires a shader log with zero skipped draws.
-4. **Advice** uses the medians of the latest three accepted tests per side. B qualifies with at least 30% less total held time, no slower emulation or display FPS and no increase in the longest gap. The card shows the measured difference. It never applies a suggestion automatically. A visual issue or skipped draw blocks recommendations until a new comparison. Use Undo to restore the previous five game overrides after applying a setting. Later changes to those controls disable stale undo.
+4. **Advice** uses the medians of the latest three accepted tests per side. B qualifies with at least 30% less total held time, no slower emulation or display FPS and no increase in the longest gap. The card shows the measured difference. It never applies a suggestion automatically. A visual issue or skipped draw blocks recommendations until a new comparison. Use Undo to restore the previous six game overrides after applying a setting. Later changes to those controls disable stale undo.
 
 The comparison checks the game, frontend, core and bundled Mesa file metadata, relevant preferences and mod selection. This is a local comparison guard based on metadata. Record SHA-256 separately for release benchmarks. Keep the bundled launch scripts and runtime directory layout together.
+
+### Dual-screen details in 0.1.8
+
+In History or Advice, press Y and switch pages with Left/Right or the arrows beside the footer hint. The second page compares the two most recent sessions or three-run medians. Each display counts intervals between distinct game buffers confirmed by KMS. A reused image can still be presented. Poll → top flip estimates the average time from reading a new button or touch press to the next eligible top display event. It excludes physical switch and LCD response time. Temperatures are sampled CPU and GPU peaks. A dash means there was no valid reading.
+
+GPU wait is the sum of time core threads spent waiting for graphics work. Threads can wait simultaneously. This value is cumulative and cannot be read as GPU utilization. Only the first 32 bytes of the optional r26 render counter structure are needed. When A and B differ in half-scale targets, each enabled trial needs at least one measured half-scale target and each disabled trial needs a measured zero. Missing counters, inconsistent results or a detected rendering defect block advice. Other comparisons can still use older cores.
+
+A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use fixed scale and need valid measurements from both panels. Verify the scene and image quality when reviewing a test. No image is uploaded. Save a new A after updating from 0.1.7. The previous five-setting undo remains available while those overrides still match.
 
 ## Dynamic dual-screen resolution (experimental)
 
@@ -77,7 +85,7 @@ Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#b
 bash test-device/play-card/build.sh /path/to/extracted-0.1.7 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.7 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.7/Peel-3DS-v0.1.7-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r25.3 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.8 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.8/Peel-3DS-v0.1.8-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r27 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
@@ -93,7 +101,7 @@ The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSa
 
 With QEMU user mode and the AArch64 cross toolchain installed, run
 `bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.7-source /path/to/extracted-app/runtime`.
-This exercises both r25.3 cores' native Gateway readers and their fast-forward queries
+This tests the r26 render metrics ABI on both builds, their native Gateway readers and fast-forward queries
 against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
 The test loads inert example data in a temporary directory. It never executes those codes.
 

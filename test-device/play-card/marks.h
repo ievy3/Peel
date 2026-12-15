@@ -4,7 +4,8 @@
 #include <math.h>
 #include <stdint.h>
 enum PeelMark { MARK_CLOCK, MARK_COMPARE, MARK_SPARK, MARK_SCREENS, MARK_PAUSE, MARK_SLIDERS,
-    MARK_CUBE, MARK_PLAY, MARK_SPEED, MARK_CHECK, MARK_TIME, MARK_EYE, MARK_PIN, MARK_LIST };
+    MARK_CUBE, MARK_PLAY, MARK_SPEED, MARK_CHECK, MARK_TIME, MARK_EYE, MARK_PIN, MARK_LIST,
+    MARK_FOLDER, MARK_DOWNLOAD, MARK_SAVE, MARK_AUDIO, MARK_LAYERS, MARK_CHIP, MARK_GRAPH };
 
 static inline void peel_mark(uint32_t* dst,int stride,int size,int kind,uint32_t rgb) {
     // Groups of four are line endpoints. A zero length line makes a dot.
@@ -22,9 +23,16 @@ static inline void peel_mark(uint32_t* dst,int stride,int size,int kind,uint32_t
         {9,2,15,2, 12,2,12,5, 12,9,12,14, 19,6,21,4},
         {2,12,7,6, 7,6,17,6, 17,6,22,12, 22,12,17,18, 17,18,7,18, 7,18,2,12},
         {5,3,19,3, 19,3,19,21, 19,21,12,16, 12,16,5,21, 5,21,5,3},
-        {4,4,20,4, 4,12,20,12, 4,20,20,20}
+        {4,4,20,4, 4,12,20,12, 4,20,20,20},
+        {2,5,10,5, 10,5,13,8, 13,8,22,8, 22,8,22,20, 22,20,2,20, 2,20,2,5, 2,11,22,11},
+        {12,2,12,15, 6,10,12,16, 12,16,18,10, 3,16,3,21, 3,21,21,21, 21,21,21,16},
+        {4,3,16,3, 16,3,21,8, 21,8,21,21, 21,21,4,21, 4,21,4,3, 8,3,8,9, 8,9,15,9, 8,21,8,14, 8,14,17,14, 17,14,17,21},
+        {3,10,3,14, 7,5,7,19, 12,2,12,22, 17,7,17,17, 21,9,21,15},
+        {2,8,12,3, 12,3,22,8, 22,8,12,13, 12,13,2,8, 2,13,12,18, 12,18,22,13, 2,17,12,22, 12,22,22,17},
+        {5,5,19,5, 19,5,19,19, 19,19,5,19, 5,19,5,5, 9,2,9,5, 15,2,15,5, 9,19,9,22, 15,19,15,22, 9,12,15,12},
+        {2,13,6,13, 6,13,10,4, 10,4,14,20, 14,20,18,10, 18,10,22,10}
     };
-    if (kind<0 || kind>MARK_LIST || size<=0) return;
+    if (kind<0 || kind>MARK_GRAPH || size<=0) return;
     float unit=24.f/size;
     for (int y=0;y<size;++y) for (int x=0;x<size;++x) {
         float a=(x+.5f)*unit,b=(y+.5f)*unit;

@@ -7,7 +7,7 @@
 
 namespace peel::lab {
 using namespace std;
-inline constexpr int rows[]={0,1,2,5,6};
+inline constexpr int rows[]={0,1,2,5,6,halfRow};
 inline string field(const Values& d,const string& key) {
     auto it=d.find(key);
     return it==d.end()?"":it->second;
@@ -81,6 +81,7 @@ inline string context(const Preferences& p,const fs::path& rom) {
         return true;
     };
     if (!stamp(rom) || !stamp("runtime/azahar_libretro.so") || !stamp("runtime/peel")) return {};
+    add("dual-v1");
     stamp("run-peel");
     stamp("runtime/menutrim");
     stamp("runtime/core-options.cfg");
@@ -119,6 +120,27 @@ inline void record(Values& d,string prefix,const intervals& s,double hz) {
     if (hz>1 && hz<1000 && s.frames<1000000000)
         put(d,prefix+"speed",(long long)(s.frames*1e9/s.us/hz+0.5));
 }
+inline void panelRecord(Values& d,string prefix,const panel_sample& s) {
+    if(s.us && s.gaps) {
+        put(d,prefix+"bottom",s.gaps*10000000ULL/s.us);
+        put(d,prefix+"bottomheld",s.held);
+    }
+    if(s.inputs) {
+        put(d,prefix+"inputs",s.inputs);
+        put(d,prefix+"latency",s.lag_us/s.inputs);
+    }
+    if(s.cpu_plus_one)put(d,prefix+"cpu",s.cpu_plus_one-1);
+    if(s.gpu_plus_one)put(d,prefix+"gpu",s.gpu_plus_one-1);
+    if(s.core_samples) {
+        put(d,prefix+"shader",s.shader_us);
+        if(s.checks && s.reused<=s.checks)put(d,prefix+"reuse",1000*s.reused/s.checks);
+    }
+    if(s.render_samples) {
+        put(d,prefix+"wait",s.wait_us);
+        put(d,prefix+"scaled",s.scaled);
+        put(d,prefix+"quality",s.defects);
+    }
+}
 inline bool complete(const Values& d,string prefix) {
     auto get=[&](const char* k){return number(d,prefix+k);};
     auto t=get("time"),held=get("held"),worst=get("worst"),count=get("count");
@@ -139,14 +161,22 @@ inline int countRuns(const Values& d,int side) {
     while (i<3 && complete(d,sample(side,i))) ++i;
     return i;
 }
+inline void copyRun(Values& d,const string& dest,const string& src) {
+    eraseGroup(d,dest);
+    for(auto k:{"time","held","worst","count","fps","speed","bottom","bottomheld","latency","inputs","cpu","gpu","wait","reuse","quality","shader","scaled"}) {
+        auto it=d.find(src+k);
+        if(it!=d.end()) d[dest+k]=it->second;
+    }
+}
 inline long long median(const Values& d,int side,string key) {
     if (countRuns(d,side)<3) return -1;
     long long a[3];
     for (int i=0;i<3;++i) a[i]=number(d,sample(side,i)+key);
+    if (*min_element(begin(a),end(a))<0) return -1;
     sort(begin(a),end(a));
     return a[1];
 }
-enum Decision { NEED_PAIR, CHANGED, DEFECT, REVIEW, MORE, SMALL, REGRESSION, RECOMMEND };
+enum Decision { NEED_PAIR, CHANGED, DEFECT, REVIEW, MORE, SMALL, REGRESSION, RECOMMEND, INCOMPLETE, LOWER, NO_SCALE_DATA };
 inline Decision decision(const Values& d,const string& ctx) {
     if (!valid(field(d,"A")) || !valid(field(d,"B")) || field(d,"A")==field(d,"B")) return NEED_PAIR;
     if (ctx.empty() || ctx!=field(d,"context")) return CHANGED;
@@ -154,7 +184,26 @@ inline Decision decision(const Values& d,const string& ctx) {
     if (pending(d)>=0) return REVIEW;
     auto a=median(d,0,"held"), b=median(d,1,"held");
     if (a<0 || b<0) return MORE;
+    for (int side:{0,1}) for(int i=0;i<3;++i) {
+        auto prefix=sample(side,i);
+        if (number(d,prefix+"quality")==1) return DEFECT;
+        if (number(d,prefix+"bottom")<=0 || number(d,prefix+"bottomheld")<0) return INCOMPLETE;
+    }
+    // A switch alone is not evidence that this scene used smaller targets.
+    // Only require these counters when the tested profiles change that switch.
+    auto first=field(d,"A"), second=field(d,"B");
+    if (first.back()!=second.back()) {
+        for(int side:{0,1}) for(int i=0;i<3;++i) {
+            auto prefix=sample(side,i);
+            auto scaled=number(d,prefix+"scaled");
+            bool on=(side?second:first).back()=='1';
+            if (number(d,prefix+"quality")!=0 || scaled<0 || (scaled>0)!=on)
+                return NO_SCALE_DATA;
+        }
+    }
     if (!a || b*10>a*7) return SMALL;
+    if (median(d,1,"bottom")<median(d,0,"bottom") ||
+        median(d,1,"bottomheld")>median(d,0,"bottomheld")) return LOWER;
     for (auto k:{"fps","speed"}) if (median(d,1,k)<median(d,0,k)) return REGRESSION;
     if (median(d,1,"worst")>median(d,0,"worst")) return REGRESSION;
     return RECOMMEND;

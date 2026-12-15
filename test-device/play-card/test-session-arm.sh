@@ -61,6 +61,7 @@ cat > test.cpp <<'CPP'
 #include <cstdio>
 #include <dlfcn.h>
 #include <libretro.h>
+#include "peel_api.h"
 #include "core/cheats/gateway_cheat.h"
 extern "C" void run_session(void (*)(retro_environment_t), bool (*)());
 int main(int argc,char** argv) {
@@ -70,6 +71,17 @@ int main(int argc,char** argv) {
     auto install=reinterpret_cast<void(*)(retro_environment_t)>(dlsym(core,"retro_set_environment"));
     auto ff=reinterpret_cast<bool(*)()>(dlsym(core,"_ZN8LibRetro16IsFastForwardingEv"));
     assert(install && ff);
+    auto render=reinterpret_cast<decltype(&peel_render_metrics_v1)>(dlsym(core,"peel_render_metrics_v1"));
+    assert(render);
+    peel_render_metrics metrics{};
+    metrics.size=4;
+    assert(render(&metrics)==PEEL_BAD_ARGUMENT);
+    metrics.size=32;
+    metrics.presents=0x12345678;
+    assert(render(&metrics)==0 && metrics.version==1 && metrics.size==32 && metrics.presents==0x12345678);
+    metrics.size=sizeof metrics;
+    assert(render(&metrics)==0 && metrics.size==sizeof metrics && metrics.version==1);
+    puts("PASS r26 Play Card render metrics, 32-byte prefix and full counters");
     run_session(install,ff);
     // r24u's exported C++ ABI. Never run the dummy codes.
     auto read=reinterpret_cast<decltype(&Cheats::GatewayCheat::LoadFile)>(
@@ -84,7 +96,7 @@ CPP
 flags=(-O1 -ffunction-sections -fdata-sections -I"$src/core/externals/libretro-common/libretro-common/include")
 aarch64-linux-gnu-gcc "${flags[@]}" -I"$td/play-card" -I"$src/zest" -isystem "$src/mesa/include" \
     -isystem /usr/include -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -c session.c
-aarch64-linux-gnu-g++ "${flags[@]}" -std=c++20 -I"$src/core/src" test.cpp session.o -Wl,--gc-sections -ldl -o check
+aarch64-linux-gnu-g++ "${flags[@]}" -std=c++20 -I"$td/r26" -I"$src/core/src" test.cpp session.o -Wl,--gc-sections -ldl -o check
 for f in azahar_libretro.so azahar_dynamic_libretro.so; do
     echo "Checking $f"
     qemu-aarch64 -L /usr/aarch64-linux-gnu ./check "$runtime/$f"

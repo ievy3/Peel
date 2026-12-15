@@ -23,12 +23,15 @@ inline bool Folder(const fs::path& path) {
     std::error_code ec;
     return fs::is_directory(fs::symlink_status(path, ec));
 }
+inline bool Regular(const fs::path& path) {
+    std::error_code ec;
+    return fs::is_regular_file(fs::symlink_status(path, ec));
+}
 inline bool Valid(const fs::path& path) {
     if (!Folder(path)) return false;
     int patches = 0;
     for (auto name : {"code.ips", "code.bps", "exefs/code.ips", "exefs/code.bps"}) {
-        std::error_code ec;
-        if (fs::is_regular_file(fs::symlink_status(path / name, ec))) ++patches;
+        if (Regular(path / name)) ++patches;
     }
     return patches <= 1 && (patches || Folder(path / "romfs") || Folder(path / "romfs_ext"));
 }
@@ -60,8 +63,9 @@ inline bool Save(const std::string& root, const std::string& name) {
     std::remove(tmp.c_str());
     return false;
 }
-inline int Cycle(const std::string& root, int delta, char* out, size_t size) {
-    std::vector<std::string> choices{".default", ".off"};
+inline bool Profiles(const std::string& root, std::vector<std::string>& choices) {
+    choices={".default", ".off"};
+    if(root.empty())return false;
     const auto dir = root + "peel/";
     std::error_code ec;
     if (Folder(dir)) {
@@ -70,8 +74,13 @@ inline int Cycle(const std::string& root, int delta, char* out, size_t size) {
             if (SafeName(name) && Valid(it->path())) choices.push_back(name);
         }
     }
-    if (ec || !out || size < 97) return -1;
+    if(ec)return false;
     std::sort(choices.begin() + 2, choices.end());
+    return true;
+}
+inline int Cycle(const std::string& root, int delta, char* out, size_t size) {
+    std::vector<std::string> choices;
+    if (!out || size < 97 || !Profiles(root,choices)) return -1;
     auto pos = std::find(choices.begin(), choices.end(), Read(root)) - choices.begin();
     if (size_t(pos) >= choices.size()) pos = 1;
     if (delta) {
@@ -85,6 +94,13 @@ inline int Cycle(const std::string& root, int delta, char* out, size_t size) {
 struct Shared {
     fs::path saveDir;
     std::string root, titleId, profile;
+    // Scan on entry and selection changes only, never from the render loop.
+    bool profileHeader=false,legacyHeader=false;
+    void checkHeaders() {
+        legacyHeader=!root.empty() && Regular(fs::path(root)/"exheader.bin");
+        profileHeader=!root.empty() && SafeName(profile) &&
+            Regular(fs::path(root)/"peel"/profile/"exheader.bin");
+    }
     // These are disk IDs, in the order displayed by the pause menu.
     static constexpr int scales[] = {0,5,1,2,3,4};
     static constexpr int halfScale=5, mods=6;
@@ -104,6 +120,7 @@ struct Shared {
         root.clear();
         titleId.clear();
         profile.clear();
+        profileHeader=legacyHeader=false;
         if (!id) return;
         if (((id>>32)&255)==14) id &= ~0x0000000e00000000ULL;
         char hex[17];
@@ -111,6 +128,7 @@ struct Shared {
         titleId=hex;
         root=(dir/"Azahar/load/mods"/hex).string()+"/";
         profile=Read(root);
+        checkHeaders();
     }
     int index(int i) const {
         if (i==mods) return 0;
@@ -128,6 +146,7 @@ struct Shared {
                 if (Cycle(root,delta,name,sizeof name)<0) return false;
                 profile=name;
             }
+            checkHeaders();
             return true;
         }
         std::error_code ec;

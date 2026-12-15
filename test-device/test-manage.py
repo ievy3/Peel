@@ -203,6 +203,12 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("55.1 ms",link)
         self.assertNotIn("/secret",link)
 
+    def test_panels(self):
+        record = m.capture_metrics("Panels top=30 bottom=28 inputs=2 poll_us=18220 cpu=60 gpu=-1")
+        self.assertEqual(record["panels"]["poll_to_flip_us"],18220)
+        self.assertIsNone(record["panels"]["gpu_peak_c"])
+        self.assertIsNone(m.capture_metrics("old version")["panels"])
+
     def test_export(self):
         Path("last.log").write_text("private.3ds\nFF sample cap=2 frames=80 dupes=2 audio=55\n")
         m.main(["retain"])

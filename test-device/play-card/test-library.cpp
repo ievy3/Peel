@@ -30,6 +30,78 @@ int main() {
         puts("PASS balanced help, Korean, English, shortcuts, CJK punctuation and long tokens");
     }
     assert(!m.cardOpen);
+    {
+        Catalog cfg(games);
+        cfg.key(Key::X);
+        auto& p=cfg.prefs;
+        auto& g=p.shared;
+        g.load("data/peel/save",0x0004000000ABC000ULL);
+        fs::path profiles=fs::path(g.root)/"peel";
+        cfg.changePage(5);
+        cfg.key(Key::Y);assert(cfg.mods.active && cfg.mods.names.size()==2);
+        cfg.key(Key::B);assert(cfg.hub && !fs::exists(profiles));
+        for(auto name:{"B","C","D","E","F","G","H","I","J"})fs::create_directories(profiles/name/"romfs");
+        fs::create_directories(profiles/"A");
+        std::ofstream(profiles/"A"/"code.bps")<<"BPS1";
+        std::ofstream(profiles/"A"/"exheader.bin")<<"test";
+        cfg.tap(533,75);
+        assert(cfg.mods.active && cfg.mods.names.size()==12 && cfg.mods.cursor==1);
+        cfg.key(Key::DOWN);
+        assert(cfg.mods.header && cfg.mods.code && !cfg.mods.rom);
+        cfg.key(Key::R);assert(cfg.mods.cursor==5 && cfg.mods.rom);
+        cfg.tap(555,36);assert(cfg.mods.cursor==10);
+        cfg.key(Key::RIGHT);assert(cfg.mods.cursor==0);
+        cfg.tap(52,234);assert(cfg.mods.cursor==2);
+        cfg.tap(52,450);assert(!cfg.mods.active && !fs::exists(profiles/".active"));
+        cfg.key(Key::L);p.row=peel::modRow;
+        cfg.tap(300,442);assert(cfg.mods.active);
+        cfg.tap(58,235);
+        Feedback saved(cfg);
+        cfg.tap(542,442);assert(saved.after(cfg)==peel::Cue::Saved && !cfg.mods.active);
+        assert(g.profile=="A" && peel::graphics::Read(g.root)=="A");
+        cfg.key(Key::SELECT);cfg.key(Key::DOWN);
+        fs::remove(profiles/"B"/"romfs");
+        cfg.key(Key::A);assert(cfg.mods.failed && cfg.mods.active && peel::graphics::Read(g.root)=="A");
+        cfg.key(Key::B);cfg.key(Key::X);assert(peel::graphics::Read(g.root)==".off");
+        assert(fs::exists(profiles/"A"/"code.bps"));
+        for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int width:{640,1024}) {
+            auto words=language(tag);
+            View v(width,width*3/4,words.lang);
+            v.light=width==1024;
+            auto shot=[&](string name){
+                v.settings(words,games[0],p,false,&cfg);
+                if(words.lang==peel::KO || words.lang==peel::EN)for(int i:{0,1}) {
+                    auto file=name+"-"+tag+"-"+std::to_string(width)+"-"+std::to_string(i)+".rgb";
+                    std::ofstream out(file,std::ios::binary);
+                    out.write(reinterpret_cast<char*>(v.panels[i].data()),v.w*v.h*4);
+                }
+            };
+            cfg.changePage(4);p.row=peel::modRow;cfg.key(Key::SELECT);cfg.key(Key::DOWN);
+            shot("profiles");cfg.key(Key::B);
+            assert(!v.tabSlide.initialized);
+            p.row=peel::graphicsRow;
+            shot("shader");assert(!v.nextTick);
+            p.row=peel::halfRow;shot("targets");
+            cfg.key(Key::R);shot("manage");
+            assert(v.tabSlide.toX==548 && v.nextTick);
+            assert(v.panels[1][v.px(59)*v.w+v.px(570)]==v.ui(gold));
+            assert(v.panels[1][v.px(59)*v.w+v.px(470)]==v.ui(ink));
+            auto start=v.tabSlide.start;
+            banana::Damage dirty[2]{};
+            v.animate(start+60,dirty);
+            assert(dirty[0].empty() && !dirty[1].empty() && v.nextTick);
+            cfg.key(Key::L);p.row=peel::graphicsRow+2;
+            shot("lower");
+            assert(v.tabSlide.toX==448 && v.motion.toY==v.motion.fromY);
+            v.animate(v.tabSlide.start+150,dirty);
+            assert(!v.nextTick && v.tabSlide.fromX==448);
+            cfg.changePage(0);p.row=1;shot("fit");
+            for(int r=0;r<peel::modRow;r++)if(r<peel::interfaceRow || r>=peel::graphicsRow)
+                for(size_t j=0;j<peel::options[r].choices.size();j++)v.graphicDiagram(r,int(j));
+        }
+        puts("PASS profile pagination, cancel, apply, stale folder and safe disable");
+        puts("PASS graphics diagrams, Manage shortcut and reversible tab slide at both panel sizes");
+    }
     for(auto tag:{"ko","en","zh-cn","zh-hant"}) for(int w:{640,1024}) {
         auto words=language(tag);
         View v(w,w*3/4,words.lang);
@@ -48,6 +120,59 @@ int main() {
         }
     }
     puts("PASS shared graphics help fits the library in all four languages");
+    {
+        namespace fs=std::filesystem;
+        peel::Preferences p;
+        p.open("Locale test");
+        p.system.clear();
+        p.global={{"peel_language","Spanish"},{"peel_region","Europe"}};
+        p.row=peel::languageRow;
+        assert(p.launchLocale(peel::EN)=="Next launch   ·   Español   /   Europe");
+        p.toggleScope();
+        p.change(1);
+        assert(!p.failed && p.customLocale(p.row) && p.value(p.row,peel::EN)=="Nederlands");
+        p.change(0);
+        assert(!p.failed && !p.customLocale(p.row) && p.value(p.row,peel::EN)=="Español");
+        p.game={{"peel_language","English"},{"peel_region","Auto"}};
+        p.toggleScope();
+        assert(p.value(p.row,peel::EN)=="Español" && p.launchLocale(peel::EN)=="Next launch   ·   English   /   Auto");
+        auto& g=p.shared;
+        g.load("data/peel/save",0x0004000000123400ULL);
+        fs::path dir=fs::path(g.root)/"peel"/"Sample";
+        fs::create_directories(dir);
+        std::ofstream(dir/"code.bps")<<"BPS1";
+        std::ofstream(dir/"exheader.bin")<<"Header";
+        assert(g.change(g.mods,0,1) && g.profile=="Sample" && g.profileHeader && !g.legacyHeader);
+        for(auto tag:{"ko","en","zh-cn","zh-hant"}) for(int w:{640,1024}) {
+            auto words=language(tag);
+            View v(w,w*3/4,words.lang);
+            auto capture=[&](const string& name) {
+                v.settings(words,games[0],p,false);
+                if(w==640) for(int i:{0,1}) {
+                    std::ofstream f(name+"-"+tag+std::to_string(i)+".rgb",std::ios::binary);
+                    f.write(reinterpret_cast<char*>(v.panels[i].data()),640*480*4);
+                }
+            };
+            p.row=peel::languageRow;
+            capture("lang");
+            p.row=peel::modRow;
+            capture("mods");
+            assert(strstr(p.modHelp(words.lang),"exheader.bin"));
+        }
+        p.change(0);
+        assert(!p.failed && g.profile==".off" && !g.profileHeader && fs::exists(dir/"exheader.bin"));
+        std::ofstream(fs::path(g.root)/"exheader.bin")<<"Header";
+        p.change(-1);
+        assert(!p.failed && g.profile==".default" && g.legacyHeader && !g.profileHeader);
+        assert(strstr(p.modHelp(peel::EN),"Legacy"));
+        fs::remove(dir/"exheader.bin");
+        fs::create_symlink(fs::absolute(fs::path(g.root)/"exheader.bin"),dir/"exheader.bin");
+        p.change(0);p.change(1);
+        assert(g.profile=="Sample" && !g.profileHeader);
+        std::ofstream(dir/"code.ips")<<"PATCH";
+        assert(!peel::graphics::Valid(dir));
+        puts("PASS console locale source, reset and profile header hints, Off, Legacy and conflicting patches");
+    }
     {
         Catalog ui(games);
         ui.welcome=true;
@@ -111,10 +236,10 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.1.7-dev";
+        u.current="v0.1.8-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
-        assert(u.localNotes.items.size()==7 && !ReleaseNotes::installed("v0.1.8").items.size());
-        assert(!ReleaseNotes::parse("v0.1.7\nnew\tshort","v0.1.7").items.size());
+        assert(u.localNotes.items.size()==6 && !ReleaseNotes::installed("v0.1.9").items.size());
+        assert(!ReleaseNotes::parse("v0.1.8\nnew\tshort","v0.1.8").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -122,15 +247,15 @@ int main() {
         assert(u.reading() && !first.launch && !u.open);
         first.key(Key::DOWN);
         assert(u.notes().selected==1);
-        first.tap(70,252);
-        assert(u.notes().selected==2);
+        first.tap(70,90);
+        assert(u.notes().selected==0);
         first.tap(584,440);
         assert(!u.reading() && !first.launch && !first.back);
         Catalog again(games);
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.1.7"; again.showNewVersion();
+        a.current="v0.1.8"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -153,7 +278,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.1.8 123 digest");
+        a.message("available v0.1.9 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -173,11 +298,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.1.8" && a.notes().items.size()==7);
+        assert(a.notes().tag=="v0.1.9" && a.notes().items.size()==6);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.1.8");
+        assert(a.worker<0 && a.notes().tag=="v0.1.9");
         again.key(Key::B);
-        a.message("available v0.1.9 123 digest");
+        a.message("available v0.1.10 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);

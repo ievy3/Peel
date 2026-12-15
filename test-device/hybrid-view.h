@@ -10,6 +10,9 @@ void settingTabs(const Labels& words,int active) {
         if(i==active) box(1,22+100*i,15,96,38,10,0x523522);
         textAt(1,names[i].get(words.lang),21+100*i,23,14,i==active?gold:paper,98,1);
     }
+    auto now=ticks();
+    peel_aim(&tabSlide,48+100*active,0,now);
+    paintTabSlide(now);
 }
 void stickPanel(const Labels& words,const StickWizard& c) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
@@ -60,7 +63,7 @@ void hubView(const Labels& words,const Catalog& m) {
         {"Back up or restore this game's saves.","게임 세이브와 상태 저장을 백업하거나 복구합니다.","备份或恢复存档。","備份或還原存檔。"},
         {"Temperature, memory and local reports","온도와 메모리를 확인하고 진단을 내보냅니다.","温度、内存和本地报告","溫度、記憶體與本機報告"},
         {"Install OpenDSP without replacing existing files.","기존 파일을 유지하면서 OpenDSP를 설치합니다.","安装 OpenDSP 并保留原文件。","安裝 OpenDSP 並保留現有檔案。"}};
-    int icons[]={MARK_CUBE,MARK_LIST,MARK_SPARK,MARK_CLOCK,MARK_SPEED,MARK_PLAY};
+    int icons[]={MARK_DOWNLOAD,MARK_LIST,MARK_SPARK,MARK_SAVE,MARK_GRAPH,MARK_AUDIO};
     auto local=[](int i){return i>0 && i<4;};
     int i=m.tile;
     textAt(0,"Peel 3DS",28,20,21,gold,190);
@@ -72,12 +75,20 @@ void hubView(const Labels& words,const Catalog& m) {
     textAt(0,local(i)?m.empty()?tr({"Select a game first","게임을 먼저 선택하세요","请先选择游戏","請先選擇遊戲"}):m.games[m.index()].title:
         i==0?std::to_string(m.games.size()-m.playable)+" CIA":tr({"Device","기기","设备","裝置"}),35,380,19,paper,570,1);
     settingTabs(words,5);
+    textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,280);
+    if(!m.empty() && !m.package() && !m.prefs.shared.root.empty())
+        textAt(1,tr({"Y   Game mods","Y   게임별 모드","Y   游戏模组","Y   遊戲模組"}),350,65,17,gold,260,2);
     for(int j=0;j<6;j++){
         int x=22+j%3*202,y=95+j/3*160;
         bool off=local(j)&&m.empty();
-        box(1,x,y,192,150,16,j==i?gold:0x24252d);
-        mark(1,x+73,y+26,46,icons[j],j==i?ink:off?muted:gold);
-        textAt(1,names[j].get(words.lang),x+3,y+93,17,j==i?ink:off?muted:paper,186,1);
+        box(1,x,y,192,150,16,j==i?gold:off?0x202126:0x24252d);
+        mark(1,x+76,y+17,40,icons[j],j==i?ink:off?muted:gold);
+        textAt(1,names[j].get(words.lang),x+3,y+69,17,j==i?ink:off?muted:paper,186,1);
+        auto scope=off?tr({"No game","게임 없음","无游戏","無遊戲"}):
+            local(j)?tr({"This game","이 게임","当前游戏","目前遊戲"}):
+            j==0?tr({"SD card","SD 카드","SD 卡","SD 卡"}):tr({"Device","기기","设备","裝置"});
+        box(1,x+38,y+105,116,29,12,j==i?ink:0x30313a);
+        textAt(1,scope,x+40,y+110,14,j==i?gold:muted,112,1);
     }
     cardButton(22,424,150,46,"B",tr({"Back","뒤로","返回","返回"}));
     cardButton(181,424,248,46,"X",tr({"Installed content","설치 콘텐츠","已安装内容","已安裝內容"}));

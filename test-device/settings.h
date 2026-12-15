@@ -71,7 +71,7 @@ inline const array<Setting,29> options{{
      {"Changes the library and pause menu. Game colors stay the same.","라이브러리와 일시정지 메뉴에만 적용됩니다. 게임 화면 색상은 유지됩니다.","更改游戏库和暂停菜单的配色，游戏画面保持原样。","變更遊戲庫和暫停選單的配色，遊戲畫面保持原樣。"},
      {{"dark",{"Dark","다크","深色","深色"}},{"light",{"Light","라이트","浅色","淺色"}}},0},
     {"peel_language", {"3DS language","3DS 언어","3DS 语言","3DS 語言"},
-     {"Sets the emulated console language for games that support it.","지원하는 게임에서 사용할 3DS 본체 언어입니다.","设置游戏使用的模拟主机语言。","設定遊戲使用的模擬主機語言。"},
+     {"Relaunch to use this language. Some games keep a separate language setting.","다시 실행하면 적용됩니다. 게임 자체의 언어 설정도 확인하세요.","重新启动游戏后生效。部分游戏有独立的语言设置。","重新啟動遊戲後生效。部分遊戲有獨立的語言設定。"},
      {Choice("English","English"),Choice("Korean","한국어"),Choice("Japanese","日本語"),Choice("French","Français"),Choice("German","Deutsch"),Choice("Italian","Italiano"),Choice("Spanish","Español"),Choice("Dutch","Nederlands"),Choice("Portuguese","Português"),Choice("Russian","Русский"),Choice("Traditional Chinese","繁體中文"),Choice("Simplified Chinese","简体中文")},0},
     {"peel_region", {"3DS region","3DS 지역","3DS 地区","3DS 地區"},
      {"Leave on Auto unless a game needs a specific region.","특정 지역이 필요한 게임에서만 변경하세요.","通常使用自动，除非游戏要求特定地区。","通常使用自動，除非遊戲要求特定地區。"},
@@ -151,6 +151,8 @@ inline constexpr int sections[]={0,5,11,18,22,29};
 inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+graphics::Shared::mods;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
+inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
+inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
 using Values = map<string, string>;
@@ -204,6 +206,17 @@ inline int halfOverride(const Values& game) {
 }
 struct Preferences {
     const fs::path defaults="/data/peel/settings.conf";
+    // run-peel reads these options before applying BananaOS, global and game settings.
+    static Values baseLocale() {
+        for (auto file:{"/data/peel/core-options.cfg","/data/3ds-dev/core-options.cfg"}) {
+            error_code ec;
+            if (!fs::is_regular_file(file,ec) || access(file,R_OK)) continue;
+            auto cfg=read(file);
+            return {{"peel_language",cfg["citra_language_value"]},{"peel_region",cfg["citra_region_value"]}};
+        }
+        return {};
+    }
+    Values base=baseLocale();
     Values system=read("/data/banana/settings.conf"), global=read(defaults), game;
     fs::path path;
     bool local=false, failed=false;
@@ -215,6 +228,31 @@ struct Preferences {
         shared.load(dir,file.empty()?0:banana::read3dsProgramId(file));
         row=0;
         local=failed=false;
+    }
+    bool customLocale(int i) const {
+        if (!consoleLocale(i)) return false;
+        const auto& opt=options[i];
+        auto it=game.find(opt.key);
+        return it!=game.end() && std::any_of(opt.choices.begin(),opt.choices.end(),
+            [&](const auto& c){ return it->second==c.value; });
+    }
+    string launchLocale(Language lang) const {
+        auto title=[&](int i){return options[i].choices[index(i,true)].title.get(lang);};
+        return string(Text{"Next launch","다음 실행","下次启动","下次啟動"}.get(lang))+
+            "   ·   "+title(languageRow)+"   /   "+title(regionRow);
+    }
+    const char* modHelp(Language lang) const {
+        if (shared.profileHeader)
+            return Text{"This profile includes exheader.bin. Peel checks the header at launch. Use a patch for your game version.",
+                        "실행할 때 이 프로필의 exheader.bin을 검사합니다. 게임 버전에 맞는 패치를 사용하세요.",
+                        "启动时会检查此配置的 exheader.bin。请使用与游戏版本匹配的补丁。",
+                        "啟動時會檢查此設定的 exheader.bin。請使用與遊戲版本相符的修補檔。"}.get(lang);
+        if (shared.profile==".default" || (shared.profile==".off" && shared.legacyHeader))
+            return Text{"Legacy looks for code.bps and exheader.bin together in the folder below.",
+                        "기존 모드는 아래 폴더에서 code.bps와 exheader.bin을 함께 찾습니다.",
+                        "旧版模组从下方目录读取 code.bps 和 exheader.bin。",
+                        "舊版模組從下方目錄讀取 code.bps 和 exheader.bin。"}.get(lang);
+        return options[modRow].help.get(lang);
     }
     std::string value(int i,Language lang) const {
         if (i==halfRow && local && halfOverride(game)<0)
@@ -261,13 +299,15 @@ struct Preferences {
         if (i==halfRow && includeGame && halfOverride(game)>=0) return halfOverride(game);
         if (i>=graphicsRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
-        for (auto layer:{&game,&global,&system}) {
+        for (auto layer:{&game,&global,&system,&base}) {
+            if (layer==&base && !consoleLocale(i)) continue;
             if (globalOnly(i) && layer!=&global) continue;
             if (layer==&game && !includeGame) continue;
             auto it=layer->find(o.key);
             if (it==layer->end()) continue;
             for (size_t j=0;j<o.choices.size();++j)
                 if (it->second==o.choices[j].value) return int(j);
+            if (consoleLocale(i) && layer!=&base) continue;
             break;
         }
         return o.initial;
@@ -302,7 +342,8 @@ struct Preferences {
             if (globalOnly(row) && choice==0) next.erase(o.key);
             else next[o.key]=o.choices[choice].value;
         }
-        failed=next!=layer && !save(local ? path : defaults,next);
+        const auto& target=local ? path : defaults;
+        failed=next!=layer && (target.empty() || (consoleLocale(row) && read(target)!=layer) || !save(target,next));
         if (!failed) layer.swap(next);
     }
 };

@@ -452,7 +452,10 @@ def capture_metrics(text):
     rss = re.findall(r"maxrss (\d{1,6}) MB", text)
     states = re.findall(r"State (load|save) result=(-?\d{1,4}) [\d.]+s RSS=(\d{1,9}) -> (\d{1,9}) KiB",text)
     fast = re.findall(r"FF sample cap=(1\.5|2|3|4|unlimited) frames=(\d{1,10}) dupes=(\d{1,10}) audio=(\d{1,14})",text)
-    return {**session_summary(text), "rss_mb":int(rss[-1]) if rss else None,
+    screens = re.findall(r"Panels top=(\d{1,10}) bottom=(\d{1,10}) inputs=(\d{1,10}) poll_us=(-?\d{1,8}) cpu=(-?\d{1,3}) gpu=(-?\d{1,3})\b",text)
+    metrics = dict(zip(("top_intervals","bottom_intervals","input_samples","poll_to_flip_us","cpu_peak_c","gpu_peak_c"),
+                       (int(value) if int(value)>=0 else None for value in screens[-1]))) if screens else None
+    return {**session_summary(text), "panels":metrics, "rss_mb":int(rss[-1]) if rss else None,
             "fast_forward":[dict(cap=c, frames=int(f), dupes=int(d), audio=int(a)) for c,f,d,a in fast[-12:]],
             "states":[dict(op=op, result=int(rc), before=int(a), after=int(b)) for op,rc,a,b in states[-32:]]}
 

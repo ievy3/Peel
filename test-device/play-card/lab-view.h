@@ -78,22 +78,35 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         const char* keys[]={"time","count","held","worst","fps","speed","load","shader"};
         const int scales[]={1000000,1,1000,1000,10,10,1000000,1000};
         const char* units[]={" s",""," ms"," ms","","%"," s"," ms"};
+        const char* moreLabels[]={
+            tr({"Top FPS","상단 표시 FPS","上屏帧率","上螢幕幀率"}),
+            tr({"Bottom FPS","하단 표시 FPS","下屏帧率","下螢幕幀率"}),
+            tr({"Bottom holds","하단 멈춤 합계","下屏停顿","下螢幕停頓"}),
+            tr({"Poll → top flip","입력 감지 → 상단 표시","读取输入到上屏","讀取輸入到上螢幕"}),
+            tr({"Peak CPU","CPU 최고 온도","CPU 最高温度","CPU 最高溫度"}),
+            tr({"Peak GPU","GPU 최고 온도","GPU 最高温度","GPU 最高溫度"}),
+            tr({"Bottom reuse","하단 재사용률","下屏复用率","下螢幕重用率"}),
+            tr({"GPU wait","GPU 대기","GPU 等待","GPU 等待"})};
+        const char* moreKeys[]={"fps","bottom","bottomheld","latency","cpu","gpu","reuse","wait"};
+        const int moreScales[]={10,10,1000,1000,1,1,10,1000};
+        const char* moreUnits[]={"",""," ms"," ms"," °C"," °C","%"," ms"};
         textAt(0,advice?tr({"Median","중앙값","中位数","中位數"}):tr({"Session","실행별 기록","记录","記錄"}),36,65,17,muted,212);
         for (int j=0;j<2;++j) {
             string title=advice?string(j?"B    ":"A    ")+to_string(countRuns(d,j))+"/3":
                 j?tr({"Latest","최근 실행","最近","最近"}):tr({"Previous","이전 실행","上次","上次"});
             textAt(0,title,239+j*183,63,19,j?gold:paper,177,2);
         }
-        for (int i=0;i<(advice?6:8);++i) {
+        for (int i=0;i<(advice && !c.sensors?6:8);++i) {
             int y=100+44*i;
             box(0,22,y,596,41,9,i==2?0x473020:tile);
-            textAt(0,labels[i],36,y+9,17,i==2?gold:paper,203);
+            textAt(0,c.sensors?moreLabels[i]:labels[i],36,y+9,17,i==2?gold:paper,203);
             for (int j=0;j<2;++j) {
-                long long n=advice?median(d,j,keys[i]):number(d,string(j?"run.":"prev.")+keys[i]);
-                textAt(0,fmt(n,scales[i],units[i]),239+j*183,y+8,18,j?gold:paper,177,2);
+                auto metric=c.sensors?moreKeys[i]:keys[i];
+                long long n=advice?median(d,j,metric):number(d,string(j?"run.":"prev.")+metric);
+                textAt(0,fmt(n,c.sensors?moreScales[i]:scales[i],c.sensors?moreUnits[i]:units[i]),239+j*183,y+8,18,j?gold:paper,177,2);
             }
         }
-        if (advice) {
+        if (advice && !c.sensors) {
             auto a=median(d,0,"held"), b=median(d,1,"held");
             string delta=tr({"Total held","멈춘 시간 합계","停顿总时长","停頓總時間"});
             delta+="   B − A     ";
@@ -118,6 +131,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         } else {
             string reason=c.get("run.rejected");
             line(81,reason=="log"?tr({"Shader report missing","셰이더 로그 누락으로 측정 제외","缺少着色器日志","缺少著色器記錄"}):
+                reason=="quality"?tr({"Rendering issue • Test rejected","렌더링 오류로 측정 제외","画面异常，测试无效","畫面異常，測試無效"}):
                 reason=="skip"?tr({"Skipped draws • Test rejected","그리기 누락으로 측정 제외","跳过绘制，测试无效","跳過繪製，測試無效"}):
                 !reason.empty()?tr({"Test interrupted or invalid","측정 중단 또는 조건 변경","测试中断或无效","測試中斷或無效"}):
                 tr({"Top screen • Menu time excluded","상단 화면 기준  ·  메뉴 시간 제외","上屏 · 不含菜单时间","上螢幕 · 不含選單時間"}),true);
@@ -145,22 +159,22 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             textAt(1,tr({"New baseline","기준 다시 저장","重设基准","重設基準"}),20,73,16,c.row==0?ink:paper,203,1);
             textAt(1,tr({"A   Baseline","A   기준","A   基准","A   基準"}),224,73,16,muted,179,1);
             textAt(1,tr({"B   Edit","B   편집","B   编辑","B   編輯"}),404,73,16,gold,216,1);
-            for (int i=0;i<5;++i) {
-                int y=108+i*42;
+            for (int i=0;i<compareCount;++i) {
+                int y=compareTop+i*comparePitch;
                 const auto& opt=peel::options[rows[i]];
                 bool on=c.row==i+1, changed=a[i]!=b[i];
-                box(1,20,y,600,39,10,on?gold:changed?0x34291f:tile);
-                if (changed) box(1,29,y+13,5,13,2,on?ink:gold);
-                textAt(1,opt.name.get(words.lang),42,y+8,16,on?ink:paper,180);
-                textAt(1,opt.choices[a[i]-'0'].title.get(words.lang),224,y+8,16,on?ink:muted,179,1);
+                box(1,20,y,600,comparePitch-2,9,on?gold:changed?0x34291f:tile);
+                if (changed) box(1,29,y+10,5,13,2,on?ink:gold);
+                textAt(1,opt.name.get(words.lang),42,y+5,16,on?ink:paper,180);
+                textAt(1,opt.choices[a[i]-'0'].title.get(words.lang),224,y+5,16,on?ink:muted,179,1);
                 auto col=on?ink:changed?gold:muted;
-                textAt(1,"‹",406,y+4,20,col,20,1);
-                textAt(1,opt.choices[b[i]-'0'].title.get(words.lang),427,y+8,16,col,166,1);
-                textAt(1,"›",594,y+4,20,col,20,1);
+                textAt(1,"‹",406,y+1,20,col,20,1);
+                textAt(1,opt.choices[b[i]-'0'].title.get(words.lang),427,y+5,16,col,166,1);
+                textAt(1,"›",594,y+1,20,col,20,1);
             }
             for (int i=0;i<2;++i) {
                 int x=20+305*i;
-                bool on=c.row==6+i;
+                bool on=c.row==compareActions+i;
                 box(1,x,325,295,49,12,on?gold:tile);
                 textAt(1,i?tr({"Use B","B 적용","应用 B","套用 B"}):tr({"Restore A","A 복원","恢复 A","還原 A"}),x,336,18,on?ink:paper,295,1);
             }
@@ -181,12 +195,15 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             {"Need three clean tests per setting","A와 B 각각 정상 측정 3회가 필요합니다","A 和 B 各需三次有效测试","A 和 B 各需三次有效測試"},
             {"Held time did not fall by 30%","멈춘 시간이 30% 이상 줄지 않았습니다","停顿降幅不足 30%","停頓降幅不足 30%"},
             {"Speed, FPS or peak gap regressed","속도, FPS 또는 최장 표시 간격 악화","速度、帧率或最长间隔退化","速度、幀率或最長間隔退化"},
-            {"B recommended • Shorter holds","B 추천  ·  멈춘 시간 감소","建议 B · 停顿更短","建議 B · 停頓更短"}};
+            {"B recommended • Shorter holds","B 추천  ·  멈춘 시간 감소","建议 B · 停顿更短","建議 B · 停頓更短"},
+            {"Missing bottom display samples","하단 화면 측정값 부족","缺少下屏数据","缺少下螢幕資料"},
+            {"Bottom display regressed","하단 FPS 또는 멈춤 악화","下屏表现退化","下螢幕表現退化"},
+            {"Half-scale effect not verified","렌더 타깃 축소 효과 미확인","未确认目标缩小效果","未確認目標縮小效果"}};
         line(78,automatic?tr({"Switch to Fixed for A/B tests","고정 배율에서 A/B 측정 가능","请使用固定模式测试","請使用固定模式測試"}):tr(reasons[status]),true);
         if (status==RECOMMEND && !automatic) {
             string changes;
             const auto b=c.get("B");
-            for (int i=0;i<5;++i) if (current[i]!=b[i]) {
+            for (int i=0;i<compareCount;++i) if (current[i]!=b[i]) {
                 if (!changes.empty()) changes+="    ·    ";
                 changes+=peel::options[rows[i]].choices[b[i]-'0'].title.get(words.lang);
             }
@@ -205,19 +222,25 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         button(2,tr({"Report a visual issue","화질 오류 표시","标记画面异常","標記畫面異常"}));
         hint=tr({"This game only • Next launch","이 게임에만 다음 실행부터 적용","仅本游戏 · 下次启动","僅此遊戲 · 下次啟動"});
     }
-    if (c.confirm && (c.page==3 || (c.page==1 && c.row>=6) || (c.page==2 && c.row<2)))
+    if (c.confirm && (c.page==3 || (c.page==1 && c.row>=7) || (c.page==2 && c.row<2)))
         hint=tr({"A to apply next launch  •  B to cancel","A 확인 시 다음 실행부터 적용  ·  B 취소","按 A 确认，下次启动生效 · B 取消","按 A 確認，下次啟動生效 · B 取消"});
-    else if (c.confirm) hint=c.page==1 && c.row<=5?
+    else if (c.confirm) hint=c.page==1 && c.row<=6?
         tr({"A again to reset test results • B to cancel","A 다시 누르면 측정 결과 초기화  ·  B 취소","再次按 A 重置测试 · B 取消","再次按 A 重設測試 · B 取消"}):
         tr({"A again to confirm • B to cancel","A 다시 눌러 확인  ·  B 취소","再次按 A 确认 · B 取消","再次按 A 確認 · B 取消"});
     else if (c.error && c.page==3 && !scaleReady(m.prefs))
         hint=tr({"1× required • Settings unchanged","내부 해상도 1배 필요  ·  변경 없음","需要 1× · 未更改","需要 1× · 未更改"});
     else if (c.error) hint=tr({"Unavailable • Check settings and test status","처리 실패  ·  설정과 측정 상태를 확인하세요","操作失败，请检查设置","操作失敗，請檢查設定"});
-    else if (c.saved && !(c.page==1 && c.row<=5)) hint=tr({"Saved","저장 완료","已保存","已儲存"});
+    else if (c.saved && !(c.page==1 && c.row<=6)) hint=tr({"Saved","저장 완료","已保存","已儲存"});
     if (c.saved && !c.error && !c.confirm) {
         mark(1,32,385,20,MARK_CHECK,mint);
-        if (c.page==1 && c.row<=5) hint=tr({"Comparison saved • Game settings unchanged",
+        if (c.page==1 && c.row<=6) hint=tr({"Comparison saved • Game settings unchanged",
             "비교 저장 완료  ·  게임 설정은 그대로입니다","已保存对比 · 游戏设置未变","已儲存比較 · 遊戲設定未變"});
+    }
+    if(c.details && !c.confirm && !c.error && !c.saved) {
+        hint=c.sensors?tr({"2 / 2   Input to next flip (est.)   ·   — unavailable","2 / 2   입력 감지부터 다음 표시까지 추정   ·   — 미측정","2 / 2   输入至下帧估计值   ·   — 无数据","2 / 2   輸入至下幀估計值   ·   — 無資料"}):
+            tr({"1 / 2    ← →   Both screens & temperatures","1 / 2    ← →   두 화면과 온도","1 / 2    ← →   双屏与温度","1 / 2    ← →   雙螢幕與溫度"});
+        textAt(1,"‹",20,376,27,gold,47,1);
+        textAt(1,"›",571,376,27,gold,47,1);
     }
     textAt(1,hint,56,385,16,c.confirm || c.error?gold:c.saved?mint:muted,528,1);
     cardButton(20,424,166,46,"B",c.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
@@ -226,5 +249,5 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     if ((c.page==0 || c.page==2) && !c.confirm)
         cardButton(195,424,220,46,"Y",c.details?tr({"Summary","요약","摘要","摘要"}):tr({"Details","상세 수치","详细数据","詳細數據"}));
     cardButton(425,424,195,46,"A",c.confirm?tr({"Confirm","확인","确认","確認"}):
-        c.page==1 && c.row>0 && c.row<=5?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
+        c.page==1 && c.row>0 && c.row<=6?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
 }

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "../r25.2/cia/peel_api.h"
+
+struct panel_sampler {
+    struct peel_metrics metrics;
+    struct render_sample_v1 render;
+    struct thermal_reader sensors;
+    int (*read_core)(struct peel_metrics*);
+    int (*read_render)(struct render_sample_v1*);
+    int trial;
+    double next;
+};
+static void panel_poll(struct panel_sampler* s,struct display_meter* m,pthread_mutex_t* lock,double t) {
+    if(t<s->next)return;
+    s->next=t+1;
+    // No filesystem operations or calls into the core while holding the presenter lock.
+    struct overlay_temps temps=overlay_temperatures(&s->sensors,"/sys/class/thermal",t);
+    struct peel_metrics core={.size=sizeof core};
+    if(!s->read_core || s->read_core(&core) || core.size<sizeof core || core.version!=PEEL_METRICS_VERSION)
+        core.version=0;
+    struct render_sample_v1 render={.size=sizeof render};
+    if(!s->read_render || s->read_render(&render))render.version=0;
+    pthread_mutex_lock(lock);
+    int running=m->phase==TR_RUNNING;
+    for(int i=0;i<=running;i++) {
+        struct panel_sample* p=i?&m->test_panels:&m->panels;
+        panel_temperature(p,temps.cpu,temps.gpu);
+        if(i && !s->trial)continue;
+        if(core.version && s->metrics.version && core.shader_blocked_us>=s->metrics.shader_blocked_us &&
+           core.bottom_checks>=s->metrics.bottom_checks && core.bottom_reused>=s->metrics.bottom_reused) {
+            if(core.shader_skipped_draws>s->metrics.shader_skipped_draws)p->defects=1;
+            ++p->core_samples;
+            p->shader_us+=core.shader_blocked_us-s->metrics.shader_blocked_us;
+            p->checks+=core.bottom_checks-s->metrics.bottom_checks;
+            p->reused+=core.bottom_reused-s->metrics.bottom_reused;
+        }
+        panel_render_delta(p,&s->render,&render);
+    }
+    s->trial=running;
+    pthread_mutex_unlock(lock);
+    s->metrics=core;s->render=render;
+}

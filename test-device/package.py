@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r25.3 cores and r24u Mesa."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r27 cores and r26 Mesa."""
 import argparse
 import hashlib
 import json
@@ -24,14 +24,14 @@ def package(base, src, dest, rebuilt=False):
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
     if manifest["builtin_keyblob"] is not False or manifest["version"] not in ("r24u", "r25.2", "r25.3") or manifest["release"] not in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r25.3", release="v0.1.7", core_build_date="2026-12-15",
-                    core_note="r25.3 fixed and dynamic cores with fast-forward audio timing changes. Shared r24u state format. Mesa matches v0.1.4.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch"):
+    manifest.update(version="r27", release="v0.1.8", core_build_date="2026-12-15",
+                    core_note="r27 fixed and dynamic cores with profile headers, initial language selection, render counters and r26 Mesa.")
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r25.3", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r27", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
@@ -51,7 +51,10 @@ def package(base, src, dest, rebuilt=False):
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r27/SHA256SUMS").read_text().splitlines())}
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
+    driver_name = "runtime/mesa/libgallium-26.3.1.so"
+    hashes[driver_name] = pins[driver_name]
     for name, expected in hashes.items():
         if name.startswith("source/"):
             data = (src / "r24u" / Path(name).name).read_bytes()
@@ -61,12 +64,13 @@ def package(base, src, dest, rebuilt=False):
         else:
             continue
         if sha(data) != expected:
-            raise SystemExit("Wrong r24u input: " + name)
-    driver = files[RUNTIME + "mesa/libgallium-26.3.1.so"]
-    if sha(driver) != "9193b36368b4e3c19d5dc65b2d62045fc2874a5465b4746b757cedc5fcb39536":
-        raise SystemExit("Wrong Mesa driver")
-    if manifest["mesa"]["libgallium_sha256"] != sha(driver) or manifest["mesa"]["build_id"] != "7079c2e718ed15602c902e85e9c3b2f1588737f9":
+            raise SystemExit("Wrong runtime or source input: " + name)
+    if manifest["mesa"]["build_id"] != "7079c2e718ed15602c902e85e9c3b2f1588737f9":
         raise SystemExit("Wrong Mesa metadata")
+    manifest["mesa"]["libgallium_sha256"] = pins[driver_name]
+    pool_patch = "standalone/r26/mesa-pool-r26.patch"
+    if pool_patch not in manifest["mesa"]["patches"]:
+        manifest["mesa"]["patches"].append(pool_patch)
     inputs = {
         "library": src / "build/library",
         "vendor/qrcodegen.py": src / "standalone/vendor/qrcodegen.py",
@@ -96,14 +100,13 @@ def package(base, src, dest, rebuilt=False):
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
-    pins = {n:h for h,n in (line.split() for line in (HERE / "r25.3/SHA256SUMS").read_text().splitlines())}
     if not rebuilt:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
-                raise SystemExit("Wrong r25.3 input: " + name)
-    for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0"):
+                raise SystemExit("Wrong r27 input: " + name)
+    for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
-            raise SystemExit("Missing r25.2 API")
+            raise SystemExit("Missing r27 API")
     if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:
@@ -112,7 +115,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.1.7-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.1.8-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
@@ -137,7 +140,7 @@ def package(base, src, dest, rebuilt=False):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 15, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

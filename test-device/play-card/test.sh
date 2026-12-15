@@ -10,6 +10,8 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front
 cp -R "$base/front/." front
+mkdir -p td/r25.2/cia
+cp "$td/r25.2/cia/peel_api.h" td/r25.2/cia/
 mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/
@@ -24,9 +26,9 @@ cat > update.py <<'PY'
 from pathlib import Path
 import sys
 assert sys.argv[1] == "notes"
-if sys.argv[2] == "v0.1.8":
+if sys.argv[2] == "v0.1.9":
     data = Path("runtime/whats-new.tsv").read_text()
-    print("v0.1.8", data.split("\n",1)[1], sep="\n", end="")
+    print("v0.1.9", data.split("\n",1)[1], sep="\n", end="")
 else:
     print("restart")
 PY

@@ -147,7 +147,7 @@ extern "C" int card_commit(const char* profile,unsigned long long seconds) {
 namespace {
 std::string reportPath, launchCode, launchContext;
 bool comparable=false, logRequired=false;
-bool specified[5];
+bool specified[std::size(peel::lab::rows)];
 }
 extern "C" int card_scale_mode(const char* path) {
     if (!path || !*path) return 0;
@@ -167,7 +167,11 @@ extern "C" int lab_begin(const char* path,const char* ctx) {
         p.path=path;
         p.game=peel::read(p.path);
         reportPath=file(p.path);
+        // gl_options_load has already resolved the game, global and external values.
+        const char* half=getenv("AZAHAR_GL_HALF_SCALE_TARGETS");
+        if(half) p.shared.picks[peel::graphics::Shared::halfScale]=!strcmp(half,"1");
         launchCode=snapshot(p);
+        if(half && launchCode.back()!=(*half=='1'?'1':'0'))return 0;
         for (size_t i=0;i<size(rows);++i) {
             const auto& key=peel::options[rows[i]].key;
             specified[i]=p.game.count(key) || p.global.count(key) || p.system.count(key);
@@ -202,20 +206,22 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
             put(d,"run.scale",m->scale_status);
         }
         if (m->startup) put(d,"run.load",m->startup);
-        put(d,"run.shader",shader.blocked);
         put(d,"run.skipped",shader.skipped);
         record(d,"run.",m->run,m->hz);
+        panelRecord(d,"run.",m->panels);
+        if(shader.blocked>=0)put(d,"run.shader",shader.blocked);
         if (comparable && m->phase!=TR_IDLE && pending(d)<0 &&
             field(d,"context")==launchContext && slot(d,launchCode)>=0) {
             eraseGroup(d,"test.");
             record(d,"test.",m->trial,m->hz);
-            if (m->phase==TR_DONE && !m->invalid && complete(d,"test.") &&
+            panelRecord(d,"test.",m->test_panels);
+            if (m->phase==TR_DONE && !m->test_panels.defects && !m->invalid && complete(d,"test.") &&
                 (shader.skipped==0 || (!logRequired && shader.skipped<0))) {
                 d["test.code"]=launchCode;
             } else {
                 eraseGroup(d,"test.");
-                d["run.rejected"]=shader.skipped>0?"skip":logRequired && shader.skipped<0?"log":"interrupted";
-                if (shader.skipped>0) d["defect"]="1";
+                d["run.rejected"]=m->test_panels.defects?"quality":shader.skipped>0?"skip":logRequired && shader.skipped<0?"log":"interrupted";
+                if (shader.skipped>0 || m->test_panels.defects) d["defect"]="1";
             }
         }
         return peel::save(reportPath,d);

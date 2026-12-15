@@ -27,6 +27,62 @@ struct Catalog {
     bool package() const {return !empty() && packageFile(games[index()]);}
     bool hub=false,calFocus=false,returnHub=false,fromCal=false;
     int tile=0;
+    struct ModList {
+        static constexpr int rows=5,top=90,step=63;
+        vector<string> names;
+        int cursor=0;
+        bool active=false,failed=false;
+        string root,initial;
+        bool header=false,rom=false,code=false;
+        int first() const {return cursor/rows*rows;}
+        void focus(int index) {
+            using namespace peel::graphics;
+            cursor=index;
+            const auto& name=names[cursor];
+            failed=header=rom=code=false;
+            if(name==".off")return;
+            fs::path dir=root;
+            if(name!=".default")dir=dir/"peel"/name;
+            header=Regular(dir/"exheader.bin");
+            rom=Folder(dir/"romfs") || Folder(dir/"romfs_ext");
+            code=Regular(dir/"code.ips") || Regular(dir/"code.bps") ||
+                (Folder(dir/"exefs") && (Regular(dir/"exefs/code.ips") || Regular(dir/"exefs/code.bps")));
+        }
+    } mods;
+    void openMods() {
+        auto& g=prefs.shared;
+        if(empty() || package() || g.root.empty())return;
+        if(!peel::graphics::Profiles(g.root,mods.names)){prefs.failed=true;return;}
+        mods.initial=g.profile=peel::graphics::Read(g.root);
+        g.checkHeaders();
+        mods.root=g.root;
+        mods.active=true;
+        prefs.failed=false;
+        auto it=std::find(mods.names.begin(),mods.names.end(),g.profile);
+        if(it==mods.names.end()){mods.active=false;prefs.failed=true;return;}
+        mods.focus(int(it-mods.names.begin()));
+    }
+    void modKey(Key k) {
+        auto& g=prefs.shared;
+        int n=int(mods.names.size());
+        if(k==Key::B || k==Key::SELECT) {mods.active=false;return;}
+        if(k==Key::UP || k==Key::DOWN) mods.focus((mods.cursor+n+(k==Key::UP?-1:1))%n);
+        if(k==Key::LEFT || k==Key::RIGHT || k==Key::L || k==Key::R) {
+            int pages=(n+ModList::rows-1)/ModList::rows;
+            if(pages>1)mods.focus(((mods.cursor/ModList::rows+pages+
+                (k==Key::LEFT || k==Key::L?-1:1))%pages)*ModList::rows);
+        }
+        if(k!=Key::A)return;
+        const auto& name=mods.names[mods.cursor];
+        if(g.root!=mods.root || peel::graphics::Read(g.root)!=mods.initial ||
+            (name!=mods.initial && !peel::graphics::Save(g.root,name))) {
+            mods.failed=true;
+            return;
+        }
+        g.profile=name;
+        g.checkHeaders();
+        mods.active=false;
+    }
     StickWizard preview;
     int settingsPage() const {return hub?5:prefs.section();}
     void changePage(int group) {
@@ -239,6 +295,10 @@ struct Catalog {
         }
         if (searching) { searchKey(k); return; }
         if (editing) {
+            if(mods.active){modKey(k);return;}
+            if((hub && k==Key::Y) || (!hub && prefs.row==peel::modRow && k==Key::SELECT)) {
+                openMods();return;
+            }
             if(k==Key::L || k==Key::R){changePage(settingsPage()+(k==Key::L?-1:1));return;}
             if(hub) {
                 if(k==Key::X){editing=false;returnHub=true;tools.show(nullptr,slots,4);return;}
@@ -381,9 +441,24 @@ struct Catalog {
         }
         if (editing) {
             using S=peel::SettingsLayout;
+            if(mods.active) {
+                if(y>=424 && y<470) {
+                    if(S::hit(x,22,190))key(Key::B);
+                    else if(S::hit(x,428,190))key(Key::A);
+                } else if(y>=ModList::top && y<ModList::top+ModList::step*ModList::rows &&
+                    (y-ModList::top)%ModList::step<ModList::step-6 && S::hit(x,22,596)) {
+                    int i=mods.first()+(y-ModList::top)/ModList::step;
+                    if(i<int(mods.names.size()))mods.focus(i);
+                } else if(y>=12 && y<79) {
+                    if(x<105)key(Key::L);
+                    else if(x>=535)key(Key::R);
+                }
+                return;
+            }
             if(y>=12 && y<56 && x>=20 && x<620)changePage((x-20)/100);
             else if(hub) {
-                if(y>=95 && y<409 && x>=22 && x<618 && (x-22)%202<192 && (y-95)%160<150) {
+                if(y>=61 && y<94 && x>=350 && x<618)key(Key::Y);
+                else if(y>=95 && y<409 && x>=22 && x<618 && (x-22)%202<192 && (y-95)%160<150) {
                     tile=(y-95)/160*3+(x-22)/202;
                     openTile();
                 } else if(y>=424 && y<470) {
@@ -396,6 +471,7 @@ struct Catalog {
             else if (y>=S::top && y<S::top+S::height) {
                 if (S::hit(x,S::back,S::side)) key(Key::B);
                 else if (S::hit(x,S::reset,S::side)) key(Key::X);
+                else if (prefs.row==peel::modRow && S::hit(x,S::center,S::span)) key(Key::SELECT);
                 else if ((prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
                 else if (S::hit(x,S::center,(prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }

@@ -155,7 +155,9 @@ struct Launch {
 struct Feedback {
     int tab, cursor, row, letter, revision;
     bool managing, hub, calibration, credits;
-    int tile;
+    int tile,modCursor;
+    bool modList;
+    string modChoice;
     bool lab, confirmed;
     int labPage;
     bool updating; int updateRevision;
@@ -164,12 +166,17 @@ struct Feedback {
     string query, value;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
-          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if(modList!=m.mods.active) {
+            if(!modList)return Cue::Select;
+            return modChoice==m.prefs.shared.profile?Cue::Back:Cue::Saved;
+        }
+        if(modList)return m.mods.failed?Cue::Unavailable:modCursor!=m.mods.cursor?Cue::Move:Cue::Silent;
         if (reading!=m.updates.reading()) return reading?Cue::Back:Cue::Select;
         if (reading) return noteIndex!=m.updates.notes().selected?Cue::Move:Cue::Silent;
         if (managing!=m.tools.open) return managing?Cue::Back:Cue::Select;

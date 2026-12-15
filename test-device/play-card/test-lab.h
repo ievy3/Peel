@@ -63,7 +63,10 @@ static void test_lab(Catalog& m) {
     assert(c.row==2 && c.get("B")[1]=='1');
     m.tap(560,158);
     assert(c.get("B")[1]=='2' && m.prefs.game==original);
+    m.tap(560,300);assert(c.row==6 && c.get("A")[5]!=c.get("B")[5]);
+    assert(compareMarker(c.row)==288 && compareMarker(7)==338);
     capture("compare");
+    m.tap(560,300);assert(c.get("A")[5]==c.get("B")[5]);
     m.tap(300,448);
     assert(c.previewA);
     m.tap(495,355);
@@ -76,6 +79,13 @@ static void test_lab(Catalog& m) {
         assert(lab_matches(0,peel::options[0].choices[m.prefs.index(0,true)].value.c_str()));
         assert(!lab_matches(0,"20") && !lab_matches(0,nullptr));
         display_meter meter{};
+        meter.test_panels.us=TRIAL_US;
+        meter.test_panels.gaps=5400;
+        meter.test_panels.inputs=4;meter.test_panels.lag_us=72000;
+        panel_temperature(&meter.test_panels,65,62);
+        meter.test_panels.core_samples=1;meter.test_panels.checks=100;meter.test_panels.reused=85;
+        meter.panels=meter.test_panels;
+        meter.panels.core_samples=0; // Legacy shader log only for the session summary.
         meter.startup=1300000;
         meter.hz=60;
         meter.phase=TR_DONE;
@@ -107,6 +117,18 @@ static void test_lab(Catalog& m) {
         }
     }
     assert(decision(c.data,ctx)==RECOMMEND);
+    auto scaledTest=c.data;
+    scaledTest["A"].back()='0'; scaledTest["B"].back()='1';
+    assert(decision(scaledTest,ctx)==NO_SCALE_DATA);
+    for (int side:{0,1}) for (int i=0;i<3;i++) {
+        scaledTest[sample(side,i)+"quality"]="0";
+        scaledTest[sample(side,i)+"scaled"]=side?"78":"0";
+    }
+    assert(decision(scaledTest,ctx)==RECOMMEND);
+    scaledTest["b.1.scaled"]="0";
+    assert(decision(scaledTest,ctx)==NO_SCALE_DATA);
+    scaledTest["b.1.quality"]="1";
+    assert(decision(scaledTest,ctx)==DEFECT);
     auto invalid=c.data;
     invalid["b.1.speed"]="broken";
     assert(decision(invalid,ctx)==MORE);
@@ -125,6 +147,15 @@ static void test_lab(Catalog& m) {
     m.key(Key::Y);
     assert(c.details && !c.confirm);
     capture("recommend-details");
+    m.key(Key::RIGHT);
+    assert(c.sensors && median(c.data,1,"latency")==18000 && median(c.data,1,"gpu")==62);
+    assert(median(c.data,0,"wait")==-1);
+    capture("recommend-panels");
+    m.tap(42,390);assert(!c.sensors);
+    auto dropped=c.data;
+    dropped.erase("b.1.bottom");assert(decision(dropped,ctx)==INCOMPLETE);
+    dropped["b.1.bottom"]=dropped["b.0.bottom"]="290";assert(decision(dropped,ctx)==LOWER);
+    dropped["b.1.quality"]="1";assert(decision(dropped,ctx)==DEFECT);
     m.tap(300,450);
     assert(!c.details);
     m.key(Key::A);
@@ -190,6 +221,17 @@ static void test_lab(Catalog& m) {
     m.prefs.game=original;
     assert(peel::save(profile,original));
     m.key(Key::B);
+    Controls legacy;
+    legacy.data["applied"]=snapshot(m.prefs,true).substr(0,5);
+    legacy.data["undo"]="-----";
+    assert(legacy.canUndo(m.prefs));
+    assert(legacy.undoCode(m.prefs)=="-----"+snapshot(m.prefs,true).substr(5));
+    auto before=snapshot(m.prefs,true);
+    auto changed=before;changed.back()='1';
+    assert(setProfile(m.prefs,changed) && snapshot(m.prefs).back()=='1');
+    assert(legacy.undoCode(m.prefs)=="-----1");
+    assert(setProfile(m.prefs,before) && m.prefs.game==original);
+    puts("PASS dual panel medians, missing telemetry, visual veto, 0.1.7 undo and inherited half scale");
     puts("PASS cursor easing and idle stop, summary/detail toggles, save confirmation tone");
     puts("PASS auto scale tab, touch, 1x guard, fixed restore, session report and trial exclusion");
     puts("PASS A/B edit, cancel, review, medians, guardrails, application, undo, changed build and visual veto");

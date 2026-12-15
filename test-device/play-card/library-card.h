@@ -31,8 +31,7 @@ void playCard(const Labels& words,const Catalog& m) {
     resetTitles(-1);
     if (m.lab.open) {
         labView(words,m,pinned,panel);
-        int y=m.lab.page!=1 ? 223+49*m.lab.row : !m.lab.row?73:
-              m.lab.row>=6?338:116+(m.lab.row-1)*42;
+        int y=m.lab.page!=1 ? 223+49*m.lab.row : peel::lab::compareMarker(m.lab.row);
         auto now=ticks();
         peel_aim(&motion,71+m.lab.page*150,y,now);
         labMotion(now);

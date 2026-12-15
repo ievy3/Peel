@@ -41,6 +41,10 @@ grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
 grep -Fxq "citra_analog_function = \"$expected_stick\"" "$PEEL_OPTS"
 test "$(grep -c '^citra_resolution_factor ' "$PEEL_OPTS")" = 1
 test "$PEEL_THEME" = "$expected_theme"
+test "$(grep -c '^citra_language_value ' "$PEEL_OPTS")" = 1
+test "$(grep -c '^citra_region_value ' "$PEEL_OPTS")" = 1
+grep -Fxq "citra_language_value = \"$expected_lang\"" "$PEEL_OPTS"
+grep -Fxq "citra_region_value = \"$expected_region\"" "$PEEL_OPTS"
 touch "$PEEL_LOG"
 touch game-ran
 GAME
@@ -53,6 +57,7 @@ test -f game-ran
 touch picker-returned
 PICKER
 chmod +x runtime/peel library
+export expected_lang=English expected_region=Auto
 export expected_theme=dark
 export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
@@ -64,6 +69,19 @@ export expected_stick=c_stick_and_touchscreen
 test -f picker-returned
 cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
 echo "PASS launch context, five game overrides, intact base options and return to picker"
+printf 'language = ko\npeel_language = Spanish\npeel_region = Europe\n' >> data/peel/settings.conf
+export expected_lang=Spanish expected_region=Europe
+sh ./run-peel Demo.3dsx
+cp "$PEEL_GAME_SETTINGS" saved.conf
+printf 'peel_language = English\npeel_region = USA\n' >> "$PEEL_GAME_SETTINGS"
+expected_lang=English expected_region=USA sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+printf 'peel_language = invalid\npeel_region = outdated\n' >> "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
+echo "PASS English to Spanish, region, per-game priority, invalid legacy value and reset"
 
 # Simulate the platform and use an inert helper. Never access the real home menu.
 mkdir -p platform bin
