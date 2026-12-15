@@ -134,6 +134,13 @@ struct Catalog {
     slot_set slots{};
     int resume=-1;
     bool welcome=false, credits=false;
+    int guidePage=0;
+    static constexpr int guidePages=3;
+    void guideKey(Key k) {
+        int d=(k==Key::R || k==Key::RIGHT)-(k==Key::L || k==Key::LEFT);
+        if(d)guidePage=(guidePage+guidePages+d)%guidePages;
+        else if(k==Key::A || k==Key::B || k==Key::START || k==Key::MENU)closeWelcome();
+    }
     long long lastFPS=-1;
     std::string played, lastPlayed;
     bool hasSlots() const { return !empty() && !package() && slots.latest>=0; }
@@ -157,6 +164,8 @@ struct Catalog {
     }
     void closeWelcome() {
         welcome=false;
+        guidePage=0;
+        if(credits)return;
         history["welcome.015"]="1";
         showNewVersion();
         if (!peel::save(state,history)) failed=true;
@@ -302,7 +311,9 @@ struct Catalog {
         if(learning.open){learningInput(k);return;}
         if(session.page){sessionKey(k);return;}
         if (updates.reading()) {notesKeyPress(k);return;}
+        if (welcome) {guideKey(k);return;}
         if (credits) {
+            if(k==Key::X){guidePage=0;welcome=true;return;}
             if (k==Key::B || k==Key::SELECT || k==Key::MENU) credits=false;
             return;
         }
@@ -311,10 +322,6 @@ struct Catalog {
             ((cardOpen && k==Key::UP) || (empty() && !installing() && k==Key::MENU) ||
              (package() && (k==Key::A || k==Key::START || k==Key::MENU)))) {
             manage(); return;
-        }
-        if (welcome) {
-            if (k==Key::A || k==Key::B || k==Key::START || k==Key::MENU) closeWelcome();
-            return;
         }
         if (resume>=0) { resumeKey(k); return; }
         if (!editing && !updates.open && !searching && !lab.open && k==Key::START && hasSlots()) {
@@ -458,12 +465,24 @@ struct Catalog {
             } else notes.tap(x,y);
             return;
         }
+        if(welcome){
+            if(x<22 || x>=618)return;
+            if(y>=68 && y<116 && (x-22)%202<192)guidePage=(x-22)/202;
+            if(y>=398 && y<458) {
+                if(x<110)guideKey(Key::L);
+                else if(x>=530)guideKey(Key::R);
+                else if(x>=122 && x<518)guideKey(Key::A);
+            }
+            return;
+        }
         if (credits) {
-            if (y>=415 && y<472 && x>=22 && x<618) key(Key::B);
+            if (y>=415 && y<472 && x>=22 && x<618) {
+                if(x<240)key(Key::B);
+                else if(x>=252)key(Key::X);
+            }
             return;
         }
         if (tools.open) {tools.tap(x,y,prefs);returnFromTools();return;}
-        if (welcome) { if (y>=383 && x>=22 && x<618) closeWelcome(); return; }
         if (resume>=0) {
             if (y>=385 && y<462) {
                 if (x>=22 && x<220) key(Key::B);

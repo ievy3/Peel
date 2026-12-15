@@ -58,15 +58,16 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                   v->page==PAGE_PAUSE && !i ? 179 : v->stepper[i] ? 319 : 525;
         char label[256];
         snprintf(label,sizeof label,"%.248s",v->label[i]?v->label[i]:"");
-        int font=pm_textw(18,on,label)>pm_u(width)?16:18;
+        int font=pm_textw(PEEL_ROW,on,label)>pm_u(width)?16:PEEL_ROW;
         pm_fit(label,font,on,width);
         pm_text(69,y+(font==16?13:12),font,on,ink,label);
         if (v->stepper[i]) {
             char value[96];
             snprintf(value,sizeof value,"%s",v->value[i]);
-            pm_fit(value,17,0,160);
+            int valueSize=pm_textw(PEEL_BODY,0,value)>pm_u(160)?PEEL_HINT:PEEL_BODY;
+            pm_fit(value,valueSize,0,160);
             pm_arrow(411,y+22,6,0,dim);
-            card_center(504,y+12,17,0,ink,value);
+            card_center(504,y+(44-valueSize-4)/2,valueSize,0,ink,value);
             pm_arrow(591,y+22,6,1,dim);
         } else if (!v->page && i==0) {
             if (v->scale_mode) {

@@ -3,8 +3,8 @@
 void installList(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     int count=int(m.visible.size()), start=m.cursor/m.rows*m.rows;
-    resetTitles(-1);
-    textAt(0,tr({"CIA installer","CIA 설치","安装 CIA","安裝 CIA"}),24,22,24,gold,350);
+    resetTitles(count?m.index():-1);
+    textAt(0,tr({"CIA installer","CIA 설치","安装 CIA","安裝 CIA"}),PEEL_EDGE,22,PEEL_HEADING,gold,350);
     textAt(0,std::to_string(count)+" CIA",380,26,18,muted,230,2);
     if(!count) {
         mark(0,280,140,80,MARK_INSTALL,gold);
@@ -31,7 +31,7 @@ void installList(const Labels& words,const Catalog& m) {
         textAt(1,game.title,130,y+13,18,on?ink:paper,345);
         textAt(1,status,480,y+15,16,on?ink:muted,120,2);
         if(!on)continue;
-        title(0,game.title,22,75,24,596,paper,ink);
+        title(0,game.title,PEEL_EDGE,75,PEEL_HEADING,PEEL_INNER,paper,ink);
         textAt(0,game.source,22,118,16,muted,596);
         string labels[]={tr({"Package","설치 종류","类型","類型"}),"Title ID",
             tr({"File version","파일 버전","文件版本","檔案版本"}),tr({"Installed version","설치된 버전","已安装版本","已安裝版本"})};

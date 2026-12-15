@@ -6,11 +6,12 @@ void renameView(const Labels& words,const Catalog& m) {
     auto& game=m.games[m.index()];
     auto titleText=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
     for(auto& p:panels)std::fill(p.begin(),p.end(),ui(ink));
-    textAt(0,titleText,25,21,23,gold,590);
+    resetTitles(-1);
+    textAt(0,titleText,PEEL_EDGE,20,PEEL_HEADING,gold,PEEL_INNER);
     box(0,20,76,600,235,18,0x222328);
     picture(0,artwork.get(m.index(),game,m.keys[m.index()]),276,94,88,16);
-    textAt(0,game.title,34,197,23,paper,572,1);
-    textAt(0,game.source,34,253,16,muted,572,1);
+    titleBlock(game.title,218,572,PEEL_HEADING);
+    textAt(0,game.source,34,260,PEEL_HINT,muted,572,1);
     textAt(0,tr({"Changes the name in Peel only.","Peel에 표시되는 이름만 변경됩니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"}),30,344,19,paper,580,1);
     textAt(0,tr({"Restore uses the original name.","기본 이름을 선택하면 원래 이름으로 돌아갑니다.","恢复原名可清除自定义名称。","還原原名會清除自訂名稱。"}),30,389,17,muted,580,1);
     textAt(1,*v->error?v->error:titleText,22,6,18,*v->error?0xff8270:paper,358);
@@ -96,15 +97,15 @@ void sessionView(const Labels& words,const Catalog& m) {
             b.px[4*i]=p>>16;b.px[4*i+1]=p>>8;b.px[4*i+2]=p;b.px[4*i+3]=255;
         }
         draw(0,rnds::resize(b,px(432),px(260)),px(104),px(76));
-        label(0,m.games[m.index()].title,0,348,20,paper,580,true);
+        titleBlock(m.games[m.index()].title,368,580,20);
     } else {
         picture(0,artwork.get(m.index(),m.games[m.index()],m.keys[m.index()]),265,86,110,20);
-        label(0,m.games[m.index()].title,0,213,22,paper,575,true);
+        titleBlock(m.games[m.index()].title,229,576,PEEL_HEADING);
         label(0,caption,0,261,18,muted,580,true);
         label(0,name[s.row],0,323,23,gold,580,true);
     }
     label(0,detail,0,408,17,paper,590,true);
-    textAt(1,titles[s.page],24,23,23,paper,574);
+    textAt(1,titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
     static constexpr int actions[][5]={
         {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
         {MARK_RESUME,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}

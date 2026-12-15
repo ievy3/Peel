@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r28 cores and Mesa."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r29 cores and Mesa."""
 import argparse
 import hashlib
 import json
@@ -25,18 +25,18 @@ def package(base, src, dest, rebuilt=False):
     legacy = (manifest["version"] in ("r24u", "r25.2", "r25.3") and
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
     recent = (manifest["version"], manifest["release"]) in {
-        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r28", "v0.2.0-dev"),
+        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0-dev"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r28", release="v0.2.0-dev", core_build_date="2026-12-15",
-                    core_note="r28 fixed and dynamic cores with background shader cache writes and matching Mesa draw-time shader variant reuse.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch"):
+    manifest.update(version="r29", release="v0.2.0-dev", core_build_date="2026-12-15",
+                    core_note="r29 fixed and dynamic cores with compiled vertex shader reuse and matched Mesa cache lookup and compression changes.")
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r28", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r29", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
@@ -44,7 +44,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["r2_tilt"] = {"default":False, "per_game":True, "max_degrees":90, "live_toggle":True}
     manifest["button_mapping"] = {"global":True, "per_game":True, "swap_stick_dpad":True,
                                   "copy_from_game":True, "fixed_menu_shortcuts":True}
-    manifest["library_ui"]["rename_games"] = True
+    manifest["library_ui"].update(rename_games=True, quick_guide_pages=3, menu_transitions=True)
     manifest["performance_learning"] = {"record_bytes":128,"max_combinations_per_game":32,
                                         "max_bytes":9998336,"min_seconds":60,"auto_apply":False}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
@@ -66,11 +66,11 @@ def package(base, src, dest, rebuilt=False):
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
-    pins = {n:h for h,n in (line.split() for line in (HERE / "r28/SHA256SUMS").read_text().splitlines())}
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r29/SHA256SUMS").read_text().splitlines())}
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
     if set(pins) != {driver_name, "runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
-        raise SystemExit("Incomplete r28 runtime manifest")
+        raise SystemExit("Incomplete r29 runtime manifest")
     hashes[driver_name] = pins[driver_name]
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -85,7 +85,7 @@ def package(base, src, dest, rebuilt=False):
     if manifest["mesa"]["build_id"] != "7079c2e718ed15602c902e85e9c3b2f1588737f9":
         raise SystemExit("Wrong Mesa metadata")
     manifest["mesa"]["libgallium_sha256"] = pins[driver_name]
-    for patch in ("standalone/r26/mesa-pool-r26.patch", "standalone/r28/mesa-draw-link-r28.patch"):
+    for patch in ("standalone/r26/mesa-pool-r26.patch", "standalone/r28/mesa-draw-link-r28.patch", "standalone/r29/mesa-cache-r29.patch"):
         if patch not in manifest["mesa"]["patches"]:
             manifest["mesa"]["patches"].append(patch)
     inputs = {
@@ -120,17 +120,17 @@ def package(base, src, dest, rebuilt=False):
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
     if rebuilt:
-        # Local toolchains change binary hashes. Reject cores without the r28 cache writer.
-        if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob
+        # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
+        if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
                    for blob in (fixed, dynamic)):
-            raise SystemExit("Expected both rebuilt r28 cores")
+            raise SystemExit("Expected both rebuilt r29 cores")
     else:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
-                raise SystemExit("Wrong r28 input: " + name)
+                raise SystemExit("Wrong r29 input: " + name)
     for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
-            raise SystemExit("Missing r28 API")
+            raise SystemExit("Missing r29 API")
     if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:

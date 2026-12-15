@@ -5,6 +5,9 @@
 #include <stdint.h>
 #include <string.h>
 
+// Shared 640 x 480 design units for the library and pause menu.
+enum { PEEL_EDGE=22, PEEL_INNER=596, PEEL_GAP=12,
+       PEEL_HEADING=23, PEEL_ROW=18, PEEL_BODY=17, PEEL_HINT=15, PEEL_ACTION=19 };
 enum PeelMark {
     MARK_RESOLUTION,
     MARK_FIT,

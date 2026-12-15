@@ -62,6 +62,7 @@ g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
 profile=$(python3 -c 'from functools import reduce;print(reduce(lambda h,b:((h^b)*1099511628211)%(1<<64),b"SD 1  /  Demo.3dsx",14695981039346656037))')
 printf 'untouched = value\n' > "data/peel/games/$profile.conf"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"
+if [[ -n ${PEEL_TEST_ICON:-} ]]; then cp "$PEEL_TEST_ICON" icon.png; fi
 ./library
 mkdir -p "$out"
 cp ./*.rgb "$out/"

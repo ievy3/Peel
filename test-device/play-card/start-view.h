@@ -5,22 +5,62 @@ void startView(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     header(0);
     if (m.welcome) {
-        picture(0,logo,259,103,122,22);
-        label(0,tr({"Welcome to Peel 3DS","Peel 3DS에 오신 것을 환영합니다","欢迎使用 Peel 3DS","歡迎使用 Peel 3DS"}),0,253,30,paper,600,true);
-        label(0,tr({"Your games, on both screens","두 화면으로 즐기는 게임","双屏游戏库","雙螢幕遊戲庫"}),0,314,18,gold,570,true);
-        textAt(1,tr({"Quick guide","빠른 안내","快速指南","快速指南"}),26,22,23,paper,580);
-        const char* keys[]={"F","X","START","F"};
-        const char* tips[]={
-            tr({"Library · Play card, stats and advice","게임 목록 · 플레이 카드, 기록과 추천","游戏库 · 游玩卡片与建议","遊戲庫 · 遊玩卡片與建議"}),
-            tr({"Settings · Y for this game","설정 · Y로 이 게임만 설정","设置 · Y 单独设置","設定 · Y 單獨設定"}),
-            tr({"Library · Continue from a saved slot","게임 목록 · 저장한 슬롯에서 이어하기","游戏库 · 从存档继续","遊戲庫 · 從存檔繼續"}),
-            tr({"In game · Pause, save or load with ← →","게임 중 · 일시정지 후 좌우로 슬롯 선택","游戏内 · 暂停后左右选存档位","遊戲中 · 暫停後左右選存檔位"})};
-        for (int i=0;i<4;i++) {
-            box(1,22,75+i*74,596,63,13,0x24252d);
-            textAt(1,keys[i],28,94+i*74,17,gold,95,1);
-            textAt(1,tips[i],132,94+i*74,17,paper,465);
+        const int p=m.guidePage;
+        const char* tabs[]={
+            tr({"Library","게임 목록","游戏库","遊戲庫"}),
+            tr({"Controls","조작 설정","按键设置","按鍵設定"}),
+            tr({"In game","게임 중","游戏中","遊戲中"})};
+        const char* heads[]={
+            tr({"Welcome to Peel 3DS","Peel 3DS 시작하기","欢迎使用 Peel 3DS","歡迎使用 Peel 3DS"}),
+            tr({"Set up your controls","내 손에 맞는 버튼 배치","自定义按键布局","自訂按鍵配置"}),
+            tr({"Save and pick up later","저장하고 이어하기","保存并继续游戏","儲存並繼續遊戲"})};
+        const char* hints[]={
+            tr({"Select a game on the top screen.","상단 화면에서 게임을 선택하세요.","在上屏选择游戏。","在上螢幕選擇遊戲。"}),
+            tr({"Choose Button mapping in Controls.","입력 탭에서 버튼 배치를 선택하세요.","在输入中选择按键映射。","在輸入中選擇按鍵對應。"}),
+            tr({"Keep a regular in-game save, too.","게임 자체 저장 기능도 함께 사용하세요.","也请使用游戏自带的保存功能。","也請使用遊戲內建的存檔功能。"})};
+        struct Tip {const char* key;const char* text;};
+        const Tip tips[][4]={
+            {{"A",tr({"Play the selected game","선택한 게임 실행","启动所选游戏","啟動選取的遊戲"})},
+             {"SELECT",tr({"Find a game by name","게임 이름 검색","按名称搜索游戏","依名稱搜尋遊戲"})},
+             {"F",tr({"Open the play card and check performance","플레이 카드에서 기록과 성능 확인","打开游玩卡片查看性能","開啟遊玩卡片查看效能"})},
+             {"F  →  ↓",tr({"Choose Rename game in Game tools","게임 도구에서 게임 이름 변경 선택","在游戏工具中选择重命名游戏","在遊戲工具中選擇重新命名遊戲"})}},
+            {{"X",tr({"Open settings from the library","게임 목록에서 설정 열기","从游戏库打开设置","從遊戲庫開啟設定"})},
+             {"Y",tr({"Choose this game or all games","이 게임 또는 전체 게임 선택","选择当前游戏或全部游戏","選擇目前遊戲或全部遊戲"})},
+             {"A",tr({"Edit a button or swap the stick and D-pad","버튼 변경 또는 스틱과 십자키 교체","修改按键或交换摇杆与十字键","修改按鍵或交換搖桿與十字鍵"})},
+             {"START",tr({"Apply the layout. B cancels.","배치 적용 · B로 취소","应用布局。按 B 取消。","套用配置。按 B 取消。"})}},
+            {{"F",tr({"Pause and choose Save or Load","일시정지 후 저장 또는 불러오기 선택","暂停并选择保存或读取","暫停並選擇儲存或讀取"})},
+             {"←  →",tr({"Select one of five slots","슬롯 5개 중 하나 선택","选择五个存档位之一","選擇五個存檔位之一"})},
+             {"A × 2",tr({"Confirm the selected action","두 번 눌러 저장 또는 불러오기 확정","按两次确认操作","按兩次確認操作"})},
+             {"START",tr({"Preview saved states in the library","게임 목록에서 저장된 상태 미리보기","在游戏库预览已保存的存档","在遊戲庫預覽已儲存的存檔"})}}
+        };
+        if(!p && !logo.empty())picture(0,logo,264,102,112,25);
+        else {
+            box(0,264,102,112,112,26,0x493322);
+            mark(0,286,124,68,!p?MARK_LIBRARY:p==1?MARK_MAPPING:MARK_SAVE,gold);
         }
-        cardButton(22,388,596,68,"A",tr({"Open library","게임 목록 열기","打开游戏库","開啟遊戲庫"}),true);
+        textAt(0,heads[p],PEEL_EDGE,247,30,paper,PEEL_INNER,1);
+        textAt(0,hints[p],PEEL_EDGE,303,PEEL_ROW,muted,PEEL_INNER,1);
+        for(int i=0;i<3;++i)box(0,278+i*32,371,22,5,2,i==p?gold:0x393a44);
+        textAt(1,tr({"Quick guide","빠른 안내","快速指南","快速指南"}),PEEL_EDGE,18,PEEL_HEADING,paper,444);
+        textAt(1,std::to_string(p+1)+" / 3",500,23,PEEL_BODY,muted,118,2);
+        for(int i=0;i<3;++i){
+            int x=PEEL_EDGE+i*202;
+            box(1,x,68,192,48,12,i==p?0x493322:0x24252d);
+            textAt(1,tabs[i],x,80,PEEL_ROW,i==p?gold:muted,192,1);
+        }
+        for(int i=0;i<4;++i){
+            int y=132+i*64;
+            box(1,PEEL_EDGE,y,PEEL_INNER,56,PEEL_GAP,0x24252d);
+            box(1,34,y+10,100,36,9,0x393a44);
+            textAt(1,tips[p][i].key,34,y+17,PEEL_HINT,gold,100,1);
+            textAt(1,tips[p][i].text,152,y+15,PEEL_ROW,paper,450);
+        }
+        box(1,22,398,88,60,12,0x25262e);
+        box(1,530,398,88,60,12,0x25262e);
+        textAt(1,"L",22,415,18,paper,88,1);
+        textAt(1,"R",530,415,18,paper,88,1);
+        cardButton(122,398,396,60,"A",m.credits?tr({"Back","뒤로","返回","返回"}):
+            tr({"Open library","게임 목록 열기","打开游戏库","開啟遊戲庫"}),true);
         return;
     }
     const auto& info=m.slots.item[m.resume];
@@ -39,7 +79,7 @@ void startView(const Labels& words,const Catalog& m) {
         picture(0,artwork.get(m.index(),m.games[m.index()],m.keys[m.index()]),245,124,150,26);
         label(0,info.bytes?tr({"No preview","미리보기 없음","无预览","無預覽"}):tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,305,20,muted,530,true);
     }
-    label(0,m.games[m.index()].title,0,404,21,paper,584,true);
+    titleBlock(m.games[m.index()].title,422,584,PEEL_HEADING);
     mark(1,25,28,23,MARK_RESUME,gold);
     textAt(1,tr({"Continue","이어하기","继续","繼續"}),60,23,23,paper,330);
     textAt(1,tr({"Left / Right   Slot","좌우   슬롯 선택","左右选择存档位","左右選擇存檔位"}),352,29,15,muted,260,2);

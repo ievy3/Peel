@@ -682,11 +682,15 @@ diff -ruN original/peel.c edit/peel.c
      uint16_t prev = pad_raw(); int ptouch = t_down;
      int k = FW / 400 > 0 ? FW / 400 : 1;
      int tx, ty, tw, th, bx, by, bw, bh; screen_rect(0, &tx, &ty, &tw, &th); screen_rect(1, &bx, &by, &bw, &bh);
-@@ -1121,58 +1355,121 @@
-         snprintf(pv.title, sizeof pv.title, "%s", g);
-         char *dot = strrchr(pv.title, '.'); if (dot && dot != pv.title) *dot = 0;
-         for (char *q = pv.title; *q; q++) if (*q == '_') *q = ' ';
+@@ -1118,61 +1352,122 @@
+         if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
+         pv.lang = lang; pv.n = M_N; pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
+         const char *g = strrchr(game_path, '/'); g = g ? g + 1 : game_path;
+-        snprintf(pv.title, sizeof pv.title, "%s", g);
+-        char *dot = strrchr(pv.title, '.'); if (dot && dot != pv.title) *dot = 0;
+-        for (char *q = pv.title; *q; q++) if (*q == '_') *q = ' ';
 -        int mins = (int)((t_open - t_start) / 60);
++        pm_title(pv.title, getenv("PEEL_MAP_TITLE"), g);
 +        int mins = (int)(playtime.elapsed / 60);
          if (mins < 60) snprintf(pv.sub, sizeof pv.sub, pm_pick(lang, "Playing for %d min", "이번 플레이 %d분", "本次游玩 %d 分钟", "本次遊玩 %d 分鐘"), mins);
          else snprintf(pv.sub, sizeof pv.sub, pm_pick(lang, "Playing for %d h %d min", "이번 플레이 %d시간 %d분", "本次游玩 %d 小时 %d 分钟", "本次遊玩 %d 小時 %d 分鐘"), mins / 60, mins % 60);
@@ -815,7 +819,7 @@ diff -ruN original/peel.c edit/peel.c
              pv.sel = sel; pv.battery = battery_pct();
              time_t tt = time(NULL); struct tm lt; localtime_r(&tt, &lt); strftime(pv.clock, sizeof pv.clock, "%H:%M", &lt);
              const char *fit = fit_pick == FIT_STRETCH ? pm_pick(lang, "Stretch", "늘리기", "拉伸", "拉伸") : fit_pick == FIT_CROP ? pm_pick(lang, "Crop", "자르기", "裁剪", "裁切")
-@@ -1182,18 +1479,75 @@
+@@ -1182,18 +1477,75 @@
              if (bri >= 0) snprintf(pv.value[M_BRIGHT], 48, "%d%%", bri); else snprintf(pv.value[M_BRIGHT], 48, "-");
              snprintf(pv.value[M_FIT], 48, "%s", fit);
              snprintf(pv.value[M_FPS], 48, "%s", fps_on ? on : off);
@@ -894,7 +898,7 @@ diff -ruN original/peel.c edit/peel.c
                      free(back); free(backdrop); back = backdrop = NULL;
                      if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                      redraw = 1; continue;
-@@ -1221,7 +1575,7 @@
+@@ -1221,7 +1573,7 @@
              m_ctext(tx + tw / 2, ty + th - 44 * k, k, 0xC0C0C0, option_error ? "Save failed" : options ? (korean ? "다음 실행 시 적용" : "Applies on relaunch") : (korean ? "X 그래픽 및 모드" : "X Graphics & mods"));
              m_ctext(tx + tw / 2, ty + th - 22 * k, k, 0x909090, korean ? "위아래 선택  좌우 조절  A 확인  B 닫기" : "Up/Down Select  Left/Right Adjust  A OK  B Back");
              if (options) gl_options_view(&pv,lang,0);
@@ -903,7 +907,7 @@ diff -ruN original/peel.c edit/peel.c
                  char t[128];
                  if (options) snprintf(t,sizeof t,"%s  %s",pv.label[i],pv.value[i]);
                  else if (i == M_RESUME) snprintf(t, sizeof t, korean ? "계속하기" : "Resume");
-@@ -1230,10 +1584,18 @@
+@@ -1230,10 +1582,18 @@
                  else if (i == M_FIT) snprintf(t, sizeof t, korean ? "화면  < %s >" : "Screen  < %s >", fit_pick == FIT_STRETCH ? (korean ? "늘리기" : "Stretch") : fit_pick == FIT_CROP ? (korean ? "자르기" : "Crop") : fit_pick == FIT_HALF ? (korean ? "절반" : "Half-way") : (korean ? "원본" : "Aspect"));
                  else if (i == M_FPS) snprintf(t, sizeof t, korean ? "FPS 표시  < %s >" : "FPS  < %s >", fps_on ? (korean ? "켬" : "On") : (korean ? "끔" : "Off"));
                  else if (i == M_FF) snprintf(t, sizeof t, korean ? "빨리 감기  < %s >" : "Fast-forward  < %s >", ff_on ? (korean ? "켬" : "On") : (korean ? "끔" : "Off"));
@@ -923,7 +927,7 @@ diff -ruN original/peel.c edit/peel.c
              }
              if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
              const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
-@@ -1248,64 +1610,190 @@
+@@ -1248,64 +1608,190 @@
          struct pollfd pf_[6]; int np = 0;
          for (int i = 0; i < n_pad; i++) pf_[np++] = (struct pollfd){pad_fd[i], POLLIN, 0};
          if (touch_fd >= 0) pf_[np++] = (struct pollfd){touch_fd, POLLIN, 0};
@@ -1145,7 +1149,7 @@ diff -ruN original/peel.c edit/peel.c
  static long rss_kb(void) {
      long v = 0; char l[128]; FILE *f = fopen("/proc/self/status", "r");
      while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "VmRSS:", 6)) v = atol(l + 6);
-@@ -1349,7 +1837,7 @@
+@@ -1349,7 +1835,7 @@
          else if (!strcmp(c, "MENU_TOGGLE")) menu_req = 1;
          else if (!strcmp(c, "FAST_FORWARD")) ff_on = !ff_on;
          else if (!strcmp(c, "SCREENSHOT")) shot_req = 1;
@@ -1154,7 +1158,7 @@ diff -ruN original/peel.c edit/peel.c
          else if (!strcmp(c, "SCREEN_FIT_TOGGLE")) screen_fit_next();
          else if (!strncmp(c, "SAVE_STATE", 10) || !strncmp(c, "LOAD_STATE", 10)) { printf("%s UNSUPPORTED\n", c); fflush(stdout); }
          else if (*c) say("모르는 명령: %s", c);
-@@ -1376,6 +1864,51 @@
+@@ -1376,6 +1862,51 @@
  }
  #define SYM(T, n) __typeof__(T) n##_p = (T)dlsym(core, #n); if (!n##_p) die("코어에 %s 없음", #n)
  #define NH 2000
@@ -1206,7 +1210,7 @@ diff -ruN original/peel.c edit/peel.c
  int main(int argc, char **argv) {
      t_start = now();
      const char *lp = getenv("PEEL_LOG");
-@@ -1387,38 +1920,60 @@
+@@ -1387,38 +1918,60 @@
      mkdir(savedir, 0777); mkdir(sysdir, 0777);
      have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
      int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -1271,7 +1275,7 @@ diff -ruN original/peel.c edit/peel.c
      struct retro_game_info gi = {.path = argv[2]};
      if (!retro_load_game_p(&gi)) die("retro_load_game 실패");
      struct retro_system_av_info av = {0}; retro_get_system_av_info_p(&av);
-@@ -1427,7 +1982,8 @@
+@@ -1427,7 +1980,8 @@
      { const char *tp = getenv("PEEL_TRACE"); if (tp && (trf = fopen(tp, "w"))) setvbuf(trf, NULL, _IOFBF, 1 << 16); }
      trace_images = trf ? atoi(envs("PEEL_CONTENT_TRACE", "0")) : 0;
      want_top_fg = !strcmp(envs("PEEL_TOP_FRAMEGEN", "0"), "1");
@@ -1281,7 +1285,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +1991,39 @@
+@@ -1435,6 +1989,39 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1321,7 +1325,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2042,111 @@
+@@ -1453,10 +2040,111 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1435,7 +1439,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2154,47 @@
+@@ -1464,10 +2152,47 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -1483,7 +1487,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2216,7 @@
+@@ -1489,7 +2214,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -1492,7 +1496,7 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2225,41 @@
+@@ -1498,25 +2223,41 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
@@ -1540,7 +1544,7 @@ diff -ruN original/peel.c edit/peel.c
              framegen_destroy(top_fg); top_fg = NULL;
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2287,9 @@
+@@ -1544,6 +2285,9 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -1550,7 +1554,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2300,23 @@
+@@ -1554,10 +2298,23 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -1574,7 +1578,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2327,12 @@
+@@ -1568,7 +2325,12 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);
@@ -1721,8 +1725,8 @@ diff -ruN original/peel_options.h edit/peel_options.h
 +    }
  }
 diff -ruN original/pmenu.h edit/pmenu.h
---- original/pmenu.h	2026-12-13 09:00:00.000000000 +0900
-+++ edit/pmenu.h	2026-12-15 14:42:02.021759237 +0900
+--- original/pmenu.h
++++ edit/pmenu.h
 @@ -11,14 +11,15 @@
  #include <stdlib.h>
  #include <string.h>
@@ -1826,7 +1830,7 @@ diff -ruN original/pmenu.h edit/pmenu.h
                  o = o << 8 | (uint32_t)(q > 255 ? 255 : q);
              }
              row[x] = o;
-@@ -226,9 +215,14 @@
+@@ -226,25 +215,31 @@
  }
  
  // ---------------------------------------------------------------- the menu
@@ -1842,7 +1846,10 @@ diff -ruN original/pmenu.h edit/pmenu.h
      int lang, sel, n;                                   // lang: 0 en, 1 ko, 2 zh-cn, 3 zh-hant
      const char *label[PM_ROWS_MAX]; char value[PM_ROWS_MAX][48]; int stepper[PM_ROWS_MAX];
      const char *help[PM_ROWS_MAX];
-@@ -238,13 +232,14 @@
+-    char title[160], sub[96], clock[16]; int battery;   // battery: % or -1
++    char title[HELP_BYTES], sub[96], clock[16]; int battery;   // battery: % or -1
+     const char *keys;                                   // the shortcut line
+     const uint32_t *thumb; int thumb_w, thumb_h;        // the paused top screen, small (or NULL)
  };
  // bottom screen layout (units), shared with the touch mapping
  #define PM_ROW_Y0 66.0
@@ -1860,7 +1867,7 @@ diff -ruN original/pmenu.h edit/pmenu.h
  
  // the paused top screen as a small picture with round corners (units); a plain tile if there is none
  static void pm_thumb(double x, double y, double w, double h, double r, const struct pm_view *v) {
-@@ -269,6 +264,10 @@
+@@ -269,6 +264,28 @@
          out[(size_t)ty * tw + tx] = n ? (s0 / n) << 16 | (s1 / n) << 8 | (s2 / n) : 0;
      }
  }
@@ -1868,12 +1875,35 @@ diff -ruN original/pmenu.h edit/pmenu.h
 +    if (c<0) snprintf(out,n,"%s  —",sensor);
 +    else snprintf(out,n,"%s  %d°C",sensor,c);
 +}
++// Only filenames need extension stripping. Custom titles keep punctuation.
++static void pm_title(char out[HELP_BYTES],const char* name,const char* filename) {
++    int custom=name && *name;
++    const char *start=custom?name:filename,*end=start;
++    while(*end) {
++        const char* next=end;
++        help_next(&next);
++        if(next-start>=HELP_BYTES)break;
++        end=next;
++    }
++    memcpy(out,start,end-start);
++    out[end-start]=0;
++    if(!custom) {
++        char *dot=strrchr(out,'.');
++        if(dot && dot!=out)*dot=0;
++        for(char *q=out;*q;q++)if(*q=='_')*q=' ';
++    }
++}
  static void pm_draw_top(const struct pm_view *v) {
      pm_oy = 0;
      // status line
-@@ -283,59 +282,45 @@
-     char t[160]; snprintf(t, sizeof t, "%s", v->title); pm_fit(t, 26, 1, 392);
-     pm_text(216, 82, 26, 1, PM_INK, t);
+@@ -280,62 +297,56 @@
+     // the game card
+     pm_box(24, 56, 592, 132, 16, PM_HERO, 235, 0xFFFFFF, 20);
+     pm_thumb(44, 76, 152, 92, 10, v);
+-    char t[160]; snprintf(t, sizeof t, "%s", v->title); pm_fit(t, 26, 1, 392);
+-    pm_text(216, 82, 26, 1, PM_INK, t);
++    if(pm_textw(23,1,v->title)<=pm_u(378))pm_text(216,81,23,1,PM_INK,v->title);
++    else pm_para(216,66,378,18,25,2,PM_INK,v->title);
      pm_text(216, 124, 17, 0, PM_ACCENT, v->sub);
 -    pm_text(216, 150, 15, 0, PM_DIM, "Nintendo 3DS · Peel");
 +    char cpu[32], gpu[32];
@@ -1884,10 +1914,21 @@ diff -ruN original/pmenu.h edit/pmenu.h
      // the selected row, explained
      pm_box(24, 204, 592, 200, 16, PM_PANEL, 235, 0xFFFFFF, 20);
      pm_text(48, 222, 15, 1, PM_DIM, pm_pick(v->lang, "Selected", "선택한 항목", "当前项目", "目前項目"));
-     char h[96]; snprintf(h, sizeof h, "%s", v->label[v->sel]);
-     pm_text(48, 248, 26, 1, PM_INK, h);
-     if (v->stepper[v->sel] && v->value[v->sel][0]) pm_rtext(592, 254, 19, 0, PM_ACCENT, v->value[v->sel]);
+-    char h[96]; snprintf(h, sizeof h, "%s", v->label[v->sel]);
+-    pm_text(48, 248, 26, 1, PM_INK, h);
+-    if (v->stepper[v->sel] && v->value[v->sel][0]) pm_rtext(592, 254, 19, 0, PM_ACCENT, v->value[v->sel]);
 -    pm_para(48, 298, 544, 18, 30, 3, 0xC9C6BE, v->help[v->sel] ? v->help[v->sel] : "");
++    char h[256]; snprintf(h, sizeof h, "%s", v->label[v->sel]);
++    int available=544;
++    if (v->stepper[v->sel] && v->value[v->sel][0]) {
++        char val[96]; snprintf(val,sizeof val,"%s",v->value[v->sel]);
++        pm_fit(val,18,0,212);
++        available-=18+(int)ceil(pm_textw(18,0,val)/pm_X);
++        pm_rtext(592,254,18,0,PM_ACCENT,val);
++    }
++    int size=pm_textw(23,1,h)>pm_u(available)?19:23;
++    pm_fit(h,size,1,available);
++    pm_text(48,250+(23-size)/2,size,1,PM_INK,h);
 +    pm_para(48, 298, 544, 18, 30, 3, pm_light?PM_DIM:0xC9C6BE, v->help[v->sel] ? v->help[v->sel] : "");
      // the shortcuts that work while playing
      if (v->keys) { char k[256]; snprintf(k, sizeof k, "%s", v->keys); pm_fit(k, 15, 0, 592); pm_text(320 - pm_textw(15, 0, k) / pm_X / 2, 428, 15, 0, PM_DIM, k); }

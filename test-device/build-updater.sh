@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build v0.2.0-dev with the verified r28 cores and r28 driver.
+# Build v0.2.0-dev with the verified r29 cores and r29 driver.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "${1:?v0.1.0 installation ZIP}")
 src=$(realpath "${2:?extracted v0.1.4 source directory}")
 release=$(realpath "${3:?v0.1.4 installation ZIP}")
-new=$(realpath "${5:?directory with r28 cores and r28 Mesa}")
-(cd "$new" && sha256sum -c "$td/r28/SHA256SUMS")
+new=$(realpath "${5:?directory with r29 cores and r29 Mesa}")
+(cd "$new" && sha256sum -c "$td/r29/SHA256SUMS")
 output=$(realpath -m "${4:?new ZIP path}")
 echo "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830  $release" | sha256sum -c -
 tmp=$(mktemp -d)

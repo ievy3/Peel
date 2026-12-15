@@ -460,7 +460,11 @@ int main(int argc,char** argv) {
             pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             v.details=1;
             v.temperatures=(struct overlay_temps){54,42};
-            snprintf(v.title,sizeof v.title,"Sample");
+            pm_title(v.title,NULL,"test_title.3ds");
+            assert(!strcmp(v.title,"test title"));
+            const char *renamed="별빛 정원과 종이별 이야기_2.0 • A garden in the clouds 星空冒險物語";
+            pm_title(v.title,renamed,"game.3ds");
+            assert(!strcmp(v.title,renamed));
             snprintf(v.sub,sizeof v.sub,"1×   ·   OpenGL ES");
             v.battery=75;
             snprintf(v.clock,sizeof v.clock,"12:34");

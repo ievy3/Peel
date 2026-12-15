@@ -296,6 +296,8 @@ static Launch choose(int argc, char** argv) {
                 view.whatsNew(words,updates);
             } else if (updates.open) {
                 view.software(words,updates);
+            } else if (model.welcome) {
+                view.render(words,probe,model);
             } else if (model.credits) {
                 view.showCredits(words,updates.current);
                 fprintf(stderr,"Credits opened\n");
@@ -312,9 +314,11 @@ static Launch choose(int argc, char** argv) {
                 if(!model.tools.cal.active) fprintf(stderr, "Library: %d games, selected %d, tab %d, visible %zu\n",
                     model.playable, model.cursor+1, model.tab, model.visible.size());
             }
-            const uint32_t* screens[] = {view.panels[0].data(), view.panels[1].data()};
             banana::Damage full{0,0,view.w,view.h};
             banana::Damage damage[] = {full,full};
+            auto stamp=View::ticks();
+            view.changeScene(View::sceneFor(model),stamp);
+            const uint32_t* screens[] = {view.panels[0].data(),view.lowerFrame(stamp,damage[1])};
             if (!display.present(screens, damage)) throw std::runtime_error("Display update failed");
             if (firstFrame) {
                 if (updated || argc==1) peel::finishUpdate("/data/peel/updates",updated);
@@ -324,8 +328,9 @@ static Launch choose(int argc, char** argv) {
         }
         if(!redraw && !display.flipPending() && view.nextTick && View::ticks()>=view.nextTick) {
             banana::Damage damage[2]{};
-            view.animate(View::ticks(),damage);
-            const uint32_t* screens[]={view.panels[0].data(),view.panels[1].data()};
+            auto stamp=View::ticks();
+            view.animate(stamp,damage);
+            const uint32_t* screens[]={view.panels[0].data(),view.lowerFrame(stamp,damage[1])};
             if ((!damage[0].empty() || !damage[1].empty()) && !display.present(screens,damage))
                 throw std::runtime_error("Title update failed");
         }

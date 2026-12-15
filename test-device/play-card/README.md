@@ -1,10 +1,14 @@
-# Peel 3DS v0.1.10 · Play Card
+# Peel 3DS v0.2.0-dev · Play Card
 
-Fixed mode uses the state-enabled r28 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r28 Mesa driver](../r28/README.md).
+Fixed mode uses the state-enabled r29 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
 ## On the handheld
+
+The first launch opens a three-page guide to the library, controls and save states. Use L/R, Left/Right or tap a tab. A or B closes it. To replay it, press X in the library, open System, press SELECT for Credits, then X for Quick guide. Existing installations keep their welcome flag.
+
+Press F on a game, then Down for Game tools and choose Rename game. The library uses your display name in the Play Card, save previews and in-game Info. Long titles can wrap across two lines. Use X → Controls → Button mapping to edit the controls. Press Y before entering the editor to choose the scope. START applies the layout and B cancels.
 
 - In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. A starts the selected game or offers a Quick Resume preview when enabled.
 - The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
@@ -22,7 +26,7 @@ In 0.1.9 the library assigns a distinct icon to each of its 30 settings. The ful
 
 ## Game keyboard in 0.1.9
 
-After retro_init the frontend registers a SWKBD handler with the two bundled r28 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
+After retro_init the frontend registers a SWKBD handler with the two bundled r29 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
 
 On English and accented layouts, Shift or X capitalizes the next letter. Two presses within 350 ms lock uppercase until the next press. A temporary switch to symbols preserves the lock. Changing languages or opening a new input prompt clears it.
 
@@ -137,7 +141,7 @@ Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#b
 bash test-device/play-card/build.sh /path/to/extracted-0.1.10 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r28 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r29 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 

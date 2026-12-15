@@ -114,7 +114,23 @@ static void play_card_cue(int cue) {
 static int pause_cursor(const struct PeelMotion* motion,uint32_t* back,uint32_t* target,int pitch,int64_t time_ms) {
     int x=peel_position(motion->fromX,motion->toX,time_ms-motion->start);
     int y=peel_position(motion->fromY,motion->toY,time_ms-motion->start);
-    // Restore just the two gutters of the bottom panel from the composited menu.
+    // Slide only the list on a tab change, using the existing pause buffer.
+    // Repaint the unshifted last frame even if polling skipped a frame.
+    if(motion->fromX!=motion->toX) {
+        int delta=peel_position(pm_u(6),0,time_ms-motion->start);
+        for(int j=PH+pm_u(66);j<PH+pm_u(416);++j) {
+            uint32_t* dst=target+(size_t)j*pitch;
+            const uint32_t* src=back+(size_t)j*PW;
+            if(motion->toX>motion->fromX) {
+                memcpy(dst,src,(size_t)delta*4);
+                memcpy(dst+delta,src,(size_t)(PW-delta)*4);
+            } else {
+                memcpy(dst,src+delta,(size_t)(PW-delta)*4);
+                memcpy(dst+PW-delta,src+PW-delta,(size_t)delta*4);
+            }
+        }
+    }
+    // Restore the two gutters of the bottom panel from the composited menu.
     for (int j=PH+pm_u(58);j<PH+pm_u(65);++j)
         memcpy(target+(size_t)j*pitch,back+(size_t)j*PW,(size_t)PW*4);
     for (int j=PH+pm_u(65);j<PH+pm_u(420);++j)

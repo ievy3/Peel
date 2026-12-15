@@ -201,6 +201,50 @@ int main() {
         puts("PASS console locale source, reset and profile header hints, Off, Legacy and conflicting patches");
     }
     {
+        Catalog guide(games);
+        guide.welcome=true;
+        guide.key(Key::LEFT);assert(guide.guidePage==2);
+        guide.tap(576,422);assert(guide.guidePage==0);
+        guide.tap(256,90);assert(guide.guidePage==1);
+        guide.tap(218,90);assert(guide.guidePage==1);
+        guide.tap(48,420);assert(guide.guidePage==0);
+        for(auto lang:{"en","ko","zh-cn","zh-hant"})for(int w:{640,1024}) {
+            auto words=language(lang);
+            View v(w,w*3/4,words.lang);
+            v.light=w==1024;
+            for(int i=0;i<3;++i) {
+                int64_t time=1000+i*200;
+                assert(guide.guidePage==i && !guide.launch);
+                v.render(words,games[0],guide);
+                v.changeScene(View::sceneFor(guide),time);
+                banana::Damage area{};
+                auto frame=v.lowerFrame(time,area);
+                if(i==0)assert(frame==v.panels[1].data() && v.slidePixels.empty());
+                else {
+                    assert(frame!=v.panels[1].data() && !area.empty() && v.nextTick==time+17);
+                    assert(frame[v.px(80)*w+v.px(22)+v.px(12)]==v.panels[1][v.px(80)*w+v.px(22)]);
+                    assert(v.lowerFrame(time+140,area)==v.panels[1].data());
+                }
+                if(w==640 || words.lang==peel::KO){
+                    std::ofstream f("guide-"+string(lang)+std::to_string(w)+"-"+std::to_string(i)+".rgb",std::ios::binary);
+                    for(auto& panel:v.panels)f.write((char*)panel.data(),w*v.h*4);
+                }
+                guide.key(Key::R);
+            }
+            banana::Damage area{};
+            v.changeScene(View::sceneFor(guide),2000);
+            assert(v.direction<0);
+            v.changeScene(View::sceneFor(guide),2001);
+            assert(!v.direction && v.lowerFrame(2002,area)==v.panels[1].data());
+            assert(v.titleBlock("Sample",220,540,23)==1);
+            assert(v.titleBlock("별빛 정원과 종이별 이야기 • A very long library title with multiple words 天空冒險物語",220,540,23)==2);
+            assert(v.titleBlock(string(120,'W'),220,540,23)==2);
+        }
+        guide.tap(303,423);
+        assert(!guide.welcome && !guide.launch && guide.history.count("welcome.015"));
+        puts("PASS three guide pages, touch, navigation, slide reversal and long titles at both sizes");
+    }
+    {
         Catalog ui(games);
         ui.welcome=true;
         ui.key(Key::A);
@@ -441,7 +485,10 @@ int main() {
                 f.write(reinterpret_cast<char*>(credits.panels[i].data()),640*480*4);
             }
         }
-        m.tap(245,448); assert(!m.credits && m.editing);
+        m.tap(440,448); assert(m.credits && m.welcome);
+        m.key(Key::R);assert(m.guidePage==1);
+        m.key(Key::B);assert(!m.welcome && m.credits && m.editing);
+        m.tap(126,448); assert(!m.credits && m.editing);
         m.key(Key::SELECT); assert(m.credits);
         m.key(Key::B); assert(!m.credits && m.editing);
         puts("PASS Credits navigation, touch and back");

@@ -75,9 +75,40 @@ struct View {
         }
     }
 
+    // Keep short UI labels at their design size. Narrow labels can step down
+    // two units before the renderer uses an ellipsis.
+    rnds::TextLine fitLine(const string& value,int& size,int width,bool ellipsis=true) const {
+        auto chars=rnds::utf8to32(value);
+        int minimum=std::max(int(PEEL_HINT),size-2);
+        for(;size>minimum;--size){
+            auto line=rnds::layoutLine(chars,{font,float(px(size))});
+            if(line.width<=px(width))return line;
+        }
+        if(!ellipsis)return rnds::layoutLine(chars,{font,float(px(size))});
+        return rnds::layoutEllipsis(chars,{font,float(px(size))},px(width));
+    }
+    // Title blocks have a fixed center and never push the controls below them.
+    int titleBlock(const string& value,int center,int width,int size,int screen=0) {
+        int use=size;
+        if(fitLine(value,use,width,false).width<=px(width)) {
+            textAt(screen,value,(640-width)/2,center-(use+6)/2,use,paper,width,1);
+            return 1;
+        }
+        use=std::min(int(PEEL_ACTION),use);
+        rnds::TextStyle style{font,float(px(use))};
+        char lines[2][HELP_BYTES]{};
+        int n=help_wrap(value.c_str(),px(width),lines,2,[](const char* s,void* p){
+            auto& st=*static_cast<rnds::TextStyle*>(p);
+            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(s),st).width));
+        },&style);
+        for(int i=0;i<n;++i)textAt(screen,lines[i],(640-width)/2,center-((use+8)*n)/2+i*(use+8),use,paper,width,1);
+        return n;
+    }
     void label(int screen, const string& str, int x, int y, int size, uint32_t color, int width, bool center=false) {
-        rnds::TextStyle style{font, float(px(size))};
-        auto line = rnds::layoutEllipsis(rnds::utf8to32(str), style, px(width));
+        int fit=size;
+        auto line=fitLine(str,fit,width);
+        y+=(size-fit)/2;
+        rnds::TextStyle style{font, float(px(fit))};
         auto text = rnds::renderLine(line, style, 1, font->ascent(style.size));
         int left = center ? int((w-line.width)/2) : px(x);
         draw(screen, text.bmp, left-text.padX, px(y)-text.padY, color);
@@ -118,7 +149,7 @@ struct View {
         auto& s=strips[screen];
         s.text=rnds::renderLine(line,style,1,font->ascent(style.size));
         s.area={px(x),px(y-2),px(x)+px(width),px(y+size+7)};
-        s.overflow=int(line.width+.5f)-px(width);
+        s.overflow=std::max(1,int(std::ceil(line.width))-px(width));
         s.baseline=px(y);
         s.color=color; s.bg=bg; s.offset=-1;
     }
@@ -145,6 +176,57 @@ struct View {
         if (motion.toX>0) cursor(motion.fromX,motion.toX,60,48,3,false);
         cursor(motion.fromY,motion.toY,9,4,23,true);
         if (peel_moving(&motion,now)) nextTick=now+17;
+    }
+    // Animate panel changes only. Highlight moves, held keys and touches always
+    // use the final layout. The upper screen never moves under a reading user.
+    int scene=-1, direction=0;
+    int64_t sceneAt=0;
+    vector<uint32_t> slidePixels;
+    static int sceneFor(const Catalog& m) {
+        if(m.updates.reading())return 160;
+        if(m.updates.open)return 150;
+        if(m.welcome)return 130+m.guidePage;
+        if(m.credits)return 120;
+        if(m.renaming)return 110;
+        if(m.mapping.open)return 100+int(m.mapping.page);
+        if(m.tools.open)return 90+m.tools.page;
+        if(m.learning.open)return 86;
+        if(m.mods.active)return 85;
+        if(m.editing)return 70+m.settingsPage();
+        if(m.session.page)return 50+int(m.session.page);
+        if(m.resume>=0)return 45;
+        if(m.lab.open)return 36+m.lab.page;
+        if(m.cardOpen)return 30;
+        if(m.searching)return 20;
+        return m.tab;
+    }
+    void changeScene(int id,int64_t now) {
+        direction=scene<0 || scene==id?0:id>scene?1:-1;
+        scene=id;sceneAt=now;
+    }
+    const uint32_t* lowerFrame(int64_t now,banana::Damage& area) {
+        if(!direction)return panels[1].data();
+        area={0,0,w,h};
+        int shift=peel_position(px(12),0,now-sceneAt);
+        if(!shift){direction=0;return panels[1].data();}
+        // Reuse one scratch panel in the library, never in a running game.
+        if(slidePixels.empty()) {
+            try {slidePixels.resize(size_t(w)*h);}
+            catch(const std::bad_alloc&) {direction=0;return panels[1].data();}
+        }
+        for(int j=0;j<h;j++){
+            const auto *src=panels[1].data()+j*w;
+            auto *dst=slidePixels.data()+j*w;
+            if(direction>0) {
+                std::fill_n(dst,shift,src[0]);
+                std::copy_n(src,w-shift,dst+shift);
+            }else{
+                std::copy_n(src+shift,w-shift,dst);
+                std::fill_n(dst+w-shift,shift,src[w-1]);
+            }
+        }
+        if(!nextTick || nextTick>now+17)nextTick=now+17;
+        return slidePixels.data();
     }
     void animate(int64_t now,banana::Damage damage[2]) {
         nextTick=0;
@@ -193,7 +275,8 @@ struct View {
         label(1,tr({"Source & full notices","소스 및 전체 고지","源码和完整声明","原始碼與完整聲明"}),26,296,17,muted,585);
         label(1,"github.com/ievy3/Peel-3DS",26,327,21,gold,580);
         label(1,"THIRD_PARTY.md   /   Releases",26,367,16,paper,580);
-        cardButton(22,415,596,57,"B",tr({"Back","뒤로","返回","返回"}));
+        cardButton(22,415,218,57,"B",tr({"Back","뒤로","返回","返回"}));
+        cardButton(252,415,366,57,"X",tr({"Quick guide","빠른 안내","快速指南","快速指南"}),true);
     }
 
     #include "settings-detail.h"
@@ -236,19 +319,19 @@ struct View {
             drawButtons(preview,words.lang,true);
         }
         else {
-        label(0, "Peel 3DS", 26, 19, 21, gold, 160);
-        label(0, perGame ? game.title.c_str() : scope, 195, 21, 18, muted, 418);
+        textAt(0,"Peel 3DS",PEEL_EDGE,19,PEEL_HEADING,gold,160);
+        textAt(0,perGame?game.title.c_str():scope,184,22,PEEL_BODY,muted,434,2);
         const bool diagram=prefs.row<peel::interfaceRow || (prefs.row>=peel::graphicsRow && !mods);
         if(diagram) {
-            box(0,22,67,596,303,18,0x202126);
+            box(0,PEEL_EDGE,67,PEEL_INNER,303,18,0x202126);
             textAt(0,graphicsGoal(prefs.row,words.lang),47,95,19,muted,350);
-            textAt(0,opt.name.get(words.lang),46,134,23,paper,351);
+            textAt(0,opt.name.get(words.lang),46,134,PEEL_HEADING,paper,351);
             textAt(0,prefs.value(prefs.row,words.lang),46,177,31,gold,353);
             graphicDiagram(prefs.row,prefs.index(prefs.row,prefs.local));
             box(0,46,245,548,2,1,0x393a44);
         } else {
         draw(0, rnds::paintMask(px(596), px(278), px(18)), px(22), px(85), 0x202126);
-        label(0, opt.name.get(words.lang), 0, 122, 23, paper, 524, true);
+        label(0, opt.name.get(words.lang), 0, 122, PEEL_HEADING, paper, 524, true);
         label(0, prefs.value(prefs.row,words.lang), 0, 171, 40, gold, 550, true);
         }
         rnds::TextStyle style{font, float(px(18))};
@@ -377,8 +460,10 @@ struct View {
         draw(s,image,px(x),px(y));
     }
     void textAt(int s,const string& str,int x,int y,int size,uint32_t c,int width,int align=0) {
-        rnds::TextStyle style{font,float(px(size))};
-        auto line=rnds::layoutEllipsis(rnds::utf8to32(str),style,px(width));
+        int fit=size;
+        auto line=fitLine(str,fit,width);
+        y+=(size-fit)/2;
+        rnds::TextStyle style{font,float(px(fit))};
         auto text=rnds::renderLine(line,style,1,font->ascent(style.size));
         int left=px(x)+int((px(width)-line.width)*align/2);
         draw(s,text.bmp,left-text.padX,px(y)-text.padY,c);

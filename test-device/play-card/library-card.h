@@ -2,8 +2,8 @@
 // Keep the keycap, label and touch area together, as in the pause footer.
 void cardButton(int x,int y,int w,int h,const string& key,const string& label,bool primary=false) {
     const int cap=key=="↓"?25:key.size()>1?63:25;
-    const int size=primary && w>=185?21:16;
-    int width=int(rnds::layoutEllipsis(rnds::utf8to32(label),{font,float(px(size))},px(w-cap-30)).width/scale);
+    int size=primary && w>=185?int(PEEL_ACTION):16;
+    int width=int(fitLine(label,size,w-cap-30).width/scale);
     int left=x+std::max(9,(w-width-cap-10)/2);
     box(1,x,y,w,h,12,primary?gold:0x25262e);
     box(1,left,y+(h-24)/2,cap,24,6,primary?ink:0xe6e7ea);
@@ -44,7 +44,7 @@ void playCard(const Labels& words,const Catalog& m) {
         textAt(0,game.title,24,443,17,paper,592,1);
     } else {
         picture(0,artwork.get(m.index(),game,m.keys[m.index()]),245,83,150,28);
-        textAt(0,game.title,25,264,25,paper,590,1);
+        titleBlock(game.title,282,PEEL_INNER,PEEL_HEADING);
         textAt(0,tr({"Pause with F, then press Y to pin both screens.","게임 중 F로 멈추고 Y로 두 화면을 기록하세요.",
                      "游戏中按 F 暂停，再按 Y 记录双屏。","遊戲中按 F 暫停，再按 Y 記錄雙螢幕。"}),16,335,17,gold,608,1);
     }
