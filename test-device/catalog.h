@@ -9,7 +9,32 @@
 #include "play-card/learning-panel.h"
 // Navigation and touch actions share one model. The three shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
+#include "button-view.h"
+#include "play-card/keyboard.h"
+static uint16_t physicalButton(Key k) {
+    switch(k) {
+        case Key::B:return 1; case Key::Y:return 2;
+        case Key::SELECT:return 4;case Key::START:return 8;
+        case Key::UP:return 16;case Key::DOWN:return 32;
+        case Key::LEFT:return 64;case Key::RIGHT:return 128;
+        case Key::A:return 256;case Key::X:return 512;
+        case Key::L:return 1024;case Key::R:return 2048;
+        default:return 0;
+    }
+}
 struct Catalog {
+    peel::ButtonEditor mapping;
+    bool mapFocus=false,renaming=false,namesChanged=false;
+    void renameEvent(uint16_t down,int x=-1,int y=-1){
+        keyboard_input(down,x,y);
+        if(keyboard_pending())return;
+        renaming=false;
+        const char* name=nullptr;
+        int button=keyboard_name_result(&name);
+        if(button<1)return;
+        namesChanged=peel::saveName(keys[index()],name,button==1);
+        if(!namesChanged)session.notice=-1;
+    }
     static constexpr int columns=4, page=8;
     const vector<Item>& games;
     static constexpr int installs=3, rows=5;
@@ -90,7 +115,7 @@ struct Catalog {
     void changePage(int group) {
         group=(group+6)%6;
         hub=group==5;
-        calFocus=group==3;
+        mapFocus=false;calFocus=group==3;
         if(!hub)prefs.row=prefs.first(group);
     }
     void openTile() {
@@ -272,6 +297,8 @@ struct Catalog {
     }
     #include "session-actions.h"
     void key(Key k) {
+        if(renaming){renameEvent(k==Key::MENU?4:physicalButton(k));return;}
+        if(mapping.open){mapping.event(prefs,physicalButton(k));return;}
         if(learning.open){learningInput(k);return;}
         if(session.page){sessionKey(k);return;}
         if (updates.reading()) {notesKeyPress(k);return;}
@@ -330,9 +357,20 @@ struct Catalog {
                 preview=StickWizard{};fromCal=true;
                 editing=false;tools.show(nullptr,slots);tools.row=3;tools.cal.start();return;
             }
+            if(prefs.section()==3 && mapFocus) {
+                if(k==Key::A)mapping.start(prefs,empty()?string{}:games[index()].title);
+                else if(k==Key::Y && !empty())prefs.toggleScope();
+                else if(k==Key::UP || k==Key::DOWN){
+                    mapFocus=false;calFocus=k==Key::UP;prefs.row=peel::stickRow;
+                }else if(k==Key::B)editing=false;
+                else if(k==Key::START)manage();
+                return;
+            }
             if(prefs.section()==3 && calFocus) {
-                if(k==Key::DOWN || k==Key::UP) {
-                    calFocus=false;
+                if(k==Key::Y && !empty()){
+                    calFocus=false;mapFocus=true;prefs.toggleScope();
+                }else if(k==Key::DOWN || k==Key::UP) {
+                    calFocus=false;mapFocus=k==Key::DOWN;
                     prefs.row=k==Key::DOWN?peel::stickRow:peel::graphicsRow-1;
                 } else if(k==Key::B)editing=false;
                 else if(k==Key::START)manage();
@@ -341,7 +379,7 @@ struct Catalog {
             if(k==Key::UP || k==Key::DOWN) {
                 int group=prefs.section(),first=prefs.first(group),end=peel::sections[group+1];
                 if(group==3 && ((k==Key::UP && prefs.row==first)||(k==Key::DOWN && prefs.row==end-1)))
-                    calFocus=true;
+                    {calFocus=k==Key::DOWN;mapFocus=!calFocus;}
                 else prefs.row=first+(prefs.row-first+(k==Key::UP?-1:1)+end-first)%(end-first);
                 return;
             }
@@ -386,7 +424,7 @@ struct Catalog {
             case Key::DOWN: if(n) select(cursor+columns<n ? cursor+columns :
                 ((cursor/columns+1)*columns<n ? n-1 : cursor%columns)); break;
             case Key::MENU: if (n) cardOpen=true; break;
-            case Key::X: hub=calFocus=false; prefs.prepare(empty()?fs::path{}:games[index()].file); editing=true; break;
+            case Key::X: hub=calFocus=mapFocus=false; prefs.prepare(empty()?fs::path{}:games[index()].file); editing=true; break;
             case Key::SELECT:
                 savedQuery=query; savedCursor=cursor; searching=true; search.cursor=0; break;
             case Key::Y: favorite(); break;
@@ -405,6 +443,8 @@ struct Catalog {
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     void tap(int x,int y) {
+        if(renaming){renameEvent(0,x,y);return;}
+        if(mapping.open){mapping.event(prefs,0,x,y);return;}
         if(learning.open){learningInput(Key::A,x,y);return;}
         if(session.page){sessionTap(x,y);return;}
         if (updates.reading()) {
@@ -502,10 +542,12 @@ struct Catalog {
             else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-S::rowGap) {
                 int section=prefs.section();
                 int line=(y-S::list)/prefs.pitch();
-                if(section==3 && !line){calFocus=true;key(Key::SELECT);return;}
-                int next=prefs.first(section)+line-(section==3);
+                if(section==3 && line<2){
+                    calFocus=line==0;mapFocus=!calFocus;key(Key::A);return;
+                }
+                int next=prefs.first(section)+line-(section==3?2:0);
                 if (next>=peel::sections[section+1]) return;
-                calFocus=false;prefs.row=next;
+                mapFocus=calFocus=false;prefs.row=next;
                 if (x>=348) prefs.change(x<475?-1:1);
             }
             return;

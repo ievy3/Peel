@@ -1,3 +1,4 @@
-v0.1.10
-fix	Live R2 tilt	R2 기울이기 즉시 적용	R2 倾斜即时生效	R2 傾斜即時生效	Change R2 tilt in the pause menu and resume. Hold R2 and move the left stick. Release R2 to level the system.	일시정지 메뉴에서 R2 기울이기를 켜고 바로 사용할 수 있습니다. R2를 누른 채 왼쪽 스틱을 움직이고, R2를 놓으면 수평으로 돌아옵니다.	在暂停菜单中开启后即可使用。按住 R2 并移动左摇杆，松开 R2 回正。	在暫停選單中開啟後即可使用。按住 R2 並移動左搖桿，放開 R2 回正。
-change	R2 and ZR	R2와 ZR	R2 和 ZR	R2 和 ZR	Turn tilt off to use R2 as ZR again. If you held R2 in the menu, release it before tilting.	기울이기를 끄면 R2가 다시 ZR로 작동합니다. 메뉴에서 R2를 누르고 있었다면 손을 뗀 뒤 다시 누르세요.	关闭倾斜后，R2 恢复为 ZR。若在菜单中按住了 R2，请先松开再按下。	關閉傾斜後，R2 恢復為 ZR。若在選單中按住了 R2，請先放開再按下。
+v0.2.0
+new	Button mapping	버튼 배치	按键映射	按鍵對應	Open Controls to remap buttons or swap the stick and D-pad. Press Y before opening Button mapping to edit this game only.	입력 탭에서 버튼 배치를 열기 전에 Y를 눌러 이 게임만 선택하세요. 버튼을 바꾸거나 스틱과 십자키를 교체할 수 있습니다.	在控制中按 Y 选择当前游戏，再打开按键映射即可修改按键或交换摇杆和十字键。	在控制中按 Y 選擇目前遊戲，再開啟按鍵對應即可修改按鍵或交換搖桿和十字鍵。
+new	Rename games	게임 이름 변경	重命名游戏	重新命名遊戲	Use Game tools to change a title in Peel. Restore brings the original name back. Files stay in place.	게임 도구에서 표시 이름을 바꿀 수 있습니다. 기본 이름으로 되돌려도 파일은 그대로 유지됩니다.	在游戏工具中修改或恢复名称。原文件保持不变。	在遊戲工具中修改或還原名稱。原始檔案保持不變。
+new	Copy a layout	버튼 배치 복사	复制按键布局	複製按鍵配置	Choose Copy from game, then press START to apply or B to cancel. Inherited buttons still follow global settings.	다른 게임 복사에서 배치를 고른 뒤 START로 저장하거나 B로 취소하세요. 따로 지정하지 않은 버튼은 전체 설정을 따릅니다.	选择从游戏复制，按 START 应用或按 B 取消。未单独设置的按键仍跟随全局设置。	選擇從遊戲複製，按 START 套用或按 B 取消。未單獨設定的按鍵仍會跟隨全域設定。

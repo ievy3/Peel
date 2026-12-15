@@ -36,7 +36,8 @@ aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
     -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -ldrm -lasound -ldl -lm -lpthread -lstdc++
 aarch64-linux-gnu-strip build/peel
-bash "$base/r22/build-library.sh" banana build/library
+sed 's|"$here/library.cpp"|"$here/library.cpp" build/keyboard.o -ldl|' "$base/r22/build-library.sh" > build/library.sh
+bash build/library.sh banana build/library
 mkdir -p "$(dirname "$out")"
 mkdir "$out"
 mkdir "$out/runtime"

@@ -442,6 +442,32 @@ public:
     }
 };
 std::shared_ptr<GameKeyboard> board;
+int name_button;
+string name_text;
+}
+
+// The library is a separate process. Use the same layout, composition and
+// dictionary as the game keyboard without loading an emulator core.
+extern "C" void keyboard_name_start(int lang) {
+    name_button=-1;
+    name_text.clear();
+    board=std::make_shared<GameKeyboard>();
+    board->lang=lang;
+    board->finish=[](SoftwareKeyboard*,const string& s,uint8_t b){
+        if(b==2 && s.find_first_not_of(" \t\r\n")==string::npos)
+            return ValidationError::BlankInputNotAllowed;
+        name_button=b;name_text=s;
+        return ValidationError::None;
+    };
+    KeyboardConfig c{};
+    c.max_text_length=56;
+    c.accept_mode=AcceptedInput::Anything;
+    c.button_config=ButtonConfig::Triple;
+    board->Execute(c);
+}
+extern "C" int keyboard_name_result(const char** text){
+    *text=name_text.c_str();
+    return name_button;
 }
 
 extern "C" int keyboard_install(void* core) {

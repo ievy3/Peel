@@ -263,15 +263,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.1.10-dev";
+        u.current="v0.2.0-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.1.10");
+        assert(std::getline(notesFile,row) && row=="v0.2.0");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.1.11").items.size());
-        assert(!ReleaseNotes::parse("v0.1.10\nnew\tshort","v0.1.10").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.1").items.size());
+        assert(!ReleaseNotes::parse("v0.2.0\nnew\tshort","v0.2.0").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -287,7 +287,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.1.10"; again.showNewVersion();
+        a.current="v0.2.0"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -310,7 +310,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.1.11 123 digest");
+        a.message("available v0.2.1 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -330,11 +330,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.1.11" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.1" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.1.11");
+        assert(a.worker<0 && a.notes().tag=="v0.2.1");
         again.key(Key::B);
-        a.message("available v0.1.12 123 digest");
+        a.message("available v0.2.2 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -477,7 +477,7 @@ int main() {
             p.local=local;
             for(int group=0;group<5;group++){
                 layout.changePage(group);
-                int count=peel::sections[group+1]-p.first(group)+(group==3);
+                int count=peel::sections[group+1]-p.first(group)+(group==3?2:0);
                 int end=S::list+count*p.pitch()-S::rowGap;
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
@@ -626,6 +626,55 @@ int main() {
                 }
             }
         };
+        {
+            vector<Item> same={{"A/game.3ds","game","SD 1  /  A/game.3ds"},
+                               {"B/game.3ds","game","SD 1  /  B/game.3ds"}};
+            Catalog c(same);
+            auto first=c.keys[0],second=c.keys[1];
+            assert(first!=second && peel::saveName(first,"  '별' = 1  ",false));
+            auto names=peel::read(peel::namesPath);
+            assert(peel::displayName(names,first)=="'별' = 1" && peel::displayName(names,second).empty());
+            c.key(Key::X);c.changePage(3);c.key(Key::DOWN);assert(c.mapFocus);
+            c.key(Key::Y);assert(c.prefs.local);
+            c.key(Key::A);auto& edit=c.mapping;assert(edit.open && edit.local);
+            c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
+            c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
+            c.key(Key::DOWN);c.key(Key::A);assert(edit.duplicate(2));
+            capture(c,"mapping");
+            c.key(Key::START);assert(!edit.open);
+            auto saved=peel::read(c.prefs.path);
+            assert(saved.at("peel_map_a")=="b" && saved.at("peel_map_circle")=="dpad");
+            c.select(1);c.changePage(3);c.key(Key::DOWN);c.key(Key::Y);
+            c.key(Key::A);assert(edit.draft.target[0]==MAP_STICK);
+            c.tap(279,375);assert(edit.page==peel::ButtonEditor::Sources);
+            // The pause-menu test has already left another custom layout.
+            auto it=std::find_if(edit.sources.begin(),edit.sources.end(),[](const auto& src){
+                return src.label.find("별")!=string::npos;
+            });
+            assert(it!=edit.sources.end());
+            for(auto from=edit.sources.begin();from!=it;++from)c.key(Key::DOWN);
+            c.key(Key::A);assert(edit.draft.target[0]==MAP_DPAD);
+            assert(edit.custom[0] && edit.custom[1] && edit.custom[2] && !edit.custom[4]);
+            c.key(Key::B);assert(peel::read(c.prefs.path).empty());
+            c.key(Key::A);c.tap(279,375);assert(edit.page==peel::ButtonEditor::Sources);
+            for(size_t i=0;i<edit.sources.size() && edit.sources[edit.cursor].label.find("별")==string::npos;++i)
+                c.key(Key::DOWN);
+            assert(edit.sources[edit.cursor].label.find("별")!=string::npos);
+            c.key(Key::A);c.key(Key::START);
+            auto copy=peel::read(c.prefs.path);
+            assert(copy.at("peel_map_a")=="b" && !copy.count("peel_map_x"));
+            auto future=peel::resolveMap({{"peel_map_x","y"}},copy);
+            assert(future.target[4]==1 && future.target[2]==0);
+            c.key(Key::A);c.tap(513,370);c.key(Key::A);c.key(Key::START);
+            assert(peel::read(c.prefs.path).empty());
+            assert(peel::saveName(first,"",true));
+            assert(peel::displayName(peel::read(peel::namesPath),first).empty());
+            puts("PASS copied mapping inherits later global changes and names restore independently");
+            c.select(0);c.changePage(3);c.key(Key::DOWN);c.key(Key::Y);
+            c.key(Key::A);c.tap(513,370);c.key(Key::A);c.key(Key::START);
+            assert(peel::read(c.prefs.path).empty());
+            puts("PASS mapping editor scope, copy preview, duplicate warning, reset, same-name files");
+        }
         // Run the real management subprocess against an isolated fake title list.
         {
             Catalog manageBlank(games);

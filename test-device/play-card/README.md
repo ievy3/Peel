@@ -34,6 +34,17 @@ The optional pinyin input uses a read-only mapping of runtime/pinyin.bin from th
 
 The checked-in dictionary is built from [Unicode 17.0 Unihan](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) and filtered by the BananaOS Fusion Pixel font's supported characters. Preserve vendor/Unicode-License.txt when redistributing. For regeneration see build-pinyin.py, which requires Python and fontTools. The normal build uses the supplied binary. The Linux test suite samples the dictionary mapping in /proc/self/smaps separately from the fonts and panel buffers.
 
+## Button mapping and display names in 0.2.0-dev
+
+Select a game, open **X → Controls**, highlight **Button mapping** and press **Y** to choose **This game** or **All games**. Press **A** to edit. The pause menu opens the same editor for the current game.
+
+- Choose **Swap stick / pad** to use the D-pad for full-speed movement in eight directions and the left stick for D-pad actions. Choose it again to restore the normal directions.
+- Select a button to change its action. Shared or unassigned actions appear in the preview. With R2 tilt enabled, turn it off to use a new R2 assignment.
+- In **This game**, **Copy from game** copies the other game's overrides. Unchanged buttons continue to follow global settings. **X** resets the highlighted button. **Reset all** clears the selected layout after confirmation.
+- Press **START** to apply or **B** to back out. Release held buttons and center the stick after saving. Menu navigation and F shortcuts always use the physical controls.
+
+To distinguish games with the same filename, open **F → Game tools → Rename game**. Enter up to 56 characters and save. Restoring the original display name leaves the file, settings and saves in place. Custom names are stored in `/data/peel/names.conf` by card and relative path. Moving or renaming a file changes its identity.
+
 ## R2 tilt in 0.1.10
 
 Open **X → Controls → R2 tilt**. Use Y for the current game. The default is off, which leaves R2 mapped to ZR. Changes in the pause menu apply on resume. Release R2 first if it was down in the menu. On 0.1.9, relaunch after changing this option. Hold R2 and move the left stick to tilt. The calibrated stick uses the selected dead zone and up to 90 degrees of tilt. Release R2 to level the virtual console. Hold F first to use F + R2 for fast-forward.

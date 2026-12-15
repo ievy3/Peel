@@ -49,6 +49,13 @@ class Tests(unittest.TestCase):
         self.assertIsNone(u.resolve([release("v0.1.3", True)], False))
         self.assertLess(u.number("v0.1.4-dev"), u.number("v0.1.4"))
 
+    def test_minor_upgrade_after_double_digit_patch(self):
+        items = [release("v0.1.10", True), release("v0.2.0", True), release("v0.2.0-dev")]
+        self.assertEqual(u.resolve(items, True)[0], "v0.2.0")
+        self.assertIsNone(u.resolve(items, False))
+        self.assertLess(u.number("v0.1.10"), u.number("v0.2.0-dev"))
+        self.assertLess(u.number("v0.2.0-dev"), u.number("v0.2.0"))
+
     def test_dev_build_can_upgrade(self):
         self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
         self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))

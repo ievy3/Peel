@@ -119,6 +119,7 @@ static void installedGames(vector<Item>& items, const fs::path& root) {
     }
 }
 
+inline bool packageFile(const Item& item);
 static vector<Item> library() {
     vector<Item> items;
     const fs::path main = "/data/roms";
@@ -129,6 +130,13 @@ static vector<Item> library() {
     if (std::getline(sd, second) && fs::path(second).is_absolute() && !fs::equivalent(main, second, ec))
         scan(items, fs::path(second) / "3ds", "SD 2");
     installedGames(items,InstallInfo::titlesRoot()/"00040000");
+    try {
+        auto names=peel::read(peel::namesPath);
+        for(auto& game:items)if(!packageFile(game)){
+            auto name=peel::displayName(names,peel::profile(game.source).stem().string());
+            if(!name.empty())game.title=name;
+        }
+    }catch(...){fprintf(stderr,"Could not read display names\n");}
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
         int cmp = strcasecmp(a.title.c_str(), b.title.c_str());
         return cmp ? cmp < 0 : a.file < b.file;
@@ -156,7 +164,10 @@ struct Launch {
 struct Feedback {
     int tab, cursor, row, letter, revision;
     bool managing, hub, calibration, credits;
-    int tile,modCursor;
+    int tile,modCursor,buttonState;
+    static int buttons(const Catalog& m){
+        return m.mapping.open?100+int(m.mapping.page)+m.mapping.row*4+m.mapping.cursor*64:int(m.mapFocus);
+    }
     bool modList;
     string modChoice;
     bool lab, confirmed;
@@ -170,7 +181,7 @@ struct Feedback {
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
-          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),dialog(m.session.page),dialogRow(m.session.row),
@@ -183,6 +194,8 @@ struct Feedback {
             if(learningArmed!=m.learning.confirm)return learningArmed?Cue::Back:Cue::Select;
             return learningIndex!=m.learning.row*32+m.learning.selected?Cue::Move:Cue::Silent;
         }
+        if(buttonState!=buttons(m))return m.mapping.failed?Cue::Unavailable:
+            (buttonState>=100 && !m.mapping.open?Cue::Back:Cue::Move);
         if(dialog!=m.session.page)return m.session.page?Cue::Select:Cue::Back;
         if(dialog)return dialogRow!=m.session.row?Cue::Move:m.session.notice<0?Cue::Unavailable:Cue::Select;
         if(modList!=m.mods.active) {
@@ -222,6 +235,7 @@ struct Feedback {
 };
 
 static Launch choose(int argc, char** argv) {
+    setenv("PEEL_KEYBOARD_PREF","/data/peel/keyboard-language.cfg",0);
     auto items = library();
     Catalog model(items);
     const auto sounds=model.prefs.system.find("sounds");
@@ -263,7 +277,7 @@ static Launch choose(int argc, char** argv) {
     int downX=-1, downY=-1;
     bool redraw=true, firstFrame=true;
     time_t minute=0;
-    while (!model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
+    while (!model.namesChanged && !model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         int fds[32];
         int n = input.fds(fds, 32);
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
@@ -290,7 +304,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.calFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || prefs.row==peel::halfRow) && prefs.local)) ? "game" : "global",
+                if(!model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || prefs.row==peel::halfRow) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
@@ -332,11 +346,15 @@ static Launch choose(int argc, char** argv) {
         }
         if (model.tools.open && model.tools.page==2 && !display.flipPending()) redraw=true;
         if (model.tools.cal.active) model.tools.cal.pollPad(fds,n);
-        if(model.editing && model.calFocus && !model.hub && !model.updates.open) {
+        if(model.editing && (model.calFocus || model.mapping.open) && !model.hub && !model.updates.open) {
             auto& info=model.preview;
             int x=info.raw[0],y=info.raw[1];
             bool online=info.connected;
             info.pollPad(fds,n);
+            if(model.mapping.open){
+                model.mapping.sx=info.connected?stick_scale(info.axes[0],info.raw[0],info.saved):0;
+                model.mapping.sy=info.connected?stick_scale(info.axes[1],info.raw[1],info.saved):0;
+            }
             if(online!=info.connected || x!=info.raw[0] || y!=info.raw[1])redraw=true;
         }
         if (events[n+2].revents) {
@@ -356,10 +374,16 @@ static Launch choose(int argc, char** argv) {
         for (int i=0; i<n; ++i) {
             if (!events[i+1].revents) continue;
             input.read(fds[i], [&](const InputEvent& e) {
-                if (model.launch || model.back) return;
+                if (model.namesChanged || model.launch || model.back) return;
+                if(model.mapping.open && e.code!=-1 && (e.type==InputEvent::PRESS || e.type==InputEvent::RELEASE)){
+                    uint16_t bit=e.code==BTN_TL2?4096:e.code==BTN_TR2?8192:physicalButton(e.key);
+                    if(e.type==InputEvent::PRESS)model.mapping.live|=bit;
+                    else model.mapping.live&=~bit;
+                    redraw=true;
+                }
                 if (e.type==InputEvent::PRESS) {
                     // Keep the D-pad available while the stick drives the live gauge.
-                    if(e.code==-1 && model.editing && model.calFocus && !model.hub && !updates.open) return;
+                    if(e.code==-1 && model.editing && (model.calFocus || model.mapping.open) && !model.hub && !updates.open) return;
                     downX=-1;
                     Feedback before(model);
                     model.key(e.key);
@@ -382,6 +406,7 @@ static Launch choose(int argc, char** argv) {
         }
         if (input.rescanDue()) open();
     }
+    if(model.namesChanged)return {{},"retitle",model.keys[model.index()],std::to_string(model.tab)};
     if (model.tools.restart) {
         // Let an outstanding flip finish, but never wait indefinitely for a dark panel.
         for (int i=0;i<5 && display.flipPending();++i) {
@@ -396,7 +421,8 @@ static Launch choose(int argc, char** argv) {
     const Item& chosen=model.empty()?probe:items[model.index()];
     if (packageFile(chosen)) throw std::runtime_error("CIA packages cannot be launched");
     if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
-    if (setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
+    if (setenv("PEEL_MAP_TITLE",chosen.title.c_str(),1)!=0 ||
+        setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
     unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");
     unsetenv("PEEL_RETRY");unsetenv("PEEL_MOD_DIR");
@@ -442,6 +468,10 @@ int main(int argc, char** argv) try {
         return ReleaseNotes::installed(Updates::release(".")).items.empty() || !fs::exists("runtime/peel");
     }
     auto [file,tab,id,query] = choose(argc,argv);
+    if(tab=="retitle"){
+        execl("./library","./library","--return",query.c_str(),id.c_str(),"",(char*)nullptr);
+        throw std::runtime_error("Could not reload the library");
+    }
     if (tab=="reconnect") {
         execl("./library","./library","--return","0",id.c_str(),query.c_str(),(char*)nullptr);
         throw std::runtime_error("Could not restart the library");

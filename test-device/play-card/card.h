@@ -43,7 +43,7 @@ static inline int card_option_index(int key) {
     return key<QUICK_SCALE ? key : key==QUICK_SCALE ? -1 :
            key<card_first(PAGE_SYSTEM) ? key-1 : key+1;
 }
-static inline int card_count(int page) { return card_first(page+1)-card_first(page); }
+static inline int card_count(int page) { return card_first(page+1)-card_first(page)+(page==PAGE_INPUT); }
 struct card_text {
     const char* label;
     const char* help;

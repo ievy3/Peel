@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "settings.h"
+#include "play-card/button-map.h"
+#include <algorithm>
+#include <vector>
+namespace peel {
+inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","left","right",
+    "a","x","l","r","zl","zr","","","circle","dpad","off"};
+inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
+inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
+inline int mapChoice(const Values& v,int i,int fallback) {
+    auto it=v.find(mapKey(i));
+    if(it!=v.end())for(int j=0;j<(i<2?3:15);++j){
+        int n=i<2?MAP_STICK+j:mapChoices[j];
+        if(it->second==mapCodes[n])return n;
+    }
+    return fallback;
+}
+inline button_map resolveMap(const Values& global,const Values& game={}) {
+    button_map m{};
+    for(int i=0;i<MAP_ROWS;++i)
+        m.target[i]=mapChoice(game,i,mapChoice(global,i,map_sources[i]));
+    return m;
+}
+struct ButtonEditor {
+    enum {Swap=12,Copy,Reset};
+    enum Page {Grid,Choices,Sources,Confirm};
+    bool open=false,local=false,tilt=false,failed=false,noCopies=false;
+    int row=0,cursor=0;
+    uint16_t live=0;
+    int sx=0,sy=0;
+    Page page=Grid;
+    string name;
+    button_map base{},draft{};
+    bool custom[MAP_ROWS]{};
+    struct Source {string label;button_map config;uint16_t overrides;};
+    vector<Source> sources;
+    void start(const Preferences& p,const string& title) {
+        *this=ButtonEditor{};
+        local=p.local;
+        name=local?title:"";
+        base=local?resolveMap(p.global):resolveMap({});
+        auto& layer=local?p.game:p.global;
+        for(int i=0;i<MAP_ROWS;i++){
+            int n=mapChoice(layer,i,-1);
+            custom[i]=n>=0;
+            draft.target[i]=custom[i]?n:base.target[i];
+        }
+        tilt=p.index(graphicsRow-1,local)!=0;
+        open=true;
+    }
+    void assign(int i,int value) {
+        custom[i]=value>=0 && (local || value!=base.target[i]);
+        draft.target[i]=value<0?base.target[i]:value;
+    }
+    bool duplicate(int i) const {
+        int n=draft.target[i];
+        if(n==MAP_OFF)return false;
+        for(int j=0;j<MAP_ROWS;++j)if(j!=i && draft.target[j]==n)return true;
+        return false;
+    }
+    void list(const Preferences& p) {
+        sources.clear();
+        error_code ec;
+        Values names;
+        try {names=read(namesPath);}catch(...){}
+        fs::directory_iterator it(p.defaults.parent_path()/"games",ec),end;
+        for(;it!=end && !ec;it.increment(ec)){
+            auto path=it->path();
+            if(path.extension()!=".conf" || path==p.path || !fs::is_regular_file(it->symlink_status(ec)))continue;
+            try {
+                auto v=read(path);
+                uint16_t overrides=0;
+                for(int i=0;i<MAP_ROWS;i++)if(mapChoice(v,i,-1)>=0)overrides|=1u<<i;
+                if(!overrides)continue;
+                string id=path.stem().string();
+                string title=displayName(names,id);
+                if(title.empty())title=v["peel_map_title"];
+                if(title.empty())title=id;
+                sources.push_back({title+"  ·  "+id.substr(0,5),resolveMap(p.global,v),overrides});
+            }catch(...){continue;}
+        }
+        sort(sources.begin(),sources.end(),[](auto& a,auto& b){return a.label<b.label;});
+        noCopies=sources.empty();
+        if(!noCopies){page=Sources;cursor=0;}
+    }
+    bool apply(Preferences& p) {
+        try {
+            auto& layer=local?p.game:p.global;
+            auto& path=local?p.path:p.defaults;
+            if(path.empty() || read(path)!=layer)return false;
+            auto next=layer;
+            bool any=false;
+            for(int i=0;i<MAP_ROWS;i++){
+                if(custom[i]){next[mapKey(i)]=mapCodes[draft.target[i]];any=true;}
+                else next.erase(mapKey(i));
+            }
+            if(local) {
+                string clean=name;
+                for(char& c:clean)if(c=='\r'||c=='\n')c=' ';
+                if(!any)next.erase("peel_map_title");
+                else if(!clean.empty())next["peel_map_title"]=clean;
+            }
+            if(next!=layer && !save(path,next))return false;
+            layer.swap(next);
+            open=false;return true;
+        }catch(...){return false;}
+    }
+    int count() const {return page==Sources?int(sources.size()):row<2?3:15;}
+    int option(int j) const {return row<2?MAP_STICK+j:mapChoices[j];}
+    void activate(const Preferences& p) {
+        if(row==Swap){
+            bool swap=draft.target[0]!=MAP_DPAD || draft.target[1]!=MAP_STICK;
+            assign(0,swap?MAP_DPAD:MAP_STICK);assign(1,swap?MAP_STICK:MAP_DPAD);
+        }else if(row==Copy) list(p);
+        else if(row==Reset)page=Confirm;
+        else {
+            page=Choices;cursor=0;
+            while(cursor+1<count() && option(cursor)!=draft.target[row])++cursor;
+        }
+    }
+    // Keys are physical libretro bits. A touch targets one control and never
+    // also activates the focused control underneath a dialog.
+    int event(Preferences& p,uint16_t down,int x=-1,int y=-1) {
+        if(!open || (!down && x<0))return 0;
+        noCopies=failed=false;
+        bool back=down&1,ok=down&256,reset=down&512,saveNow=down&8;
+        int v=(down&32?1:0)-(down&16?1:0),h=(down&128?1:0)-(down&64?1:0);
+        if(x>=0){
+            if(x<20 || x>=620)return 0;
+            if(y>=422 && y<468) {
+                back=x<184;
+                if(page==Grid){reset=x>=194 && x<410; saveNow=x>=420;}
+                else ok=x>=420;
+            }else if(page==Grid){
+                if(y>=68 && y<344 && (y-68)%46<40 && (x<314||x>=326)){
+                    row=(y-68)/46+(x>=326?6:0);ok=true;
+                }else if(y>=354 && y<400){row=Swap+(x-20)/200;ok=true;}
+            }else if(page!=Confirm && y>=72 && y<396 && (y-72)%54<48){
+                int j=cursor/6*6+(y-72)/54;
+                if(j<count()){cursor=j;ok=true;}
+            }
+        }
+        if(back){if(page==Grid)open=false;else page=Grid;return 2;}
+        if(page==Confirm){
+            if(ok){for(int i=0;i<MAP_ROWS;i++)assign(i,-1);page=Grid;}
+        }else if(page!=Grid){
+            int n=count();
+            if(v)cursor=(cursor+v+n)%n;
+            if(h)cursor=clamp(cursor+6*h,0,n-1);
+            if(ok){
+                if(page==Sources){
+                    // Copy game overrides without pinning inherited rows to today's defaults.
+                    const auto& src=sources[cursor];
+                    for(int i=0;i<MAP_ROWS;i++)
+                        assign(i,(!local || (src.overrides&(1u<<i)))?src.config.target[i]:-1);
+                }else assign(row,option(cursor));
+                page=Grid;
+            }
+        }else if(saveNow){
+            if(apply(p))return 3;
+            failed=true;
+        }else if(reset && row<MAP_ROWS)assign(row,-1);
+        else if(ok)activate(p);
+        else if(h)row=row<Swap?(row+6)%12:Swap+(row-Swap+h+3)%3;
+        else if(v){
+            if(row>=Swap)row=(row==Reset?6:0)+(v>0?0:5);
+            else if(row%6==(v>0?5:0))row=row<6?Swap:Reset;
+            else row+=v;
+        }
+        return 1;
+    }
+    void draw(map_painter paint,Language lang) const;
+};
+} // namespace peel

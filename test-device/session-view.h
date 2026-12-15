@@ -1,5 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+void renameView(const Labels& words,const Catalog& m) {
+    auto tr=[&](peel::Text t){return t.get(words.lang);};
+    const auto* v=keyboard_display(words.lang);
+    if(!v)return;
+    auto& game=m.games[m.index()];
+    auto titleText=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
+    for(auto& p:panels)std::fill(p.begin(),p.end(),ui(ink));
+    textAt(0,titleText,25,21,23,gold,590);
+    box(0,20,76,600,235,18,0x222328);
+    picture(0,artwork.get(m.index(),game,m.keys[m.index()]),276,94,88,16);
+    textAt(0,game.title,34,197,23,paper,572,1);
+    textAt(0,game.source,34,253,16,muted,572,1);
+    textAt(0,tr({"Changes the name in Peel only.","Peel에 표시되는 이름만 변경됩니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"}),30,344,19,paper,580,1);
+    textAt(0,tr({"Restore uses the original name.","기본 이름을 선택하면 원래 이름으로 돌아갑니다.","恢复原名可清除自定义名称。","還原原名會清除自訂名稱。"}),30,389,17,muted,580,1);
+    textAt(1,*v->error?v->error:titleText,22,6,18,*v->error?0xff8270:paper,358);
+    textAt(1,v->page,390,7,16,gold,94,2);
+    textAt(1,std::to_string(v->used)+" / "+std::to_string(v->limit),498,7,16,muted,118,2);
+    box(1,20,37,600,53,11,0x222328);
+    int space=*v->reading?352:566;
+    rnds::TextStyle style{font,float(px(23))};
+    auto tail=rnds::utf8to32(v->tail);
+    while(!tail.empty() && rnds::layoutLine(tail,style).width>px(space))tail.erase(0,1);
+    string visible=TitleSearch::utf8(tail);
+    textAt(1,visible,36,46,23,paper,space);
+    if(*v->reading)textAt(1,v->reading,396,47,21,gold,208,2);
+    auto keycap=[&](const keyboard_key& k,bool active){
+        box(1,k.x,k.y,k.w,k.h,9,active?gold:0x292a33);
+        const char* caption=k.label;
+        if(k.action==KB_BUTTON && k.value==1)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
+        if(k.action==KB_BUTTON && k.value==2)caption=tr({"Save","저장","保存","儲存"});
+        textAt(1,caption,k.x+3,k.y+(k.h-28)/2,19,active?ink:k.action==KB_BUTTON?gold:paper,k.w-6,1);
+    };
+    if(v->picker){
+        box(1,126,26,388,427,18,0x222328);
+        textAt(1,tr({"Keyboard language","키보드 언어","键盘语言","鍵盤語言"}),148,40,20,paper,344,1);
+        for(int i=0;i<KB_LANG_COUNT;i++)keycap(v->languages[i],i==v->cursor);
+    }else for(int i=0;i<v->count;i++)keycap(v->keys[i],i==v->focus);
+    textAt(1,tr({"Y  Language    B  Delete    START  Save","Y  언어    B  지우기    START  저장","Y  语言    B  删除    START  保存","Y  語言    B  刪除    START  儲存"}),20,449,15,muted,600,1);
+}
 void sessionView(const Labels& words,const Catalog& m) {
+    if(m.renaming){renameView(words,m);return;}
     using S=SessionTools;
     const auto& s=m.session;
     auto tr=[&](peel::Text t){return t.get(words.lang);};
@@ -12,11 +52,13 @@ void sessionView(const Labels& words,const Catalog& m) {
     if(s.page==S::Desk) {
         name[0]=titles[S::Continue];name[1]=titles[S::Cache];
         name[2]=tr({"Performance advice","실측 기반 추천","性能建议","效能建議"});
+        name[3]=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
         value[0]=S::enabled(m.prefs)?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"});
         const char* hints[]={
             tr({"Saves separately on Quit. Keep in-game saves.","게임 종료 시 별도 저장합니다. 게임 내 저장도 해 주세요.","退出时单独保存。请保留游戏内存档。","退出時單獨儲存。請保留遊戲內存檔。"}),
             tr({"Inspect sizes before clearing cache files.","캐시 용량을 확인하고 정리합니다.","查看容量并清理缓存。","查看容量並清理快取。"}),
-            tr({"Review measurements from previous runs.","이전 실행에서 측정한 결과를 확인합니다.","查看以前的测量结果。","查看先前的測量結果。"})};
+            tr({"Review measurements from previous runs.","이전 실행에서 측정한 결과를 확인합니다.","查看以前的测量结果。","查看先前的測量結果。"}),
+            tr({"Only the name in Peel changes.","Peel에 표시되는 이름만 바뀝니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"})};
         detail=hints[s.row];
     } else if(s.page==S::Cache) {
         name[0]=tr({"This title · compiled only","현재 타이틀 · 컴파일 캐시","当前游戏 · 已编译","目前遊戲 · 已編譯"});
@@ -64,7 +106,7 @@ void sessionView(const Labels& words,const Catalog& m) {
     label(0,detail,0,408,17,paper,590,true);
     textAt(1,titles[s.page],24,23,23,paper,574);
     static constexpr int actions[][5]={
-        {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
+        {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
         {MARK_RESUME,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
     };
     for(int i=0;i<s.count();i++) {

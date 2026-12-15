@@ -26,6 +26,10 @@ void sessionKey(Key k) {
                 prefs.prepare(games[index()].file);
                 s.cache.scan(prefs.shared.titleId);
                 s.show(S::Cache);
+            } else if(s.row==3){
+                if(empty() || package())return;
+                keyboard_name_start(language(prefs.interfaceLanguage()).lang);
+                renaming=true;s.notice=0;
             } else {
                 lab.start(prefs,games[index()].file);
                 lab.go(2,prefs);s.show(S::Closed);

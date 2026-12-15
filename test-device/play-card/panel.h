@@ -21,6 +21,7 @@ static inline int card_mark(int page,int row) {
         return row<count ? peel_setting_marks[start+row] : row==count ? MARK_BACK : -1;
     }
     if(row>=card_count(page))return -1;
+    if(page==PAGE_INPUT && row==5)return MARK_MAPPING;
     int option=card_option_index(card_first(page)+row);
     return option<0 ? MARK_AUTO : peel_setting_marks[option];
 }
@@ -93,8 +94,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     }
     if (v->page>0 && v->page<PAGE_GRAPHICS) {
         const int live=(v->page==PAGE_QUICK && (v->sel==1 || v->sel==4)) ||
-                       (v->page==PAGE_INPUT && (card_first(PAGE_INPUT)+v->sel==CONTROL_FF_LIMIT ||
-                                                card_first(PAGE_INPUT)+v->sel==CONTROL_TILT));
+                       (v->page==PAGE_INPUT && card_first(PAGE_INPUT)+v->sel>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
         pm_text(38,370,15,1,PM_ACCENT,live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):

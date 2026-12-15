@@ -68,6 +68,15 @@ static int card_live(int i) {
 static void card_quick_view(struct pm_view* v) {
     v->n=card_count(v->page);
     for (int i=0;i<v->n;++i) {
+        if(v->page==PAGE_INPUT && i==5) {
+            v->label[i]=pm_pick(v->lang,"Button mapping","버튼 배치","按键映射","按鍵對應");
+            v->help[i]=pm_pick(v->lang,"Edit this game's buttons or swap the stick and D-pad.",
+                "이 게임의 버튼 배치를 바꾸거나 스틱과 십자키를 교체합니다.",
+                "修改当前游戏的按键或交换摇杆和十字键。","修改目前遊戲的按鍵或交換搖桿和十字鍵。");
+            v->stepper[i]=0;
+            snprintf(v->value[i],sizeof v->value[i],"A");
+            continue;
+        }
         struct card_row row;
         int key=card_first(v->page)+i;
         if (!card_get(key,v->lang,&row)) continue;

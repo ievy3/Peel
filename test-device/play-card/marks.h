@@ -37,6 +37,7 @@ enum PeelMark {
     MARK_HALF,
     MARK_MODS,
     MARK_CALIBRATE,
+    MARK_MAPPING, MARK_RENAME,
     MARK_PLAY,
     MARK_VOLUME,
     MARK_SUN,
@@ -341,6 +342,17 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         break;
     case MARK_MODS:
         PEEL_PATH(3,8,3,6,9,6,9,4,10,2,13,2,15,4,15,6,20,6,20,11,22,12,22,15,20,16,18,15,18,21,3,21,3,16,6,16,8,14,8,12,6,10,3,10,3,8);
+        break;
+    case MARK_RENAME:
+        PEEL_PATH(4,17,16,5,20,9,8,21,3,22,4,17);
+        PEEL_PATH(13,8,17,12);
+        PEEL_PATH(13,21,21,21);
+        break;
+    case MARK_MAPPING:
+        PEEL_RING(12,5,2.5);
+        PEEL_RING(5,12,2.5);
+        PEEL_RING(19,12,2.5);
+        PEEL_RING(12,19,2.5);
         break;
     case MARK_CALIBRATE:
         PEEL_RING(12,12,7.5);

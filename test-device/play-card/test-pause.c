@@ -207,13 +207,14 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int first[]={0,0,5,13,18,23};
-    static const int count[]={9,6,6,5,5,8};
+    static const int count[]={9,6,6,5,6,8};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
             assert(mark>=0 && mark<MARK_COUNT);
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
-            if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==7))
+            if(p==PAGE_INPUT && i==5)assert(mark==MARK_MAPPING);
+            else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==7))
                 assert(mark==peel_setting_marks[first[p]+i]);
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
@@ -226,6 +227,27 @@ static void test_menu_icons(void) {
 }
 int main(int argc,char** argv) {
     test_menu_icons();
+    struct map_state ms=map_controls;
+    ms.config.target[0]=MAP_DPAD;ms.config.target[1]=MAP_STICK;
+    for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
+        unsigned bits=(dx<0?64:dx?128:0)|(dy<0?16:dy?32:0);
+        struct mapped_input a=map_input(&ms,bits,dx*17500,dy*17500,0);
+        assert(a.buttons==bits);
+        assert(a.x==dx*(dy?23170:32767) && a.y==dy*(dx?23170:32767));
+    }
+    assert(map_input(&ms,240,12000,0,0).buttons==128);
+    assert(!map_input(&ms,240,9500,0,0).buttons);
+    assert(!map_input(&ms,240,12000,0,0).buttons);
+    assert(!map_input(&ms,TILT_R2,32000,0,1).buttons);
+    ms.config.target[2]=ms.config.target[3]=9;
+    assert(map_input(&ms,257,0,0,0).buttons==512);
+    assert(map_input(&ms,1,0,0,0).buttons==512);
+    assert(!map_input(&ms,0,0,0,0).buttons);
+    ms.wait_neutral=1;
+    assert(!map_input(&ms,1,0,0,0).buttons && ms.wait_neutral);
+    assert(!map_input(&ms,0,32000,0,0).buttons && ms.wait_neutral);
+    assert(!map_input(&ms,0,0,0,0).buttons && !ms.wait_neutral);
+    puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
     test_tilt();
     test_panel();
@@ -468,7 +490,7 @@ int main(int argc,char** argv) {
             for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
                 v.page=page; v.sel=page==PAGE_INPUT?3:0;
                 card_quick_view(&v);
-                assert(v.n==(page==PAGE_VIDEO?6:5));
+                assert(v.n==(page==PAGE_SYSTEM?5:6));
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
                 if(w==640 && (l==0 || l==1)) {
@@ -488,7 +510,7 @@ int main(int argc,char** argv) {
                     v.sel=CONTROL_TILT-card_first(PAGE_INPUT);
                     assert(card_adjust(CONTROL_TILT,1) && tilt.enabled);
                     card_quick_view(&v);
-                    assert(v.n==5 && !strcmp(v.value[v.sel],"* 켜기"));
+                    assert(v.n==6 && !strcmp(v.value[v.sel],"* 켜기"));
                     pm_draw(image,w,w,h,bg,&v);
                     f=fopen("tilt-pause.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);

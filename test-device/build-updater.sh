@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build v0.1.10 with the verified r28 cores and r28 driver.
+# Build v0.2.0-dev with the verified r28 cores and r28 driver.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "${1:?v0.1.0 installation ZIP}")

@@ -209,6 +209,29 @@ inline int halfOverride(const Values& game) {
     if(it==game.end())return -1;
     return it->second=="on"?1:it->second=="off"?0:-1;
 }
+inline const fs::path namesPath="/data/peel/names.conf";
+inline string displayName(const Values& names,const string& id) {
+    auto i=names.find(id);
+    if(i==names.end())return {};
+    // Surround the title so the settings reader preserves quotes at both ends.
+    const auto& v=i->second;
+    if(v.size()<3 || v.front()!='[' || v.back()!=']')return {};
+    return v.substr(1,v.size()-2);
+}
+inline bool saveName(const string& id,string name,bool restore) {
+    try {
+        if(id.empty())return false;
+        auto names=read(namesPath);
+        if(restore)names.erase(id);
+        else {
+            if(name.find_first_of("\r\n")!=string::npos || name.find_first_not_of(" \t")==string::npos)return false;
+            name.erase(name.find_last_not_of(" \t")+1);
+            name.erase(0,name.find_first_not_of(" \t"));
+            names[id]="["+name+"]";
+        }
+        return save(namesPath,names);
+    }catch(...){return false;}
+}
 struct Preferences {
     const fs::path defaults="/data/peel/settings.conf";
     // run-peel reads these options before applying BananaOS, global and game settings.
@@ -271,8 +294,8 @@ struct Preferences {
     int first(int group) const { return sections[group]+(local && group==2 ? 2 : 0); }
     int pitch() const {
         const int group=section();
-        // Controls includes the calibration action before its settings.
-        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3));
+        // Controls starts with stick calibration and button mapping.
+        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:0));
     }
     bool light() const { return index(themeRow,false)==1; }
     void page(int step) { row=first((section()+5+step)%5); }

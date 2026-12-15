@@ -27,9 +27,9 @@ cat > update.py <<'PY'
 from pathlib import Path
 import sys
 assert sys.argv[1] == "notes"
-if sys.argv[2] == "v0.1.11":
+if sys.argv[2] == "v0.2.1":
     data = Path("runtime/whats-new.tsv").read_text()
-    print("v0.1.11", data.split("\n",1)[1], sep="\n", end="")
+    print("v0.2.1", data.split("\n",1)[1], sep="\n", end="")
 else:
     print("restart")
 PY
@@ -54,7 +54,7 @@ gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-co
 g++ -std=c++20 -O2 -Wall -Wextra -I"$base/core/src" -I"$base/core/externals/fmt/include" td/play-card/test-ime-memory.cpp -ldl -o memory-test
 ./memory-test
 g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o keyboard.o -lm -ldl -l:libasound.so.2 -o pause
-g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o \
+g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
 g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots

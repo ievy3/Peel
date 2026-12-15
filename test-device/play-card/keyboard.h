@@ -22,6 +22,8 @@ struct keyboard_view {
 };
 int keyboard_install(void* core);
 int keyboard_pending(void);
+void keyboard_name_start(int lang);
+int keyboard_name_result(const char** text);
 const struct keyboard_view* keyboard_display(int language);
 int keyboard_input(uint16_t down,int tx,int ty);
 int keyboard_cancel(void);

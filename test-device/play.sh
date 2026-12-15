@@ -24,6 +24,7 @@ launch() {
     else
         : > "$tmp/once.conf" || return 76
     fi
+    if [ "$profile" != /dev/null ]; then export PEEL_MAP_PROFILE="$profile"; fi
     export PEEL_GAME_SETTINGS="$tmp/once.conf"
     if [ "$PEEL_RETRY" = advice ]; then
         case "${PEEL_ADVICE:-}" in
@@ -74,7 +75,7 @@ launch "$1" || status=$?
 cleanup
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
 unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
-unset PEEL_GAME_SETTINGS PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
+unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
 if [ "$status" -ne 0 ]; then export PEEL_FAILURE="$status"; fi
 echo 'Returning to Peel library'
 exec ./library --return "$2" "$3" "$4"

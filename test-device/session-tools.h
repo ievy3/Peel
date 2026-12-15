@@ -90,7 +90,7 @@ struct SessionTools {
     slot_info quick{};
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
-    int count() const {return page==Desk?3:page==Cache?3:page==Continue?2:5;}
+    int count() const {return page==Desk?4:page==Cache?3:page==Continue?2:5;}
     static bool enabled(const peel::Preferences& p) {
         auto it=p.game.find("peel_quick_resume");
         return it!=p.game.end() && it->second=="on";

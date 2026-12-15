@@ -3,8 +3,20 @@
 static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
-static int fit_check;
+static int fit_check,map_check;
 static void simulate_press(void) {
+    if(map_check) {
+        // Four right shoulders to Input, up to the last action, A to open,
+        // up to Swap, preview, START to save or B to discard, then resume.
+        static const uint16_t seq[]={0,2048,2048,2048,2048,16,256,16,256,8,8};
+        assert(event_i<sizeof seq/sizeof seq[0]);
+        if(event_i==9 && PW==640) {
+            FILE* fp=fopen("mapping-pause.rgb","wb");
+            assert(fp && m_pitch==PW && fwrite(m_px,4,PW*PH*2,fp)==PW*PH*2 && !fclose(fp));
+        }
+        pad_hit=event_i==9 && map_check==2?1:seq[event_i];
+        event_i++;return;
+    }
     if (fit_check) {
         // Open Pause or Quick, focus Top screen fit, cycle all four choices and resume.
         static const int seq[]={0,1<<5,1<<5,1<<5,1<<7,1<<7,1<<7,1<<7,1<<3};
@@ -234,5 +246,19 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     assert(card_open(profile) && card_adjust(0,1));
     puts("PASS sixth Quick row, D-pad wrap, touch step, A change, Y restore and next-launch persistence");
     card_close();
+    scale_check=0;
+    unsetenv("PEEL_MAP_TITLE");
+    for(map_check=1;map_check<=3;map_check++){
+        PW=map_check==2?1024:640;PH=PW*3/4;
+        event_i=0;t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==11 && map_controls.wait_neutral);
+        struct button_map saved;
+        map_read_profile(card_profile,&saved);
+        assert(saved.target[0]==(map_check==3?MAP_STICK:MAP_DPAD));
+        assert(!memcmp(&saved,&map_controls.config,sizeof saved));
+    }
+    map_check=0;
+    puts("PASS in-game mapping via physical buttons, apply, cancel and reopen at both sizes");
     puts("PASS 10 simulated pause cycles, pin, L/R, X, Select, B, touch and input suppression");
 }

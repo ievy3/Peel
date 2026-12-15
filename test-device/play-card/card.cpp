@@ -6,6 +6,7 @@
 #include "../sound.h"
 #include "card.h"
 #include "learning.h"
+#include "../button-view.h"
 
 namespace {
 std::unique_ptr<peel::Preferences> menu;
@@ -121,9 +122,9 @@ extern "C" int card_change(int i,int step,int live) {
     } catch (...) { return 0; }
 }
 extern "C" const char* card_live_value(int i,int idx,int lang) {
-    if (i==CONTROL_TILT) i=card_option_index(i);
-    else if (i<0 || i>=peel::sections[1]) return "";
-    if (idx<0 || idx>=int(peel::options[i].choices.size())) return "";
+    if(i==CONTROL_TILT)i=card_option_index(i);
+    else if(i<0 || i>=peel::sections[1])return "";
+    if(idx<0 || idx>=int(peel::options[i].choices.size()))return "";
     return peel::options[i].choices[idx].title.get(static_cast<peel::Language>(lang));
 }
 extern "C" int card_commit(const char* profile,unsigned long long seconds) {
@@ -255,4 +256,49 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
         }
         return 1;
     } catch (...) { return 0; }
+}
+
+namespace {
+peel::ButtonEditor mapper;
+std::unique_ptr<peel::Preferences> originalMap;
+}
+extern "C" void map_read_profile(const char* profile,button_map *out) {
+    *out=peel::resolveMap({});
+    try {
+        auto global=peel::Preferences{}.global;
+        *out=peel::resolveMap(global);
+        if(profile && *profile)*out=peel::resolveMap(global,peel::read(profile));
+    } catch(...) {}
+}
+extern "C" void map_open_game() {
+    if(!menu)return;
+    const char* title=getenv("PEEL_MAP_TITLE");
+    originalMap.reset();
+    // Safe launch and advice use disposable settings. Save only explicit
+    // mapping edits to the original profile, never the temporary settings.
+    try {
+        if(auto path=getenv("PEEL_MAP_PROFILE"); path && *path){
+            originalMap=std::make_unique<peel::Preferences>();
+            originalMap->path=path;
+            originalMap->game=peel::read(path);
+            originalMap->local=true;
+        }
+        auto& p=originalMap?*originalMap:*menu;
+        mapper.start(p,title?title:"");
+    }catch(...){originalMap.reset();mapper.open=false;}
+}
+extern "C" int map_game_event(uint16_t down,int x,int y,button_map *out) {
+    if(!menu || !mapper.open)return 2;
+    try {
+        int result=mapper.event(originalMap?*originalMap:*menu,down,x,y);
+        if(mapper.open)return 0;
+        originalMap.reset();
+        if(result!=3)return 2;
+        *out=mapper.draft;
+        return 3;
+    } catch(...){mapper.failed=true;return 0;}
+}
+extern "C" void map_game_draw(map_painter paint,int lang,uint16_t raw,int x,int y) {
+    mapper.live=raw; mapper.sx=x; mapper.sy=y;
+    mapper.draw(paint,static_cast<peel::Language>(lang));
 }

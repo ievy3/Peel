@@ -198,6 +198,18 @@ struct View {
 
     #include "settings-detail.h"
     #include "hybrid-view.h"
+    void drawButtons(const peel::ButtonEditor& editor,peel::Language lang,bool preview=false) {
+        struct Target {View* view;bool preview;} target{this,preview};
+        editor.draw({&target,
+            [](void* p,int s,int x,int y,int w,int h,int r,uint32_t c){
+                auto t=static_cast<Target*>(p);
+                if(!s || !t->preview)t->view->box(s,x,y,w,h,r,c);
+            },
+            [](void* p,int s,int x,int y,int size,int w,uint32_t c,const char* text,int a){
+                auto t=static_cast<Target*>(p);
+                if(!s || !t->preview)t->view->textAt(s,text,x,y,size,c,w,a);
+            }},lang);
+    }
     void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty,const Catalog *model=nullptr) {
         if (motion.toX>0) motion={};
         resetTitles(-1,true);
@@ -207,6 +219,10 @@ struct View {
         if(model && model->learning.open){learningView(words,*model);return;}
         if(model && model->mods.active){motion={};tabSlide={};profileList(words,*model);return;}
         if(model && model->hub){motion={};nextTick=0;hubView(words,*model);return;}
+        if(model && model->mapping.open) {
+            motion={};tabSlide={};nextTick=0;drawButtons(model->mapping,words.lang);return;
+        }
+        bool buttons=model && model->mapFocus && prefs.section()==3;
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
         const bool shared=prefs.row>=peel::graphicsRow && prefs.row!=peel::halfRow, mods=prefs.row==peel::modRow;
@@ -214,6 +230,11 @@ struct View {
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
         if(calibration)stickPanel(words,model->preview);
+        else if(buttons){
+            peel::ButtonEditor preview;
+            preview.start(prefs,game.title);
+            drawButtons(preview,words.lang,true);
+        }
         else {
         label(0, "Peel 3DS", 26, 19, 21, gold, 160);
         label(0, perGame ? game.title.c_str() : scope, 195, 21, 18, muted, 418);
@@ -288,18 +309,23 @@ struct View {
         else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
             tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),S::scope,67,15,paper,288,2);
         const int pitch=prefs.pitch();
-        int shift=group==3;
+        int shift=group==3?2:0;
         if(shift) {
             box(1,22,S::list,596,pitch-S::rowGap,12,calibration?gold:0x222328);
             mark(1,38,S::list+(pitch-7-22)/2,22,MARK_CALIBRATE,calibration?ink:muted);
             textAt(1,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),71,S::list+(pitch-7-28)/2,19,calibration?ink:paper,450);
             arrow(580,S::list+(pitch-7-16)/2,16,true,calibration?ink:gold);
+            int top=S::list+pitch;
+            box(1,22,top,596,pitch-S::rowGap,12,buttons?gold:0x222328);
+            mark(1,38,top+(pitch-7-22)/2,22,MARK_MAPPING,buttons?ink:muted);
+            textAt(1,peel::buttonTitle(words.lang),71,top+(pitch-7-28)/2,19,buttons?ink:paper,450);
+            arrow(580,top+(pitch-7-16)/2,16,true,buttons?ink:gold);
         }
         static_assert(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks)==peel::sections[5]);
         auto row = rnds::paintMask(px(596), px(pitch-S::rowGap), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
-            bool active = i == prefs.row && !calibration;
+            bool active = i == prefs.row && !calibration && !buttons;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
                 (i<peel::graphicsRow || i==peel::halfRow) && prefs.game.count(o.key));
             int top=S::list+(i-first+shift)*pitch, y=top-(60-pitch)/2;
@@ -330,9 +356,9 @@ struct View {
         else if(mods && !prefs.shared.root.empty() && !empty && (!model || !model->package()))
             cardButton(S::center,S::top,S::span,S::height,"SELECT",tr({"Profiles","모드 목록","配置列表","設定清單"}),true);
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
-        if(!calibration)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
+        if(!calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,S::list+(pitch-30)/2+pitch*(calibration?0:prefs.row-first+shift),now);
+        peel_aim(&motion,0,S::list+(pitch-30)/2+pitch*(calibration?0:buttons?1:prefs.row-first+shift),now);
         labMotion(now);
     }
 
