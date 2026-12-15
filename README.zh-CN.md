@@ -21,10 +21,13 @@
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 3DS 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-top-zh-cn.png" width="48%" alt="上屏预览保持原始比例时画面上下的留白"></a>
+  <br>
   <a href="assets/screenshots/v0.1.8/library-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Skybound、调整分辨率和上屏显示方式"></a>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png" width="48%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · 游戏库中的八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
+<p align="center"><sub>Peel 3DS v0.1.8 · 左侧为游戏库，右侧为快捷设置。八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
 
 ## v0.1.8 更新内容
 
@@ -34,17 +37,14 @@
 - **游戏卡** · 在历史或建议页按 **Y** 查看双屏数据。现在可以对比渲染目标减半的效果，数据不足时会暂缓建议。
 
 <details>
-<summary>查看快捷设置和管理界面</summary>
+<summary>查看管理菜单</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/fit-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-top-zh-cn.png" width="44%" alt="上屏预览保持原始比例时画面上下的留白"></a>
-  <a href="assets/screenshots/v0.1.8/manage-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-top-zh-cn.png" width="44%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
-  <br>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png" width="44%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png" width="44%" alt="管理菜单中的游戏模组和已安装内容快捷键"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-top-zh-cn.png" width="48%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png" width="48%" alt="管理菜单中的游戏模组和已安装内容快捷键"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · 左侧为快捷设置，右侧为管理菜单。每列上方是上屏预览，下方是触摸屏操作界面。</sub></p>
+<p align="center"><sub>管理菜单 · 左侧为上屏，右侧为触摸屏。</sub></p>
 
 </details>
 

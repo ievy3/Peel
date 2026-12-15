@@ -21,10 +21,13 @@
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-en.png"><img src="assets/screenshots/v0.1.8/library-top-en.png" width="48%" alt="Eight fictional games in the Peel 3DS library with Skybound selected"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-en.png"><img src="assets/screenshots/v0.1.8/fit-top-en.png" width="48%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
+  <br>
   <a href="assets/screenshots/v0.1.8/library-bottom-en.png"><img src="assets/screenshots/v0.1.8/library-bottom-en.png" width="48%" alt="Touch controls for Skybound with Play, resolution and screen fit options"></a>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-en.png"><img src="assets/screenshots/v0.1.8/fit-bottom-en.png" width="48%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · Eight fictional games with AI-generated artwork. No games are included.</sub></p>
+<p align="center"><sub>Peel 3DS v0.1.8 · Game library (left) and Quick settings (right). The eight fictional games use AI-generated icons. No games are included.</sub></p>
 
 ## New in v0.1.8
 
@@ -34,17 +37,14 @@
 - **Play Card** records both screens. Open History or Advice and press **Y** for details. Compare can now test half-scale targets and withhold a recommendation when the measurements are incomplete.
 
 <details>
-<summary>View Quick settings and Manage</summary>
+<summary>View the Manage menu</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/fit-top-en.png"><img src="assets/screenshots/v0.1.8/fit-top-en.png" width="44%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
-  <a href="assets/screenshots/v0.1.8/manage-top-en.png"><img src="assets/screenshots/v0.1.8/manage-top-en.png" width="44%" alt="Manage explains what the CIA installer can install"></a>
-  <br>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-en.png"><img src="assets/screenshots/v0.1.8/fit-bottom-en.png" width="44%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-en.png"><img src="assets/screenshots/v0.1.8/manage-bottom-en.png" width="44%" alt="Manage menu with shortcuts for game mods and installed content"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-en.png"><img src="assets/screenshots/v0.1.8/manage-top-en.png" width="48%" alt="Manage explains what the CIA installer can install"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-en.png"><img src="assets/screenshots/v0.1.8/manage-bottom-en.png" width="48%" alt="Manage menu with shortcuts for game mods and installed content"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · Quick settings (left) and Manage (right). Each column shows the top screen above the touch controls.</sub></p>
+<p align="center"><sub>Manage menu · Top screen (left) and touch screen (right).</sub></p>
 
 </details>
 

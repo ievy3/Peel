@@ -21,10 +21,13 @@
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-ko.png"><img src="assets/screenshots/v0.1.8/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 3DS 라이브러리에서 선택한 Skybound"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-ko.png"><img src="assets/screenshots/v0.1.8/fit-top-ko.png" width="48%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
+  <br>
   <a href="assets/screenshots/v0.1.8/library-bottom-ko.png"><img src="assets/screenshots/v0.1.8/library-bottom-ko.png" width="48%" alt="Skybound 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-ko.png"><img src="assets/screenshots/v0.1.8/fit-bottom-ko.png" width="48%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · 가상 게임 8개로 꾸민 라이브러리입니다. 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+<p align="center"><sub>Peel 3DS v0.1.8 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
 
 ## v0.1.8 변경 사항
 
@@ -34,17 +37,14 @@
 - **플레이 카드** · 실행 기록이나 추천에서 **Y**를 누르면 두 화면의 상세 기록을 볼 수 있습니다. 렌더 타깃 축소도 비교할 수 있고, 측정값이 부족하면 추천을 보류합니다.
 
 <details>
-<summary>빠른 설정과 관리 화면 보기</summary>
+<summary>관리 화면 보기</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/fit-top-ko.png"><img src="assets/screenshots/v0.1.8/fit-top-ko.png" width="44%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
-  <a href="assets/screenshots/v0.1.8/manage-top-ko.png"><img src="assets/screenshots/v0.1.8/manage-top-ko.png" width="44%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
-  <br>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-ko.png"><img src="assets/screenshots/v0.1.8/fit-bottom-ko.png" width="44%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-ko.png"><img src="assets/screenshots/v0.1.8/manage-bottom-ko.png" width="44%" alt="게임별 모드와 설치 콘텐츠 바로가기가 있는 관리 메뉴"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-ko.png"><img src="assets/screenshots/v0.1.8/manage-top-ko.png" width="48%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-ko.png"><img src="assets/screenshots/v0.1.8/manage-bottom-ko.png" width="48%" alt="게임별 모드와 설치 콘텐츠 바로가기가 있는 관리 메뉴"></a>
 </p>
 
-<p align="center"><sub>Peel 3DS v0.1.8 · RG DS Plus에서 캡처한 빠른 설정(왼쪽)과 관리 메뉴(오른쪽)입니다. 각 열에서 위는 상단 화면, 아래는 터치 화면입니다.</sub></p>
+<p align="center"><sub>RG DS Plus에서 캡처한 관리 메뉴입니다. 왼쪽은 상단 화면, 오른쪽은 터치 화면입니다.</sub></p>
 
 </details>
 
