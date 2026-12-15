@@ -1,4 +1,4 @@
-# Peel 3DS v0.1.9 · Play Card
+# Peel 3DS v0.1.10 · Play Card
 
 Fixed mode uses the state-enabled r28 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r28 Mesa driver](../r28/README.md).
 
@@ -10,7 +10,7 @@ Both variants support [manual save states](../state/README.md) from the Pause ta
 - The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
 - In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
 - Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
-- Continue with **R** for Graphics, System and Controls. These 14 additional rows use the same per-game values as the library. Changes apply at the next launch. Press **Y** to restore a row to its inherited value. The interface language stays in library settings.
+- Continue with **R** for Graphics, System and Controls. These 14 additional rows use the same per-game values as the library. R2 tilt and the fast-forward limit apply on resume. Other settings apply at the next launch. Press **Y** to restore a row to its inherited value. The interface language stays in library settings.
 - **F → X** opens Graphics & mods. The first five settings are global. Half-scale targets follow the global default until a game override is saved. Press Y on this row to inherit again, then relaunch. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. All seven settings use the same descriptions as the library. B returns to Pause, then resumes the game. Start resumes directly.
 - The normal panel-resolution menu uses the app's Korean font when available. The classic fallback retains the older menu if the device cannot prepare the full-size display.
 
@@ -34,9 +34,9 @@ The optional pinyin input uses a read-only mapping of runtime/pinyin.bin from th
 
 The checked-in dictionary is built from [Unicode 17.0 Unihan](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) and filtered by the BananaOS Fusion Pixel font's supported characters. Preserve vendor/Unicode-License.txt when redistributing. For regeneration see build-pinyin.py, which requires Python and fontTools. The normal build uses the supplied binary. The Linux test suite samples the dictionary mapping in /proc/self/smaps separately from the fonts and panel buffers.
 
-## R2 tilt in 0.1.9
+## R2 tilt in 0.1.10
 
-Open **X → Controls → R2 tilt**. Use Y for the current game. The default is off, which leaves R2 mapped to ZR. Restart the game after changing this in the pause menu. Hold R2 and move the left stick to tilt. The calibrated stick uses the selected dead zone and up to 90 degrees of tilt. Release R2 to level the virtual console. Hold F first to use F + R2 for fast-forward.
+Open **X → Controls → R2 tilt**. Use Y for the current game. The default is off, which leaves R2 mapped to ZR. Changes in the pause menu apply on resume. Release R2 first if it was down in the menu. On 0.1.9, relaunch after changing this option. Hold R2 and move the left stick to tilt. The calibrated stick uses the selected dead zone and up to 90 degrees of tilt. Release R2 to level the virtual console. Hold F first to use F + R2 for fast-forward.
 
 The frontend sends synthetic gravity and angular velocity to the bundled cores through the libretro sensor interface. No physical motion sensor is required. ZR is unavailable with this option enabled, and the left stick stops sending movement while R2 is down.
 
@@ -123,17 +123,17 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.1.9 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.1.10 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.1.9 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r28 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.1.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r28 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.1.9 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.1.10 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.9
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.1.10
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
@@ -141,7 +141,7 @@ The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSa
 ## ARM64 session check
 
 With QEMU user mode and the AArch64 cross toolchain installed, run
-`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.9-source /path/to/extracted-app/runtime`.
+`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.1.10-source /path/to/extracted-app/runtime`.
 This tests the r26 render metrics ABI on both builds, their native Gateway readers and fast-forward queries
 against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
 The test loads inert example data in a temporary directory. It never executes those codes.

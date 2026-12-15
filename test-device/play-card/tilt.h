@@ -23,16 +23,21 @@ static void tilt_center(void) {
     tilt.last=0;
     for(unsigned i=0;i<6;i++)tilt.sample[i]=i==RETRO_SENSOR_ACCELEROMETER_Y?-1.f:0.f;
 }
-static void tilt_init(bool enabled,int deadzone) {
+static void tilt_enable(bool enabled,bool held) {
+    // Preserve the core's sensor subscriptions across changes. A held R2
+    // from a menu shortcut must be released before producing motion.
+    tilt_center();
+    tilt.blocked=enabled && held;
     tilt.enabled=enabled;
-    tilt.blocked=false;
+}
+static void tilt_init(bool enabled,int deadzone) {
     tilt.dead=deadzone>=0 && deadzone<=35?deadzone*.01f:.15f;
     tilt.accel=tilt.gyro=false;
-    tilt_center();
+    tilt_enable(enabled,false);
 }
 static bool tilt_set(unsigned port,enum retro_sensor_action action,unsigned rate) {
     (void)rate; // The host samples at the core's input poll cadence.
-    if(port || !tilt.enabled)return false;
+    if(port)return false;
     switch(action) {
         case RETRO_SENSOR_ACCELEROMETER_ENABLE: tilt.accel=true;break;
         case RETRO_SENSOR_ACCELEROMETER_DISABLE: tilt.accel=false;break;
@@ -47,7 +52,9 @@ static float tilt_get(unsigned port,unsigned id) {
     return tilt.sample[id];
 }
 static bool tilt_interface(struct retro_sensor_interface *iface) {
-    if(!tilt.enabled || !iface)return false;
+    // The core requests these callbacks once, while creating the input device.
+    // Keep them available so a paused game can turn tilt on without a restart.
+    if(!iface)return false;
     iface->set_sensor_state=tilt_set;
     iface->get_sensor_input=tilt_get;
     return true;

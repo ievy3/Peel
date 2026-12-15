@@ -33,11 +33,12 @@ cat > session.c <<'C'
 #include <assert.h>
 void check_motion(bool (*sensors)(struct retro_sensor_interface*)) {
     struct retro_sensor_interface api={0};
-    assert(!sensors(&api));
-    tilt_init(true,15);
+    tilt_init(false,15);
     assert(sensors(&api));
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60));
     assert(api.set_sensor_state(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
+    assert(!tilt.enabled);
+    tilt_enable(true,false);
     tilt_poll(true,false,32767,0,1);
     assert(api.get_sensor_input(0,RETRO_SENSOR_GYROSCOPE_Z)>0);
     for(int i=1;i<20;++i)tilt_poll(true,false,32767,0,1+i/60.);

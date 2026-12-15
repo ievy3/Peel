@@ -35,10 +35,10 @@ test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = crop
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
+grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
+grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
 if [ "${expected_tilt:-0}" = 1 ]; then
     test "$PEEL_TILT_DEADZONE" = 20
-    grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
-    grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
 fi
 grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"

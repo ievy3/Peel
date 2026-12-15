@@ -13,10 +13,10 @@
 
 <p align="center">RG DS Plus에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.9"><strong>v0.1.9 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.10"><strong>v0.1.10 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.0 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
+  <a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.0 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="THIRD_PARTY.md">크레딧과 소스</a>
 </p>
 
 <p align="center">
@@ -28,6 +28,10 @@
 </p>
 
 <p align="center"><sub>Peel 3DS v0.1.8 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+
+## v0.1.10 R2 기울이기 수정
+
+일시정지 메뉴에서 **R2 기울이기**를 켜거나 끄면 게임에 돌아오자마자 적용됩니다. **R2**를 누른 채 왼쪽 스틱을 움직이면 기울어지고, R2를 놓으면 수평으로 돌아옵니다. v0.1.9에서는 게임을 다시 시작해야 했습니다.
 
 ## v0.1.9 변경 사항
 
@@ -54,7 +58,7 @@
 
 앞으로 Peel 개발은 **Peel 3DS**에서 이어갑니다. [PeeledOS 펌웨어](https://github.com/ievy3/PeeledOS) 개발은 종료했습니다. 이 ZIP은 BananaOS 0.7.0용 독립 앱 설치 파일입니다.
 
-- **v0.1.4~v0.1.8 사용자**는 프리릴리즈 포함을 켜고 업데이트를 확인하세요. 그보다 오래된 버전에서는 ZIP으로 직접 설치하세요.
+- **v0.1.4~v0.1.9 사용자**는 프리릴리즈 포함을 켜고 업데이트를 확인하세요. 그보다 오래된 버전에서는 ZIP으로 직접 설치하세요.
 - **[자체 업데이트](docs/guide.ko.md#자체-업데이트)** · 라이브러리에서 **X → R 두 번 → START**를 누르세요. 새 버전이 나오면 **다운로드 및 설치**를 선택하고 **A**를 두 번 누르세요.
 - **[이전 버전 복구](docs/guide.ko.md#이전-버전-복구)** · 앱 안에서 업데이트한 뒤에는 같은 메뉴에서 백업 버전을 확인하고 되돌릴 수 있습니다. ZIP으로 직접 설치하면 복구본이 생기지 않습니다.
 - **세이브 스테이트** · 일시정지 메뉴에서 **좌우**로 슬롯 1~5를 선택하고 **A**를 두 번 눌러 저장하거나 불러옵니다. **F + R1**은 선택한 슬롯에 바로 덮어쓰고 **F + L1**은 불러옵니다. 수동 로드 직전으로 돌아가려면 불러오기 1번 슬롯에서 왼쪽을 눌러 **실행 취소**를 선택하세요.
@@ -64,7 +68,7 @@
 - **자동 배율**은 기본으로 꺼져 있는 실험 기능입니다. 내부 해상도 1배에서 **F → Select**로 게임별로 켭니다. 목록과 일시정지 메뉴에 공통 아이콘과 효과음 5종을 적용했습니다.
 - **기본값**은 정밀 곱셈 끔, 모드 끔, 드라이버 캐시 한도 2GB입니다. 기존 설정은 유지됩니다.
 
-[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-source.tar.gz)
+[그래픽과 게임별 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [런타임 소스 묶음](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-source.tar.gz)
 
 ## Peel은 무엇이 다른가요?
 
@@ -79,7 +83,7 @@
 
 **RG DS Plus**에서는 메뉴 조작과 짧은 게임 플레이를 확인했습니다. **RG DS**는 640×480 화면 배치만 소프트웨어로 확인했으며, 실기에서는 아직 테스트하지 않았습니다.
 
-1. [v0.1.9 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.9/Peel-3DS-v0.1.9-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
+1. [v0.1.10 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.10/Peel-3DS-v0.1.10-BananaOS-aarch64.zip)을 받으세요. 이전 버전에서 업데이트할 때는 기존 앱 파일을 덮어쓰세요.
 2. 기기 전원을 끄고 첫 번째 SD 카드를 꺼내세요. 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 3. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 다른 앱은 유지한 채 기존 `store/` 폴더와 병합하고 `store/tiles/Peel 3DS.sh`가 있는지 확인하세요.
 4. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 상용 게임과 본체 키가 없습니다.
@@ -91,7 +95,7 @@
 <summary>설치 파일 확인 · SHA-256</summary>
 
 ```text
-9d333780fe1d9a0db4a6148217493bdc8e70908d4c73c6d5c7581c02378c4da6
+cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194
 ```
 
 </details>

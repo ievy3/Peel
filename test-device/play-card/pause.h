@@ -63,7 +63,7 @@ static void card_preview(uint32_t* dst,int pw,int ph,const unsigned char* frame,
     }
 }
 static int card_live(int i) {
-    return i==1 ? fit_pick : i==4 ? fps_on : -1;
+    return i==1 ? fit_pick : i==4 ? fps_on : i==CONTROL_TILT ? (int)tilt.enabled : -1;
 }
 static void card_quick_view(struct pm_view* v) {
     v->n=card_count(v->page);
@@ -88,6 +88,7 @@ static int card_adjust(int i,int delta) {
     if (i==1) screen_fit_set(r.index);
     if (i==4) overlay_set(r.index);
     if (i==CONTROL_FF_LIMIT) ff_limit=r.index;
+    if (i==CONTROL_TILT) tilt_enable(r.index!=0,(pad&TILT_R2)!=0);
     return 1;
 }
 

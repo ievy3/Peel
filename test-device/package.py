@@ -24,10 +24,10 @@ def package(base, src, dest, rebuilt=False):
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
     legacy = (manifest["version"] in ("r24u", "r25.2", "r25.3") and
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
-    recent = (manifest["version"], manifest["release"]) in {("r27", "v0.1.8"), ("r28", "v0.1.9")}
+    recent = (manifest["version"], manifest["release"]) in {("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10")}
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r28", release="v0.1.9", core_build_date="2026-12-15",
+    manifest.update(version="r28", release="v0.1.10", core_build_date="2026-12-15",
                     core_note="r28 fixed and dynamic cores with background shader cache writes and matching Mesa draw-time shader variant reuse.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch"):
         if patch not in manifest["core_patches"]:
@@ -39,7 +39,7 @@ def package(base, src, dest, rebuilt=False):
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
     manifest["software_keyboard"] = {"applet":"SWKBD", "touch":True, "dpad":True, "layouts":["latin","hangul","symbols","accents","numeric","pinyin-hans","pinyin-hant","kana"], "pinyin":"PY01", "language_picker":True, "remember_language":True}
-    manifest["r2_tilt"] = {"default":False, "per_game":True, "max_degrees":90}
+    manifest["r2_tilt"] = {"default":False, "per_game":True, "max_degrees":90, "live_toggle":True}
     manifest["performance_learning"] = {"record_bytes":128,"max_combinations_per_game":32,
                                         "max_bytes":9998336,"min_seconds":60,"auto_apply":False}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
@@ -134,7 +134,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.1.9-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.1.10-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"

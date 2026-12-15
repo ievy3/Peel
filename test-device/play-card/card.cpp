@@ -121,7 +121,9 @@ extern "C" int card_change(int i,int step,int live) {
     } catch (...) { return 0; }
 }
 extern "C" const char* card_live_value(int i,int idx,int lang) {
-    if (i<0 || i>=peel::sections[1] || idx<0 || idx>=int(peel::options[i].choices.size())) return "";
+    if (i==CONTROL_TILT) i=card_option_index(i);
+    else if (i<0 || i>=peel::sections[1]) return "";
+    if (idx<0 || idx>=int(peel::options[i].choices.size())) return "";
     return peel::options[i].choices[idx].title.get(static_cast<peel::Language>(lang));
 }
 extern "C" int card_commit(const char* profile,unsigned long long seconds) {

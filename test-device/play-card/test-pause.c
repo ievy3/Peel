@@ -486,14 +486,14 @@ int main(int argc,char** argv) {
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
                     fclose(f);
                     v.sel=CONTROL_TILT-card_first(PAGE_INPUT);
-                    assert(card_adjust(CONTROL_TILT,1));
+                    assert(card_adjust(CONTROL_TILT,1) && tilt.enabled);
                     card_quick_view(&v);
                     assert(v.n==5 && !strcmp(v.value[v.sel],"* 켜기"));
                     pm_draw(image,w,w,h,bg,&v);
                     f=fopen("tilt-pause.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);
                     fclose(f);
-                    assert(card_adjust(CONTROL_TILT,0));
+                    assert(card_adjust(CONTROL_TILT,0) && !tilt.enabled);
                 }
             }
             v.page=PAGE_GRAPHICS;

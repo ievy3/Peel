@@ -93,7 +93,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     }
     if (v->page>0 && v->page<PAGE_GRAPHICS) {
         const int live=(v->page==PAGE_QUICK && (v->sel==1 || v->sel==4)) ||
-                       (v->page==PAGE_INPUT && card_first(PAGE_INPUT)+v->sel==CONTROL_FF_LIMIT);
+                       (v->page==PAGE_INPUT && (card_first(PAGE_INPUT)+v->sel==CONTROL_FF_LIMIT ||
+                                                card_first(PAGE_INPUT)+v->sel==CONTROL_TILT));
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
         pm_text(38,370,15,1,PM_ACCENT,live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
