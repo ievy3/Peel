@@ -20,11 +20,14 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="가상 게임 8개로 AI가 만든 라이브러리 예시"></a>
-  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="RG DS Plus에서 캡처한 v0.1.4 시스템 설정과 START 업데이트 버튼"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-ko.png"><img src="assets/screenshots/v0.1.8/fit-top-ko.png" width="44%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-ko.png"><img src="assets/screenshots/v0.1.8/manage-top-ko.png" width="44%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
+  <br>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-ko.png"><img src="assets/screenshots/v0.1.8/fit-bottom-ko.png" width="44%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-ko.png"><img src="assets/screenshots/v0.1.8/manage-bottom-ko.png" width="44%" alt="게임별 모드와 설치 콘텐츠 바로가기가 있는 관리 메뉴"></a>
 </p>
 
-<sub>왼쪽은 가상의 게임 8개를 넣어 AI로 만든 라이브러리 예시입니다. 표시된 게임은 포함되어 있지 않습니다. 오른쪽은 RG DS Plus에서 BananaOS 0.7.0과 Peel 3DS v0.1.4를 실행해 캡처한 시스템 설정입니다.</sub>
+<p align="center"><sub>Peel 3DS v0.1.8 · RG DS Plus에서 캡처한 빠른 설정(왼쪽)과 관리 메뉴(오른쪽)입니다. 각 열에서 위는 상단 화면, 아래는 터치 화면입니다.</sub></p>
 
 ## v0.1.8 변경 사항
 
@@ -74,7 +77,7 @@
 <summary>설치 파일 확인 · SHA-256</summary>
 
 ```text
-97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
+387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b
 ```
 
 </details>

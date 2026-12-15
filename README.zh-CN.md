@@ -20,11 +20,14 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="AI 生成的游戏库示意图，包含八款虚构游戏"></a>
-  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="RG DS Plus 实机上的 v0.1.4 系统设置和 START 更新按钮"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-top-zh-cn.png" width="44%" alt="上屏预览保持原始比例时画面上下的留白"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-top-zh-cn.png" width="44%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
+  <br>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png" width="44%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png" width="44%" alt="管理菜单中的游戏模组和已安装内容快捷键"></a>
 </p>
 
-<sub>左图为 AI 生成的游戏库示意图，图中的八款虚构游戏不随软件提供。右图为 RG DS Plus 在 BananaOS 0.7.0 上运行 Peel 3DS v0.1.4 时的系统设置实机截图。</sub>
+<p align="center"><sub>Peel 3DS v0.1.8 · 左侧为快捷设置，右侧为管理菜单。每列上方是上屏预览，下方是触摸屏操作界面。</sub></p>
 
 ## v0.1.8 更新内容
 
@@ -74,7 +77,7 @@
 <summary>校验安装包 · SHA-256</summary>
 
 ```text
-97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
+387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b
 ```
 
 </details>

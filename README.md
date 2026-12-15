@@ -20,11 +20,14 @@
 </p>
 
 <p align="center">
-  <a href="assets/screenshots/library-en.png"><img src="assets/screenshots/library-en.png" width="46%" alt="AI-generated library mockup with eight fictional games"></a>
-  <a href="assets/screenshots/system-en.png"><img src="assets/screenshots/system-en.png" width="46%" alt="Peel 3DS v0.1.4 System settings on RG DS Plus showing START for Updates"></a>
+  <a href="assets/screenshots/v0.1.8/fit-top-en.png"><img src="assets/screenshots/v0.1.8/fit-top-en.png" width="44%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
+  <a href="assets/screenshots/v0.1.8/manage-top-en.png"><img src="assets/screenshots/v0.1.8/manage-top-en.png" width="44%" alt="Manage explains what the CIA installer can install"></a>
+  <br>
+  <a href="assets/screenshots/v0.1.8/fit-bottom-en.png"><img src="assets/screenshots/v0.1.8/fit-bottom-en.png" width="44%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
+  <a href="assets/screenshots/v0.1.8/manage-bottom-en.png"><img src="assets/screenshots/v0.1.8/manage-bottom-en.png" width="44%" alt="Manage menu with shortcuts for game mods and installed content"></a>
 </p>
 
-<sub>Left — AI-generated library mockup with eight fictional games. The games shown are not included. Right — System settings captured on an RG DS Plus running Peel 3DS v0.1.4 on BananaOS 0.7.0.</sub>
+<p align="center"><sub>Peel 3DS v0.1.8 · Quick settings (left) and Manage (right). Each column shows the top screen above the touch controls.</sub></p>
 
 ## New in v0.1.8
 
@@ -74,7 +77,7 @@ On **RG DS Plus**, testing covered menus and short game sessions. **RG DS** supp
 <summary>Verify the installation ZIP · SHA-256</summary>
 
 ```text
-97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830
+387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b
 ```
 
 </details>
