@@ -1,0 +1,22 @@
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -426,6 +426,8 @@
+             { "1.5", "1.5x (600x360)" },
+             { "1.75", "1.75x (700x420)" },
+             { "2", "2x (800x480)" },
++            { "2.5", "2.5x (1000x600)" },
++            { "3", "3x (1200x720)" },
+             { nullptr, nullptr }
+         },
+         "1"
+@@ -1028,8 +1030,8 @@
+         config::enabled;
+ 
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+-    // This device goes up to 2x. Below 1x there is one step, 0.75x.
+-    float resolution_factor = std::min(std::stof(resolution), 2.0f);
++    // This device goes up to 3x. Below 1x there is one step, 0.75x.
++    float resolution_factor = std::min(std::stof(resolution), 3.0f);
+     if (resolution_factor > 0.f && resolution_factor < 1.f) {
+         resolution_factor = 0.75f;
+     }

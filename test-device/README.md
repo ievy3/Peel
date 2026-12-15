@@ -70,7 +70,7 @@ Press **X** in the game list, then **R** twice to open **System → Interface la
 
 In the game list press **X** for the defaults. Press **Y** there to edit only the highlighted game. Use L/R or tap the page arrows to switch between Quick settings, Graphics, System, Controls, GFX + Mods and Manage. Use Up/Down to select a row and Left/Right or A to change it. Each change is saved immediately. Press X on a row to reset it, or B to return to the list.
 
-- **Internal resolution** changes 3D rendering from 0.75× to 2× in 0.25× steps. The bundled core starts at 1×. **Top screen fit** changes only how the image fills the panel.
+- **Internal resolution** changes 3D rendering from 0.75× to 2× in 0.25× steps, and also offers 2.5× and 3×. The bundled core starts at 1×. **Top screen fit** changes only how the image fills the panel.
 - **Upscaling** applies SGSR to the rendered image. **FPS counter** offers Off, On and FPS + °C. The last mode shows CPU and GPU temperatures next to speed on the upper screen. Auto frame skip is independent.
 - **Graphics** includes SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared driver cache limit.
 - **System** includes console language, region, model, emulated CPU clock and Reclaim menu memory. **Controls** includes right stick mode, dead zone, microphone noise and the fast-forward limit (2× by default).

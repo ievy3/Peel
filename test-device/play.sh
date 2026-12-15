@@ -27,7 +27,7 @@ launch() {
     export PEEL_GAME_SETTINGS="$tmp/once.conf"
     if [ "$PEEL_RETRY" = advice ]; then
         case "${PEEL_ADVICE:-}" in
-            peel_resolution=0.75|peel_resolution=1|peel_resolution=1.25|peel_resolution=1.5|peel_resolution=1.75|peel_resolution=2|peel_upscaling=off|peel_frameskip=on) ;;
+            peel_resolution=0.75|peel_resolution=1|peel_resolution=1.25|peel_resolution=1.5|peel_resolution=1.75|peel_resolution=2|peel_resolution=2.5|peel_resolution=3|peel_upscaling=off|peel_frameskip=on) ;;
             *) return 76 ;;
         esac
         [ -n "${PEEL_LAB_CONTEXT:-}" ] && [ "$profile" != /dev/null ] || return 76
