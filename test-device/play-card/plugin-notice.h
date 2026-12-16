@@ -41,6 +41,9 @@ static unsigned plugin_start_status(void) {
     if(!plugin_read(&r))return 14;
     return r.state==2?0:r.state==3 && r.reason?r.reason:16;
 }
+static int plugin_rejected(long frame,unsigned first_status) {
+    return first_status==13 || (frame>0 && frame%15==0 && plugin_start_status()==13);
+}
 static int plugin_state_notice(void) {
     struct plugin_report_v1 r;
     if(!plugin_read(&r))return 0;

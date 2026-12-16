@@ -36,7 +36,9 @@ static void test_hud(void) {
     assert(plugin_state_notice()==17);
     plugin_run.state=3;plugin_run.reason=7;plugin_run.active=1;
     assert(plugin_start_status()==7 && plugin_state_notice()==15);
+    assert(!plugin_rejected(15,7));
     plugin_run.reason=13;assert(plugin_start_status()==13);
+    assert(plugin_rejected(0,13) && !plugin_rejected(1,0) && plugin_rejected(15,0));
     plugin_status=NULL;unsetenv("PEEL_3GX");
     glBindFramebuffer=fake_bind;glEnable=glDisable=glClear=fake_flag;
     glClearColor=fake_color;glScissor=check_hud;
