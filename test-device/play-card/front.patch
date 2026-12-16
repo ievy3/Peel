@@ -1326,7 +1326,7 @@ diff -ruN original/peel.c edit/peel.c
  int main(int argc, char **argv) {
      t_start = now();
      const char *lp = getenv("PEEL_LOG");
-@@ -1387,47 +1995,75 @@
+@@ -1387,47 +1995,74 @@
      mkdir(savedir, 0777); mkdir(sysdir, 0777);
      have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
      int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -1392,9 +1392,8 @@ diff -ruN original/peel.c edit/peel.c
      struct retro_game_info gi = {.path = argv[2]};
      if (!retro_load_game_p(&gi)) die("retro_load_game 실패");
 +    plugin_status=dlsym(core,"peel_plugin_status_v1");
-+    unsigned plugin_rc=plugin_start_status();
-+    int plugin_report=plugin_rc || *envs("PEEL_3GX","");
-+    if(plugin_report)say("3GX launch result=%u",plugin_rc);
++    unsigned plugin_rc=0;
++    int plugin_report=0;
      struct retro_system_av_info av = {0}; retro_get_system_av_info_p(&av);
      say("geometry %ux%u max %ux%u fps %.3f audio %.0f Hz", av.geometry.base_width, av.geometry.base_height, av.geometry.max_width, av.geometry.max_height, av.timing.fps, av.timing.sample_rate);
      new_geom_w = new_geom_h = 0;
@@ -1407,7 +1406,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +2071,39 @@
+@@ -1435,6 +2070,39 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1447,7 +1446,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2122,114 @@
+@@ -1453,10 +2121,115 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1545,9 +1544,10 @@ diff -ruN original/peel.c edit/peel.c
 +                framegen_reset(top_fg);
 +                audio_pause(0);
 +                state_status = load && !rc ? 0 : rc + 1;
-+                if (load && !rc && plugin_state_differs()) {
++                int mismatch=load && !rc ? plugin_state_notice() : 0;
++                if (mismatch) {
 +                    plugin_report=0;
-+                    notice_render(0,0,0,1,plugin_message(15,notice_language()));
++                    notice_render(0,0,0,1,plugin_message(mismatch,notice_language()));
 +                } else if (direct || (load && !rc)) notice_prepare(load,undo,0,rc);
 +                else { note.until=0; say("State notice %s slot=%d rc=%d",rc?"failed":"saved",state_slot+1,rc); }
 +                pad_after_state(direct);
@@ -1564,7 +1564,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2237,47 @@
+@@ -1464,10 +2237,53 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -1590,6 +1590,12 @@ diff -ruN original/peel.c edit/peel.c
          double t0 = now();
          retro_run_p();
          double t1 = now(), dt = t1 - t0;
++        // Hardware context reset can leave the loader pending until the first run returns.
++        if (!frame_no && (getenv("PEEL_PLUGIN_MISSING") || *envs("PEEL_3GX",""))) {
++            plugin_rc=plugin_start_status();
++            plugin_report=1;
++            say("3GX launch result=%u",plugin_rc);
++        }
 +        if(panel_metrics) panel_poll(&sampler,&meter,&mx,t1);
 +        if(fps_on==3) {
 +            int ms=dt>1?1000:(int)(dt*1000+0.5);
@@ -1612,7 +1618,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2299,7 @@
+@@ -1489,7 +2305,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -1621,7 +1627,7 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2308,49 @@
+@@ -1498,25 +2314,49 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
@@ -1677,7 +1683,7 @@ diff -ruN original/peel.c edit/peel.c
              framegen_destroy(top_fg); top_fg = NULL;
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2378,10 @@
+@@ -1544,6 +2384,10 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -1688,7 +1694,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2392,23 @@
+@@ -1554,10 +2398,23 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -1712,7 +1718,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2419,13 @@
+@@ -1568,7 +2425,13 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

@@ -21,6 +21,7 @@ cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
 test "$PEEL_FPS" = 3
+test "${PEEL_3GX:-}" = "${expected_plugin:-}"
 case "${PEEL_RETRY:-}" in
     advice)
         test "$PEEL_ADVICE_ORIGINAL" = "$PWD/data/peel/games/123.conf"
@@ -60,6 +61,7 @@ test "$1" = --return && test "$3" = 123
 test -z "${PEEL_GAME_SETTINGS:-}${PEEL_QUICK_SAVE:-}${PEEL_MOD_DIR:-}${PEEL_RETRY:-}"
 if grep -Fxq advice ran; then test "${PEEL_SHOW_ADVICE:-0}" = 1;fi
 test -z "${PEEL_ADVICE_ORIGINAL:-}${PEEL_ADVICE:-}"
+test -z "${PEEL_3GX:-}${PEEL_PLUGIN_PATH:-}${PEEL_PLUGIN_MISSING:-}"
 test "${PEEL_KEEP_GOOD:-0}" = "${expect_good:-0}"
 test "${PEEL_TRIAL_OK:-0}" = "${expect_trial:-0}"
 test "${PEEL_TRACK_FAILURE:-0}" = "${expect_failure:-0}"
@@ -77,6 +79,12 @@ check() {
     test -z "$(find run -name 'peel-retry.*' -print -quit)"
 }
 check 0 normal
+plugin="$tmp/plugin choice.3gx"
+PEEL_3GX=stale check 0 normal
+PEEL_PLUGIN_PATH="$plugin" expected_plugin="$plugin" check 0 normal
+PEEL_PLUGIN_PATH="$plugin" PEEL_RETRY=safe check 0 safe
+PEEL_PLUGIN_PATH="$plugin" log_line='3GX checksum rejected' expect_failure=1 expected_plugin="$plugin" check 78 normal
+echo "PASS 3GX exact selection, stale environment, compatibility bypass and late rejection"
 PEEL_INPUT_PROBE='sd2 short' check 80 none
 PEEL_INPUT_PROBE='sd2 unreadable' check 79 none
 PEEL_INPUT_PROBE='sd2 readable' check 0 normal
@@ -109,6 +117,6 @@ PEEL_RETRY=safe check 0 safe
 PEEL_RETRY=invalid check 76 none
 echo "PASS Detailed launch, status routing, temporary compatibility override and unchanged settings"
 if unshare -m --propagation private true 2>/dev/null; then
-    PEEL_RETRY=mods rc=2 check 2 mods
+    PEEL_PLUGIN_PATH="$plugin" PEEL_RETRY=mods rc=2 check 2 mods
     echo "PASS private mod retry, original selection survives launch failure"
 fi

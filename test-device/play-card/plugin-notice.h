@@ -29,7 +29,8 @@ static const char *plugin_message(unsigned reason,int lang) {
     case 12:return pm_pick(lang,"3GX: no homebrew support","3GX 홈브루 미지원","3GX 不支持自制软件","3GX 不支援自製軟體");
     case 13:return pm_pick(lang,"3GX: checksum failed","3GX 검사 실패","3GX 校验失败","3GX 驗證失敗");
     case 14:return pm_pick(lang,"Core lacks 3GX support","이 코어는 3GX 미지원","当前核心不支持 3GX","此核心不支援 3GX");
-    case 15:return pm_pick(lang,"State has different 3GX","스테이트의 3GX가 다릅니다","存档的 3GX 不同","存檔的 3GX 不同");
+    case 15:return pm_pick(lang,"State 3GX active until restart","재시작까지 스테이트의 3GX 사용","重启前使用存档内的 3GX","重啟前使用存檔內的 3GX");
+    case 17:return pm_pick(lang,"Restart to apply 3GX","재시작 후 3GX 적용","重启后应用 3GX","重啟後套用 3GX");
     default:return pm_pick(lang,"3GX not loaded","3GX 로드 실패","未加载 3GX","未載入 3GX");
     }
 }
@@ -40,7 +41,9 @@ static unsigned plugin_start_status(void) {
     if(!plugin_read(&r))return 14;
     return r.state==2?0:r.state==3 && r.reason?r.reason:16;
 }
-static int plugin_state_differs(void) {
+static int plugin_state_notice(void) {
     struct plugin_report_v1 r;
-    return plugin_read(&r) && (r.active?!r.matches:r.state==2);
+    if(!plugin_read(&r))return 0;
+    if(r.active)return r.matches?0:15;
+    return r.state==2?17:0;
 }

@@ -7,6 +7,8 @@ trap 'rm -rf -- "$tmp"' EXIT
 cp -R "$1/front" "$tmp/"
 cd "$tmp"
 patch --fuzz=0 -s -p1 -d front < "$here/front.patch"
+# Startup status is not authoritative before the hardware context has run.
+awk '/retro_run_p\(\);/{ran=1} /plugin_rc=plugin_start_status\(\)/{if(!ran)exit 1;seen=1} END{if(!seen)exit 1}' front/peel.c
 echo 'unsigned peel_dynamic_status(void) { return 42; }' | cc -x c - -fPIC -shared -o dynamic.so
 echo 'unsigned fixed(void) { return 0; }' | cc -x c - -fPIC -shared -o fixed.so
 cat >check.c <<'C'
