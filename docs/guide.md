@@ -156,7 +156,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 The library and pause menu use five cues for movement, selection, saving, unavailable actions and going back. BananaOS controls the sound preference.
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
-- **Keep the picture in proportion.** Top screen fit only changes how the image fills the panel. Choose Keep aspect, Stretch, Crop sides or Half-way. The two controls on the lower library screen adjust the selected game directly.
+- **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → R → R → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 

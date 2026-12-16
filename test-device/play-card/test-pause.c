@@ -75,6 +75,50 @@ static void test_hud(void) {
 #include "test-flow.h"
 #include "test-tilt.h"
 
+static void test_fit_notice(const char *fonts) {
+    int fds[2];
+    assert(!pipe2(fds,O_NONBLOCK));
+    pad_fd[0]=fds[0]; n_pad=1;
+    setenv("PEEL_MENU_FONTS",fonts,1);
+    const char *langs[]={"en","ko","zh-cn","zh-hant"};
+    for(int l=0;l<4;l++) {
+        setenv("PEEL_MENU_LANGUAGE",langs[l],1);
+        FW=l%2?300:400; FH=FW*480/400;
+        screen_fit_set(FIT_ASPECT);
+        fit_shown=FIT_ASPECT;
+        assert(!fit_notice_pending);
+        tilt_event(fds[1],BTN_MODE,1);
+        for(int i=1;i<=FIT_N;i++) {
+            note.until=0;
+            tilt_event(fds[1],BTN_THUMBL,1);
+            tilt_event(fds[1],BTN_THUMBL,0);
+            assert(fit_notice_pending && fit_mode==i%FIT_N && !(pad&(1u<<14)));
+            notice_fit();
+            assert(fit_notice_pending && !note.until);
+            fit_shown=fit_mode;
+            double start=now();
+            notice_fit();
+            assert(!fit_notice_pending && note.dirty && note.until>=start+1.5 && note.until<=now()+1.7);
+            assert(note.w>0 && note.w<=FW-2*top_cut(fit_mode) && note.h>0);
+        }
+        tilt_event(fds[1],BTN_MODE,0);
+    }
+    screen_fit_next(); screen_fit_next();
+    assert(fit_pick==FIT_CROP);
+    fit_mode=fit_shown=FIT_ASPECT; // Display refused the new rectangles.
+    notice_fit();
+    assert(!fit_notice_pending && note.until>now());
+    int w=note.w;
+    uint32_t pixels[NOTE_W*NOTE_H];
+    memcpy(pixels,note.pixels,sizeof pixels);
+    notice_render(0,0,0,0,card_live_value(1,FIT_ASPECT,notice_language()));
+    assert(w==note.w && !memcmp(pixels,note.pixels,w*note.h*sizeof *pixels));
+    note.until=0; fit_pick=FIT_ASPECT; need_rects=0; meter.invalid=0;
+    FW=400; FH=480; n_pad=0; close(fds[0]); close(fds[1]);
+    unsetenv("PEEL_MENU_FONTS"); unsetenv("PEEL_MENU_LANGUAGE");
+    puts("PASS F + L3 top notice, five fits, four languages, rapid cycling and display fallback");
+}
+
 static int snapshot_keys[4],snapshot_x,snapshot_hat;
 static int test_pad_ioctl(int fd,unsigned long req,void *target) {
     if(req==EVIOCGKEY(KEY_MAX/(8*sizeof(long))*sizeof(long)+sizeof(long))) {
@@ -369,10 +413,11 @@ int main(int argc,char** argv) {
     test_tilt();
     test_panel();
     test_hud();
+    assert(argc==3);
+    test_fit_notice(argv[2]);
     test_quick_save();
     test_session();
     test_timing();
-    assert(argc==3);
     logf_=stderr;
     const char* profile=argv[1];
     for (int i=0;i<GFX_MODS;i++) unsetenv(gl_names[i]);

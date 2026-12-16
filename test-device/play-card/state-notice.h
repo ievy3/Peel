@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// State notices run on the render thread. CPU artwork is prepared only on a state action.
+// Top-screen notices run on the render thread. Prepare artwork only when a notice changes.
 #pragma once
 enum { NOTE_W=480, NOTE_H=56 };
 static struct {
@@ -54,6 +54,17 @@ static void notice_render(int loading,int undo,int busy,int rc,const char *custo
         o[0]=v>>16; o[1]=v>>8; o[2]=v; o[3]=255;
     }
     if(!busy) { note.dirty=1; note.until=now()+(rc?2.6:1.6); }
+}
+
+// Wait for the display commit. A rejected fit can fall back to Keep aspect.
+// Multiple hotkey presses before the next frame only need one label.
+static void notice_fit(void) {
+    pthread_mutex_lock(&mx);
+    int shown=fit_shown, ready=shown==fit_mode;
+    pthread_mutex_unlock(&mx);
+    if (!ready) return;
+    fit_notice_pending=0;
+    notice_render(0,0,0,0,card_live_value(1,shown,notice_language()));
 }
 
 static void notice_prepare(int loading,int undo,int busy,int rc) {
