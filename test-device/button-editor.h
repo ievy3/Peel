@@ -29,7 +29,16 @@ struct ButtonEditor {
     bool open=false,local=false,tilt=false,failed=false,noCopies=false;
     int row=0,cursor=0;
     uint16_t live=0;
-    int sx=0,sy=0;
+    int sx=0,sy=0,rx=0,ry=0,rightMode=2;
+    static bool dualStick(int panelWidth) {
+        static const string board=[] {
+            ifstream f("/etc/banana/board");
+            string id; f>>id; return id;
+        }();
+        if(board=="rgds")return true;
+        if(board=="rgds-plus")return false;
+        return panelWidth==640;
+    }
     Page page=Grid;
     string name;
     button_map base{},draft{};
@@ -48,6 +57,7 @@ struct ButtonEditor {
             draft.target[i]=custom[i]?n:base.target[i];
         }
         tilt=p.index(graphicsRow-1,local)!=0;
+        rightMode=p.index(stickRow,local);
         open=true;
     }
     void assign(int i,int value) {

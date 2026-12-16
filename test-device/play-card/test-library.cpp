@@ -779,6 +779,20 @@ int main() {
             c.key(Key::X);c.changePage(3);c.key(Key::DOWN);assert(c.mapFocus);
             c.key(Key::Y);assert(c.prefs.local);
             c.key(Key::A);auto& edit=c.mapping;assert(edit.open && edit.local);
+            for(int width:{640,1024}){
+                View v(width,width*3/4,peel::KO);
+                auto pixel=[&](int x,int y){return v.panels[0][v.px(y)*width+v.px(x)]&0xffffff;};
+                v.drawButtons(edit,peel::KO);
+                assert(pixel(112,272)==gold && pixel(112,175)==0x393a44);
+                for(int panel:{0,1}){
+                    std::ofstream file("map-"+std::to_string(width)+"-"+std::to_string(panel)+".rgb",std::ios::binary);
+                    file.write((char*)v.panels[panel].data(),width*width*3);
+                }
+                edit.rx=24000;
+                v.drawButtons(edit,peel::KO);
+                assert(pixel(537,282)==(width==640?0x79dfc2u:0x222328u));
+                edit.rx=0;
+            }
             c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
             c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
             c.key(Key::DOWN);

@@ -311,7 +311,7 @@ struct View {
             [](void* p,int s,int x,int y,int size,int w,uint32_t c,const char* text,int a){
                 auto t=static_cast<Target*>(p);
                 if(!s || !t->preview)t->view->textAt(s,text,x,y,size,c,w,a);
-            }},lang);
+            },w},lang);
     }
     void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty,const Catalog *model=nullptr) {
         if (motion.toX>0) motion={};

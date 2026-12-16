@@ -26,13 +26,21 @@ struct StickWizard {
         }
     }
     // Reuse the library's evdev handles. Do not consume or grab input events here.
-    void pollPad(const int *fds,int n) {
+    void pollPad(const int *fds,int n,int* right=nullptr) {
+        if(right)right[0]=right[1]=0;
         for(int i=0;i<n;i++) {
             char name[80]={};
             input_absinfo pair[2]{};
             if(ioctl(fds[i],EVIOCGNAME(sizeof name-1),name)>0 && !strcmp(name,PEEL_STICK_PAD) &&
                !ioctl(fds[i],EVIOCGABS(ABS_X),pair) && !ioctl(fds[i],EVIOCGABS(ABS_Y),pair+1)) {
-                sample(pair);return;
+                sample(pair);
+                if(right)for(int a=0;a<2;a++) {
+                    input_absinfo axis{};
+                    if(ioctl(fds[i],EVIOCGABS(a?ABS_RY:ABS_RX),&axis))continue;
+                    stick_axis range{axis.minimum,axis.maximum,0,0,0};
+                    if(stick_range_ok(range))right[a]=stick_scale(range,axis.value,0);
+                }
+                return;
             }
         }
         connected=measuring=false;

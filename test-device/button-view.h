@@ -26,22 +26,33 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     string scope=local?tr({"This game","이 게임","当前游戏","目前遊戲"}):tr({"All games","전체 게임","全部游戏","全部遊戲"});
     txt(252,18,18,362,fg,local && !name.empty()?name:scope,2);
     box(20,66,600,267,26,panel);
+    const bool dual=dualStick(paint.panel_width);
+    const bool rightActive=dual && (abs(rx)>5500 || abs(ry)>5500);
+    auto stickCap=[&](int x,int y,int dx,int dy,uint32_t c){
+        box(x,y,72,72,36,c);
+        box(x+5,y+5,62,62,31,bg);
+        box(x+19+dx*13/32768,y+19+dy*13/32768,34,34,17,c);
+    };
     auto cap=[&](int i,int x,int y,int w,int h){
-        bool hit=i?i==1?(live&240)!=0:(live&(1<<map_sources[i]))!=0:abs(sx)>5500||abs(sy)>5500;
+        bool hit=i==1?(live&240)!=0:(live&(1<<map_sources[i]))!=0;
         uint32_t c=hit?mint:row==i?accent:chip;
         box(x,y,w,h,h/2,c);
-        if(i==0){
-            box(x+5,y+5,w-10,h-10,(h-10)/2,bg);
-            box(x+19+sx*13/32768,y+19+sy*13/32768,34,34,17,c);
-        }else if(i==1) {
+        if(i==1) {
             box(x+4,y+4,w-8,h-8,32,bg);
             box(x+25,y+6,22,60,4,c);box(x+6,y+25,60,22,4,c);
         }else txt(x,y+(h-23)/2,15,w,c==chip?fg:bg,inputs[i],1);
     };
     cap(8,46,82,72,33);cap(6,125,82,72,33);
     cap(7,443,82,72,33);cap(9,522,82,72,33);
-    cap(0,76,130,72,72);cap(1,76,218,72,72);
-    cap(4,509,137,41,41);cap(2,550,178,41,41);cap(3,509,219,41,41);cap(5,468,178,41,41);
+    // The D-pad sits above the left stick on both handhelds.
+    cap(1,76,139,72,72);
+    stickCap(76,236,sx,sy,abs(sx)>5500 || abs(sy)>5500?mint:row==0?accent:chip);
+    if(dual){
+        cap(4,510,122,36,36);cap(2,548,158,36,36);cap(3,510,194,36,36);cap(5,472,158,36,36);
+        stickCap(492,236,rx,ry,rightActive?mint:chip);
+    }else{
+        cap(4,509,151,41,41);cap(2,550,192,41,41);cap(3,509,233,41,41);cap(5,468,192,41,41);
+    }
     cap(11,217,267,98,33);cap(10,325,267,98,33);
     box(206,119,228,131,16,bg);
     int focus=row;
@@ -49,10 +60,11 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         if(i==0?(abs(sx)>5500||abs(sy)>5500):i==1?(live&240):(live&(1<<map_sources[i]))) {focus=i;break;}
     }
     if(tilt && (live&MAP_R2_BIT))focus=9;
-    txt(215,139,17,210,dim,focus<12?inputs[focus]:title,1);
+    const bool showRight=rightActive && !live && abs(sx)<=5500 && abs(sy)<=5500 && page==Grid;
+    txt(215,139,17,210,dim,showRight?options[stickRow].name.get(lang):focus<12?inputs[focus]:title,1);
     int target=focus<12?draft.target[focus]:0;
     if(page==Choices && focus==row)target=option(cursor);
-    txt(215,178,21,210,accent,focus>=12?actions[focus-12]:tilt && focus==9 && page!=Choices?
+    txt(215,178,21,210,accent,showRight?options[stickRow].choices[rightMode].title.get(lang):focus>=12?actions[focus-12]:tilt && focus==9 && page!=Choices?
         tr({"Tilt","기울이기","倾斜","傾斜"}):labels[target],1);
     box(20,350,600,107,16,panel);
     string info=tr({"Choose an input with A. Green shows held controls.","A로 입력을 고르세요. 누른 버튼은 초록색입니다.","按 A 选择输入，绿色表示正在按下。","按 A 選擇輸入，綠色表示正在按下。"});

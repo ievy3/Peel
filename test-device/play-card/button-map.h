@@ -49,6 +49,7 @@ struct map_painter {
     void *ctx;
     void (*box)(void*,int,int,int,int,int,int,uint32_t);
     void (*text)(void*,int,int,int,int,int,uint32_t,const char*,int);
+    int panel_width;
 };
 #ifdef __cplusplus
 extern "C" {
@@ -56,7 +57,7 @@ extern "C" {
 void map_read_profile(const char*,struct button_map*);
 void map_open_game(void);
 int map_game_event(uint16_t,int,int,struct button_map*);
-void map_game_draw(struct map_painter,int,uint16_t,int,int);
+void map_game_draw(struct map_painter,int,uint16_t,const int16_t axes[4]);
 #ifdef __cplusplus
 }
 #endif

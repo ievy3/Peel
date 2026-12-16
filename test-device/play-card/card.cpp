@@ -310,7 +310,7 @@ extern "C" int map_game_event(uint16_t down,int x,int y,button_map *out) {
         return 3;
     } catch(...){mapper.failed=true;return 0;}
 }
-extern "C" void map_game_draw(map_painter paint,int lang,uint16_t raw,int x,int y) {
-    mapper.live=raw; mapper.sx=x; mapper.sy=y;
+extern "C" void map_game_draw(map_painter paint,int lang,uint16_t raw,const int16_t axes[4]) {
+    mapper.live=raw; mapper.sx=axes[0]; mapper.sy=axes[1]; mapper.rx=axes[2]; mapper.ry=axes[3];
     mapper.draw(paint,static_cast<peel::Language>(lang));
 }
