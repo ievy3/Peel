@@ -121,6 +121,8 @@ void sessionView(const Labels& words,const Catalog& m) {
             s.reason==74?tr({"State could not be restored","상태 불러오기 실패","存档读取失败","存檔讀取失敗"}):
             s.reason==75?tr({"Quick save failed","빠른 저장 실패","快速保存失败","快速儲存失敗"}):
             s.reason==76?tr({"Could not prepare retry","임시 실행 준비 실패","临时启动准备失败","暫時啟動準備失敗"}):
+            s.reason==79?tr({"Cannot read file · Check SD card","파일 읽기 실패 · SD 카드 확인","无法读取文件 · 检查 SD 卡","無法讀取檔案 · 檢查 SD 卡"}):
+            s.reason==80?tr({"File header incomplete","파일 헤더가 불완전합니다","文件头不完整","檔案標頭不完整"}):
             s.reason==78?tr({"3GX checksum failed","3GX 무결성 검사 실패","3GX 校验失败","3GX 驗證失敗"}):
             s.reason==77?tr({"Low memory stop","메모리 부족으로 중지","内存不足","記憶體不足"}):
             tr({"Game stopped unexpectedly","예상치 못한 게임 종료","游戏意外结束","遊戲意外結束"});

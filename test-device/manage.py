@@ -556,7 +556,8 @@ def session_summary(text):
         if action in ("stop", "exit"):
             current["end"] = "stopped" if action == "stop" else "active_at_exit"
     loads = re.findall(r"Load source=(manual|continue|undo) result=(\d{1,2})\b", text)
-    return {"termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
+    probe = re.findall(r"^\[input\] (sd[12] (?:readable|missing|unreadable|short))$", text, re.M)
+    return {"input_header":probe[-1] if probe else None, "termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
             "ff_sessions": sessions[-12:],
             "loads": [{"source": mode, "result": int(rc)} for mode, rc in loads[-12:]]}
 

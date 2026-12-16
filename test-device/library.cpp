@@ -444,7 +444,21 @@ static Launch choose(int argc, char** argv) {
     if (model.back) return {};
     const Item& chosen=model.empty()?probe:items[model.index()];
     if (packageFile(chosen)) throw std::runtime_error("CIA packages cannot be launched");
-    if (!fs::is_regular_file(chosen.file)) throw std::runtime_error("Game no longer available");
+    // Scope this diagnostic to cartridge dumps. A successful read does not
+    // imply that the core accepts the container. Never log the file name.
+    unsetenv("PEEL_INPUT_PROBE");
+    const auto ext=chosen.file.extension().string();
+    if(!strcasecmp(ext.c_str(),".3ds") || !strcasecmp(ext.c_str(),".cci")) {
+        std::error_code ec;
+        string result=chosen.source.rfind("SD 2",0)==0?"sd2":"sd1";
+        if(!fs::is_regular_file(chosen.file,ec))result+=" missing";
+        else {
+            std::ifstream in(chosen.file,std::ios::binary);
+            char header[512];
+            result+=in.read(header,sizeof header)?" readable":in.eof()?" short":" unreadable";
+        }
+        setenv("PEEL_INPUT_PROBE",result.c_str(),1);
+    }else if(!fs::is_regular_file(chosen.file))throw std::runtime_error("Game no longer available");
     if (setenv("PEEL_MAP_TITLE",chosen.title.c_str(),1)!=0 ||
         setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");

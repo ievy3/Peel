@@ -71,6 +71,10 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.save_action("restore-selected",self.title,self.key,0,"../escape","1")
 
+    def test_card_probe_privacy(self):
+        self.assertEqual(m.session_summary("[input] sd2 readable")["input_header"],"sd2 readable")
+        self.assertIsNone(m.session_summary("[input] sd2 readable private.cci")["input_header"])
+
     def test_dsp(self):
         asset = Path("runtime/opendsp.cdc")
         asset.parent.mkdir()

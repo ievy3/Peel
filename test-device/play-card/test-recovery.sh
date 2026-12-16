@@ -74,6 +74,10 @@ check() {
     test -z "$(find run -name 'peel-retry.*' -print -quit)"
 }
 check 0 normal
+PEEL_INPUT_PROBE='sd2 short' check 80 none
+PEEL_INPUT_PROBE='sd2 unreadable' check 79 none
+PEEL_INPUT_PROBE='sd2 readable' check 0 normal
+grep -Fxq '[input] sd2 readable' data/peel/last.log
 PEEL_RETRY=last check 76 none
 printf '%s\n' 'peel_resolution = 1.5' 'peel_fps = detail' > "$PEEL_GAME_SETTINGS.trial"
 PEEL_RETRY=last check 0 last

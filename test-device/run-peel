@@ -5,7 +5,7 @@ set -u
 if [ "$#" -eq 1 ]; then
     case "$1" in *.[cC][iI][aA]) echo "Install packages from the library." >&2; exit 2 ;; esac
 fi
-if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+if [ "$#" -ne 1 ] || { [ ! -f "$1" ] && [ -z "${PEEL_INPUT_PROBE:-}" ]; }; then
     echo "Usage: run-peel <existing game file>" >&2
     exit 2
 fi
@@ -283,6 +283,13 @@ if [ -f "$PEEL_LOG" ]; then
     mv -f "$PEEL_LOG" "$state/last.1.log"
 fi
 
+case "${PEEL_INPUT_PROBE:-}" in
+    "sd1 missing"|"sd2 missing"|"sd1 unreadable"|"sd2 unreadable"|"sd1 short"|"sd2 short")
+        case "$PEEL_INPUT_PROBE" in *short) code=80 ;; *) code=79 ;; esac
+        printf '[input] %s\n[launcher] exit=%s memory_guard=0\n' "$PEEL_INPUT_PROBE" "$code" > "$PEEL_LOG"
+        exit "$code" ;;
+esac
+
 # The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
 # the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
 trim=$(peel_setting peel_menu_trim)
@@ -330,6 +337,9 @@ wait "$game_pid"
 status=$?
 # Append only after the frontend has closed its log. Keep the original exit status.
 if [ -f "$PEEL_LOG" ]; then
+    case "${PEEL_INPUT_PROBE:-}" in
+        "sd1 readable"|"sd2 readable") printf '\n[input] %s\n' "$PEEL_INPUT_PROBE" >> "$PEEL_LOG" || : ;;
+    esac
     printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
 fi
 if [ -n "$record" ]; then
