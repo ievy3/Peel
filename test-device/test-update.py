@@ -69,6 +69,12 @@ class Tests(unittest.TestCase):
         self.assertIsNone(u.resolve(items, False))
         self.assertLess(u.number("v0.2.2"), u.number("v0.2.3"))
 
+    def test_plugin_development_build(self):
+        items = [release("v0.2.3", True), release("v0.2.4", True), release("v0.2.5-dev")]
+        self.assertEqual(u.resolve(items, True)[0], "v0.2.4")
+        self.assertLess(u.number("v0.2.3"), u.number("v0.2.4-dev"))
+        self.assertLess(u.number("v0.2.4-dev"), u.number("v0.2.4"))
+
     def test_font_development_build(self):
         self.assertLess(u.number("v0.2.2"), u.number("v0.2.3-dev"))
         self.assertLess(u.number("v0.2.3-dev"), u.number("v0.2.3"))
