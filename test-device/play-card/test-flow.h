@@ -28,11 +28,11 @@ static void simulate_press(void) {
         event_i++;return;
     }
     if (fit_check) {
-        // Open Pause or Quick, focus Top screen fit, cycle all four choices and resume.
-        static const int seq[]={0,1<<5,1<<5,1<<5,1<<7,1<<7,1<<7,1<<7,1<<3};
-        static const int quick_seq[]={0,1<<11,1<<5,1<<7,1<<7,1<<7,1<<7,1<<3};
+        // Open Pause or Quick, focus Top screen fit, cycle all five choices and resume.
+        static const int seq[]={0,1<<5,1<<5,1<<5,1<<7,1<<7,1<<7,1<<7,1<<7,1<<3};
+        static const int quick_seq[]={0,1<<11,1<<5,1<<7,1<<7,1<<7,1<<7,1<<7,1<<3};
         int start=fit_check==1?4:3;
-        assert(event_i<=start+4);
+        assert(event_i<=start+FIT_N);
         if (event_i>=start) assert(fit_pick==(FIT_STRETCH+event_i-start)%FIT_N);
         if (event_i>=start) {
             int n=fit_check==1?M_N:QUICK_COUNT, sel=fit_check==1?M_FIT:1;
@@ -213,7 +213,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(!quit_req && fit_pick==FIT_STRETCH && !m_px);
     }
     fit_check=0;
-    puts("PASS Stretch to Crop to Half-way to Aspect to Stretch via Pause and Quick on both panels");
+    puts("PASS Stretch to Crop to Half-way to 16:10 to Aspect to Stretch via Pause and Quick on both panels");
     card_profile="./resume-check.conf";
     resolution_check=1;
     event_i=t_down=menu_touch_block=0;

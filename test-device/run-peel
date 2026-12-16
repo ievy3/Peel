@@ -38,7 +38,7 @@ menu_language=en
 # Zest frame generation is not offered until it is finished (it shook the bottom screen and cost speed).
 # A saved peel_framegen line is ignored. Only the environment can turn it on, for tests.
 framegen=${PEEL_TOP_FRAMEGEN:-0}
-# Screen fit: keep the 3DS aspect unless the menu (or the caller) picks another fit (stretch, crop, half).
+# Screen fit: keep the 3DS aspect unless the menu (or the caller) picks another fit (stretch, crop, half, 16:10).
 screen_fit=${PEEL_SCREEN_FIT:-aspect}
 # 8.2 speed features, on unless settings.conf (or the caller) turns them off. No menu row: edit settings.conf by hand,
 # peel_fs_hoist = off / peel_gpu_overlap = off (no line = on). Only the value 1 turns a feature on.
@@ -97,7 +97,7 @@ if [ -r "$settings" ]; then
     }
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
-    case $(peel_setting peel_screen_fit) in aspect|stretch|crop|half) screen_fit=$(peel_setting peel_screen_fit) ;; esac
+    case $(peel_setting peel_screen_fit) in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit) ;; esac
     case $(peel_setting peel_fs_hoist) in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
     case $(peel_setting peel_gpu_overlap) in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
     case $(peel_setting peel_vs_uniforms) in on) vs_uniforms=1 ;; off) vs_uniforms=0 ;; esac
@@ -203,7 +203,7 @@ fi
 PEEL_MENU_LANGUAGE=$menu_language
 case "$framegen" in 1) ;; *) framegen=0 ;; esac
 PEEL_TOP_FRAMEGEN=$framegen
-case "$screen_fit" in stretch|crop|half) ;; *) screen_fit=aspect ;; esac
+case "$screen_fit" in stretch|crop|half|16:10) ;; *) screen_fit=aspect ;; esac
 PEEL_SCREEN_FIT=$screen_fit
 export PEEL_MENU_LANGUAGE PEEL_TOP_FRAMEGEN PEEL_SCREEN_FIT
 case "$fs_hoist" in 1) export PEEL_GL_FS_CONFIG_HOIST=1 ;; esac

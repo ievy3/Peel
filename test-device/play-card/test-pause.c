@@ -33,7 +33,14 @@ static void test_hud(void) {
                     rectangles=0;fps_draw(120,120,60);
                     assert(rectangles>1);
                     int n=frame_margin(cur);
-                    if(fit_mode==FIT_HALF || fit_mode==FIT_ASPECT)
+                    if(fit_mode==FIT_16_10) {
+                        int x,y,w,h;
+                        panel_rect(0,&x,&y,&w,&h);
+                        assert(!x && w==PW && h*16==PW*10 && y*2+h==PH && !top_cut(fit_mode));
+                        panel_rect(1,&x,&y,&w,&h);
+                        assert(!x && !y && w==PW && h==PH);
+                    }
+                    if(fit_mode==FIT_HALF || fit_mode==FIT_ASPECT || fit_mode==FIT_16_10)
                         assert(n>0 && n<=hud_capacity);
                     else assert(!n);
                 }

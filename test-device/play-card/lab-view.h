@@ -156,7 +156,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     } else if (c.page==1) {
         string code=c.ready()?c.get(c.previewA?"A":"B"):current;
         if (pinned) {
-            int fit=code[1]-'0',cut=fit==2?40:fit==3?12:0,h=fit==0?384:fit==3?430:480;
+            int fit=code[1]-'0',cut=fit==2?40:fit==3?12:0,h=fit==0?384:fit==4?400:fit==3?430:480;
             panel(0,cut,0,400-2*cut,0,(480-h)/2,640,h);
         } else textAt(0,tr({"F then Y in game to pin a scene","게임에서 F를 누른 뒤 Y로 장면을 기록하세요",
                             "游戏中按 F 再按 Y 记录画面","遊戲中按 F 再按 Y 記錄畫面"}),28,223,20,paper,584,1);

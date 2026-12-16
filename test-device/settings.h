@@ -37,7 +37,7 @@ inline const array<Setting,30> options{{
     {"peel_screen_fit", {"Top screen fit","상단 화면 맞춤","上屏显示","上螢幕顯示"},
      {"Changes the shape of the top image. F + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 F + L3로 바꿉니다.","仅调整上屏画面。游戏中按 F + L3 切换。","只調整上螢幕畫面。遊戲中按 F + L3 切換。"},
      {{"aspect",{"Keep aspect","비율 유지","保持比例","保持比例"}}, {"stretch",{"Stretch","늘리기","拉伸","拉伸"}},
-      {"crop",{"Crop sides","좌우 자르기","裁切两侧","裁切兩側"}}, {"half",{"Half-way","중간","折中","折衷"}}}, 0},
+      {"crop",{"Crop sides","좌우 자르기","裁切两侧","裁切兩側"}}, {"half",{"Half-way","중간","折中","折衷"}}, Choice("16:10","16:10")}, 0},
     {"peel_upscaling", {"Upscaling","업스케일링","画面放大","畫面放大"},
      {"SGSR enlarges the finished image. Try it with 1× resolution.","렌더링한 화면을 확대합니다. 1배 해상도와 함께 써 보세요.","SGSR 放大渲染后的画面。可搭配 1 倍分辨率。","SGSR 放大算繪後的畫面。可搭配 1 倍解析度。"},
      {off,Choice("sgsr1","SGSR 1"),Choice("sgsr1_edge","SGSR 1 Edge")}, 0},

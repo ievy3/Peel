@@ -52,8 +52,10 @@ diff -ruN original/peel.c edit/peel.c
  static unsigned depth_rb;
  static struct framegen *top_fg;
 @@ -124,6 +143,7 @@
- enum { FIT_ASPECT, FIT_STRETCH, FIT_CROP, FIT_HALF, FIT_N };
- static const char *const fit_name[FIT_N] = {"aspect", "stretch", "crop", "half"};
+-enum { FIT_ASPECT, FIT_STRETCH, FIT_CROP, FIT_HALF, FIT_N };
+-static const char *const fit_name[FIT_N] = {"aspect", "stretch", "crop", "half"};
++enum { FIT_ASPECT, FIT_STRETCH, FIT_CROP, FIT_HALF, FIT_16_10, FIT_N };
++static const char *const fit_name[FIT_N] = {"aspect", "stretch", "crop", "half", "16:10"};
  static int fit_mode, fit_shown, fit_pick;
 +static int hud_capacity, hud_shown, hud_refused;
  static double period = 1.0 / 60, flip_ts;       // 주사 주기, 마지막 플립 시각
@@ -104,6 +106,14 @@ diff -ruN original/peel.c edit/peel.c
      glFinish();
      if (want_top_fg) {
          top_fg = framegen_create(w, h, (int)(240 * (w / 400.0)));
+@@ -321,6 +366,6 @@
+ static void panel_rect(int s, int *x, int *y, int *w, int *h) {
+     if (s == 0 && fit_mode != FIT_ASPECT) {
+-        *x = 0; *w = PW; *h = fit_mode == FIT_HALF ? (PW * 690 / 1024) & ~1 : PH;
++        *x = 0; *w = PW; *h = fit_mode == FIT_16_10 ? (PW * 10 / 16) & ~1 : fit_mode == FIT_HALF ? (PW * 690 / 1024) & ~1 : PH;
+         if (*h > PH) *h = PH;
+         *y = (PH - *h) / 2;
+         return;
 @@ -335,8 +380,9 @@
  static void screen_fit_set(int fit) {
      if (fit < 0 || fit >= FIT_N) return;

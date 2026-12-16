@@ -33,10 +33,10 @@ void graphicDiagram(int row,int mode) {
     if(row==1) {
         // 5:3 content on a 4:3 top screen. Side posts disappear as more is cropped.
         frame(425,103,148,112,dim);
-        int bar=mode==0?10:mode==3?5:0;
+        int bar=mode==0?10:mode==4?8:mode==3?5:0;
         box(0,430,108+bar,138,102-2*bar,3,0x493322);
         int size=mode==2?60:mode==3?54:48;
-        int height=mode==1?60:size;
+        int height=mode==1?60:mode==4?50:size;
         // One shape keeps its proportions in crop modes and stretches in stretch mode.
         box(0,499-size/2,159-height/2,size,height,7,gold);
         box(0,503-size/2,163-height/2,size-8,height-8,4,0x493322);
