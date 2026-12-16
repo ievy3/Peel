@@ -283,10 +283,17 @@ if [ -f "$PEEL_LOG" ]; then
     mv -f "$PEEL_LOG" "$state/last.1.log"
 fi
 
+input_size() {
+    [ -n "${PEEL_INPUT_PROBE:-}" ] || return 0
+    bytes=$(stat -c %s "$1" 2>/dev/null) || return 0
+    case "$bytes" in ''|*[!0-9]*) return 0 ;; esac
+    printf '[input-size] %s\n' "$bytes" >> "$PEEL_LOG" || :
+}
 case "${PEEL_INPUT_PROBE:-}" in
     "sd1 missing"|"sd2 missing"|"sd1 unreadable"|"sd2 unreadable"|"sd1 short"|"sd2 short")
         case "$PEEL_INPUT_PROBE" in *short) code=80 ;; *) code=79 ;; esac
         printf '[input] %s\n[launcher] exit=%s memory_guard=0\n' "$PEEL_INPUT_PROBE" "$code" > "$PEEL_LOG"
+        input_size "$1"
         exit "$code" ;;
 esac
 
@@ -340,6 +347,7 @@ if [ -f "$PEEL_LOG" ]; then
     case "${PEEL_INPUT_PROBE:-}" in
         "sd1 readable"|"sd2 readable") printf '\n[input] %s\n' "$PEEL_INPUT_PROBE" >> "$PEEL_LOG" || : ;;
     esac
+    input_size "$1"
     printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
 fi
 if [ -n "$record" ]; then

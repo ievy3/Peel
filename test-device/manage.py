@@ -503,6 +503,14 @@ def issue_link(version, report):
     exit_state = runtime.get("termination",exit_state)
     peak = runtime.get("rss_mb")
     facts = [f"Peel {version}", f"{board} / BananaOS {os_version}", f"Last run: {exit_state}"]
+    # Keep the actual exit code visible even when the frontend also logged FATAL.
+    detail = runtime.get("core_exit", {})
+    category, status = detail.get("category"), detail.get("status")
+    if category in (2, 4, 5, 6) and type(status) is int:
+        facts.append(f"Core category={int(category)} status={status}")
+        diag = detail.get("load_diag")
+        if category == 2 and type(diag) is int and 0 < diag <= 0xffffffff:
+            facts.append(f"Load check 0x{diag:x}")
     if peak is not None:
         facts.append(f"Peak RSS: {peak} MB")
     if runtime.get("states"):
@@ -556,6 +564,7 @@ def session_summary(text):
         checks=re.findall(r"^\[load-check\] stage=([1-8]) plain=([01]) errno=(\d{1,3})$",text,re.M)
         if checks:
             stage,plain,err=map(int,checks[-1])
+            detail["load_diag"]=stage | (plain<<8) | (err<<16)
             detail["load_stage"]=("none","open","short","unknown_format","partition","crypto_flag",
                                   "header_ok","compressed","read")[stage]
             if stage==5:
@@ -582,7 +591,9 @@ def session_summary(text):
             current["end"] = "stopped" if action == "stop" else "active_at_exit"
     loads = re.findall(r"Load source=(manual|continue|undo) result=(\d{1,2})\b", text)
     probe = re.findall(r"^\[input\] (sd[12] (?:readable|missing|unreadable|short))$", text, re.M)
-    return {"input_header":probe[-1] if probe else None, "termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
+    sizes = re.findall(r"^\[input-size\] (\d{1,16})$", text, re.M)
+    return {"input_header":probe[-1] if probe else None, "input_bytes":int(sizes[-1]) if sizes and probe else None,
+            "termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
             "ff_sessions": sessions[-12:],
             "loads": [{"source": mode, "result": int(rc)} for mode, rc in loads[-12:]]}
 

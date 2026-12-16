@@ -89,6 +89,8 @@ class LibraryTests(unittest.TestCase):
     def test_card_probe_privacy(self):
         self.assertEqual(m.session_summary("[input] sd2 readable")["input_header"],"sd2 readable")
         self.assertIsNone(m.session_summary("[input] sd2 readable private.cci")["input_header"])
+        self.assertEqual(m.session_summary("[input] sd1 readable\n[input-size] 3600000000")["input_bytes"],3600000000)
+        self.assertIsNone(m.session_summary("[input] sd2 readable\n[input-size] 1 name")["input_bytes"])
 
     def test_dsp(self):
         asset = Path("runtime/opendsp.cdc")
@@ -184,9 +186,24 @@ class LibraryTests(unittest.TestCase):
             result=m.session_summary("[peel] FATAL: load\n"+log)
             detail=result["core_exit"]
             self.assertEqual(detail.get("load_stage"),name)
+            if name: self.assertEqual(detail["load_diag"],code)
             self.assertEqual(result["termination"],"load_failed" if name else "frontend_fatal")
             if name=="crypto_flag": self.assertEqual(detail["plain_content_hint"],bool(code&256))
             if name=="read": self.assertEqual(detail["errno"],5)
+
+    def test_issue_load_code(self):
+        from urllib.parse import unquote_plus
+        log = ("[peel] FATAL: /private/secret.3ds\n"
+               "[core-exit] phase=2 category=2 status=5 events=1\n")
+        for extra in ("", "[load-check] stage=5 plain=1 errno=0\n"):
+            info = m.capture_metrics(log + extra + "[input-size] 123456789\n")
+            link = m.issue_link("0.2.4-dev", {"runtime":info})
+            self.assertIn("Core category=2 status=5", unquote_plus(link))
+            self.assertEqual("Load check 0x105" in unquote_plus(link), bool(extra))
+            self.assertNotIn("private", link)
+            self.assertNotIn("secret", link)
+            self.assertNotIn("123456789", link)
+            self.assertLessEqual(int(m.qr_bits(link).split()[0]), 110)
 
     def test_speed_samples(self):
         r=m.capture_metrics("FF sample cap=2 frames=123 dupes=10 audio=5000 /private/game.3ds")
