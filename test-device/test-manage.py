@@ -30,6 +30,47 @@ class LibraryTests(unittest.TestCase):
     def action(self, op, slot=0):
         m.save_action(op,self.title,self.key,slot)
 
+    def test_vault_history_and_copy(self):
+        live, vault, _ = m.save_target(self.title, self.key, 0)
+        data = live/"00000001"/"chapter"
+        data.parent.mkdir(parents=True)
+        data.write_bytes(b"first")
+        self.action("auto-save")
+        self.assertFalse(vault.exists())
+        self.action("backup")
+        manual = (vault/"latest").read_text()
+        self.action("auto-toggle")
+        for n in range(5):
+            data.write_text(str(n))
+            self.action("auto-save")
+        self.action("auto-save")
+        self.assertEqual(len(m.archives(vault)), 4)
+        self.assertTrue((vault/manual).exists())
+        self.action("auto-toggle")
+        data.write_bytes(b"last")
+        self.action("auto-save")
+        self.assertEqual(len(m.archives(vault)), 4)
+        def transfer(stamp,card):
+            m.save_action("copy-backup", self.title, self.key, 0, stamp, card)
+        m.SD2_INDEX = m.ROOT/"card-path"
+        with self.assertRaises(OSError):
+            transfer(manual,"1")
+        second=m.ROOT/"second"
+        second.mkdir()
+        m.SD2_INDEX.write_text(str(second))
+        transfer(manual,"1")
+        remote=m.archives(vault,True)[0]
+        transfer(remote.name,"2")
+        self.assertEqual(data.read_bytes(),b"last")
+        self.assertEqual(len(m.archives(vault)),5)
+        (remote/"owner").write_text("other")
+        with self.assertRaises(ValueError):transfer(remote.name,"2")
+        m.save_action("restore-selected",self.title,self.key,0,manual,"1")
+        self.assertEqual(data.read_bytes(),b"first")
+        self.assertTrue(any(p.read_bytes()==b"last" for p in vault.rglob("chapter")))
+        with self.assertRaises(ValueError):
+            m.save_action("restore-selected",self.title,self.key,0,"../escape","1")
+
     def test_dsp(self):
         asset = Path("runtime/opendsp.cdc")
         asset.parent.mkdir()

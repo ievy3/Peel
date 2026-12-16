@@ -22,7 +22,15 @@ struct LibraryTools {
     string id, key, region, reply, job, notice, reason, backup, kind, version, gate, exported;
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
-    bool present=false;
+    bool present=false, sd2=false, autoSave=false;
+    int archiveCount=0, archiveIndex=0;
+    uint64_t archiveBytes=0;
+    string stamp, archiveKind;
+    void history(int index=0) {
+        page=5; armed=false; archiveIndex=index; archiveCount=0;
+        stamp.clear(); archiveKind.clear(); archiveBytes=0;
+        run("history");
+    }
     struct Content {
         string tid,kind,version,token,name;
         uint64_t bytes=0;
@@ -117,7 +125,7 @@ struct LibraryTools {
         }
     }
     bool busy() const {return fd>=0;}
-    int count() const {return cheatList()?cheatRows():page==1?4:page==2?4:package?1:canCheat()?3:2;}
+    int count() const {return cheatList()?cheatRows():(page==1 || page==5 || page==2)?4:package?1:canCheat()?3:2;}
     bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
     bool stateSave() const {return !package && key.size()==16;}
     static string regions(uint32_t mask) {
@@ -134,6 +142,10 @@ struct LibraryTools {
         if (pipe2(p,O_CLOEXEC)<0) {notice="error";return;}
         vector<string> args={"/usr/bin/python3","-IB","./manage.py",op,id,key,
                               std::to_string(slot),file.string(),id+"-"+version+"-"+std::to_string(needed)};
+        if(page==5) {
+            args[7]=sd2?"2":"1";
+            args[8]=op=="history"?std::to_string(archiveIndex):stamp;
+        }
         if(page==4) {
             args[6]=std::to_string(offset);
             if(op=="uninstall") {
@@ -193,6 +205,12 @@ struct LibraryTools {
         }
         if(cmd=="cia" && in>>id>>version>>kind>>needed>>freeBytes>>gate>>base>>update>>dlc) return;
         if(cmd=="titles" && in>>base>>update>>dlc) return;
+        if(cmd=="history" && page==5) {
+            if(!(in>>archiveCount>>archiveIndex>>stamp>>archiveBytes>>archiveKind>>autoSave)) {
+                archiveCount=0;notice="error";
+            }
+            return;
+        }
         if(cmd=="save" && in>>present>>backup) return;
         if(cmd=="exported" && in>>exported) {
             notice="exported";
@@ -209,6 +227,10 @@ struct LibraryTools {
         if(cmd=="installed") {restart=true;return;}
         if(cmd=="ok") {
             refresh=true;
+            if(page==5) {
+                if(job=="copy-backup" && sd2)sd2=false;
+                history();notice="ok";return;
+            }
             run("status"); notice="ok";return;
         }
         notice="error";
@@ -277,6 +299,24 @@ struct LibraryTools {
             if(entry.press(k))run("cheat-add");
             if(!entry.open && notice=="error") {offset=row=0;run("cheats");}
             else if(!entry.review && notice=="error")notice.clear();
+            return;
+        }
+        if(page==1 && k==Key::X && !armed) {
+            sd2=false;row=0;autoSave=false;history();return;
+        }
+        if(page==5) {
+            if(k==Key::B || k==Key::MENU) {
+                if(armed)armed=false;else selectPage(1);
+            } else if(k==Key::UP || k==Key::DOWN) {
+                armed=false;notice.clear();row=(row+count()+(k==Key::DOWN?1:-1))%count();
+            } else if(!armed && k==Key::X) {
+                sd2=!sd2;row=0;history();
+            } else if(!row && archiveCount && (k==Key::LEFT || k==Key::RIGHT || k==Key::A || k==Key::L || k==Key::R)) {
+                history(archiveIndex+((k==Key::L || k==Key::LEFT)?-1:1));
+            } else if(k==Key::A && row && (row==3?(!slot && !sd2 && notice!="error"):(archiveCount && (row==2 || !sd2)))) {
+                if(!armed){armed=true;notice.clear();}
+                else {armed=false;run(row==1?"restore-selected":row==2?"copy-backup":"auto-toggle");}
+            }
             return;
         }
         if(page==4){contentPress(k);return;}
@@ -358,13 +398,14 @@ struct LibraryTools {
                 return;
             }
             if(x<203) press(Key::B,p);
+            if((page==1 || page==5) && x>=209 && x<369)press(Key::X,p);
             if(x>=375) press(Key::A,p);
         } else if(y>=88 && y<88+count()*62 && (y-88)%62<54) {
             int target=(y-88)/62;
             if(cheatList() && notice=="error") return;
             if(target!=row) {armed=false;notice.clear();}
             row=target;
-            press(page==1 && !row && x<320?Key::LEFT:Key::A,p);
+            press((page==1 || page==5) && !row && x<320?Key::LEFT:Key::A,p);
         }
     }
 };

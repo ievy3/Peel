@@ -119,7 +119,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         return;
     }
     string head=t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
-                t.page==1?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
+                (t.page==1 || t.page==5)?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
                 t.package?tr({"CIA installer","CIA 설치","CIA 安装","CIA 安裝"}):
                 tr({"Game details","게임 정보","游戏信息","遊戲資訊"});
     textAt(0,head,27,18,17,gold,585);
@@ -206,6 +206,26 @@ void toolsView(const Labels& words,const Catalog& m) {
             t.row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
             tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
         if(!t.row) sub="/data/peel/diagnostics/"+t.exported;
+    } else if(t.page==5) {
+        auto label=tr({"Backups","백업 목록","备份列表","備份清單"});
+        textAt(1,label+" · "+(t.sd2?"SD2":"SD1"),100,25,20,gold,440,1);
+        bool have=t.archiveCount>0;
+        string stamp=have?t.stamp.substr(0,8)+" "+t.stamp.substr(9,2)+":"+t.stamp.substr(11,2)+":"+t.stamp.substr(13,2):"—";
+        info(0,"Title ID",t.id.empty()?"—":t.id);
+        info(1,t.slot?tr({"Slot","슬롯","栏位","欄位"})+" "+std::to_string(t.slot):tr({"In-game save","게임 내 저장","游戏存档","遊戲存檔"}),stamp);
+        info(2,tr({"Size","용량","大小","大小"}),have?size(t.archiveBytes):"—");
+        info(3,label,have?std::to_string(t.archiveIndex+1)+" / "+std::to_string(t.archiveCount)+(t.archiveKind=="auto"?"  · AUTO":""):"—");
+        textAt(0,tr({"SD saves only · No NAND or extdata","SD 세이브만 지원 · NAND와 추가 데이터 제외","仅 SD 存档，不含 NAND 和额外数据","僅 SD 存檔，不含 NAND 和額外資料"}),22,380,17,muted,596,1);
+        option(0,MARK_BACKUP,tr({"Choose backup","백업 선택","选择备份","選擇備份"}),have?"< "+stamp+" >":"—");
+        option(1,MARK_LOAD,tr({"Restore selected","선택한 백업 복원","恢复所选备份","還原所選備份"}),t.sd2?"—":"SD1");
+        option(2,MARK_BACKUP,t.sd2?tr({"Import a copy","사본 가져오기","导入副本","匯入副本"}):tr({"Export a copy","사본 내보내기","导出副本","匯出副本"}),t.sd2?"SD2 → SD1":"SD1 → SD2");
+        option(3,MARK_SAVE,tr({"Auto backup on quit","종료 시 자동 백업","退出时自动备份","退出時自動備份"}),t.slot || t.sd2?"—":(t.autoSave?peel::on:peel::off).title.get(words.lang));
+        allow=t.row==3?(!t.slot && !t.sd2 && t.notice!="error"):(have && (t.row!=1 || !t.sd2));
+        hint=t.row==3?tr({"In-game saves only · Keep 3 automatic copies","일반 세이브 전용 · 자동 백업만 3개 유지","仅游戏存档 · 保留 3 个自动备份","僅遊戲存檔 · 保留 3 個自動備份"}):
+             !have?tr({"No backups here","백업이 없습니다","暂无备份","暫無備份"}):
+             t.sd2?tr({"Import to SD1 before restoring.","SD1으로 가져온 뒤 복원하세요.","恢复前请先导入 SD1。","還原前請先匯入 SD1。"}):
+             tr({"The current save is backed up before restoring.","복원 전 현재 데이터를 별도 보관합니다.","恢复前会备份当前存档。","還原前會備份目前存檔。"});
+        sub=t.sd2?"SD2 / roms / peel-backups":"SD1 / peel / vault";
     } else if(t.page==1) {
         auto regular=tr({"In-game save","게임 내 저장","游戏存档","遊戲存檔"});
         auto slot=tr({"Slot ","슬롯 ","栏位 ","欄位 "});
@@ -270,7 +290,8 @@ void toolsView(const Labels& words,const Catalog& m) {
     if(t.busy()) {hint=tr({"Working…","처리 중…","处理中…","處理中…"}); if(t.percent>=0) hint+=" "+std::to_string(t.percent)+"%";}
     else if(t.notice=="error") {
         color=0xff8270;
-        hint=t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
+        hint=t.page==5?tr({"Check the backup and SD card.","백업과 SD 카드를 확인하세요.","请检查备份和 SD 卡。","請檢查備份和 SD 卡。"}):
+             t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
              t.reason=="encrypted"?tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"}):
              t.reason=="invalid"||t.reason=="unsupported"?tr({"Invalid or unsupported data","손상되었거나 지원하지 않는 데이터","数据无效或不支持","資料無效或不支援"}):
              tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
@@ -287,6 +308,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     textAt(1,sub,22,374,15,muted,596,1);
     if(!t.busy()) {
         cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+        if(!t.armed && (t.page==1 || t.page==5))cardButton(209,416,160,56,"X",t.page==5?(t.sd2?"SD1":"SD2"):tr({"History","백업 목록","历史","歷史"}));
         if(allow) cardButton(375,416,243,56,"A",t.armed?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
     }
 }

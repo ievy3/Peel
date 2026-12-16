@@ -1018,6 +1018,12 @@ for i in range(5):
         assert(!fs::exists(stateFile) && x.tools.notice=="ok");
         x.key(Key::UP);x.key(Key::A);x.key(Key::A);wait();
         assert(fs::exists(stateFile) && x.tools.present);
+        x.key(Key::X);wait();
+        assert(x.tools.page==5 && x.tools.archiveCount==1 && x.tools.archiveBytes==4);
+        x.key(Key::RIGHT);wait();assert(x.tools.archiveIndex==0);
+        x.key(Key::DOWN);x.key(Key::A);assert(x.tools.armed);
+        x.key(Key::B);assert(!x.tools.armed);
+        x.key(Key::B);wait();assert(x.tools.page==1);
         x.tap(570,35);assert(x.tools.page==2);
         x.key(Key::A);wait();assert(x.tools.notice=="exported" && x.tools.qr.size()>=441);
         for(int w:{640,1024}) {

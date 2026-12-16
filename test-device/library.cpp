@@ -462,6 +462,9 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_RESUME_SLOT");
     if (model.resume>=0 && setenv("PEEL_RESUME_SLOT",std::to_string(model.resume+1).c_str(),1))
         throw std::runtime_error("Cannot select save slot");
+    unsetenv("PEEL_BACKUP_TITLE");
+    if(model.prefs.shared.titleId.size()==16)
+        setenv("PEEL_BACKUP_TITLE",model.prefs.shared.titleId.c_str(),1);
     model.markLaunch();
     return {chosen.file,std::to_string(model.tab),model.empty()?"":model.keys[model.index()],model.query};
 }

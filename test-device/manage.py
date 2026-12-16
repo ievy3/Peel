@@ -274,7 +274,66 @@ def save_target(tid, key, slot):
     return checked(base/(key+".ps1")), ROOT/"vault"/key/str(slot), False
 
 
-def save_action(action, tid, key, slot):
+SD2_INDEX = Path("/run/banana/sd2/roms")
+ARCHIVE = re.compile(r"\d{8}-\d{6}-[a-z0-9_]+")
+
+
+def card_vault(vault):
+    # Use BananaOS's mounted ROM root, never create a substitute mount.
+    path = Path(SD2_INDEX.read_text().strip())
+    require(path.is_absolute() and path.is_dir() and path.resolve() != ROOT.parent/"roms", "missing")
+    return checked(path.resolve()/"peel-backups"/vault.relative_to(ROOT/"vault"))
+
+
+def archives(vault, external=False):
+    base = card_vault(vault) if external else vault
+    items = []
+    for sub in ([""] if external else ["", "auto"]):
+        folder = checked(base/sub)
+        if not folder.is_dir():
+            continue
+        for f in folder.iterdir():
+            if (ARCHIVE.fullmatch(f.name) and not f.is_symlink() and f.is_dir()
+                    and (f/"sha256.json").is_file() and (f/"files").is_dir()):
+                items.append(f)
+    return sorted(items, key=lambda p: (p.name[:15], p.stat().st_mtime_ns, p.name), reverse=True)
+
+
+def verified_archive(folder, vault, live, regular, external=False):
+    checked(folder)
+    data = checked(folder/"files")
+    require(data.is_dir())
+    if external:
+        require(checked(folder/"owner").read_text() == vault.relative_to(ROOT/"vault").as_posix())
+    manifest = checked(folder/"sha256.json")
+    require(manifest.stat().st_size < 8*1024*1024)
+    checks = json.loads(manifest.read_text())
+    require(digest(data) == checks, "hash")
+    if regular:
+        require((data/"00000001").is_dir())
+    else:
+        require(live.name in checks and set(checks) <= {live.name, live.name+".thumb"})
+    return checks
+
+
+def transfer(folder, dest, vault, live, regular, importing):
+    hashes = verified_archive(folder, vault, live, regular, importing)
+    dest.mkdir(parents=True, exist_ok=True)
+    require(shutil.disk_usage(dest).free > sum((folder/"files"/n).stat().st_size for n in hashes), "space")
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        staged = Path(tmp)/"copy"
+        shutil.copytree(folder/"files", staged/"files", symlinks=True)
+        (staged/"sha256.json").write_text(json.dumps(hashes))
+        (staged/"owner").write_text(vault.relative_to(ROOT/"vault").as_posix())
+        for f in ("sha256.json", "owner"):
+            flush(staged/f)
+        require(digest(staged/"files", sync=True) == hashes, "hash")
+        target = checked(dest/(folder.name[:16]+os.urandom(6).hex()))
+        require(not target.exists())
+        staged.rename(target)
+
+
+def save_action(action, tid, key, slot, selection="", source=""):
     live, vault, regular = save_target(tid.lower(), key, slot)
     checked(vault)
     pointer = checked(vault/"latest")
@@ -284,11 +343,49 @@ def save_action(action, tid, key, slot):
         stamp = pointer.read_text().strip() if pointer.is_file() else ""
         emit("save", int(active), stamp[:15] if re.fullmatch(r"\d{8}-\d{6}-[a-z0-9_]+", stamp) else "-")
         return
-    require(action in ("backup", "restore", "remove"))
+    auto = checked(vault/"auto")
+    flag = checked(vault/"auto.enabled")
+    if action == "auto-toggle":
+        require(regular)
+        vault.mkdir(exist_ok=True, parents=True)
+        if flag.is_file():
+            flag.unlink()
+        else:
+            flag.touch(exist_ok=False)
+        emit("ok")
+        return
+    if action == "auto-save" and not (regular and active and flag.is_file()):
+        return
+    chosen = None
+    if action in ("history", "copy-backup", "restore-selected"):
+        require(source in ("1", "2"))
+        external = source == "2"
+        items = archives(vault, external)
+        if action == "history":
+            index = int(selection) % len(items) if items else 0
+            stamp, size, kind = "-", 0, "-"
+            if items:
+                f = items[index]
+                stamp = f.name
+                kind = "auto" if f.parent == auto else "manual"
+                size = sum(p.stat().st_size for p in checked(f/"files").rglob("*")
+                           if not p.is_symlink() and p.is_file())
+            emit("history", len(items), index, stamp, size, kind, int(regular and flag.is_file()))
+            return
+        matches = [f for f in items if f.name == selection]
+        require(len(matches) == 1, "changed")
+        chosen = matches[0]
+        if action == "copy-backup":
+            transfer(chosen, vault if external else card_vault(vault), vault, live, regular, external)
+            emit("ok")
+            return
+        require(not external)
+        action = "restore"
+    require(action in ("backup", "restore", "remove", "auto-save"))
     vault.mkdir(exist_ok=True, parents=True)
-    def snapshot():
+    def snapshot(target=vault):
         require(active, "empty")
-        folder = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=vault))
+        folder = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=target))
         try:
             data = folder/"files"
             if regular:
@@ -311,6 +408,20 @@ def save_action(action, tid, key, slot):
         except Exception:
             shutil.rmtree(folder, ignore_errors=True)
             raise
+    if action == "auto-save":
+        auto.mkdir(exist_ok=True)
+        previous = [f for f in archives(vault) if f.parent == auto]
+        if previous:
+            try:
+                if verified_archive(previous[0], vault, live, regular) == digest(live):
+                    return
+            except (OSError, ValueError):
+                pass
+        current = snapshot(auto)
+        verified_archive(current, vault, live, regular)
+        for old in previous[2:]:
+            shutil.rmtree(checked(old))
+        return
     if action in ("backup", "remove"):
         folder = snapshot()
         temp = checked(vault/"latest.tmp")
@@ -327,13 +438,13 @@ def save_action(action, tid, key, slot):
                 thumb.unlink(missing_ok=True)
         emit("ok")
         return
-    require(pointer.is_file(), "empty")
-    stamp = pointer.read_text().strip()
-    require(re.fullmatch(r"\d{8}-\d{6}-[a-z0-9_]+", stamp))
-    folder = checked(vault/stamp)
-    data = checked(folder/"files")
-    checks = json.loads(checked(folder/"sha256.json").read_text())
-    require(digest(data) == checks)
+    if chosen is None:
+        require(pointer.is_file(), "empty")
+        stamp = pointer.read_text().strip()
+        require(ARCHIVE.fullmatch(stamp))
+        chosen = vault/stamp
+    checks = verified_archive(chosen, vault, live, regular)
+    data = chosen/"files"
     if active:
         snapshot()  # Preserve the pre-restore version without changing the selected backup.
     live.parent.mkdir(parents=True, exist_ok=True)
@@ -668,7 +779,7 @@ def main(args):
         require(re.fullmatch(r"00040000[0-9a-f]{8}",title.lower()))
         emit("titles", *installed(title.lower()))
     else:
-        save_action(op, title, key, int(slot))
+        save_action(op, title, key, int(slot), expected, path)
 
 
 if __name__ == "__main__":

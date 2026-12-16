@@ -73,6 +73,13 @@ SAFE
 status=0
 launch "$1" || status=$?
 cleanup
+if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}" ] && [ -f ./manage.py ]; then
+    title=$(printf '%s' "$PEEL_BACKUP_TITLE" | tr 'A-F' 'a-f')
+    if [ -f "/data/peel/vault/$title/auto.enabled" ] && grep -q 'clean exit$' /data/peel/last.log; then
+        python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
+    fi
+fi
+unset PEEL_BACKUP_TITLE
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
 unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
 unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
