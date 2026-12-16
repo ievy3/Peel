@@ -204,7 +204,8 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             {"Main CPU thread is busy","CPU 주 스레드 부하가 높아요","CPU 主线程繁忙","CPU 主執行緒繁忙"},
             {"Stable speed · Try more detail","속도 안정 · 한 단계 높은 해상도 시험 가능","速度稳定，可试用更高倍率","速度穩定，可試用更高倍率"},
             {"Keep your current settings","현재 설정 유지를 권장해요","建议保持当前设置","建議保持目前設定"},
-            {"No clear bottleneck detected","병목을 특정하기 어려워요","瓶颈不明确","瓶頸不明確"}};
+            {"No clear bottleneck detected","병목을 특정하기 어려워요","瓶颈不明确","瓶頸不明確"},
+            {"Advice paused after repeated failures","반복된 실행 오류로 추천 보류","多次异常，暂停建议","多次異常，暫停建議"}};
         bool better=plan.result==IMPROVED,done=plan.result!=UNTRIED;
         bool applied=adviceUndoRow(m.prefs)>=0 && c.get("try.code")==guideCode(m.prefs);
         line(78,applied?tr({"Change saved for this game","이 게임에 추천 설정을 저장했어요","设置已保存","設定已儲存"}):
@@ -216,6 +217,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         line(120,applied?tr({"Use Undo to restore only this setting.","적용 취소로 이 항목만 원래대로 복원할 수 있어요.","撤销可单独还原此项。","復原可單獨還原此項。"}):
             better?tr({"Save only if the scene matched and graphics looked right.","같은 구간에서 화면이 정상일 때만 저장하세요.","仅在场景相同且画面正常时保存。","僅在場景相同且畫面正常時儲存。"}):
             plan.available()?tr({"Play the same route for a similar duration, then Quit.","같은 구간을 비슷한 시간 동안 플레이하고 종료하세요.","请在相同路线游玩相近时长后退出。","請在相同路線遊玩相近時長後退出。"}):
+            plan.why==UNSTABLE?tr({"Play once and quit normally to resume.","한 번 정상적으로 플레이하고 종료하면 재개합니다.","正常游玩并退出一次即可恢复。","正常遊玩並退出一次即可恢復。"}):
             plan.why==SHADERS?tr({"Repeat this route with the cache warmed up.","캐시가 쌓인 뒤 같은 구간을 다시 플레이하세요.","缓存预热后再试相同路线。","快取預熱後再試相同路線。"}):
             plan.why==THREAD?tr({"Lower resolution may not improve CPU time.","해상도를 낮춰도 CPU 부하는 비슷할 수 있어요.","降低倍率可能无法改善 CPU 瓶颈。","降低倍率可能無法改善 CPU 瓶頸。"}):
             tr({"Use normal speed, no state load, then quit from F.","일반 속도로 상태 불러오기 없이 플레이 후 F로 종료하세요.","正常速度游玩，不读即时存档，按 F 退出。","正常速度遊玩，不讀即時存檔，按 F 退出。"}));

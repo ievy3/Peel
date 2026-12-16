@@ -257,13 +257,15 @@ static Launch choose(int argc, char** argv) {
         auto& s=model.session;
         auto& p=model.prefs;
         p.prepare(items[model.index()].file);
+        if(getenv("PEEL_KEEP_GOOD"))peel::lab::countExit(p,true);
+        else if(getenv("PEEL_TRACK_FAILURE"))peel::lab::countExit(p,false);
         if(getenv("PEEL_TRIAL_OK") && s.compare(p,words.lang)) {
             s.review=s.successfulTrial=true;
             s.show(SessionTools::Overrides);
         } else if(getenv("PEEL_KEEP_GOOD"))SessionTools::remember(p);
         else if(getenv("PEEL_FAILURE"))s.compare(p,words.lang);
     }catch(...){model.session.previous=false;}
-    unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
+    unsetenv("PEEL_TRACK_FAILURE");unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
     if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
         model.session.show(SessionTools::Recovery,model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);

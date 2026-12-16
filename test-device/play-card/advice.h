@@ -5,7 +5,7 @@
 namespace peel::lab {
 // Ordinary sessions supply a hypothesis. Only a one-launch trial can offer Save.
 // Preserve the separate 3 x 180 s manual comparison and its six-field file format.
-enum Signal { COLLECT, EXCLUDED, SHADERS, RENDER, THREAD, HEADROOM, STEADY, UNCLEAR };
+enum Signal { COLLECT, EXCLUDED, SHADERS, RENDER, THREAD, HEADROOM, STEADY, UNCLEAR, UNSTABLE };
 enum Result { UNTRIED, INVALID_TRIAL, NO_GAIN, IMPROVED };
 struct Advice {
     Signal why=COLLECT;
@@ -39,6 +39,7 @@ inline bool usable(const Values& d,string prefix,const string& ctx,const string&
 inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
     Advice a;
     auto n=[&](string key){return number(d,"run."+key);};
+    if(failures(p)>=2){a.why=UNSTABLE;return a;}
     auto code=guideCode(p);
     if(scaleMode(p) || d.count("defect") || pending(d)>=0 ||
        !usable(d,"run.",ctx,code)) {

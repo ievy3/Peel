@@ -239,7 +239,7 @@ inline bool undo(Preferences& p) {
 }
 inline bool apply(Preferences& p,const Record& r,uint64_t platform) {
     string current=lab::guideCode(p);
-    if(!r.valid() || !r.confidence() || r.game!=gameId(p.path) ||
+    if(lab::failures(p)>=2 || !r.valid() || !r.confidence() || r.game!=gameId(p.path) ||
        !r.matches(current,platform) || r.code()==current || lab::scaleMode(p))return false;
     auto next=p.game;
     lab::eraseGroup(next,"advice.");

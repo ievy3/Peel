@@ -3,7 +3,7 @@
 #include "learning.h"
 namespace peel::learning {
 struct Panel {
-    bool open=false,confirm=false,blocked=false;
+    bool open=false,confirm=false,blocked=false,unstable=false;
     int row=0,selected=0,notice=0;
     uint64_t id=0,platform=0;
     size_t stored=0;
@@ -36,7 +36,8 @@ struct Panel {
             return a.score()!=b.score()?a.score()>b.score():a.sequence>b.sequence;
         });
         auto data=id?read(lab::file(p.path)):Values{};
-        blocked=!stats.ok || !id || !platform || lab::scaleMode(p) || data.count("defect") ||
+        unstable=lab::failures(p)>=2;
+        blocked=unstable || !stats.ok || !id || !platform || lab::scaleMode(p) || data.count("defect") ||
                 lab::pending(data)>=0 || p.game.count("compat015.active");
         best=-1;selected=0;
         if(blocked)return;

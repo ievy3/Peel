@@ -54,6 +54,15 @@ static void test_advice() {
     assert(a.why==RENDER && a.change()=="peel_resolution=1.25" && a.result==UNTRIED);
     capture("gpu");
     auto normal=c.data;
+    countExit(p,false);
+    assert(advise(normal,ctx,p).available());
+    countExit(p,false);countExit(p,false);
+    assert(failures(p)==2 && advise(normal,ctx,p).why==UNSTABLE && !advise(normal,ctx,p).available());
+    capture("unstable");
+    countExit(p,true);
+    assert(!failures(p) && advise(normal,ctx,p).available());
+    auto plugin=p;plugin.game["peel_3gx"]="sample.3gx";
+    assert(context(plugin,items[0].file)!=ctx);
     auto alt=normal;alt["run.wait"]="100000";alt["run.thread"]="940";
     assert(advise(alt,ctx,p).change()=="peel_frameskip=on");
     alt["run.shader"]="4000000";assert(advise(alt,ctx,p).why==SHADERS && !advise(alt,ctx,p).available());

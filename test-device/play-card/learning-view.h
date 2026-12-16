@@ -87,6 +87,7 @@ void learningView(const Labels& words,const Catalog& m) {
         p.confirm?tr({"Apply to this game on next launch?","다음 실행부터 이 게임에 적용할까요?","下次启动应用？","下次啟動套用？"}):
         p.row>=2?tr({"Saves, settings and manual A/B records are kept.","세이브, 게임 설정과 수동 A/B 기록은 유지됩니다.","保留存档、设置和手动对比。","保留存檔、設定和手動對比。"}):
         p.row==1?tr({"Keep later manual edits.","직접 수정한 값은 유지됩니다.","保留后续修改。","保留後續修改。"}):
+        p.unstable?tr({"Repeated failures · Finish a normal session.","반복 오류 · 정상 플레이 후 종료해 주세요.","多次异常，请正常游玩并退出一次。","多次異常，請正常遊玩並退出一次。"}):
         p.blocked?tr({"Check fixed scale and review pending tests.","고정 배율과 보류 중인 측정을 확인하세요.","检查固定倍率和待确认记录。","檢查固定倍率與待確認紀錄。"}):
         p.best<0?tr({"No reliable improvement yet.","아직 확실한 개선이 확인되지 않았어요.","暂无明确改善。","尚無明確改善。"}):
         p.best!=p.selected?tr({"Use Left / Right to find the recommendation.","좌우로 추천 설정을 선택하세요.","左右选择推荐设置。","左右選擇建議設定。"}):

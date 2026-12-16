@@ -12,6 +12,19 @@ inline string field(const Values& d,const string& key) {
     auto it=d.find(key);
     return it==d.end()?"":it->second;
 }
+// One tiny, bounded counter per affected title. A normal session clears it.
+inline int failures(const Preferences& p) {
+    if(p.path.empty())return 0;
+    try {
+        auto s=field(read(fs::path(p.path).replace_extension(".health")),"failures");
+        return s=="2"?2:s=="1"?1:0;
+    }catch(...){return 0;}
+}
+inline void countExit(const Preferences& p,bool clean) {
+    if(p.path.empty())return;
+    int old=failures(p),n=clean?0:min(2,old+1);
+    if(old!=n)save(fs::path(p.path).replace_extension(".health"),{{"failures",to_string(n)}});
+}
 inline constexpr Text modeTitles[]={
     {"Fixed","고정 배율","固定","固定"},
     {"Bottom only","하단만 자동","仅下屏自动","僅下螢幕自動"},
@@ -107,6 +120,15 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
     for (int i=0;i<modRow;++i) if (i!=themeRow && !(learning && i==3) && find(begin(rows),end(rows),i)==end(rows))
         add(to_string(p.index(i,true)));
     add(p.shared.profile);
+    auto plugin=field(p.game,"peel_3gx");
+    if(!plugin.empty()) {
+        add(plugin);
+        if(graphics::SafeName(plugin) && !p.shared.titleId.empty()) {
+            auto base=fs::path(p.shared.root).parent_path().parent_path().parent_path().parent_path();
+            stamp(base/"sdmc/luma/plugins"/p.shared.titleId/plugin);
+        }
+    }
+    if(p.game.count("peel_shared_font"))add(field(p.game,"peel_shared_font"));
     for (auto key:{"peel_gpu_overlap","peel_fs_hoist","peel_vs_uniforms","peel_keep_attachments",
                    "peel_vertex_cache","peel_straight_jumps"})
         for (auto values:{&p.system,&p.global,&p.game}) add(field(*values,key));

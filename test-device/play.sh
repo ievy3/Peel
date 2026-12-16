@@ -88,7 +88,13 @@ if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}
         python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
     fi
 fi
-unset PEEL_KEEP_GOOD PEEL_TRIAL_OK PEEL_INPUT_PROBE
+unset PEEL_KEEP_GOOD PEEL_TRIAL_OK PEEL_INPUT_PROBE PEEL_TRACK_FAILURE
+if [ -z "${PEEL_RETRY:-}" ]; then
+    case "$status" in
+        0|74|75|76|79|80) ;;
+        *) export PEEL_TRACK_FAILURE=1 ;;
+    esac
+fi
 if [ "$status" = 0 ] && [ -r /data/peel/last.log ] &&
    grep -q 'clean exit$' /data/peel/last.log &&
    grep -Eq '프레임 [1-9][0-9]*, 보여 준 것 [1-9]' /data/peel/last.log &&
