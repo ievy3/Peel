@@ -1,0 +1,731 @@
+diff -ruN a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the LICENSE.txt file included.
+ 
+ #include "core/file_sys/peel_mods.h"
++#include "core/file_sys/peel_plugin.h"
+ #include <list>
+ #include <numeric>
+ #include <vector>
+@@ -10,6 +11,12 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <array>
++#include <cerrno>
++#include <cstring>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+ #ifdef ENABLE_OPENGL
+ #include "common/frame_trace.h"
+@@ -144,6 +151,61 @@
+     Common::PeelExit::Note(PEEL_EXIT_LOAD_FAILED, static_cast<int>(status), details);
+ }
+ 
++/// #22: what the game file looks like, as a number for the exit record (peel_diag_stage). Only
++/// headers are read; nothing from the file is kept.
++static u32 DiagnoseGameFile(const std::string& path) {
++    // POSIX calls: libretro's file_stream_transforms.h renames the stdio ones in this file
++    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
++    if (fd < 0) {
++        return PEEL_DIAG_OPEN | (static_cast<u32>(errno & 0xFF) << 16);
++    }
++    const auto read_at = [fd](u64 offset, void* out, std::size_t size) {
++        errno = 0;
++        return ::pread(fd, out, size, static_cast<off_t>(offset)) == static_cast<ssize_t>(size);
++    };
++    const auto io_error = [] {
++        return errno ? PEEL_DIAG_READ | (static_cast<u32>(errno & 0xFF) << 16)
++                     : static_cast<u32>(PEEL_DIAG_SHORT);
++    };
++    struct stat st {};
++    const u64 length = ::fstat(fd, &st) == 0 ? static_cast<u64>(st.st_size) : 0;
++    u32 result = PEEL_DIAG_HEADER_OK;
++    std::array<u8, 0x200> head{};
++    u64 ncch = 0;
++    if (!read_at(0, head.data(), head.size())) {
++        result = io_error();
++    } else if (std::memcmp(head.data() + 0x100, "NCSD", 4) == 0) {
++        u32 offset, size;
++        std::memcpy(&offset, head.data() + 0x120, 4);
++        std::memcpy(&size, head.data() + 0x124, 4);
++        ncch = u64{offset} * 0x200;
++        if (offset == 0 || size == 0 || ncch + u64{size} * 0x200 > length ||
++            !read_at(ncch, head.data(), head.size())) {
++            result = PEEL_DIAG_PARTITION;
++        }
++    } else if (std::memcmp(head.data(), "Z3DS", 4) == 0) {
++        result = PEEL_DIAG_COMPRESSED;
++    } else if (std::memcmp(head.data() + 0x100, "NCCH", 4) != 0) {
++        result = PEEL_DIAG_UNKNOWN_MAGIC;
++    }
++    if (result == PEEL_DIAG_HEADER_OK) {
++        if (std::memcmp(head.data() + 0x100, "NCCH", 4) != 0) {
++            result = PEEL_DIAG_PARTITION;
++        } else if ((head[0x188 + 7] & 0x4) == 0) {
++            result = PEEL_DIAG_CRYPTO_FLAG;
++            u32 exefs;
++            std::memcpy(&exefs, head.data() + 0x1A0, 4);
++            std::array<char, 8> name{};
++            if (exefs != 0 && read_at(ncch + u64{exefs} * 0x200, name.data(), name.size()) &&
++                std::memcmp(name.data(), ".code\0\0\0", 8) == 0) {
++                result |= PEEL_DIAG_PLAIN_CONTENT;
++            }
++        }
++    }
++    ::close(fd);
++    return result;
++}
++
+ /**
+  * Updates Citra's settings with Libretro's.
+  */
+@@ -497,6 +559,21 @@
+     u64 program_id{};
+     Core::System::GetInstance().GetAppLoader().ReadProgramId(program_id);
+     FileSys::PeelMods::title = FileSys::GetModId(program_id);
++    {
++        peel_plugin_status plugin;
++        {
++            std::scoped_lock guard(FileSys::PeelPlugin::lock);
++            plugin = FileSys::PeelPlugin::status;
++        }
++        if (plugin.state == PEEL_PLUGIN_FAILED) {
++            const std::string text =
++                std::string("3GX not loaded: ") + FileSys::PeelPlugin::ReasonText(plugin.reason);
++            LOG_WARNING(Frontend, "{}", text);
++            LibRetro::DisplayMessage(text.c_str());
++        } else if (plugin.state == PEEL_PLUGIN_PENDING) {
++            LOG_WARNING(Frontend, "3GX selected but the title's program did not start it");
++        }
++    }
+     Core::System::GetInstance().GPU().ApplyPerProgramSettings(program_id);
+ 
+     if (Settings::values.use_disk_shader_cache) {
+@@ -668,6 +745,10 @@
+ #endif
+ 
+     UpdateSettings();
++    // Peel: one 3GX file for this start, or none (r30)
++    Settings::values.plugin_loader_enabled.SetValue(
++        FileSys::PeelPlugin::Select(std::getenv("PEEL_3GX")));
++    Settings::values.allow_plugin_loader.SetValue(false);
+     PeelTitles::HoldForGame();
+ 
+     // If using HW rendering, don't actually load the game here. azahar wants
+@@ -683,6 +764,8 @@
+         auto loader = Loader::GetLoader(LibRetro::settings.file_path);
+         if (!loader) {
+             NoteLoadError(Core::System::ResultStatus::ErrorGetLoader);
++            Common::PeelExit::record->load_diag = DiagnoseGameFile(LibRetro::settings.file_path);
++            LOG_ERROR(Frontend, "game file check: 0x{:x}", Common::PeelExit::record->load_diag);
+             LibRetro::DisplayMessage("Failed to obtain loader for the specified ROM.");
+             return false;
+         }
+@@ -707,6 +790,8 @@
+                 LibRetro::DisplayMessage("Failed to load ROM metadata.");
+                 break;
+             }
++            Common::PeelExit::record->load_diag = DiagnoseGameFile(LibRetro::settings.file_path);
++            LOG_ERROR(Frontend, "game file check: 0x{:x}", Common::PeelExit::record->load_diag);
+             return false;
+         }
+         // Stash the loader so System::Load can reuse it instead of re-opening
+diff -ruN a/src/citra_libretro/peel_api.h b/src/citra_libretro/peel_api.h
+--- a/src/citra_libretro/peel_api.h
++++ b/src/citra_libretro/peel_api.h
+@@ -239,6 +239,49 @@
+  * until the program is loaded. 0, or PEEL_BAD_ARGUMENT. Any thread. */
+ int peel_mod_status_v1(struct peel_mod_status* out);
+ 
++/* ---- 3GX plugin (r30) ---- */
++
++#define PEEL_PLUGIN_STATUS_VERSION 1
++
++enum peel_plugin_state { PEEL_PLUGIN_OFF = 0, PEEL_PLUGIN_PENDING = 1, PEEL_PLUGIN_LOADED = 2,
++                         PEEL_PLUGIN_FAILED = 3 };
++
++enum peel_plugin_reason {
++    PEEL_PLUGIN_OK = 0,
++    PEEL_PLUGIN_NOT_FOUND = 1,
++    PEEL_PLUGIN_NOT_A_FILE = 2,     /* a link, a folder, a device */
++    PEEL_PLUGIN_UNREADABLE = 3,
++    PEEL_PLUGIN_TOO_LARGE = 4,      /* file over 16 MiB, or a section over 5 MiB */
++    PEEL_PLUGIN_NOT_3GX = 5,        /* wrong magic: no 3GX, or older than 3GX$0002 */
++    PEEL_PLUGIN_CONSOLE_ONLY = 6,
++    PEEL_PLUGIN_OTHER_TITLE = 7,    /* not in the file's list of titles */
++    PEEL_PLUGIN_DAMAGED = 8,
++    PEEL_PLUGIN_NO_LOADER_FUNCTION = 9,
++    PEEL_PLUGIN_NO_MEMORY = 10,     /* no room in the emulated console */
++    PEEL_PLUGIN_BAD_PATH = 11,      /* PEEL_3GX relative, too long or with control characters */
++    PEEL_PLUGIN_HOMEBREW = 12,
++    PEEL_PLUGIN_CHECKSUM = 13       /* the plugin's start code rejected it: the game is ended */
++};
++
++struct peel_plugin_status {
++    uint32_t size;
++    uint32_t version;
++    uint64_t title_id;       /* the title the selection was for (as peel_mod_status) */
++    uint32_t state;
++    uint32_t reason;         /* for PEEL_PLUGIN_FAILED */
++    uint32_t active;         /* plugin code runs in the game now (also one from a save state) */
++    uint32_t active_matches; /* what runs now is the file PEEL_3GX names */
++    uint32_t plugin_version;
++    uint32_t targets;        /* titles the file lists; 0 = any */
++    char name[64];           /* from the file: plain text only */
++    char author[64];
++    char active_path[256];
++};
++
++/* The 3GX plugin of the last retro_load_game and what runs now. 0, or PEEL_BAD_ARGUMENT. Any
++ * thread. Settled once the game is loaded (after the first retro_run with a HW renderer). */
++int peel_plugin_status_v1(struct peel_plugin_status* out);
++
+ /* ---- Why the core stopped ---- */
+ 
+ #define PEEL_EXIT_MAGIC 0x584c4550u /* "PELX" */
+@@ -279,12 +322,27 @@
+     uint64_t start_time; /* seconds, CLOCK_REALTIME */
+     uint64_t event_time;
+     uint32_t line; /* ASSERT */
+-    uint32_t reserved;
++    uint32_t load_diag; /* r30: what the game file looked like when retro_load_game refused it
++                           (PEEL_DIAG_*); 0 = not looked at. Was `reserved` (always 0) */
+     char file[96];
+     char function[96];
+     char detail[248]; /* text, always ends with 0 */
+ };
+ 
++/* load_diag: bits 0-7 stage, bit 8 the content looks unencrypted, bits 16-23 errno */
++enum peel_diag_stage {
++    PEEL_DIAG_NONE = 0,
++    PEEL_DIAG_OPEN = 1,          /* the file could not be opened (errno in bits 16-23) */
++    PEEL_DIAG_SHORT = 2,         /* shorter than a header */
++    PEEL_DIAG_UNKNOWN_MAGIC = 3, /* neither NCSD (.3ds/.cci) nor NCCH (.cxi) */
++    PEEL_DIAG_PARTITION = 4,     /* NCSD: the first partition is empty or outside the file */
++    PEEL_DIAG_CRYPTO_FLAG = 5,   /* NCCH says it is encrypted (no NoCrypto flag) */
++    PEEL_DIAG_HEADER_OK = 6,     /* the header looks fine: the loader refused for another reason */
++    PEEL_DIAG_COMPRESSED = 7,    /* a compressed container (.zcci, .zcxi): not looked into */
++    PEEL_DIAG_READ = 8           /* reading failed in the middle (errno in bits 16-23) */
++};
++#define PEEL_DIAG_PLAIN_CONTENT 0x100u /* with stage 5: the ExeFS reads as plain text */
++
+ /* A copy of the record as it is now. 0, or PEEL_BAD_ARGUMENT. */
+ int peel_exit_reason_v1(struct peel_exit* out);
+ 
+diff -ruN a/src/citra_libretro/peel_metrics.inc b/src/citra_libretro/peel_metrics.inc
+--- a/src/citra_libretro/peel_metrics.inc
++++ b/src/citra_libretro/peel_metrics.inc
+@@ -162,6 +162,21 @@
+     return PEEL_OK;
+ }
+ 
++extern "C" int peel_plugin_status_v1(struct peel_plugin_status* out) {
++    if (out == nullptr || out->size < sizeof(u32) * 2) {
++        return PEEL_BAD_ARGUMENT;
++    }
++    peel_plugin_status now;
++    {
++        std::scoped_lock guard(FileSys::PeelPlugin::lock);
++        now = FileSys::PeelPlugin::status;
++    }
++    now.size = std::min<u32>(out->size, sizeof(now));
++    now.version = PEEL_PLUGIN_STATUS_VERSION;
++    std::memcpy(out, &now, now.size);
++    return PEEL_OK;
++}
++
+ extern "C" int peel_exit_reason_v1(struct peel_exit* out) {
+     if (!out || out->size < 2 * sizeof(u32)) {
+         return PEEL_BAD_ARGUMENT;
+diff -ruN a/src/core/core.cpp b/src/core/core.cpp
+--- a/src/core/core.cpp
++++ b/src/core/core.cpp
+@@ -56,6 +56,8 @@
+ #include "core/hle/service/gsp/gsp_gpu.h"
+ #include "core/hle/service/ir/ir_rst.h"
+ #include "core/hle/service/mic/mic_u.h"
++#include "core/file_sys/peel_mods.h"
++#include "core/file_sys/peel_plugin.h"
+ #include "core/hle/service/plgldr/plgldr.h"
+ #include "core/hle/service/service.h"
+ #include "core/hle/service/sm/sm.h"
+@@ -445,6 +447,8 @@
+ 
+     u64_le program_id = 0;
+     app_loader->ReadProgramId(program_id);
++    // Peel: the first title loaded since retro_load_game is the one PEEL_3GX is for
++    FileSys::PeelPlugin::Arm(FileSys::GetModId(program_id));
+     if (restore_plugin_context.has_value() && restore_plugin_context->is_enabled &&
+         restore_plugin_context->use_user_load_parameters) {
+         if (restore_plugin_context->user_load_parameters.low_title_Id ==
+diff -ruN a/src/core/file_sys/peel_plugin.h b/src/core/file_sys/peel_plugin.h
+--- a/src/core/file_sys/peel_plugin.h
++++ b/src/core/file_sys/peel_plugin.h
+@@ -0,0 +1,127 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Peel: one 3GX plugin per start, chosen by the launcher (PEEL_3GX), reported by
++// peel_plugin_status_v1. Nothing is searched: no luma/plugins folder, no default.3gx, no file a game
++// asks for.
++#pragma once
++#include <algorithm>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <string_view>
++#include "citra_libretro/peel_api.h"
++#include "common/common_types.h"
++
++namespace FileSys::PeelPlugin {
++
++inline std::mutex lock;
++/// Absolute path from PEEL_3GX; empty = off
++inline std::string selected;
++/// Mod ID (GetModId) of the title retro_load_game starts; 0 = not known yet
++inline u64 title{};
++inline peel_plugin_status status{};
++
++template <std::size_t N>
++inline void Text(char (&out)[N], std::string_view text) {
++    const std::size_t size = std::min(text.size(), N - 1);
++    std::memcpy(out, text.data(), size);
++    std::memset(out + size, 0, N - size);
++}
++
++inline const char* ReasonText(u32 reason) {
++    switch (reason) {
++    case PEEL_PLUGIN_NOT_FOUND: return "file not found";
++    case PEEL_PLUGIN_NOT_A_FILE: return "not a regular file";
++    case PEEL_PLUGIN_UNREADABLE: return "cannot be read";
++    case PEEL_PLUGIN_TOO_LARGE: return "file too large";
++    case PEEL_PLUGIN_NOT_3GX: return "not a 3GX file, or an outdated one";
++    case PEEL_PLUGIN_CONSOLE_ONLY: return "made for the console only";
++    case PEEL_PLUGIN_OTHER_TITLE: return "made for another title";
++    case PEEL_PLUGIN_DAMAGED: return "file damaged";
++    case PEEL_PLUGIN_NO_LOADER_FUNCTION: return "no built-in loader function";
++    case PEEL_PLUGIN_NO_MEMORY: return "not enough emulated memory";
++    case PEEL_PLUGIN_BAD_PATH: return "unusable path";
++    case PEEL_PLUGIN_HOMEBREW: return "not allowed in homebrew";
++    case PEEL_PLUGIN_CHECKSUM: return "plugin start code rejected the file";
++    default: return "unknown";
++    }
++}
++
++/// From retro_load_game, before anything is loaded. Returns whether the loader is on.
++inline bool Select(const char* value) {
++    std::scoped_lock guard(lock);
++    selected.clear();
++    title = 0;
++    status = {};
++    if (value == nullptr || *value == '\0') {
++        status.state = PEEL_PLUGIN_OFF;
++        return false;
++    }
++    const std::string_view path{value};
++    const bool usable = path.front() == '/' && path.size() < 256 &&
++                        std::none_of(path.begin(), path.end(),
++                                     [](unsigned char c) { return c < 32 || c == 127; });
++    if (!usable) {
++        status.state = PEEL_PLUGIN_FAILED;
++        status.reason = PEEL_PLUGIN_BAD_PATH;
++        return false;
++    }
++    selected = path;
++    status.state = PEEL_PLUGIN_PENDING;
++    return true;
++}
++
++/// The title of this start, set once (a reset or a jump to another title does not change it)
++inline void Arm(u64 mod_id) {
++    std::scoped_lock guard(lock);
++    if (title == 0) {
++        title = mod_id;
++        status.title_id = mod_id;
++    }
++}
++
++/// What the loader read from the file, also when it fails later
++inline void Describe(u32 version, u32 targets, std::string_view name, std::string_view author) {
++    std::scoped_lock guard(lock);
++    status.plugin_version = version;
++    status.targets = targets;
++    Text(status.name, name);
++    Text(status.author, author);
++}
++
++inline void Loaded(const std::string& path) {
++    std::scoped_lock guard(lock);
++    status.state = PEEL_PLUGIN_LOADED;
++    status.reason = PEEL_PLUGIN_OK;
++    status.active = 1;
++    status.active_matches = 1;
++    Text(status.active_path, path);
++}
++
++inline void Failed(u32 reason) {
++    std::scoped_lock guard(lock);
++    status.state = PEEL_PLUGIN_FAILED;
++    status.reason = reason;
++}
++
++/// The plugin's process ended (or a state replaced what runs)
++inline void Gone() {
++    std::scoped_lock guard(lock);
++    status.active = 0;
++    status.active_matches = 0;
++    Text(status.active_path, {});
++}
++
++/// After a save state was loaded: what runs now is what the state holds
++inline void Restored(bool loaded, const std::string& path) {
++    std::scoped_lock guard(lock);
++    status.active = loaded ? 1 : 0;
++    status.active_matches = loaded && !selected.empty() && path == selected ? 1 : 0;
++    Text(status.active_path, loaded ? std::string_view{path} : std::string_view{});
++}
++
++inline bool On() {
++    std::scoped_lock guard(lock);
++    return !selected.empty();
++}
++
++} // namespace FileSys::PeelPlugin
+diff -ruN a/src/core/file_sys/plugin_3gx.cpp b/src/core/file_sys/plugin_3gx.cpp
+--- a/src/core/file_sys/plugin_3gx.cpp
++++ b/src/core/file_sys/plugin_3gx.cpp
+@@ -21,9 +21,12 @@
+ // DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
++#include <cerrno>
++#include <sys/stat.h>
+ #include "core/file_sys/file_backend.h"
+ #include "core/file_sys/plugin_3gx.h"
+ #include "core/file_sys/plugin_3gx_bootloader.h"
++#include "core/file_sys/peel_plugin.h"
+ #include "core/hle/kernel/config_mem.h"
+ #include "core/hle/kernel/vm_manager.h"
+ #include "core/loader/loader.h"
+@@ -69,8 +72,32 @@
+ Loader::ResultStatus FileSys::Plugin3GXLoader::Load(
+     Service::PLGLDR::PLG_LDR::PluginLoaderContext& plg_context, Kernel::Process& process,
+     Kernel::KernelSystem& kernel, Service::PLGLDR::PLG_LDR& plg_ldr) {
++    // Peel: a regular file, not followed through a link, of a sane size
++    {
++        struct stat st {};
++        if (::lstat(plg_context.plugin_path.c_str(), &st) != 0) {
++            failure = errno == ENOENT || errno == ENOTDIR ? PEEL_PLUGIN_NOT_FOUND
++                                                          : PEEL_PLUGIN_UNREADABLE;
++            LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Not found: {}",
++                      plg_context.plugin_path);
++            return Loader::ResultStatus::Error;
++        }
++        if (!S_ISREG(st.st_mode)) {
++            failure = PEEL_PLUGIN_NOT_A_FILE;
++            LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Not a regular file: {}",
++                      plg_context.plugin_path);
++            return Loader::ResultStatus::Error;
++        }
++        if (st.st_size > 16 * 1024 * 1024) {
++            failure = PEEL_PLUGIN_TOO_LARGE;
++            LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Too large: {}",
++                      plg_context.plugin_path);
++            return Loader::ResultStatus::Error;
++        }
++    }
+     FileUtil::IOFile file(plg_context.plugin_path, "rb");
+     if (!file.IsOpen()) {
++        failure = PEEL_PLUGIN_UNREADABLE;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Not found: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+@@ -79,6 +106,7 @@
+     // Load 3GX Header
+     std::vector<u8> header_data(sizeof(_3gx_Header));
+     if (file.ReadBytes(header_data.data(), sizeof(_3gx_Header)) != sizeof(_3gx_Header)) {
++        failure = PEEL_PLUGIN_DAMAGED;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. File corrupted: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+@@ -88,12 +116,14 @@
+ 
+     // Check magic value
+     if (std::memcmp(&header.magic, _3GX_magic, 8) != 0) {
++        failure = PEEL_PLUGIN_NOT_3GX;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Outdated or invalid 3GX plugin: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+     }
+ 
+     if (header.infos.flags.compatibility == static_cast<u32>(_3gx_Infos::Compatibility::CONSOLE)) {
++        failure = PEEL_PLUGIN_CONSOLE_ONLY;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Not compatible with Azahar: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+@@ -107,6 +137,7 @@
+         // Check for "B #0x20" and "MOV R4, LR" instructions
+         bool is_homebrew = u32_le(value1) == 0xEA000006 && u32_le(value2) == 0xE1A0400E;
+         if (is_homebrew) {
++            failure = PEEL_PLUGIN_HOMEBREW;
+             LOG_ERROR(Service_PLGLDR,
+                       "Failed to load 3GX plugin. Not compatible with homebrew apps: {}",
+                       plg_context.plugin_path);
+@@ -122,12 +153,16 @@
+     summary = ReadTextInfo(file, header.infos.summary_msg_offset, header.infos.summary_len);
+ 
+     LOG_INFO(Service_PLGLDR, "Trying to load plugin - Title: {} - Author: {}", title, author);
++    PeelPlugin::Describe(header.version, header.targets.count, title, author);
+ 
+     // Load compatible TIDs
+     {
+         std::vector<u8> raw_TID_data;
+         if (!ReadSection(raw_TID_data, file, header.targets.title_offsets,
+                          header.targets.count * sizeof(u32))) {
++            failure = std::size_t(header.targets.count) * sizeof(u32) > 0x5000000
++                          ? PEEL_PLUGIN_TOO_LARGE
++                          : PEEL_PLUGIN_DAMAGED;
+             return Loader::ResultStatus::Error;
+         }
+         compatible_TID.reserve(header.targets.count); // compatible_TID should be empty right now
+@@ -140,6 +175,7 @@
+     if (!compatible_TID.empty() &&
+         std::find(compatible_TID.begin(), compatible_TID.end(),
+                   static_cast<u32>(process.codeset->program_id)) == compatible_TID.end()) {
++        failure = PEEL_PLUGIN_OTHER_TITLE;
+         LOG_ERROR(Service_PLGLDR,
+                   "Failed to load 3GX plugin. Not compatible with loaded process: {}",
+                   plg_context.plugin_path);
+@@ -152,8 +188,10 @@
+         exe_load_func.clear();
+         std::vector<u8> out;
+         for (int i = 0; i < 32; i++) {
+-            ReadSection(out, file, header.executable.exe_load_func_offset + i * sizeof(u32),
+-                        sizeof(u32));
++            if (!ReadSection(out, file, header.executable.exe_load_func_offset + i * sizeof(u32),
++                             sizeof(u32))) {
++                break; // Peel: past the end
++            }
+             u32 instruction = *reinterpret_cast<u32_le*>(out.data());
+             if (instruction == 0xE320F000) {
+                 break;
+@@ -171,6 +209,10 @@
+                      header.executable.rodata_size) ||
+         !ReadSection(data_section, file, header.executable.data_offset,
+                      header.executable.data_size)) {
++        failure = std::max({header.executable.code_size, header.executable.rodata_size,
++                            header.executable.data_size}) > 0x5000000u
++                      ? PEEL_PLUGIN_TOO_LARGE
++                      : PEEL_PLUGIN_DAMAGED;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. File corrupted: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+@@ -185,6 +227,7 @@
+ 
+     // Verify exe load checksum function is available
+     if (exe_load_func.empty() && plg_context.load_exe_func.empty()) {
++        failure = PEEL_PLUGIN_NO_LOADER_FUNCTION;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Missing checksum function: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::Error;
+@@ -237,6 +280,7 @@
+     }
+ 
+     if (!offset) {
++        failure = PEEL_PLUGIN_NO_MEMORY;
+         LOG_ERROR(Service_PLGLDR, "Failed to load 3GX plugin. Not enough memory: {}",
+                   plg_context.plugin_path);
+         return Loader::ResultStatus::ErrorMemoryAllocationFailed;
+@@ -293,7 +337,8 @@
+         (use_internal) ? exe_load_args : plg_context.load_exe_args,
+         header.executable.code_size + header.executable.rodata_size + header.executable.data_size,
+         header.infos.exe_load_checksum,
+-        plg_context.use_user_load_parameters ? plg_context.user_load_parameters.no_flash : 0);
++        // Peel: no light-blue flash, it only held the game back for about a second
++        true);
+ 
+     // Map plugin heap
+     auto backing_memory_heap = kernel.memory.GetFCRAMRef(fcram_offset + heap_offset);
+diff -ruN a/src/core/file_sys/plugin_3gx.h b/src/core/file_sys/plugin_3gx.h
+--- a/src/core/file_sys/plugin_3gx.h
++++ b/src/core/file_sys/plugin_3gx.h
+@@ -46,6 +46,9 @@
+                               Kernel::Process& process, Kernel::KernelSystem& kernel,
+                               Service::PLGLDR::PLG_LDR& plg_ldr);
+ 
++    /// Peel: why Load failed (peel_plugin_reason), 0 if it did not
++    u32 failure = 0;
++
+     struct PluginHeader {
+         u32_le magic;
+         u32_le version;
+diff -ruN a/src/core/hle/service/plgldr/plgldr.cpp b/src/core/hle/service/plgldr/plgldr.cpp
+--- a/src/core/hle/service/plgldr/plgldr.cpp
++++ b/src/core/hle/service/plgldr/plgldr.cpp
+@@ -27,6 +27,9 @@
+ #include "common/logging/log.h"
+ #include "common/settings.h"
+ #include "core/core.h"
++#include "common/peel_runtime.h"
++#include "core/file_sys/peel_mods.h"
++#include "core/file_sys/peel_plugin.h"
+ #include "core/file_sys/plugin_3gx.h"
+ #include "core/hle/ipc_helpers.h"
+ #include "core/hle/kernel/event.h"
+@@ -92,52 +95,48 @@
+     DEBUG_SERIALIZATION_POINT;
+     ar& boost::serialization::base_object<Kernel::SessionRequestHandler>(*this);
+     ar & plgldr_context;
++    if (Archive::is_loading::value) {
++        // Peel: what runs now is what the state holds. Nothing else may be switched on.
++        plgldr_context.is_enabled = FileSys::PeelPlugin::On();
++        plgldr_context.allow_game_change = false;
++        plgldr_context.use_user_load_parameters = false;
++        FileSys::PeelPlugin::Restored(plgldr_context.plugin_loaded, plgldr_context.plugin_path);
++    }
+ }
+ SERIALIZE_IMPL(PLG_LDR)
+ 
+ void PLG_LDR::OnProcessRun(Kernel::Process& process, Kernel::KernelSystem& kernel) {
+     constexpr u32 TITLE_ID_APP_MASK = 0xFFFFFFED;
+     constexpr u32 TITLE_ID_APP_VALUE = 0x00040000;
+-    if (!plgldr_context.is_enabled || plgldr_context.plugin_loaded ||
++    if (plgldr_context.plugin_loaded ||
+         (static_cast<u32>(process.codeset->program_id >> 32) & TITLE_ID_APP_MASK) !=
+             TITLE_ID_APP_VALUE) {
+         return;
+     }
++    // Peel: only the file PEEL_3GX names, only into the title retro_load_game started. Nothing
++    // is searched and nothing else is tried when it fails.
++    std::string path;
++    u64 title = 0;
++    {
++        std::scoped_lock guard(FileSys::PeelPlugin::lock);
++        path = FileSys::PeelPlugin::selected;
++        title = FileSys::PeelPlugin::title;
++    }
++    if (path.empty() || title == 0 || FileSys::GetModId(process.codeset->program_id) != title) {
++        return;
++    }
+     FileSys::Plugin3GXLoader plugin_loader;
+-    const auto low_title_Id = plgldr_context.user_load_parameters.low_title_Id;
+-    if (plgldr_context.use_user_load_parameters &&
+-        (low_title_Id == static_cast<u32>(process.codeset->program_id) ||
+-         low_title_Id == 0 /* Should load for any title */) &&
+-        plgldr_context.user_load_parameters.path[0]) {
+-        std::string plugin_file = FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) +
+-                                  std::string(plgldr_context.user_load_parameters.path + 1);
+-        plgldr_context.is_default_path = false;
+-        plgldr_context.plugin_path = plugin_file;
+-        plugin_loader.Load(plgldr_context, process, kernel, *this);
++    plgldr_context.is_enabled = true;
++    plgldr_context.use_user_load_parameters = false;
++    plgldr_context.is_default_path = false;
++    plgldr_context.plugin_path = path;
++    if (plugin_loader.Load(plgldr_context, process, kernel, *this) ==
++        Loader::ResultStatus::Success) {
++        LOG_INFO(Service_PLGLDR, "Plugin loaded: {}", path);
++        FileSys::PeelPlugin::Loaded(path);
+     } else {
+-        const std::string plugin_root =
+-            FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir) + "luma/plugins/";
+-        const std::string plugin_tid =
+-            plugin_root + fmt::format("{:016X}", process.codeset->program_id);
+-        FileUtil::FSTEntry entry;
+-        FileUtil::ScanDirectoryTree(plugin_tid, entry);
+-        for (const auto& child : entry.children) {
+-            if (!child.isDirectory && child.physicalName.ends_with(".3gx")) {
+-                plgldr_context.is_default_path = false;
+-                plgldr_context.plugin_path = child.physicalName;
+-                if (plugin_loader.Load(plgldr_context, process, kernel, *this) ==
+-                    Loader::ResultStatus::Success) {
+-                    return;
+-                }
+-            }
+-        }
+-
+-        const std::string default_path = plugin_root + "default.3gx";
+-        if (FileUtil::Exists(default_path)) {
+-            plgldr_context.is_default_path = true;
+-            plgldr_context.plugin_path = default_path;
+-            plugin_loader.Load(plgldr_context, process, kernel, *this);
+-        }
++        FileSys::PeelPlugin::Failed(plugin_loader.failure ? plugin_loader.failure
++                                                          : PEEL_PLUGIN_DAMAGED);
+     }
+ }
+ 
+@@ -147,7 +146,11 @@
+         if (status == 0) {
+             LOG_CRITICAL(Service_PLGLDR, "Failed to launch {}: Checksum failed",
+                          plgldr_context.plugin_path);
++            FileSys::PeelPlugin::Failed(PEEL_PLUGIN_CHECKSUM);
++            Common::PeelExit::Note(PEEL_EXIT_LOAD_FAILED, 0,
++                                   "3gx: plugin start code rejected the file");
+         }
++        FileSys::PeelPlugin::Gone();
+         if (plgldr_context.memory_region != static_cast<Kernel::MemoryRegion>(0)) {
+             kernel.GetMemoryRegion(plgldr_context.memory_region)
+                 ->Free(plgldr_context.memory_block.first, plgldr_context.memory_block.second);
+@@ -200,7 +203,8 @@
+     IPC::RequestParser rp(ctx);
+     bool enabled = rp.Pop<u32>() == 1;
+ 
+-    bool can_change = enabled == plgldr_context.is_enabled || plgldr_context.allow_game_change;
++    // Peel: a game or homebrew never switches the loader
++    bool can_change = enabled == plgldr_context.is_enabled;
+     if (can_change) {
+         plgldr_context.is_enabled = enabled;
+         Settings::values.plugin_loader_enabled.SetValue(enabled);
+@@ -212,24 +216,25 @@
+ void PLG_LDR::SetLoadSettings(Kernel::HLERequestContext& ctx) {
+     IPC::RequestParser rp(ctx);
+ 
+-    plgldr_context.use_user_load_parameters = true;
++    // Peel: only PEEL_3GX chooses a plugin. What a game asks for is read and dropped.
++    PluginLoaderContext::PluginLoadParameters ignored{};
+     u32_le flags = rp.Pop<u32>();
+-    plgldr_context.user_load_parameters.no_flash = (flags & 1) == 1;
+-    plgldr_context.user_load_parameters.plugin_memory_strategy =
++    ignored.no_flash = (flags & 1) == 1;
++    ignored.plugin_memory_strategy =
+         static_cast<PluginMemoryStrategy>((flags >> 8) & 0xF);
+-    plgldr_context.user_load_parameters.low_title_Id = rp.Pop<u32>();
++    ignored.low_title_Id = rp.Pop<u32>();
+ 
+     auto path = rp.PopMappedBuffer();
+ 
+     path.Read(
+-        plgldr_context.user_load_parameters.path, 0,
++        ignored.path, 0,
+         std::min(sizeof(PluginLoaderContext::PluginLoadParameters::path) - 1, path.GetSize()));
+-    plgldr_context.user_load_parameters.path[std::min(
++    ignored.path[std::min(
+         sizeof(PluginLoaderContext::PluginLoadParameters::path) - 1, path.GetSize())] = '\0';
+ 
+     auto config = rp.PopMappedBuffer();
+     config.Read(
+-        plgldr_context.user_load_parameters.config, 0,
++        ignored.config, 0,
+         std::min(sizeof(PluginLoaderContext::PluginLoadParameters::config), config.GetSize()));
+ 
+     IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
+diff -ruN a/src/core/hle/service/plgldr/plgldr.h b/src/core/hle/service/plgldr/plgldr.h
+--- a/src/core/hle/service/plgldr/plgldr.h
++++ b/src/core/hle/service/plgldr/plgldr.h
+@@ -99,6 +99,12 @@
+     }
+     void SetPluginLoaderContext(PluginLoaderContext& context) {
+         plgldr_context = context;
++        // Restored after a reset: the process that had a plugin is gone, a new start loads again
++        plgldr_context.plugin_loaded = false;
++        plgldr_context.plugin_process_id = UINT32_MAX;
++        plgldr_context.memory_region = {};
++        plgldr_context.memory_changed_handle = 0;
++        plgldr_context.use_user_load_parameters = false;
+     }
+     void SetEnabled(bool enabled) {
+         plgldr_context.is_enabled = enabled;

@@ -2,7 +2,7 @@
 # Rebuild both cores and menus in a fresh extraction. Keep the release driver byte for byte.
 set -euo pipefail
 base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")
-src=$(realpath "${2:?extracted v0.2.3 source directory}")
+src=$(realpath "${2:?extracted source directory with current standalone files}")
 release=$(realpath "${3:?v0.2.3 installation ZIP with r29 Mesa}")
 output=$(realpath -m "${4:?new ZIP path}")
 cd "$src"
@@ -12,7 +12,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 unzip -q "$release" 'store/apps/peel3ds/runtime/mesa/*' -d "$tmp"
 mkdir -p build/runtime
 cp -R "$tmp/store/apps/peel3ds/runtime/mesa" build/runtime/
-(cd build && grep '  runtime/mesa/' ../standalone/r29/SHA256SUMS | sha256sum -c -)
+(cd build && grep '  runtime/mesa/' ../standalone/r30/SHA256SUMS | sha256sum -c -)
 bash standalone/state/build-core.sh "$src" "$tmp/cores"
 mkdir -p build/bin/Release
 cp "$tmp/cores/azahar_libretro.so" build/bin/Release/
