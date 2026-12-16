@@ -57,7 +57,7 @@ On BananaOS 0.7.0 we restored a private test build, then reinstalled v0.1.4 from
 
 ## Find and play games
 
-Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
+If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
 
 | In the library | Action |
 | --- | --- |
@@ -196,7 +196,11 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 
 Paths below are relative to the first card’s data partition.
 
-**After an unexpected shutdown** · In Manage, open Diagnostics and choose **Export & GitHub QR**. The report is in `/data/peel/diagnostics/*.json`. On the next game launch Peel retains the last available interrupted log separately. The report includes counters under `logs.interrupted` when available. A forced reboot can still lose the latest samples. Review the JSON and attach it yourself if needed. The QR code opens a draft.
+**Run diagnostics.** Under **X → System**, switch off **Run diagnostics** before starting a game to disable extra sampling and the interruption prompt. Basic launch and exit logs remain. With sampling on, the JSON can include up to ten recent speed, temperature and memory readings per log, speed before and during fast-forward, and up to eight stick direction examples before calibration, after calibration and after mapping. These are measurements at the frontend boundary. They cannot tell how a particular game interprets the input.
+
+If Peel can match a reported crash address to a known executable module, the report includes its name and relative offset. It omits absolute addresses. An encryption warning means the loader reported encryption. A header flag alone cannot prove that the entire file is encrypted.
+
+**After an unexpected shutdown** · In Manage, open Diagnostics and choose **Export & GitHub QR**. The report is in `/data/peel/diagnostics/*.json`. On the next game launch Peel retains the last available interrupted log separately. The report includes counters under `logs.interrupted` when available. If Peel finds an interrupted session at startup, it can offer a report once. Press **A** to save locally or **B** to skip. A forced reboot can still lose the latest samples. Review the JSON and attach it yourself if needed. The QR code opens a draft.
 
 | Symptom or task | Where to look |
 | --- | --- |
