@@ -48,21 +48,28 @@ inline Samples synth(Cue cue) {
 // Offsets are committed only for frames ALSA actually accepted. A newly
 // selected tone overlaps the previous tail for 3 ms, including across writes.
 class CuePlayer {
-    const Samples *current=nullptr,*tail=nullptr;
-    size_t pos=0,oldPos=0,lead=0;
+    const Samples *current=nullptr;
+    size_t pos=0,lead=0;
     static constexpr size_t fade=144;
-    int gain=100,oldGain=100;
+    int16_t tail[fade]={};
+    bool fading=false;
+    int gain=100;
     static int scale(int sample,int percent) {return sample*percent/100;}
 public:
     void start(const Samples& tone,int percent=100) {
-        oldGain=gain;
+        // A third cue may arrive before the previous crossfade finishes.
+        // Capture the actual next mixed samples, not just the latest raw tone.
+        if(current && !lead && !finished()) {
+            int16_t next[fade*2];
+            render(next,fade);
+            for(size_t j=0;j<fade;++j)tail[j]=next[2*j];
+            fading=true;
+        }else fading=false;
         gain=std::clamp(percent,0,100);
-        tail=current;
-        oldPos=pos;
         current=&tone;
         pos=0;
     }
-    void prime() { lead=480;tail=nullptr; }
+    void prime() { lead=480;fading=false; }
     bool finished() const {return !current || (pos>=current->size() && !lead);}
     void render(int16_t* dst,size_t frames) const {
         for(size_t i=0;i<frames;++i) {
@@ -70,9 +77,9 @@ public:
             if(i>=lead && current) {
                 size_t j=pos+i-lead;
                 if(j<current->size())sample=scale((*current)[j],gain);
-                if(tail && j<fade && oldPos+j<tail->size()) {
+                if(fading && j<fade) {
                     int a=int(j);
-                    sample=(sample*a+scale((*tail)[oldPos+j],oldGain)*(int(fade)-a))/int(fade);
+                    sample=(sample*a+int(tail[j])*(int(fade)-a))/int(fade);
                 }
             }
             dst[i*2]=dst[i*2+1]=int16_t(sample);

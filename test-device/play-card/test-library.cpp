@@ -69,6 +69,17 @@ int main() {
                 q.advance(157);
             }
         }
+        for(int level:{75,100}) {
+            CuePlayer fast;
+            fast.start(b,level);fast.advance(465);
+            for(int i=0;i<80;i++) {
+                int16_t next[2];fast.render(next,1);
+                fast.start(i%2?a:b,level);
+                fast.render(block,31);
+                assert(block[0]==next[0] && block[1]==next[1]);
+                fast.advance(31);
+            }
+        }
         puts("PASS five stereo tones, startup silence, 67-frame partial writes, retry and 3ms crossfade");
     }
 
