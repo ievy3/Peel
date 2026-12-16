@@ -154,6 +154,21 @@ static void test_pad_recovery(void) {
     assert(!pipe2(fds,O_NONBLOCK));
     pad_fd[0]=fds[0];n_pad=1;
     st_rng[0][0]=(struct stick_axis){-32767,32767};
+    diagnostic_enabled=1;
+    struct input_event axis={.type=EV_ABS,.code=ABS_X,.value=-30000};
+    assert(write(fds[1],&axis,sizeof axis)==sizeof axis);
+    game_input_poll();
+    struct axis_example ex=axes_seen[0][0];
+    assert(ex.dirty && ex.raw[0]==-30000 && ex.cal[0]==ex.out[0] && ex.out[1]==0);
+    struct run_window window={0};
+    struct thermal_reader sensors={0};
+    diagnostic_sample(&window,10,0,60,0,&sensors,0);
+    diagnostic_sample(&window,13,180,60,0,&sensors,0);
+    diagnostic_sample(&window,14,240,60,1,&sensors,0);
+    assert(window.fast && window.frame==240 && !axes_seen[0][0].dirty);
+    diagnostic_enabled=0;
+    stick[0]=before_cal[0]=0;
+    puts("PASS evdev to calibrated and mapped axis, sample on fast-forward boundary");
     for(int shortcut=1;shortcut<=2;shortcut++) {
         int key=shortcut==1?BTN_TR:BTN_TL;
         tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],key,1);

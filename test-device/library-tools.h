@@ -22,7 +22,7 @@ struct LibraryTools {
     string id, key, region, reply, job, notice, reason, backup, kind, version, gate, exported;
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
-    bool stats=false;
+    bool stats=false, interrupted=false;
     bool present=false, sd2=false, autoSave=false;
     int archiveCount=0, archiveIndex=0;
     uint64_t archiveBytes=0;

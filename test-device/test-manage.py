@@ -288,7 +288,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(result["termination"], "memory_guard")
         self.assertEqual(result["ff_sessions"][-1]["end"], "active_at_exit")
         self.assertEqual(len(result["ff_sessions"]),2)
-        self.assertEqual(m.capture_metrics("[launcher] exit=139 memory_guard=0")["termination"],"nonzero_exit")
+        self.assertEqual(m.capture_metrics("[launcher] exit=139 memory_guard=0")["termination"],"segfault")
         self.assertEqual(m.capture_metrics("State restore interrupted, stopping core\n[launcher] exit=74 memory_guard=0")["termination"],"restore_failed")
         self.assertEqual(m.capture_metrics("[peel] FATAL: /secret")["termination"],"frontend_fatal")
         from urllib.parse import unquote_plus
@@ -296,6 +296,45 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("memory_guard",link)
         self.assertIn("55.1 ms",link)
         self.assertNotIn("/secret",link)
+
+    def test_runtime_summary(self):
+        text=("[peel    3.000] Health fast=0 fps=59.8 speed=99.5 cpu=61 gpu=-1 rss=280 free=310\n"
+              "FF start cap=2 frame=180\n"
+              "Health fast=1 fps=45.0 speed=75.0 cpu=64 gpu=59 rss=283 free=279\n"
+              "Axes 0 0 16 -29000 0 -32767 0 -32767 0\n"
+              "Axes 1 2 19 0 -99999 0 0 0 0\n"
+              "[launcher] exit=139 memory_guard=0\n")
+        result=m.capture_metrics(text)
+        self.assertIsNone(result["health"][0]["gpu_c"])
+        self.assertEqual(result["ff_comparison"],[{"before_pct":99.5,"during_pct":75.0}])
+        self.assertEqual(result["stick_axes"]["left.left"]["mapped"],[-32767,0])
+        self.assertEqual(len(result["stick_axes"]),1)
+        self.assertEqual(len(m.capture_metrics(text*20)["health"]),10)
+        self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")
+        self.assertNotIn("native_fault",result)
+
+    def test_relative_fault_only(self):
+        ranges=Path("temp")
+        ranges.write_text("42\ncore 7f001000 7f00b000 7f000000\n")
+        log=Path("standalone.log")
+        log.write_text("[peel-run] pid=42\nUnhandled SIGSEGV at pc 0x7f002acc\n")
+        m.native_fault(ranges,43)
+        self.assertFalse(self.text.getvalue())
+        m.native_fault(ranges,42)
+        record=self.text.getvalue()
+        self.assertEqual(record,"[fault] module=core offset=0x2acc\n")
+        self.assertNotIn("native_fault",m.capture_metrics(record))
+        Path("last.log").write_text("[launcher] exit=139 memory_guard=0\n"+record)
+        m.diagnostics()
+        doc=next(Path("diagnostics").glob("*.json")).read_text()
+        self.assertNotIn("7f002acc",doc)
+        self.assertEqual(json.loads(doc)["logs"]["runtime"]["native_fault"],{"module":"core","offset":"0x2acc"})
+        for bad in ("[peel-run] pid=44\nUnhandled SIGSEGV at pc 0x7f002acc\n",
+                    "[peel-run] pid=42\nUnhandled SIGSEGV at pc 0x7f00b000\n"):
+            log.write_text(bad)
+            with contextlib.redirect_stdout(io.StringIO()) as captured:
+                m.native_fault(ranges,42)
+                self.assertEqual(captured.getvalue(),"")
 
     def test_panels(self):
         record = m.capture_metrics("Panels top=30 bottom=28 inputs=2 poll_us=18220 cpu=60 gpu=-1")

@@ -244,7 +244,11 @@ inline constexpr Text indicatorLabel{"Volume indicator","게임 중 음량 표�
 inline constexpr Text indicatorHelp{"Show system volume when using the side buttons in game.",
     "게임 중 옆면 음량 버튼을 누르면 시스템 음량을 표시합니다.",
     "游戏中按侧边音量键时显示系统音量。","遊戲中按側邊音量鍵時顯示系統音量。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppRows=AppIndicator };
+inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록","运行诊断","執行診斷"};
+inline constexpr Text diagnosticsHelp{"Keep local speed, heat, memory, stick and crash details.",
+    "속도, 온도, 메모리, 스틱 방향과 충돌 정보를 기기에 기록합니다.",
+    "在本机记录速度、温度、内存、摇杆方向和崩溃信息。","在本機記錄速度、溫度、記憶體、搖桿方向和當機資訊。"};
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppRows=AppDiagnostics };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -285,6 +289,10 @@ struct Preferences {
         }
         return LibraryOrder::Name;
     }
+    bool diagnostics() const {
+        auto it=global.find("peel_run_diagnostics");
+        return it==global.end() || it->second!="off";
+    }
     bool indicator() const {
         auto it=global.find("peel_volume_indicator");
         return it==global.end() || it->second!="off";
@@ -296,9 +304,11 @@ struct Preferences {
     bool changeApp(int appRow,int step) {
         if(appRow<1 || appRow>AppRows)return false;
         auto next=global;
-        const char* key=appRow==AppIndicator?"peel_volume_indicator":appRow==AppAnimations?"peel_menu_animations":
+        const char* key=appRow==AppDiagnostics?"peel_run_diagnostics":
+                        appRow==AppIndicator?"peel_volume_indicator":appRow==AppAnimations?"peel_menu_animations":
                         appRow==AppOrder?"peel_library_order":"peel_menu_volume";
         if(!step)next.erase(key);
+        else if(appRow==AppDiagnostics)next[key]=diagnostics()?"off":"on";
         else if(appRow==AppIndicator)next[key]=indicator()?"off":"on";
         else if(appRow==AppAnimations)next[key]=animations()?"off":"on";
         else if(appRow==AppOrder){

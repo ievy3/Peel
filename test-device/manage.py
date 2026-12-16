@@ -511,6 +511,20 @@ def issue_link(version, report):
         diag = detail.get("load_diag")
         if category == 2 and type(diag) is int and 0 < diag <= 0xffffffff:
             facts.append(f"Load check 0x{diag:x}")
+    if runtime.get("exit_code"):
+        facts.append(f"Exit {runtime['exit_code']}")
+    if detail.get("reason"):
+        facts.append(detail["reason"])
+    if runtime.get("native_fault"):
+        fault=runtime["native_fault"]
+        facts.append(f"SIGSEGV {fault['module']}+{fault['offset']}")
+    if runtime.get("health") and exit_state!="clean":
+        last=runtime["health"][-1]
+        facts.append(f"Last RSS {last['rss_mb']} MB")
+    if runtime.get("ff_comparison"):
+        pair=runtime["ff_comparison"][-1]
+        if pair["before_pct"] is not None and pair["during_pct"] is not None:
+            facts.append(f"Speed {pair['before_pct']}% to {pair['during_pct']}%")
     if peak is not None:
         facts.append(f"Peak RSS: {peak} MB")
     if runtime.get("states"):
@@ -539,6 +553,77 @@ def qr_bits(link):
     qr = mod.QrCode.encode_text(link, mod.QrCode.Ecc.MEDIUM)
     n = qr.get_size()
     return str(n)+" "+"".join("1" if qr.get_module(x,y) else "0" for y in range(n) for x in range(n))
+
+
+NATIVE_MODULES = ("frontend", "core", "dynamic", "gallium", "libc", "egl", "gles")
+
+
+def native_fault(ranges, pid):
+    """Match only this run's stderr and executable segments. Never export a PC."""
+    with Path(ranges).open("r", encoding="ascii") as source:
+        rows = source.read(4096).splitlines()
+    if not rows or rows[0] != str(pid) or pid <= 0:
+        return
+    for path in (ROOT/"standalone.log", ROOT/"save/peel-gles.log", LEGACY/"peel-gles.log"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        with checked(path).open("rb") as stream:
+            stream.seek(max(0, os.fstat(stream.fileno()).st_size-256*1024))
+            segment = stream.read(256*1024).decode("utf8","replace").replace("\r\n","\n").rsplit("[peel-run] pid=",1)
+        if len(segment)!=2 or not segment[1].startswith(f"{pid}\n"):
+            continue
+        hits = re.findall(r"^Unhandled SIGSEGV at pc 0x([0-9a-fA-F]{1,16})\b",segment[1],re.M)
+        if not hits:
+            continue
+        pc = int(hits[-1],16)
+        for row in rows[1:]:
+            match = re.fullmatch(r"([a-z]+) ([0-9a-f]{1,16}) ([0-9a-f]{1,16}) ([0-9a-f]{1,16})",row)
+            if not match or match[1] not in NATIVE_MODULES:
+                continue
+            start,stop,base = [int(x,16) for x in match.groups()[1:]]
+            if base <= start <= pc < stop and pc-base < 2**32:
+                emit(f"[fault] module={match[1]} offset=0x{pc-base:x}")
+                return
+
+
+def runtime_samples(text):
+    health=[]
+    sticks={}
+    # Collapse repeated directions, discarding ordering and timestamps of inputs.
+    fast_compare=[]
+    normal=None
+    for line in text.splitlines():
+        line=re.sub(r"^\[peel +[\d.]+\] ","",line)
+        h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})",line)
+        if h:
+            fast=h[1]=="1"
+            item=dict(fast=fast,fps=float(h[2]),speed_pct=float(h[3]))
+            for name,value in zip(("cpu_c","gpu_c","rss_mb","available_mb"),h.groups()[3:]):
+                item[name]=int(value) if int(value)>=0 else None
+            health.append(item)
+            if not fast:
+                normal=item["speed_pct"]
+            elif fast_compare:
+                fast_compare[-1]["during_pct"]=item["speed_pct"]
+            continue
+        if line.startswith("FF start "):
+            fast_compare.append({"before_pct":normal,"during_pct":None})
+            normal=None
+        if line.startswith("Axes "):
+            parts=line.split()
+            if len(parts)!=10 or not all(re.fullmatch(r"-?\d{1,5}",x) for x in parts[1:]):
+                continue
+            side,direction,route,*v=map(int,parts[1:])
+            if side not in (0,1) or direction not in range(4) or route not in range(16,20) or max(map(abs,v))>32767:
+                continue
+            key=("left","right")[side]+"."+("left","right","up","down")[direction]
+            sticks[key]={"target":("circle_pad","dpad","off","c_stick")[route-16],
+                         "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
+    info={}
+    if health: info["health"]=health[-10:]
+    if sticks: info["stick_axes"]=dict(sorted(sticks.items()))
+    if fast_compare and health: info["ff_comparison"]=fast_compare[-12:]
+    return info
 
 
 def session_summary(text):
@@ -575,6 +660,17 @@ def session_summary(text):
                 end="load_failed"
     if detail and not guard and end not in ("restore_failed", "frontend_fatal"):
         end = {2:"load_failed",4:"guest_exception",5:"core_fatal",6:"core_assert"}.get(detail["category"],end)
+    extra=runtime_samples(text)
+    if not guard and status==139:
+        if end=="nonzero_exit":
+            end="segfault"
+        faults=re.findall(r"^\[fault\] module=([a-z]+) offset=(0x[0-9a-f]{1,8})$",text,re.M)
+        if faults and faults[-1][0] in NATIVE_MODULES:
+            extra["native_fault"]=dict(zip(("module","offset"),faults[-1]))
+    if detail.get("category")==2 and detail.get("status")==5:
+        detail["reason"]="encryption_flag_mismatch" if detail.get("plain_content_hint") else "encryption_reported"
+        if not guard and end=="frontend_fatal":
+            end="load_failed"
     sessions = []
     for line in text.splitlines():
         m = re.match(r"^(?:\[peel +[\d.]+\] )?FF (start|sample|stop|exit) cap=(1\.5|2|3|4|unlimited) ", line)
@@ -592,7 +688,7 @@ def session_summary(text):
     loads = re.findall(r"Load source=(manual|continue|undo) result=(\d{1,2})\b", text)
     probe = re.findall(r"^\[input\] (sd[12] (?:readable|missing|unreadable|short))$", text, re.M)
     sizes = re.findall(r"^\[input-size\] (\d{1,16})$", text, re.M)
-    return {"input_header":probe[-1] if probe else None, "input_bytes":int(sizes[-1]) if sizes and probe else None,
+    return {**extra,"input_header":probe[-1] if probe else None, "input_bytes":int(sizes[-1]) if sizes and probe else None,
             "termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
             "ff_sessions": sessions[-12:],
             "loads": [{"source": mode, "result": int(rc)} for mode, rc in loads[-12:]]}
@@ -801,6 +897,9 @@ def exit_summary(path, pid):
 def main(args):
     if args == ["retain"]:
         retain_interrupted()
+        return
+    if len(args)==3 and args[0]=="native-fault":
+        native_fault(args[1],int(args[2]))
         return
     if len(args)==3 and args[0]=="exit-record":
         exit_summary(args[1],int(args[2]))

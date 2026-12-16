@@ -64,6 +64,10 @@ unset PEEL_R2_TILT PEEL_TILT_DEADZONE
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
+export PEEL_RUN_DIAGNOSTICS=1
+if [ -r "$defaults" ] && grep -Eq '^peel_run_diagnostics[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
+    export PEEL_RUN_DIAGNOSTICS=0
+fi
 export PEEL_VOLUME_INDICATOR=1
 if [ -r "$defaults" ] && grep -Eq '^peel_volume_indicator[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
     export PEEL_VOLUME_INDICATOR=0
@@ -317,6 +321,12 @@ fi
 if [ -x "$runtime/peel-cia" ]; then
     "$runtime/peel-cia" recover >/dev/null || { echo "Title recovery failed" >&2; exit 1; }
 fi
+unset PEEL_RANGES
+ranges=''
+if [ "$PEEL_RUN_DIAGNOSTICS" = 1 ]; then
+    ranges=$(mktemp /run/peel-range.XXXXXX 2>/dev/null) || ranges=''
+    export PEEL_RANGES="$ranges"
+fi
 record=$(mktemp /run/peel-exit.XXXXXX 2>/dev/null) || record=''
 if [ -n "$record" ]; then
     export PEEL_EXIT_RECORD="$record"
@@ -353,6 +363,12 @@ if [ -f "$PEEL_LOG" ]; then
     esac
     input_size "$1"
     printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
+fi
+if [ -n "$ranges" ]; then
+    if [ "$status" = 139 ] && [ -s "$ranges" ] && [ -f "$PEEL_LOG" ]; then
+        python3 -IB "$runtime/../manage.py" native-fault "$ranges" "$game_pid" >>"$PEEL_LOG" || :
+    fi
+    rm -f "$ranges"
 fi
 if [ -n "$record" ]; then
     if [ -s "$record" ] && [ -f "$runtime/../manage.py" ] && [ -f "$PEEL_LOG" ]; then

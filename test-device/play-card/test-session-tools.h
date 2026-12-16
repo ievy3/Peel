@@ -118,6 +118,18 @@ static void test_session_tools() {
         assert(conf.game.at("unrelated")=="keep" && conf.game.at("peel_resolution")!=changed.at("peel_resolution"));
         assert(S::write(conf,original));
     }
+    {
+        Catalog previous(games);
+        previous.welcome=false;
+        std::ofstream("diagnostic-tail")<<"[peel 1.0] startup\n[launcher] exit=0 memory_guard=0\n";
+        previous.interruptedRun("diagnostic-tail");assert(!previous.tools.open);
+        std::ofstream("diagnostic-tail")<<"[peel 1.0] Health fast=0";
+        previous.interruptedRun("diagnostic-tail");
+        assert(previous.tools.open && previous.tools.page==2 && previous.tools.interrupted && !previous.tools.busy());
+        previous.key(Key::B);assert(!previous.tools.open);
+        previous.interruptedRun("diagnostic-tail");assert(!previous.tools.open);
+        puts("PASS interrupted launch, local report offer once, B dismisses without export");
+    }
     Catalog recovery(games);
     recovery.session.show(S::Recovery);
     recovery.key(Key::A);assert(recovery.session.notice==-5 && !recovery.launch);
@@ -156,6 +168,10 @@ static void test_updates021() {
     auto duration=profile(items[2].source);
     ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
     c.key(Key::X);c.changePage(2);
+    c.key(Key::UP);assert(c.appRow==AppDiagnostics && p.diagnostics());
+    c.key(Key::LEFT);assert(!Preferences().diagnostics());
+    take("diagnostics");
+    c.key(Key::X);assert(p.diagnostics() && original==p.global);
     c.key(Key::UP);assert(c.appRow==AppIndicator && p.indicator());
     Feedback indicatorBefore(c);c.key(Key::A);
     assert(indicatorBefore.after(c)==Cue::Move && !Preferences().indicator());

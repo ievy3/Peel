@@ -178,7 +178,7 @@ struct Feedback {
     bool editing, searching, local, favorite, card;
     string query, value, fontSelection;
     int dialog,dialogRow,appRow,volume,sortMode,slot;
-    bool indicator,animations,learningOpen,learningArmed;
+    bool diagnostics,indicator,animations,learningOpen,learningArmed;
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
@@ -187,12 +187,12 @@ struct Feedback {
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),
           fontSelection(peel::GameFonts::selected(m.prefs)),dialog(m.session.page),dialogRow(m.session.row),appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
-          indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
+          diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
         if(editing && m.editing && m.appRow && m.prefs.local && (m.prefs.failed || !m.fonts.rejected.empty()))return Cue::Unavailable;
-        if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || indicator!=m.prefs.indicator() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
+        if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || diagnostics!=m.prefs.diagnostics() || indicator!=m.prefs.indicator() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
             return Cue::Move;
         if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
         if(learningOpen) {
@@ -269,7 +269,8 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_TRACK_FAILURE");unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
     if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
-        model.session.show(SessionTools::Recovery,model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);
+        model.session.show(SessionTools::Recovery,model.session.reason>=128 && model.prefs.diagnostics()?3:
+                           model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);
     }
     if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
        model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
@@ -282,6 +283,7 @@ static Launch choose(int argc, char** argv) {
     model.welcome=argc==1 && !model.history.count("welcome.015");
     const bool updated=argc==2 && string(argv[1])=="--updated";
     if (argc==1 || updated) model.showNewVersion();
+    if (argc==1) model.interruptedRun();
     auto& updates=model.updates;
     if (updates.startup && argc==1) updates.start("check");
     banana::Display display;

@@ -206,6 +206,11 @@ void toolsView(const Labels& words,const Catalog& m) {
             t.row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
             tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
         if(!t.row) sub="/data/peel/diagnostics/"+t.exported;
+        if(!t.row && t.interrupted && t.exported.empty() && t.notice.empty())
+            hint=tr({"Last run interrupted. A saves a local report. B skips.",
+                     "이전 실행이 중단됐습니다. A 기록 저장 · B 건너뛰기",
+                     "上次运行中断。按 A 保存本地报告，按 B 跳过。",
+                     "上次執行中斷。按 A 儲存本機報告，按 B 略過。"});
     } else if(t.page==5) {
         auto label=tr({"Backups","백업 목록","备份列表","備份清單"});
         textAt(1,label+" · "+(t.sd2?"SD2":"SD1"),100,25,20,gold,440,1);

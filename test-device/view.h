@@ -330,12 +330,14 @@ struct View {
         int appRow=appSettings && model?model->appRow:0;
         auto appName=[&](int n){
             if(fontSettings)return peel::GameFonts::label.get(words.lang);
+            if(n==peel::AppDiagnostics)return peel::diagnosticsLabel.get(words.lang);
             if(n==peel::AppIndicator)return peel::indicatorLabel.get(words.lang);
             return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
         };
-        auto appMark=[&](int n){return fontSettings?MARK_FONT:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
+        auto appMark=[&](int n){return fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
             if(fontSettings)return peel::GameFonts::title(prefs,words.lang);
+            if(n==peel::AppDiagnostics)return (prefs.diagnostics()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppIndicator)return (prefs.indicator()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppAnimations)return (prefs.animations()?peel::on:peel::off).title.get(words.lang);
             return n==1?std::to_string(prefs.menuVolume())+"%":peel::sortModes[int(prefs.order())].get(words.lang);
@@ -376,14 +378,15 @@ struct View {
             textAt(0,appName(appRow),38,148,21,paper,564,1);
             textAt(0,appValue(appRow),38,184,34,color,564,1);
             if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
-            auto help=appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
+            auto help=appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
+                appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
                 tr({"Sort All games and Favorites. Recent keeps its order.","전체 게임과 즐겨찾기에 적용됩니다. 최근 실행순 탭은 유지됩니다.","仅更改全部游戏和收藏的顺序。","僅變更全部遊戲和收藏的順序。"});
             textAt(0,help,24,325,17,paper,592,1);
             textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 audio && peel::lab::field(prefs.system,"sounds")=="off"?
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
-                appRow==peel::AppIndicator?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
+                (appRow==peel::AppIndicator || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
                 tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
         }
         else if(calibration)stickPanel(words,model->preview);

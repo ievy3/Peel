@@ -116,7 +116,8 @@ void sessionView(const Labels& words,const Catalog& m) {
         name[2]=tr({"Undo compatibility settings","호환성 설정 복원","撤销兼容设置","復原相容設定"});
         name[3]=tr({"Export diagnostics","진단 정보 내보내기","导出诊断","匯出診斷"});
         name[4]=tr({"Return to library","게임 목록으로","返回游戏库","返回遊戲庫"});
-        caption=s.reason==72?tr({"Core reported an error","코어 오류가 보고됨","核心报告错误","核心回報錯誤"}):
+        caption=s.reason==139?tr({"Game stopped · SIGSEGV (139)","게임 종료 · SIGSEGV (139)","游戏退出 · SIGSEGV (139)","遊戲結束 · SIGSEGV (139)"}):
+            s.reason==72?tr({"Core reported an error","코어 오류가 보고됨","核心报告错误","核心回報錯誤"}):
             s.reason==73?tr({"Mod failed to load","모드 불러오기 실패","模组加载失败","模組載入失敗"}):
             s.reason==74?tr({"State could not be restored","상태 불러오기 실패","存档读取失败","存檔讀取失敗"}):
             s.reason==75?tr({"Quick save failed","빠른 저장 실패","快速保存失败","快速儲存失敗"}):
@@ -132,7 +133,10 @@ void sessionView(const Labels& words,const Catalog& m) {
             s.reason==78?tr({"3GX checksum failed","3GX 무결성 검사 실패","3GX 校验失败","3GX 驗證失敗"}):
             s.reason==77?tr({"Low memory stop","메모리 부족으로 중지","内存不足","記憶體不足"}):
             tr({"Game stopped unexpectedly","예상치 못한 게임 종료","游戏意外结束","遊戲意外結束"});
-        detail=tr({"Temporary runs leave your profile unchanged.","임시 실행은 게임 설정을 변경하지 않습니다.","临时启动不更改游戏设置。","暫時啟動不變更遊戲設定。"});
+        detail=s.row==3?tr({"Save a local report. You choose whether to share it.",
+            "진단 파일을 기기에 저장합니다. 공유는 직접 선택합니다.",
+            "仅保存本地报告，由你决定是否分享。","僅儲存本機報告，由你決定是否分享。"}):
+            tr({"Temporary runs leave your profile unchanged.","임시 실행은 게임 설정을 변경하지 않습니다.","临时启动不更改游戏设置。","暫時啟動不變更遊戲設定。"});
         if(s.previous) {
             name[4]=tr({"Last working settings","마지막 정상 설정","上次正常设置","上次正常設定"});
             value[4]=std::to_string(s.changes.size())+"  ›";

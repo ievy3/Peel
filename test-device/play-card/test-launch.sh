@@ -28,6 +28,7 @@ cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
 test "$PEEL_LAB_CONTEXT" = 18645
+test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
@@ -135,3 +136,6 @@ test -d data/peel/save/Azahar/sysdata/fonts
 echo 'peel_screen_fit = 16:10' >> "$PEEL_GAME_SETTINGS"
 expected_fit=16:10 expected_font=shared_font.bin sh ./run-peel Demo.3dsx
 echo 'PASS font scope, no inherited or global selection, spaces and legacy filename'
+printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data/peel/settings.conf
+expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
+echo 'PASS optional diagnostics and volume indicator'

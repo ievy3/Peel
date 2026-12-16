@@ -197,6 +197,28 @@ struct Catalog {
         if (resume>=0) fprintf(stderr,"Resume picker slot=%d\n",resume+1);
     }
     string notesKey() const {return "notes."+updates.current;}
+    // A missing end marker can also mean power loss. Offer a local report once,
+    // without guessing why the previous session stopped or submitting anything.
+    void interruptedRun(const fs::path& path="/data/peel/last.log") {
+        if(!prefs.diagnostics() || welcome || updates.reading() || tools.open)return;
+        struct stat st{};
+        if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || st.st_size<=0)return;
+        string token=std::to_string(st.st_mtim.tv_sec)+"."+std::to_string(st.st_size);
+        auto seen=history.find("interruption.seen");
+        if(seen!=history.end() && seen->second==token)return;
+        std::ifstream in(path,std::ios::binary);
+        if(!in)return;
+        in.seekg(std::max<off_t>(0,st.st_size-8192));
+        char data[8192];
+        in.read(data,sizeof data);
+        string tail(data,in.gcount());
+        if(tail.find("[launcher] exit=")!=string::npos || tail.find("clean exit")!=string::npos ||
+           tail.find("[peel ")==string::npos)return;
+        tools.show(nullptr,slots);
+        tools.interrupted=true;
+        history["interruption.seen"]=token;
+        if(!peel::save(state,history))failed=true;
+    }
     void showNewVersion() {
         if (!welcome && updates.canRead() && !history.count(notesKey())) updates.readInstalled();
     }
