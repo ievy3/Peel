@@ -7,6 +7,7 @@ import os
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import manage as m
 
 
@@ -58,11 +59,25 @@ class LibraryTests(unittest.TestCase):
         second=m.ROOT/"second"
         second.mkdir()
         m.SD2_INDEX.write_text(str(second))
+        with patch.object(m.shutil,"disk_usage") as usage:
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(ValueError,"space"):transfer(manual,"1")
+        self.assertFalse(m.archives(vault,True))
+        with patch.object(m, "card_root", side_effect=[second, second, FileNotFoundError()]):
+            with self.assertRaises(FileNotFoundError):transfer(manual,"1")
+        self.assertFalse(m.archives(vault,True))
+        self.assertTrue((vault/manual).exists())
         transfer(manual,"1")
         remote=m.archives(vault,True)[0]
         transfer(remote.name,"2")
         self.assertEqual(data.read_bytes(),b"last")
         self.assertEqual(len(m.archives(vault)),5)
+        imported=remote/"files/00000001/chapter"
+        imported.write_bytes(b"damaged")
+        with self.assertRaisesRegex(ValueError,"hash"):transfer(remote.name,"2")
+        self.assertEqual(data.read_bytes(),b"last")
+        self.assertEqual(len(m.archives(vault)),5)
+        imported.write_bytes(b"first")
         (remote/"owner").write_text("other")
         with self.assertRaises(ValueError):transfer(remote.name,"2")
         m.save_action("restore-selected",self.title,self.key,0,manual,"1")

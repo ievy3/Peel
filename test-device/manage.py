@@ -278,11 +278,16 @@ SD2_INDEX = Path("/run/banana/sd2/roms")
 ARCHIVE = re.compile(r"\d{8}-\d{6}-[a-z0-9_]+")
 
 
-def card_vault(vault):
-    # Use BananaOS's mounted ROM root, never create a substitute mount.
+def card_root():
     path = Path(SD2_INDEX.read_text().strip())
-    require(path.is_absolute() and path.is_dir() and path.resolve() != ROOT.parent/"roms", "missing")
-    return checked(path.resolve()/"peel-backups"/vault.relative_to(ROOT/"vault"))
+    require(path.is_absolute() and path.is_dir(), "missing")
+    primary = ROOT.parent/"roms"
+    require(not primary.exists() or not path.samefile(primary), "missing")
+    return path.resolve(strict=True)
+
+
+def card_vault(vault):
+    return checked(card_root()/"peel-backups"/vault.relative_to(ROOT/"vault"))
 
 
 def archives(vault, external=False):
@@ -318,7 +323,14 @@ def verified_archive(folder, vault, live, regular, external=False):
 
 def transfer(folder, dest, vault, live, regular, importing):
     hashes = verified_archive(folder, vault, live, regular, importing)
-    dest.mkdir(parents=True, exist_ok=True)
+    if importing:
+        dest.mkdir(parents=True, exist_ok=True)
+    else:
+        # Never recreate BananaOS's ROM root if the card disappears mid-copy.
+        root = folder_path = card_root()
+        for part in dest.relative_to(root).parts:
+            folder_path = checked(folder_path/part)
+            folder_path.mkdir(exist_ok=True)
     require(shutil.disk_usage(dest).free > sum((folder/"files"/n).stat().st_size for n in hashes), "space")
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         staged = Path(tmp)/"copy"
@@ -328,6 +340,7 @@ def transfer(folder, dest, vault, live, regular, importing):
         for f in ("sha256.json", "owner"):
             flush(staged/f)
         require(digest(staged/"files", sync=True) == hashes, "hash")
+        require(card_vault(vault) == (folder.parent if importing else dest), "changed")
         target = checked(dest/(folder.name[:16]+os.urandom(6).hex()))
         require(not target.exists())
         staged.rename(target)
