@@ -60,6 +60,9 @@ test "$1" = --return && test "$3" = 123
 test -z "${PEEL_GAME_SETTINGS:-}${PEEL_QUICK_SAVE:-}${PEEL_MOD_DIR:-}${PEEL_RETRY:-}"
 if grep -Fxq advice ran; then test "${PEEL_SHOW_ADVICE:-0}" = 1;fi
 test -z "${PEEL_ADVICE_ORIGINAL:-}${PEEL_ADVICE:-}"
+test "${PEEL_KEEP_GOOD:-0}" = "${expect_good:-0}"
+test "${PEEL_TRIAL_OK:-0}" = "${expect_trial:-0}"
+test "${PEEL_TRACK_FAILURE:-0}" = "${expect_failure:-0}"
 printf '%s\n' "${PEEL_FAILURE:-0}" > returned
 PICKER
 chmod +x library runtime/peel
@@ -81,6 +84,17 @@ grep -Fxq '[input] sd2 readable' data/peel/last.log
 PEEL_RETRY=last check 76 none
 printf '%s\n' 'peel_resolution = 1.5' 'peel_fps = detail' > "$PEEL_GAME_SETTINGS.trial"
 PEEL_RETRY=last check 0 last
+played='[session] played
+clean exit'
+log_line="$played" expect_good=1 check 0 normal
+log_line="$played" PEEL_RETRY=last expect_trial=1 check 0 last
+log_line="$played" PEEL_RETRY=safe check 0 safe
+log_line="3GX launch result=7
+$played" check 0 normal
+log_line='clean exit' check 0 normal
+log_line="$played" rc=2 expect_failure=1 check 2 normal
+log_line="$played" rc=2 PEEL_RETRY=last check 2 last
+echo "PASS only completed play remembers settings, trial and failure flags isolated"
 export PEEL_LAB_CONTEXT=measure
 for opt in peel_resolution=1.25 peel_frameskip=on peel_upscaling=off;do
     PEEL_RETRY=advice PEEL_ADVICE="$opt" check 0 advice
@@ -89,8 +103,8 @@ PEEL_RETRY=advice PEEL_ADVICE=bad check 76 none
 echo "PASS isolated one-launch advice for resolution, frame skip and upscaling, invalid input refused"
 rc=74 check 74 normal
 rc=75 check 75 normal
-log_line='Not started: mod code patch: damaged' check 73 normal
-log_line='[core-exit] phase=1 category=2 status=1 events=1' check 72 normal
+expect_failure=1 log_line='Not started: mod code patch: damaged' check 73 normal
+expect_failure=1 log_line='[core-exit] phase=1 category=2 status=1 events=1' check 72 normal
 PEEL_RETRY=safe check 0 safe
 PEEL_RETRY=invalid check 76 none
 echo "PASS Detailed launch, status routing, temporary compatibility override and unchanged settings"

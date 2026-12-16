@@ -97,7 +97,7 @@ if [ -z "${PEEL_RETRY:-}" ]; then
 fi
 if [ "$status" = 0 ] && [ -r /data/peel/last.log ] &&
    grep -q 'clean exit$' /data/peel/last.log &&
-   grep -Eq '프레임 [1-9][0-9]*, 보여 준 것 [1-9]' /data/peel/last.log &&
+   grep -qF '[session] played' /data/peel/last.log &&
    ! grep -Eq '3GX launch result=[1-9]|3GX checksum rejected' /data/peel/last.log; then
     case "${PEEL_RETRY:-}" in
         last) export PEEL_TRIAL_OK=1 ;;

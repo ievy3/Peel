@@ -259,7 +259,8 @@ static Launch choose(int argc, char** argv) {
         p.prepare(items[model.index()].file);
         if(getenv("PEEL_KEEP_GOOD"))peel::lab::countExit(p,true);
         else if(getenv("PEEL_TRACK_FAILURE"))peel::lab::countExit(p,false);
-        if(getenv("PEEL_TRIAL_OK") && s.compare(p,words.lang)) {
+        if(getenv("PEEL_TRIAL_OK") && s.compare(p,words.lang) &&
+           peel::read(p.path.string()+".trial")==s.recovered) {
             s.review=s.successfulTrial=true;
             s.show(SessionTools::Overrides);
         } else if(getenv("PEEL_KEEP_GOOD"))SessionTools::remember(p);
