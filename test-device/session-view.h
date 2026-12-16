@@ -123,6 +123,12 @@ void sessionView(const Labels& words,const Catalog& m) {
             s.reason==76?tr({"Could not prepare retry","임시 실행 준비 실패","临时启动准备失败","暫時啟動準備失敗"}):
             s.reason==79?tr({"Cannot read file · Check SD card","파일 읽기 실패 · SD 카드 확인","无法读取文件 · 检查 SD 卡","無法讀取檔案 · 檢查 SD 卡"}):
             s.reason==80?tr({"File header incomplete","파일 헤더가 불완전합니다","文件头不完整","檔案標頭不完整"}):
+            s.reason==81?tr({"Unrecognized file format","파일 형식을 인식할 수 없습니다","无法识别文件格式","無法辨識檔案格式"}):
+            s.reason==82?tr({"Game partition invalid or unreadable","게임 파티션 오류 또는 읽기 실패","游戏分区无效或无法读取","遊戲分割區無效或無法讀取"}):
+            s.reason==83?tr({"Encryption flag may be incorrect","암호화 표시와 실제 데이터가 다를 수 있습니다","加密标记可能与内容不符","加密標記可能與內容不符"}):
+            s.reason==84?tr({"Header marks this file as encrypted","헤더에 암호화된 파일로 표시되어 있습니다","文件头标记为已加密","檔頭標記為已加密"}):
+            s.reason==85?tr({"Header looks valid · Load failed","헤더는 정상으로 보이지만 불러오기 실패","文件头看似正常，但加载失败","檔頭看似正常，但載入失敗"}):
+            s.reason==86?tr({"Compressed file failed to load","압축 파일 불러오기 실패","压缩文件加载失败","壓縮檔案載入失敗"}):
             s.reason==78?tr({"3GX checksum failed","3GX 무결성 검사 실패","3GX 校验失败","3GX 驗證失敗"}):
             s.reason==77?tr({"Low memory stop","메모리 부족으로 중지","内存不足","記憶體不足"}):
             tr({"Game stopped unexpectedly","예상치 못한 게임 종료","游戏意外结束","遊戲意外結束"});

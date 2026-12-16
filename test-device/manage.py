@@ -552,6 +552,18 @@ def session_summary(text):
         end = "clean" if clean else "missing_end"
     records = re.findall(r"^\[core-exit\] phase=(\d+) category=(\d+) status=(-?\d+) events=(\d+)$",text,re.M)
     detail = dict(zip(("phase","category","status","events"),map(int,records[-1]))) if records else {}
+    if detail.get("category")==2:
+        checks=re.findall(r"^\[load-check\] stage=([1-8]) plain=([01]) errno=(\d{1,3})$",text,re.M)
+        if checks:
+            stage,plain,err=map(int,checks[-1])
+            detail["load_stage"]=("none","open","short","unknown_format","partition","crypto_flag",
+                                  "header_ok","compressed","read")[stage]
+            if stage==5:
+                detail["plain_content_hint"]=bool(plain)
+            if stage in (1,8) and 0<err<=255:
+                detail["errno"]=err
+            if not guard and end=="frontend_fatal":
+                end="load_failed"
     if detail and not guard and end not in ("restore_failed", "frontend_fatal"):
         end = {2:"load_failed",4:"guest_exception",5:"core_fatal",6:"core_assert"}.get(detail["category"],end)
     sessions = []
@@ -760,13 +772,19 @@ def cheat_action(op, title, index, expected):
 def exit_summary(path, pid):
     # Never include the path, title ID or untrusted strings from the record.
     with Path(path).open("rb") as f:
-        head = f.read(32)
-    if len(head) != 32:
+        head = f.read(64)
+    if len(head) < 32:
         return
-    size, v, magic, owner, phase, category, status, count = struct.unpack("<6IiI", head)
+    size, v, magic, owner, phase, category, status, count = struct.unpack_from("<6IiI", head)
     if (size >= 32 and v==1 and magic==0x584c4550 and owner==pid and
             1<=phase<=5 and category<=6):
         emit(f"[core-exit] phase={phase} category={category} status={status} events={count}")
+        # r30 reuses the reserved word at byte 60. Ignore old and unknown records.
+        if category==2 and size>=64 and len(head)==64:
+            diag=struct.unpack_from("<I",head,60)[0]
+            stage=diag&255
+            if 1<=stage<=8:
+                emit(f"[load-check] stage={stage} plain={(diag>>8)&1} errno={(diag>>16)&255}")
 
 
 def main(args):

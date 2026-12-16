@@ -91,7 +91,7 @@ fi
 unset PEEL_KEEP_GOOD PEEL_TRIAL_OK PEEL_INPUT_PROBE PEEL_TRACK_FAILURE
 if [ -z "${PEEL_RETRY:-}" ]; then
     case "$status" in
-        0|74|75|76|79|80) ;;
+        0|74|75|76|79|80|81|82|83|84) ;;
         *) export PEEL_TRACK_FAILURE=1 ;;
     esac
 fi

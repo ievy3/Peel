@@ -171,6 +171,23 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(m.session_summary(s)["termination"],"core_assert")
         self.assertEqual(m.session_summary(s+"[launcher] exit=1 memory_guard=1")["termination"],"memory_guard")
 
+    def test_load_diagnosis(self):
+        p=Path("record")
+        for code,name in [(0,None),(3,"unknown_format"),(4,"partition"),(5,"crypto_flag"),
+                          (0x105,"crypto_flag"),(6,"header_ok"),(7,"compressed"),(0x50008,"read"),(9,None)]:
+            p.write_bytes(struct.pack("<6IiI28xI",504,1,0x584c4550,42,1,2,1,0,code)+b"/private/data")
+            output=io.StringIO()
+            with contextlib.redirect_stdout(output):
+                m.exit_summary(p,42)
+            log=output.getvalue()
+            self.assertNotIn("private",log)
+            result=m.session_summary("[peel] FATAL: load\n"+log)
+            detail=result["core_exit"]
+            self.assertEqual(detail.get("load_stage"),name)
+            self.assertEqual(result["termination"],"load_failed" if name else "frontend_fatal")
+            if name=="crypto_flag": self.assertEqual(detail["plain_content_hint"],bool(code&256))
+            if name=="read": self.assertEqual(detail["errno"],5)
+
     def test_speed_samples(self):
         r=m.capture_metrics("FF sample cap=2 frames=123 dupes=10 audio=5000 /private/game.3ds")
         self.assertEqual(r["fast_forward"],[dict(cap="2",frames=123,dupes=10,audio=5000)])

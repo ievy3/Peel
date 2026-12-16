@@ -113,6 +113,15 @@ rc=74 check 74 normal
 rc=75 check 75 normal
 expect_failure=1 log_line='Not started: mod code patch: damaged' check 73 normal
 expect_failure=1 log_line='[core-exit] phase=1 category=2 status=1 events=1' check 72 normal
+for entry in 1:79 2:80 3:81 4:82 5:84 6:85 7:86 8:79; do
+    flag=0
+    case "$entry" in 6:*|7:*) flag=1 ;; esac
+    expect_failure="$flag" log_line="[core-exit] phase=1 category=2 status=1 events=0
+[load-check] stage=${entry%:*} plain=0 errno=0" check "${entry#*:}" normal
+done
+log_line='[core-exit] phase=1 category=2 status=1 events=0
+[load-check] stage=5 plain=1 errno=0' check 83 normal
+echo "PASS r30 load reasons and inconsistent encryption flag"
 PEEL_RETRY=safe check 0 safe
 PEEL_RETRY=invalid check 76 none
 echo "PASS Detailed launch, status routing, temporary compatibility override and unchanged settings"

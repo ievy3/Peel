@@ -353,6 +353,18 @@ if [ "${PEEL_SUPERVISED:-0}" = 1 ]; then
     if [ -f "$PEEL_LOG" ]; then
         grep -q '3GX checksum rejected' "$PEEL_LOG" && exit 78
         grep -q 'Not started: mod ' "$PEEL_LOG" && exit 73
+        if grep -q '^\[core-exit\].*category=2 ' "$PEEL_LOG"; then
+            case "$(grep '^\[load-check\] stage=' "$PEEL_LOG" | tail -n 1)" in
+                *'stage=1 '*|*'stage=8 '*) exit 79 ;;
+                *'stage=2 '*) exit 80 ;;
+                *'stage=3 '*) exit 81 ;;
+                *'stage=4 '*) exit 82 ;;
+                *'stage=5 plain=1 '*) exit 83 ;;
+                *'stage=5 '*) exit 84 ;;
+                *'stage=6 '*) exit 85 ;;
+                *'stage=7 '*) exit 86 ;;
+            esac
+        fi
         grep -q '^\[core-exit\].*category=[2456] ' "$PEEL_LOG" && exit 72
     fi
 fi
