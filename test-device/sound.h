@@ -51,8 +51,12 @@ class CuePlayer {
     const Samples *current=nullptr,*tail=nullptr;
     size_t pos=0,oldPos=0,lead=0;
     static constexpr size_t fade=144;
+    int gain=100,oldGain=100;
+    static int scale(int sample,int percent) {return sample*percent/100;}
 public:
-    void start(const Samples& tone) {
+    void start(const Samples& tone,int percent=100) {
+        oldGain=gain;
+        gain=std::clamp(percent,0,100);
         tail=current;
         oldPos=pos;
         current=&tone;
@@ -65,10 +69,10 @@ public:
             int sample=0;
             if(i>=lead && current) {
                 size_t j=pos+i-lead;
-                if(j<current->size())sample=(*current)[j];
+                if(j<current->size())sample=scale((*current)[j],gain);
                 if(tail && j<fade && oldPos+j<tail->size()) {
                     int a=int(j);
-                    sample=(sample*a+(*tail)[oldPos+j]*(int(fade)-a))/int(fade);
+                    sample=(sample*a+scale((*tail)[oldPos+j],oldGain)*(int(fade)-a))/int(fade);
                 }
             }
             dst[i*2]=dst[i*2+1]=int16_t(sample);
@@ -86,6 +90,7 @@ class MenuAudio {
     std::mutex mutex;
     std::condition_variable wake;
     Cue pending=Cue::Silent;
+    int pendingVolume=75;
     bool done=false;
     std::thread worker;
 
@@ -114,17 +119,21 @@ class MenuAudio {
         auto last=std::chrono::steady_clock::now();
         for(;;) {
             Cue cue;
+            int volume;
             bool finish;
             {
                 std::unique_lock<std::mutex> lock(mutex);
                 if(!pcm)wake.wait(lock,[&]{return done || pending!=Cue::Silent;});
                 cue=pending;
+                volume=pendingVolume;
                 pending=Cue::Silent;
                 finish=done;
             }
             if(finish && borrowed)break;
-            if(cue!=Cue::Silent) {
-                if(!borrowed) {
+            // Don't open a muted output. An active player still fades out its previous cue.
+            if(!volume && !pcm && !finish)continue;
+            if(cue!=Cue::Silent && (volume || pcm)) {
+                if(!borrowed && volume) {
                     auto next=route();
                     if(next!=currentRoute) {
                         closeStream();
@@ -141,7 +150,8 @@ class MenuAudio {
                                           2,48000,1,30000)<0) {closeStream();continue;}
                     player.prime();
                 }
-                player.start(tones[size_t(cue)]);
+                // Reserve headroom on both output paths, without changing the PCM mixer.
+                player.start(tones[size_t(cue)],volume*9/10);
                 last=std::chrono::steady_clock::now();
             }
             if(!pcm && finish)break;
@@ -188,9 +198,9 @@ public:
             catch (const std::system_error&) { /* Keep the library usable without audio. */ }
         }
     }
-    void play(Cue cue) {
+    void play(Cue cue,int volume=75) {
         if (!worker.joinable() || cue==Cue::Silent) return;
-        { std::lock_guard<std::mutex> lock(mutex); pending=cue; }
+        { std::lock_guard<std::mutex> lock(mutex); pending=cue;pendingVolume=std::clamp(volume,0,100); }
         wake.notify_one();
     }
     ~MenuAudio() {

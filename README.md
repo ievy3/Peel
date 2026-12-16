@@ -11,9 +11,9 @@
 
 <p align="center">A standalone, dual-screen Nintendo 3DS emulator with a core and graphics driver tuned for the RG DS Plus.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0"><strong>v0.2.0 · Pre-release</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1"><strong>v0.2.1 · Pre-release</strong></a> · BananaOS 0.7.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 33.1 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 33.1 MiB</strong></a> · <a href="#install-on-bananaos-070">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-en.png"><img src="assets/screenshots/v0.1.8/library-top-en.png" width="48%" alt="Eight fictional games in the Peel 3DS library with Skybound selected"></a>
@@ -33,13 +33,13 @@
 </p>
 </details>
 
-## New in v0.2.0
+## New in v0.2.1
 
-- **Remap controls per game.** In **X → Controls**, highlight **Button mapping** and press **Y** to choose the scope. Press **A** to remap buttons, swap the D-pad and left stick, or copy another game’s layout. Press **START** to apply.
-- **Rename a game** with **F → Down → Rename game**. Only the library name changes. Files and saves stay in place.
-- **Smoother play.** The r29 cores reuse compiled vertex shaders. This release also fixes stuck input after quick saves and loads.
+- **Smoother frame delivery.** Peel spends less time waiting for a late frame while keeping both displays synchronized. The r29 cores, driver and shader caches stay the same.
+- **Menu volume and sorting.** Open **X → System** to adjust menu sounds independently of game audio and sort by name, last played or play time.
+- **Saves and settings.** Press **START** to compare five slots, or **F → Down → Game overrides** to review and reset individual settings. This build also fixes Chinese text spacing.
 
-[Full release notes](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0) · [Previous releases](https://github.com/ievy3/Peel-3DS/releases)
+[Full release notes](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1) · [Previous releases](https://github.com/ievy3/Peel-3DS/releases)
 
 ## Features
 
@@ -53,12 +53,12 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 **Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START**, enable **Include pre-releases** and [check for updates](docs/guide.md#in-app-updates).
 
-1. Download the [installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
+1. Download the [installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Check for `store/tiles/Peel 3DS.sh`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png). Press **A** to play or choose **Test controls** if the library is empty.
 
-<details><summary>Verify the installation ZIP · SHA-256</summary><code>6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef</code></details>
+<details><summary>Verify the installation ZIP · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
 
 ## Quick controls
 
@@ -76,4 +76,4 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF and Mesa for the RG DS Plus and built Peel’s dual-screen frontend and standalone app.
 
-[Build and test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[Build and test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)

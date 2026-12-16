@@ -50,8 +50,10 @@ struct View {
         setLanguage(lang);
         if (logo.empty()) logo=pngFile("icon.png");
         if (logo.w>160) logo=rnds::resize(logo,160,160);
+        // TextStyle sizes are already in panel pixels (px), and renderLine uses scale 1.
+        // Applying the panel scale again would measure a different CJK pixel size.
         rnds::setFallbackFont(rnds::Font::load(
-            "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), 12, scale);
+            "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), 12, 1.0f);
         for (auto& p : panels) p.resize(w * h);
     }
 
@@ -305,6 +307,11 @@ struct View {
         if(model && model->mapping.open) {
             motion={};tabSlide={};nextTick=0;drawButtons(model->mapping,words.lang);return;
         }
+        bool appSettings=prefs.section()==2 && !prefs.local;
+        int appRow=appSettings && model?model->appRow:0;
+        auto appValue=[&](int n)->string{
+            return n==1?std::to_string(prefs.menuVolume())+"%":peel::sortModes[int(prefs.order())].get(words.lang);
+        };
         bool buttons=model && model->mapFocus && prefs.section()==3;
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
@@ -312,7 +319,24 @@ struct View {
         const bool perGame=shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
-        if(calibration)stickPanel(words,model->preview);
+        if(appRow){
+            bool audio=appRow==1;
+            auto color=prefs.failed?0xff8270:gold;
+            textAt(0,scope,24,19,20,muted,592,1);
+            box(0,22,70,596,218,20,0x222328);
+            mark(0,298,92,44,audio?MARK_AUDIO:MARK_LIBRARY,color);
+            textAt(0,(audio?peel::menuVolumeLabel:peel::sortLabel).get(words.lang),38,148,21,paper,564,1);
+            textAt(0,appValue(appRow),38,184,34,color,564,1);
+            if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
+            auto help=audio?peel::menuVolumeHelp.get(words.lang):
+                tr({"Sort All games and Favorites. Recent keeps its order.","전체 게임과 즐겨찾기에 적용됩니다. 최근 실행순 탭은 유지됩니다.","仅更改全部游戏和收藏的顺序。","僅變更全部遊戲和收藏的順序。"});
+            textAt(0,help,24,325,17,paper,592,1);
+            textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
+                audio && peel::lab::field(prefs.system,"sounds")=="off"?
+                tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
+                tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
+        }
+        else if(calibration)stickPanel(words,model->preview);
         else if(buttons){
             peel::ButtonEditor preview;
             preview.start(prefs,game.title);
@@ -408,7 +432,7 @@ struct View {
         auto row = rnds::paintMask(px(596), px(pitch-S::rowGap), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
-            bool active = i == prefs.row && !calibration && !buttons;
+            bool active = i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
                 (i<peel::graphicsRow || i==peel::halfRow) && prefs.game.count(o.key));
             int top=S::list+(i-first+shift)*pitch, y=top-(60-pitch)/2;
@@ -423,6 +447,16 @@ struct View {
             arrow(358, y+17, 16, false, active ? ink : gold);
             arrow(580, y+17, 16, true, active ? ink : gold);
             textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
+        }
+        if(appSettings)for(int n=1;n<=2;n++){
+            int top=S::list+(6+n)*pitch,y=top-(60-pitch)/2;
+            bool active=appRow==n;
+            draw(1,row,px(22),px(top),active?gold:0x222328);
+            mark(1,38,y+15,21,n==1?MARK_AUDIO:MARK_LIBRARY,active?ink:muted);
+            label(1,(n==1?peel::menuVolumeLabel:peel::sortLabel).get(words.lang),69,y+12,18,active?ink:paper,280);
+            arrow(358,y+17,16,false,active?ink:gold);
+            arrow(580,y+17,16,true,active?ink:gold);
+            textAt(1,appValue(n),378,y+13,18,active?ink:gold,198,1);
         }
         cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
         if(group==1)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
@@ -441,7 +475,7 @@ struct View {
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
         if(!calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,S::list+(pitch-30)/2+pitch*(calibration?0:buttons?1:prefs.row-first+shift),now);
+        peel_aim(&motion,0,S::list+(pitch-30)/2+pitch*(calibration?0:buttons?1:appRow?6+appRow:prefs.row-first+shift),now);
         labMotion(now);
     }
 
@@ -652,6 +686,7 @@ struct View {
         if(m.searching) { keyboard(words,m); return; }
         // Touch panel: compact filter bar, selection, two per-game controls and launch.
         auto& game=m.empty()?probe:m.games[m.index()];
+        bool canContinue=false;
         if(m.empty() && m.tab) {
             box(1,22,90,596,236,22,card);
             if (m.tab==2) star(1,300,144,40,gold);
@@ -659,8 +694,24 @@ struct View {
             textAt(1,tabs[m.tab],27,207,24,paper,586,1);
         } else {
         box(1,22,90,596,128,22,card);
-        if(!m.empty()) picture(1,artwork.get(m.index(),game,m.keys[m.index()]),40,108,92,16);
-        else picture(1,logo,40,108,92,16);
+        slot_info quick{};
+        bool autoState=m.currentQuick(quick);
+        auto latest=autoState?&quick:m.hasSlots()?&m.slots.item[m.slots.latest]:nullptr;
+        bool showSave=false;
+        if(latest){
+            slot_picture pic{};
+            unsigned mode=peel::lab::scaleReady(m.prefs)?peel::lab::scaleMode(m.prefs):0;
+            showSave=slot_picture_read(latest,&pic) && pic.mode==mode;
+            if(showSave){
+                draw(1,rnds::resize(Catalog::previewImage(pic),px(107),px(64)),px(32),px(103));
+                textAt(1,string(latest->date).size()==16?string(latest->date).substr(5):"—",30,176,14,gold,111,1);
+            }
+        }
+        canContinue=autoState && showSave;
+        if(!showSave){
+            if(!m.empty()) picture(1,artwork.get(m.index(),game,m.keys[m.index()]),40,108,92,16);
+            else picture(1,logo,40,108,92,16);
+        }
         string type=game.file.extension().string().substr(1);
         for(auto& c:type) c=char(std::toupper((unsigned char)c));
         auto origin=m.empty()?words.bundled:game.source.substr(0,4);
@@ -670,7 +721,7 @@ struct View {
             box(1,317,138,182,32,10,0x493322);
             textAt(1,m.package()?tr({"F   CIA details","F   CIA 정보","F   CIA 详情","F   CIA 詳情"}):tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,144,15,gold,182,1);
         }
-        auto folder=m.empty()?string("Peel 3DS"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.substr(9)).parent_path()).string();
+        auto folder=m.empty()?string("Peel 3DS"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
         if (!m.empty() && !m.played.empty()) {
             string summary=m.played+"   ·   "+m.lastPlayed;
             if (m.lastFPS>0) summary+="   ·   "+std::to_string((m.lastFPS+5)/10)+" FPS";
@@ -695,15 +746,15 @@ struct View {
         }
         box(1,22,344,204,68,18,ca);
         if (m.hasSlots()) {
-            cardButton(238,344,144,68,"A",tr({"Play","실행","启动","啟動"}));
-            cardButton(390,344,228,68,"START",tr({"Continue","이어하기","继续","繼續"}),true);
+            cardButton(238,344,144,68,"A",canContinue?tr({"Resume","이어하기","继续","繼續"}):tr({"Play","실행","启动","啟動"}));
+            cardButton(390,344,228,68,"START",tr({"Save slots","저장 슬롯","存档位","存檔位"}),true);
         } else box(1,238,344,380,68,18,gold);
         box(1,47,365,26,26,13,0x494b55);
         textAt(1,"X",47,368,15,paper,26,1);
         textAt(1,tr({"Settings","설정","设置","設定"}),76,365,20,paper,130,1);
         if (!m.hasSlots()) {
         shape(1,273,367,22,{{.18f,0},{.96f,.5f},{.18f,1}},ink);
-        auto action=m.empty()?(m.tab?tabs[0]:tr({"Test controls","입력 테스트","测试按键","測試按鍵"})):
+        auto action=canContinue?tr({"Quick resume","빠른 이어하기","快速继续","快速繼續"}):m.empty()?(m.tab?tabs[0]:tr({"Test controls","입력 테스트","测试按键","測試按鍵"})):
             m.package()?tr({"Review CIA","CIA 확인","查看 CIA","查看 CIA"}):tr({"Play","게임 실행","启动游戏","啟動遊戲"});
         textAt(1,action,305,363,22,ink,246,1);
         box(1,565,365,26,26,13,0x291c12);

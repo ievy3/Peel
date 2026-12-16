@@ -176,7 +176,7 @@ struct Feedback {
     bool reading; int noteIndex;
     bool editing, searching, local, favorite, card;
     string query, value;
-    int dialog,dialogRow;
+    int dialog,dialogRow,appRow,volume,sortMode,slot;
     bool learningOpen,learningArmed;
     int learningIndex;
     explicit Feedback(const Catalog& m)
@@ -185,9 +185,13 @@ struct Feedback {
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),dialog(m.session.page),dialogRow(m.session.row),
+          appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
           learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
+        if(editing && m.editing && (appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
+            return Cue::Move;
         if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
         if(learningOpen) {
             if(m.learning.notice)return m.learning.notice>0?Cue::Saved:Cue::Unavailable;
@@ -306,7 +310,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || prefs.row==peel::halfRow) && prefs.local)) ? "game" : "global",
+                if(!model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || prefs.row==peel::halfRow) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
@@ -369,7 +373,7 @@ static Launch choose(int argc, char** argv) {
                 model.select(model.cursor);
             }
             if (!model.tools.busy() && !model.tools.notice.empty())
-                audio.play(model.tools.notice=="error"?peel::Cue::Unavailable:peel::Cue::Saved);
+                audio.play(model.tools.notice=="error"?peel::Cue::Unavailable:peel::Cue::Saved,model.prefs.menuVolume());
         }
         if (events[0].revents & POLLIN) display.handleEvents();
         if (events[n+1].revents) {
@@ -392,7 +396,7 @@ static Launch choose(int argc, char** argv) {
                     downX=-1;
                     Feedback before(model);
                     model.key(e.key);
-                    audio.play(before.after(model));
+                    audio.play(before.after(model),model.prefs.menuVolume());
                     redraw=true;
                 } else if (e.screen==1) {
                     int x=int(e.x/view.scale), y=int(e.y/view.scale);
@@ -402,7 +406,7 @@ static Launch choose(int argc, char** argv) {
                         if (abs(x-downX)<16 && abs(y-downY)<16) model.tap(downX,downY);
                         else if (!model.editing && !model.searching && !model.lab.open && abs(x-downX)>72 && abs(y-downY)<60)
                             model.key(x<downX?Key::RIGHT:Key::LEFT);
-                        audio.play(before.after(model));
+                        audio.play(before.after(model),model.prefs.menuVolume());
                         downX=-1;
                         redraw=true;
                     }

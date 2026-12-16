@@ -7,6 +7,28 @@
 #include "test-advice.h"
 #include "test-learning.h"
 #include "test-session-tools.h"
+// Compare actual glyph ink with layout advances so a fallback scale mismatch
+// fails even when the entire string still fits inside its label.
+static void checkChineseSpacing(const View& v, const char* label, int size) {
+    rnds::TextStyle style{v.font,float(v.px(size))};
+    auto line=rnds::layoutLine(rnds::utf8to32(label),style);
+    int previous=-2;
+    for(size_t i=0;i<line.text.size();++i) {
+        auto glyph=rnds::layoutLine(line.text.substr(i,1),style);
+        auto text=rnds::renderLine(glyph,style,1,v.font->ascent(style.size));
+        const auto& b=text.bmp;
+        int left=b.w,right=-1;
+        for(int y=0;y<b.h;++y)for(int x=0;x<b.w;++x)if(b.px[y*b.w+x]) {
+            left=std::min(left,x);
+            right=std::max(right,x);
+        }
+        int origin=int(line.x[i])-text.padX;
+        assert(left<=right && origin+left>previous+1);
+        previous=origin+right;
+    }
+    assert(previous<line.width);
+}
+
 int main() {
     {
         using namespace peel;
@@ -37,6 +59,15 @@ int main() {
         CuePlayer p;p.start(a);p.advance(333);p.start(b);
         int16_t block[480];p.render(block,40);assert(block[0]==a[333]);
         p.advance(40);p.render(block,180);assert(block[208]==b[144]);
+        for(int level:{0,5,75,100}){
+            CuePlayer q;
+            for(int i=0;i<40;i++){
+                q.start(i%2?a:b,level*9/10);
+                q.render(block,240);
+                for(int sample:block)assert(level?std::abs(sample)<27000:sample==0);
+                q.advance(157);
+            }
+        }
         puts("PASS five stereo tones, startup silence, 67-frame partial writes, retry and 3ms crossfade");
     }
 
@@ -129,7 +160,7 @@ int main() {
             v.light=width==1024;
             auto shot=[&](string name){
                 v.settings(words,games[0],p,false,&cfg);
-                if(words.lang==peel::KO || words.lang==peel::EN)for(int i:{0,1}) {
+                if(name=="fit" || words.lang==peel::KO || words.lang==peel::EN)for(int i:{0,1}) {
                     auto file=name+"-"+tag+"-"+std::to_string(width)+"-"+std::to_string(i)+".rgb";
                     std::ofstream out(file,std::ios::binary);
                     out.write(reinterpret_cast<char*>(v.panels[i].data()),v.w*v.h*4);
@@ -155,9 +186,15 @@ int main() {
             v.animate(v.tabSlide.start+150,dirty);
             assert(!v.nextTick && v.tabSlide.fromX==448);
             cfg.changePage(0);p.row=1;shot("fit");
+            if(words.lang==peel::CN || words.lang==peel::TW) {
+                checkChineseSpacing(v,v.graphicsGoal(1,words.lang),19);
+                checkChineseSpacing(v,peel::options[1].name.get(words.lang),PEEL_HEADING);
+                checkChineseSpacing(v,peel::options[1].choices[0].title.get(words.lang),31);
+            }
             for(int r=0;r<peel::modRow;r++)if(r<peel::interfaceRow || r>=peel::graphicsRow)
                 for(size_t j=0;j<peel::options[r].choices.size();j++)v.graphicDiagram(r,int(j));
         }
+        puts("PASS Simplified and Traditional Chinese glyph spacing at 640 and 1024");
         puts("PASS profile pagination, cancel, apply, stale folder and safe disable");
         puts("PASS graphics diagrams, Manage shortcut and reversible tab slide at both panel sizes");
     }
@@ -339,15 +376,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.2.0-dev";
+        u.current="v0.2.1-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.0");
+        assert(std::getline(notesFile,row) && row=="v0.2.1");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.1").items.size());
-        assert(!ReleaseNotes::parse("v0.2.0\nnew\tshort","v0.2.0").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.2").items.size());
+        assert(!ReleaseNotes::parse("v0.2.1\nnew\tshort","v0.2.1").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -363,7 +400,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.0"; again.showNewVersion();
+        a.current="v0.2.1"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -386,7 +423,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.1 123 digest");
+        a.message("available v0.2.2 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -406,11 +443,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.1" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.2" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.1");
+        assert(a.worker<0 && a.notes().tag=="v0.2.2");
         again.key(Key::B);
-        a.message("available v0.2.2 123 digest");
+        a.message("available v0.2.3 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -487,9 +524,9 @@ int main() {
     {
         auto& p=m.prefs;
         p.row=peel::themeRow;
-        assert(!p.light() && p.pitch()==46);
+        assert(!p.light() && p.pitch()==35);
         m.editing=true;
-        m.tap(530,163);
+        m.tap(530,peel::SettingsLayout::list+p.pitch()+14);
         assert(p.row==peel::themeRow && p.light() && peel::Preferences().light());
         for (auto lang:{"en","ko","zh-cn","zh-hant"}) for(int w:{640,1024}) {
             auto l=language(lang);
@@ -524,7 +561,7 @@ int main() {
         m.key(Key::SELECT); assert(m.credits);
         m.key(Key::B); assert(!m.credits && m.editing);
         puts("PASS Credits navigation, touch and back");
-        m.tap(180,392);
+        m.tap(180,peel::SettingsLayout::list+p.pitch()*6+14);
         assert(p.row==peel::sections[3]-1);
         p.row=peel::themeRow; p.toggleScope();
         assert(p.row==peel::themeRow+1 && p.pitch()==63);
@@ -556,11 +593,12 @@ int main() {
             p.local=local;
             for(int group=0;group<5;group++){
                 layout.changePage(group);
-                int count=peel::sections[group+1]-p.first(group)+(group==3?2:0);
+                int count=peel::sections[group+1]-p.first(group)+(group==3 || (group==2 && !local)?2:0);
                 int end=S::list+count*p.pitch()-S::rowGap;
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
                 assert(p.row==peel::sections[group+1]-1);
+                assert(layout.appRow==(group==2 && !local?2:0));
                 if(!local)for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
                     auto words=language(tag);
                     View v(w,w*3/4,words.lang);
@@ -660,6 +698,7 @@ int main() {
         }
     }
     test_session_tools();
+    test_updates021();
     test_lab(m);
     test_advice();
     test_learning();
@@ -718,7 +757,10 @@ int main() {
             c.key(Key::A);auto& edit=c.mapping;assert(edit.open && edit.local);
             c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
             c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
-            c.key(Key::DOWN);c.key(Key::A);assert(edit.duplicate(2));
+            c.key(Key::DOWN);
+            assert(edit.sharedWith(2,edit.option(edit.cursor))==3 && edit.sharedWith(2,MAP_OFF)<0);
+            capture(c,"mapping-share");
+            c.key(Key::A);assert(edit.duplicate(2));
             capture(c,"mapping");
             c.key(Key::START);assert(!edit.open);
             auto saved=peel::read(c.prefs.path);

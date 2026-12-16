@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build v0.2.0 with the verified r29 cores and r29 driver.
+# Build v0.2.1 with the verified r29 cores and r29 driver.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
-base=$(realpath "${1:?v0.1.0 installation ZIP}")
+base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")
 src=$(realpath "${2:?extracted v0.1.4 source directory}")
 release=$(realpath "${3:?v0.1.4 installation ZIP}")
 new=$(realpath "${5:?directory with r29 cores and r29 Mesa}")

@@ -20,7 +20,7 @@ static void test_session_tools() {
     assert(!S::enabled(p));
     m.key(Key::MENU);capture("card",m);m.tap(390,31);assert(s.page==S::Desk);
     m.key(Key::A);assert(S::enabled(p));capture("desk",m);
-    m.key(Key::UP);assert(s.row==3);
+    m.key(Key::UP);assert(s.row==4);m.key(Key::UP);assert(s.row==3);
     m.key(Key::A);assert(m.renaming);
     capture("rename",m);
     m.key(Key::START);assert(m.renaming && *keyboard_display(0)->error);
@@ -34,7 +34,7 @@ static void test_session_tools() {
     m.key(Key::A);keyboard_display(0);m.tap(303,394);
     assert(m.namesChanged && peel::displayName(peel::read(peel::namesPath),key).empty());
     assert(fs::exists(games[0].file) && S::enabled(p));
-    m.namesChanged=false;m.key(Key::DOWN);
+    m.namesChanged=false;m.key(Key::DOWN);m.key(Key::DOWN);
     puts("PASS rename via keyboard, empty input, cancel, language, restore and profile isolation");
     auto before=p.game;before["peel_resolution"]="2";before["user"]="keep";
     assert(S::write(p,before));
@@ -58,7 +58,7 @@ static void test_session_tools() {
     s.cache.scan(id);m.key(Key::DOWN);m.key(Key::DOWN);m.key(Key::A);
     assert(s.armed);capture("cache",m);m.key(Key::X);
     assert(!fs::exists(other) && fs::exists(raw/file) && fs::exists(compiled/"a.bin"));
-    m.key(Key::B);assert(s.row==1 && s.count()==4);
+    m.key(Key::B);assert(s.row==1 && s.count()==5);
     m.key(Key::DOWN);m.key(Key::A);assert(!s.page && m.lab.open && m.lab.page==2);
     m.key(Key::B);assert(m.cardOpen && !s.page);
     m.key(Key::DOWN);assert(s.page==S::Desk);m.key(Key::B);
@@ -87,4 +87,82 @@ static void test_session_tools() {
     assert(S::write(p,old));
     assert(LibraryTools::profile(p) && p.game==before);
     puts("PASS session controls, compatibility rollback, cache confirmation and races, resume guards, recovery, four languages and both panel sizes");
+}
+
+static void test_updates021() {
+    using namespace peel;
+    vector<Item> items={{"A021.3dsx","Alpha","SD 1  /  A021.3dsx"},{"B021.3dsx","Beta","SD 1  /  B021.3dsx"},{"C021.3dsx","Gamma","SD 1  /  C021.3dsx"}};
+    for(auto& i:items)ofstream(i.file)<<"probe";
+    Catalog c(items);
+    auto& p=c.prefs;
+    auto original=p.global;
+    auto take=[&](string name){
+        for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}){
+            auto l=language(tag);
+            View v(w,w*3/4,l.lang);v.light=w==1024;
+            if(c.editing)v.settings(l,items[0],p,false,&c);
+            else v.render(l,Item{},c);
+            if(w==640 && l.lang==KO)for(int i=0;i<2;i++){
+                ofstream out("v021-"+name+to_string(i)+".rgb",ios::binary);
+                out.write((char*)v.panels[i].data(),w*w*3);
+            }
+        }
+    };
+    c.history["run."+c.keys[1]]="99";
+    auto duration=profile(items[2].source);
+    ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
+    c.key(Key::X);c.changePage(2);
+    c.key(Key::UP);assert(c.appRow==2);
+    c.key(Key::RIGHT);assert(c.visible[0]==1 && c.index()==0);
+    c.key(Key::RIGHT);assert(c.visible[0]==2 && c.index()==0);
+    assert(Preferences().order()==LibraryOrder::Time);
+    take("sort");
+    c.key(Key::X);assert(c.visible[0]==0);
+    c.key(Key::UP);assert(c.appRow==1 && p.menuVolume()==75);
+    Feedback before(c);c.key(Key::LEFT);assert(before.after(c)==Cue::Move);
+    assert(p.menuVolume()==70 && Preferences().menuVolume()==70);
+    for(int i=0;i<16;i++)c.key(Key::LEFT);
+    assert(p.menuVolume()==0);
+    for(int i=0;i<21;i++)c.key(Key::RIGHT);
+    assert(p.menuVolume()==100);
+    c.tap(370,SettingsLayout::list+7*p.pitch()+10);
+    assert(p.menuVolume()==95);
+    c.key(Key::X);assert(p.global==original && p.game.empty());
+    take("sound");
+    c.key(Key::B);
+    auto next=p.game;
+    next["peel_map_b"]="a";next["peel_map_title"]="Alpha";
+    next["peel_quick_resume"]="on";next["unknown_option"]="keep";
+    next["peel_fps"]=options[4].choices[(p.index(4,false)+1)%options[4].choices.size()].value;
+    assert(SessionTools::write(p,next));
+    c.key(Key::MENU);c.key(Key::DOWN);c.key(Key::UP);c.key(Key::A);
+    auto& s=c.session;
+    assert(s.page==SessionTools::Overrides && s.count()==3);
+    take("overrides");
+    c.key(Key::A);assert(s.armed);c.key(Key::B);assert(!s.armed && p.game==next);
+    c.key(Key::A);c.key(Key::X);
+    next.erase("peel_fps");assert(s.count()==2 && p.game==next && read(p.path)==next);
+    c.key(Key::DOWN);c.key(Key::A);c.key(Key::X);
+    assert(s.count()==1 && p.game.count("unknown_option") && !p.game.count("peel_map_title"));
+    c.key(Key::B);c.key(Key::B);c.key(Key::B);
+    slot_picture pic{};
+    for(int i=0;i<5;++i){
+        auto& slot=c.slots.item[i];fs::create_directories(slot.dir);
+        ofstream(slot.path)<<"save";
+        for(int j=0;j<SLOT_W*SLOT_H;j++)pic.pixels[j]=((j%SLOT_W)<<16)|((j/SLOT_W)<<8)|(i*50);
+        pic.mode=i==2?2:0;
+        if(i!=1)assert(slot_picture_write(&slot,&pic));
+    }
+    c.select(0);c.key(Key::START);
+    assert(!c.tiles[0].empty() && c.tiles[1].empty() && !c.tiles[4].empty());
+    c.tap(280,118);assert(c.resume==2);c.key(Key::A);assert(!c.launch);
+    c.tap(420,192);assert(c.resume==3);take("slots");c.key(Key::B);
+    assert(c.tiles[3].empty());
+    slot_info quick{};
+    assert(slot_quick_info(&quick,&c.slots,0));fs::create_directories(quick.dir);
+    ofstream(quick.path)<<"quick";assert(slot_picture_write(&quick,&pic));
+    take("library");c.key(Key::A);assert(s.page==SessionTools::Continue && s.compatible && !c.launch);
+    c.key(Key::B);
+    assert(c.index()==0 && !s.load && !c.launch);
+    puts("PASS 0.2.1 volume, order, profile reset, five previews, compatibility and quick resume");
 }

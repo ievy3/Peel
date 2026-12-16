@@ -11,6 +11,14 @@ struct Panel {
     fs::path file;
     string current;
     int best=-1;
+    const Record* comparison() const {
+        if(blocked || selected<0 || selected>=int(stats.records.size()))return nullptr;
+        const auto& r=stats.records[selected];
+        if(!r.confidence() || r.code()==current)return nullptr;
+        for(const auto& ref:stats.records)
+            if(ref.code()==current && ref.confidence() && ref.ctx==r.ctx && ref.game==r.game)return &ref;
+        return nullptr;
+    }
     void load(const Preferences& p) {
         auto fresh=p;
         fresh.prepare(file);

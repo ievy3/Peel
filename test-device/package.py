@@ -7,6 +7,7 @@ from pathlib import Path
 import zipfile
 
 BASE = "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e"
+BASE_020 = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -17,19 +18,19 @@ def sha(data):
 
 
 def package(base, src, dest, rebuilt=False):
-    if sha(base.read_bytes()) != BASE:
-        raise SystemExit("Expected the original Peel 3DS v0.1.0 BananaOS ZIP")
+    if sha(base.read_bytes()) not in (BASE, BASE_020):
+        raise SystemExit("Expected the original Peel 3DS v0.1.0 or v0.2.0 BananaOS ZIP")
     with zipfile.ZipFile(base) as z:
         files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
     legacy = (manifest["version"] in ("r24u", "r25.2", "r25.3") and
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
     recent = (manifest["version"], manifest["release"]) in {
-        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"),
+        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r29", release="v0.2.0", core_build_date="2026-12-15",
+    manifest.update(version="r29", release="v0.2.1", core_build_date="2026-12-15",
                     core_note="r29 fixed and dynamic cores with compiled vertex shader reuse and matched Mesa cache lookup and compression changes.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch"):
         if patch not in manifest["core_patches"]:
@@ -45,6 +46,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["button_mapping"] = {"global":True, "per_game":True, "swap_stick_dpad":True,
                                   "copy_from_game":True, "fixed_menu_shortcuts":True}
     manifest["library_ui"].update(rename_games=True, quick_guide_pages=3, menu_transitions=True)
+    manifest["library_ui"].update(slot_gallery=True, override_summary=True, mapping_conflict_preview=True)
     manifest["performance_learning"] = {"record_bytes":128,"max_combinations_per_game":32,
                                         "max_bytes":9998336,"min_seconds":60,"auto_apply":False}
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
@@ -57,6 +59,8 @@ def package(base, src, dest, rebuilt=False):
         "for slots and two A presses. F + R1 overwrites, F + L1 loads. START previews saved states."
     )
     manifest["menu_settings"].update({
+        "peel_menu_volume": [str(n) for n in range(0,101,5)],
+        "peel_library_order": ["name","recent","time"],
         "peel_fps": ["off", "on", "temp", "detail"],
         "peel_quick_resume": ["off", "on"],
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
@@ -139,7 +143,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.0-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.1-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
@@ -166,7 +170,7 @@ def package(base, src, dest, rebuilt=False):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 15, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 16, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

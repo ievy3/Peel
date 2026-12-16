@@ -265,13 +265,14 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int first[]={0,0,5,13,18,23};
-    static const int count[]={9,6,6,5,6,8};
+    static const int count[]={9,6,6,6,6,8};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
             assert(mark>=0 && mark<MARK_COUNT);
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
-            if(p==PAGE_INPUT && i==5)assert(mark==MARK_MAPPING);
+            if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
+            else if(p==PAGE_INPUT && i==5)assert(mark==MARK_MAPPING);
             else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==7))
                 assert(mark==peel_setting_marks[first[p]+i]);
         }
@@ -455,6 +456,10 @@ int main(int argc,char** argv) {
     assert(card_adjust(4,1) && fps_on);
     assert(card_adjust(4,0) && !fps_on);
     assert(!card_adjust(CONTROL_TILT+1,1));
+    struct card_row level;
+    assert(card_get(card_key(PAGE_SYSTEM,5),0,&level) && level.index==75);
+    assert(card_adjust(CARD_MENU_VOLUME,-1) && card_get(CARD_MENU_VOLUME,1,&level) && level.index==70);
+    assert(card_adjust(CARD_MENU_VOLUME,0) && card_get(CARD_MENU_VOLUME,0,&level) && level.index==75);
     for (int i=6;i<=CONTROL_TILT;i++) {
         struct card_row before, after;
         assert(card_get(i,0,&before));
@@ -557,9 +562,9 @@ int main(int argc,char** argv) {
                 pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             }
             for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
-                v.page=page; v.sel=page==PAGE_INPUT?3:0;
+                v.page=page; v.sel=page==PAGE_INPUT?3:page==PAGE_SYSTEM?5:0;
                 card_quick_view(&v);
-                assert(v.n==(page==PAGE_SYSTEM?5:6));
+                assert(v.n==6);
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
                 if(w==640 && (l==0 || l==1)) {

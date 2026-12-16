@@ -26,7 +26,7 @@ extern "C" void card_cue(struct _snd_pcm* handle,int cue) {
     if(!handle || cue<CARD_MOVE || cue>CARD_ERROR || !card_sounds_enabled())return;
     try {
         if(!pauseAudio)pauseAudio=std::make_unique<peel::MenuAudio>(true,handle);
-        pauseAudio->play(static_cast<peel::Cue>(cue));
+        pauseAudio->play(static_cast<peel::Cue>(cue),menu->menuVolume());
     }catch(...) {}
 }
 
@@ -73,6 +73,14 @@ extern "C" card_text card_graphics_text(int i,int lang) {
 }
 
 extern "C" int card_get(int i,int lang,card_row* row) {
+    if(menu && row && i==CARD_MENU_VOLUME) {
+        static char level[8];
+        int n=menu->menuVolume();
+        snprintf(level,sizeof level,"%d%%",n);
+        auto l=static_cast<peel::Language>(lang);
+        *row={peel::menuVolumeLabel.get(l),peel::menuVolumeHelp.get(l),level,n,0};
+        return 1;
+    }
     if (!menu || !row || i<0 || i>CONTROL_TILT) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
@@ -96,8 +104,9 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     return 1;
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || i>CONTROL_TILT || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME) || step < -1 || step > 1) return 0;
     try {
+        if(i==CARD_MENU_VOLUME)return menu->changeApp(false,step);
         if (i==QUICK_SCALE) {
             int mode=peel::lab::scaleMode(*menu);
             if (step && !card_scale_ready()) return 0;

@@ -68,13 +68,7 @@ void startView(const Labels& words,const Catalog& m) {
     bool image=slot_picture_read(&info,&pic);
     bool mismatch=image && int(pic.mode)!=(peel::lab::scaleReady(m.prefs)?peel::lab::scaleMode(m.prefs):0);
     if (image) {
-        rnds::Bitmap b;
-        b.w=SLOT_W; b.h=SLOT_H; b.px.resize(SLOT_W*SLOT_H*4);
-        for (int i=0;i<SLOT_W*SLOT_H;i++) {
-            uint32_t p=pic.pixels[i];
-            b.px[4*i]=p>>16; b.px[4*i+1]=p>>8; b.px[4*i+2]=p; b.px[4*i+3]=255;
-        }
-        draw(0,rnds::resize(b,px(488),px(294)),px(76),px(83));
+        draw(0,rnds::resize(Catalog::previewImage(pic),px(488),px(294)),px(76),px(83));
     } else {
         picture(0,artwork.get(m.index(),m.games[m.index()],m.keys[m.index()]),245,124,150,26);
         label(0,info.bytes?tr({"No preview","미리보기 없음","无预览","無預覽"}):tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,305,20,muted,530,true);
@@ -84,12 +78,20 @@ void startView(const Labels& words,const Catalog& m) {
     textAt(1,tr({"Continue","이어하기","继续","繼續"}),60,23,23,paper,330);
     textAt(1,tr({"Left / Right   Slot","좌우   슬롯 선택","左右选择存档位","左右選擇存檔位"}),352,29,15,muted,260,2);
     for (int i=0;i<SLOT_COUNT;i++) {
-        box(1,22+i*120,96,115,80,14,m.resume==i?gold:0x272831);
-        textAt(1,std::to_string(i+1),22+i*120,112,22,m.resume==i?ink:paper,115,1);
-        if (m.slots.item[i].bytes) box(1,66+i*120,151,27,5,2,m.resume==i?ink:gold);
+        int x=22+i*120;
+        const auto& slot=m.slots.item[i];
+        auto color=m.resume==i?ink:paper;
+        box(1,x,78,115,132,13,m.resume==i?gold:0x272831);
+        textAt(1,std::to_string(i+1),x+9,83,16,color,65);
+        if(i==m.slots.latest)mark(1,x+83,85,17,MARK_CLOCK,m.resume==i?ink:gold);
+        if(!m.tiles[i].empty())draw(1,rnds::resize(m.tiles[i],px(100),px(60)),px(x+7),px(110));
+        else if(slot.bytes)mark(1,x+45,128,24,MARK_SAVE,m.resume==i?ink:muted);
+        else box(1,x+9,110,97,60,9,0x222328);
+        string stamp=slot.date;
+        textAt(1,stamp.size()==16?stamp.substr(5):"—",x+4,178,14,color,107,1);
     }
-    label(1,info.bytes?info.date:tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,212,23,gold,570,true);
-    if (image) label(1,peel::lab::modeTitles[pic.mode].get(words.lang),0,257,17,muted,575,true);
+    label(1,info.bytes?info.date:tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,227,23,gold,570,true);
+    if (image) label(1,peel::lab::modeTitles[pic.mode].get(words.lang),0,271,17,muted,575,true);
     label(1,mismatch?tr({"Match the saved Auto scale mode first","저장할 때의 자동 배율로 변경하세요","请先匹配动态分辨率","請先匹配動態解析度"}):
         tr({"Use the same game version and settings.","저장 당시의 게임 버전과 설정을 사용하세요.","请使用相同版本和设置。","請使用相同版本和設定。"}),0,321,17,paper,582,true);
     cardButton(22,388,198,68,"B",tr({"Back","뒤로","返回","返回"}));

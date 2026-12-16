@@ -5,13 +5,64 @@ void askLaunch() {
         session.show(SessionTools::Continue,session.compatible?0:1);
     else launch=true;
 }
+// Only explicit, different values. Never rewrite a whole profile to reset one row.
+void showOverrides(int selected=0) {
+    using namespace peel;
+    auto& s=session;
+    auto& list=s.changes;
+    list.clear();
+    auto lang=language(prefs.interfaceLanguage()).lang;
+    prefs.prepare(games[index()].file);
+    for(int i=0;i<=halfRow;++i){
+        const auto& opt=options[i];
+        if(globalOnly(i) || (i>=graphicsRow && i!=halfRow) || !prefs.game.count(opt.key))continue;
+        int own=prefs.index(i,true),base=prefs.index(i,false);
+        if(own!=base)list.push_back({opt.key,opt.name.get(lang),opt.choices[own].title.get(lang),opt.choices[base].title.get(lang)});
+    }
+    if(int mode=lab::scaleMode(prefs))list.push_back({"peel_dynamic_scale",
+        Text{"Auto scale","자동 배율","动态分辨率","動態解析度"}.get(lang),lab::modeTitles[mode].get(lang),lab::modeTitles[0].get(lang)});
+    if(SessionTools::enabled(prefs))list.push_back({"peel_quick_resume",
+        Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),on.title.get(lang),off.title.get(lang)});
+    auto base=resolveMap(prefs.global),own=resolveMap(prefs.global,prefs.game);
+    const char* physical[]={"Stick","D-pad","A","B","X","Y","L1","R1","L2","R2","START","SELECT"};
+    const char* target[]={"B","Y","SELECT","START","↑","↓","←","→","A","X","L","R","ZL","ZR","","","Circle Pad","D-pad",off.title.get(lang)};
+    for(int i=0;i<MAP_ROWS;i++)if(own.target[i]!=base.target[i])
+        list.push_back({mapKey(i),string(buttonTitle(lang))+" · "+physical[i],target[own.target[i]],target[base.target[i]]});
+    s.show(SessionTools::Overrides,std::max(0,std::min(selected,int(list.size())-1)));
+}
 void sessionKey(Key k) {
     using S=SessionTools;
     auto& s=session;
     if(k==Key::B || k==Key::MENU) {
         if(s.armed)s.show(s.page,s.row);
         else if(s.page==S::Cache)s.show(S::Desk,1);
+        else if(s.page==S::Overrides)s.show(S::Desk,4);
         else s.show(S::Closed);
+        return;
+    }
+    if(s.page==S::Overrides){
+        int n=s.count();
+        if(!n)return;
+        if(s.armed){
+            if(k!=Key::X)return;
+            s.armed=false;
+            try {
+                auto next=prefs.game;
+                const auto& key=s.changes[s.row].key;
+                next.erase(key);
+                if(key.find("peel_map_")==0){
+                    bool any=false;
+                    for(int i=0;i<MAP_ROWS;i++)any|=next.count(peel::mapKey(i))!=0;
+                    if(!any)next.erase("peel_map_title");
+                }
+                if(peel::read(prefs.defaults)!=prefs.global || !S::write(prefs,next)){s.notice=-1;return;}
+                showOverrides(s.row);s.notice=1;
+            }catch(...){s.notice=-1;}
+        }else if(k==Key::A){s.notice=0;s.armed=true;}
+        else if(k==Key::UP || k==Key::DOWN || k==Key::LEFT || k==Key::RIGHT){
+            int step=k==Key::LEFT?-5:k==Key::RIGHT?5:k==Key::UP?-1:1;
+            s.show(S::Overrides,std::abs(step)==5?std::clamp(s.row+step,0,n-1):(s.row+n+step)%n);
+        }
         return;
     }
     if(s.armed && k!=Key::X)return;
@@ -26,6 +77,7 @@ void sessionKey(Key k) {
                 prefs.prepare(games[index()].file);
                 s.cache.scan(prefs.shared.titleId);
                 s.show(S::Cache);
+            } else if(s.row==4){showOverrides();
             } else if(s.row==3){
                 if(empty() || package())return;
                 keyboard_name_start(language(prefs.interfaceLanguage()).lang);
@@ -58,6 +110,16 @@ void sessionKey(Key k) {
 void sessionTap(int x,int y) {
     if(x<22 || x>=618)return;
     if(y>=397 && y<459)sessionKey(x<222?Key::B:session.armed?Key::X:Key::A);
+    else if(session.page==SessionTools::Overrides){
+        if(session.armed)return;
+        if(y>=12 && y<68 && x>=432){sessionKey(x<530?Key::LEFT:Key::RIGHT);return;}
+        if(y>=79 && y<369 && (y-79)%58<51){
+            int i=session.row/5*5+(y-79)/58;
+            if(i<session.count()) {
+                if(i==session.row)sessionKey(Key::A);else session.show(session.page,i);
+            }
+        }
+    }
     else if(!session.armed && y>=79 && y<79+session.count()*58) {
         int i=(y-79)/58;
         if(session.row==i)sessionKey(Key::A);

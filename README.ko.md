@@ -11,9 +11,9 @@
 
 <p align="center">RG DS Plus에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0"><strong>v0.2.0 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1"><strong>v0.2.1 · 프리릴리즈</strong></a> · BananaOS 0.7.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.1 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 33.1 MiB</strong></a> · <a href="#bananaos-070에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-ko.png"><img src="assets/screenshots/v0.1.8/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 3DS 라이브러리에서 선택한 Skybound"></a>
@@ -33,13 +33,13 @@
 </p>
 </details>
 
-## v0.2.0 변경 사항
+## v0.2.1 변경 사항
 
-- **게임별 버튼 배치** — **X → 입력**에서 **버튼 배치**에 커서를 놓고 **Y**로 적용 범위를 고르세요. **A**로 열어 버튼을 재지정하거나 십자키와 왼쪽 스틱의 역할을 맞바꾸세요. 다른 게임의 배치도 복사할 수 있습니다. **START**로 적용하세요.
-- **게임 이름 변경** — **F → 아래 → 게임 이름 변경**에서 목록에 표시할 이름을 바꿀 수 있습니다. 파일과 세이브는 그대로 유지됩니다.
-- **성능과 입력 개선** — r29 코어는 한 번 컴파일한 정점 셰이더를 재사용합니다. 단축키로 저장하거나 불러온 뒤 입력이 막히던 문제도 수정했습니다.
+- **화면 표시 개선.** 화면 전환이 늦어질 때 대기 시간을 줄입니다. 양쪽 화면의 수직 동기화와 r29 코어, 드라이버, 셰이더 캐시는 그대로 유지됩니다.
+- **메뉴 음량과 정렬.** **X → 시스템**에서 메뉴 음량을 게임 소리와 별도로 조절하고 이름, 최근 실행, 플레이 시간순으로 정렬할 수 있습니다.
+- **저장과 설정.** **START**로 슬롯 5개를 비교하고 **F → 아래 → 게임별 변경 사항**에서 한 항목씩 초기화할 수 있습니다. 중국어 글자가 겹치던 문제도 수정했습니다.
 
-[전체 변경 사항](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0) · [이전 릴리즈](https://github.com/ievy3/Peel-3DS/releases)
+[전체 변경 사항](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1) · [이전 릴리즈](https://github.com/ievy3/Peel-3DS/releases)
 
 ## 주요 기능
 
@@ -53,12 +53,12 @@
 
 **v0.1.4 이상에서 업데이트하려면** Wi-Fi에 연결하고 **X → 시스템 → START**에서 **프리릴리즈 포함**을 켠 뒤 [업데이트를 확인하세요](docs/guide.ko.md#자체-업데이트).
 
-1. [설치 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip)을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
+1. [설치 ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip)을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 2. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 기존 `store/` 폴더와 병합하고 Peel 파일만 덮어쓰세요. `store/tiles/Peel 3DS.sh`가 있는지 확인하세요.
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 게임과 본체 키가 없습니다.
 4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel 3DS**](assets/screenshots/bananaos-apps.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **Test controls**로 조작을 확인할 수 있습니다.
 
-<details><summary>설치 파일 확인 · SHA-256</summary><code>6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef</code></details>
+<details><summary>설치 파일 확인 · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
 
 ## 기본 조작
 
@@ -76,4 +76,4 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 RG DS Plus에 맞춰 Azahar RF 코어와 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다.
 
-[빌드와 테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[빌드와 테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt)

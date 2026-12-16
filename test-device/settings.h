@@ -232,6 +232,14 @@ inline bool saveName(const string& id,string name,bool restore) {
         return save(namesPath,names);
     }catch(...){return false;}
 }
+inline constexpr Text menuVolumeLabel{"Menu volume","메뉴 음량","菜单音量","選單音量"};
+inline constexpr Text menuVolumeHelp{"Library and pause sounds only. Set to 0% to mute.",
+    "게임 목록과 일시정지 효과음만 바꿉니다. 0%는 무음입니다.",
+    "仅调整游戏库和暂停菜单的音效。0% 为静音。","僅調整遊戲庫和暫停選單的音效。0% 為靜音。"};
+inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
+inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
+    {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
+enum class LibraryOrder { Name, Recent, Time };
 struct Preferences {
     const fs::path defaults="/data/peel/settings.conf";
     // run-peel reads these options before applying BananaOS, global and game settings.
@@ -249,6 +257,37 @@ struct Preferences {
     fs::path path;
     bool local=false, failed=false;
     int row=0;
+    int menuVolume() const {
+        auto it=global.find("peel_menu_volume");
+        if(it!=global.end()){
+            const auto& s=it->second;
+            if(!s.empty() && s.size()<=3 && s.find_first_not_of("0123456789")==string::npos){
+                int n=atoi(s.c_str());
+                if(n<=100 && n%5==0)return n;
+            }
+        }
+        return 75;
+    }
+    LibraryOrder order() const {
+        auto it=global.find("peel_library_order");
+        if(it!=global.end()){
+            if(it->second=="recent")return LibraryOrder::Recent;
+            if(it->second=="time")return LibraryOrder::Time;
+        }
+        return LibraryOrder::Name;
+    }
+    bool changeApp(bool sort,int step) {
+        auto next=global;
+        const char* key=sort?"peel_library_order":"peel_menu_volume";
+        if(!step)next.erase(key);
+        else if(sort){
+            static const char* modes[]={"name","recent","time"};
+            next[key]=modes[(int(order())+step+3)%3];
+        }else next[key]=to_string(clamp(menuVolume()+step*5,0,100));
+        failed=next!=global && (read(defaults)!=global || !save(defaults,next));
+        if(!failed)global.swap(next);
+        return !failed;
+    }
     graphics::Shared shared;
     void prepare(const fs::path& file) {
         std::error_code ec;
@@ -295,7 +334,7 @@ struct Preferences {
     int pitch() const {
         const int group=section();
         // Controls starts with stick calibration and button mapping.
-        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:0));
+        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3 || (group==2 && !local)?2:0));
     }
     bool light() const { return index(themeRow,false)==1; }
     void page(int step) { row=first((section()+5+step)%5); }

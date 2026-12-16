@@ -54,12 +54,13 @@ struct ButtonEditor {
         custom[i]=value>=0 && (local || value!=base.target[i]);
         draft.target[i]=value<0?base.target[i]:value;
     }
-    bool duplicate(int i) const {
-        int n=draft.target[i];
-        if(n==MAP_OFF)return false;
-        for(int j=0;j<MAP_ROWS;++j)if(j!=i && draft.target[j]==n)return true;
-        return false;
+    int sharedWith(int i,int target) const {
+        if(target==MAP_OFF || (tilt && i==9))return -1;
+        for(int j=0;j<MAP_ROWS;++j)
+            if(j!=i && !(tilt && j==9) && draft.target[j]==target)return j;
+        return -1;
     }
+    bool duplicate(int i) const {return sharedWith(i,draft.target[i])>=0;}
     void list(const Preferences& p) {
         sources.clear();
         error_code ec;

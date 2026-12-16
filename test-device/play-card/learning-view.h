@@ -33,11 +33,20 @@ void learningView(const Labels& words,const Catalog& m) {
             fmt(r.mean[Record::Top])+" / "+fmt(r.mean[Record::Bottom]),
             std::to_string(r.mean[Record::Held])+" / "+std::to_string(r.mean[Record::BottomHeld])+" ms/min",
             r.temperatures?std::to_string(r.mean[Record::Heat])+" °C":"—"};
+        auto baseline=p.comparison();
         for(int i=0;i<5;++i) {
-            int y=201+i*51;
-            box(0,22,y,596,46,9,tile);
+            int y=196+i*(baseline?46:51);
+            box(0,22,y,596,baseline?41:46,9,tile);
             textAt(0,labels[i],41,y+10,17,muted,294);
             textAt(0,values[i],336,y+9,18,i==1?mint:paper,257,2);
+        }
+        if(baseline) {
+            int speed=int(r.mean[Record::Speed])-int(baseline->mean[Record::Speed]);
+            int held=int(r.mean[Record::Held])-int(baseline->mean[Record::Held]);
+            string deltas=string(speed<0?"-":"+")+fmt(std::abs(speed))+" %p    /    "+
+                (held>0?"+":"")+std::to_string(held)+" ms/min";
+            textAt(0,tr({"vs current · speed / top holds","현재 대비 · 속도 / 상단 멈춤","对比当前 · 速度 / 上屏停顿","對比目前 · 速度 / 上螢幕停頓"}),28,436,16,muted,298);
+            textAt(0,deltas,326,435,17,p.selected==p.best?mint:paper,286,2);
         }
     } else {
         label(0,!p.stats.ok?tr({"Storage unavailable","저장소에 접근할 수 없습니다","无法读取","無法讀取"}):

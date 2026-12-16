@@ -21,6 +21,7 @@ static inline int card_mark(int page,int row) {
         return row<count ? peel_setting_marks[start+row] : row==count ? MARK_BACK : -1;
     }
     if(row>=card_count(page))return -1;
+    if(card_key(page,row)==CARD_MENU_VOLUME)return MARK_AUDIO;
     if(page==PAGE_INPUT && row==5)return MARK_MAPPING;
     int option=card_option_index(card_first(page)+row);
     return option<0 ? MARK_AUTO : peel_setting_marks[option];
@@ -97,10 +98,12 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         const int live=(v->page==PAGE_QUICK && (v->sel==1 || v->sel==4)) ||
                        (v->page==PAGE_INPUT && card_first(PAGE_INPUT)+v->sel>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
-        pm_text(38,370,15,1,PM_ACCENT,live?
+        const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
+        pm_text(38,370,15,1,PM_ACCENT,menu_volume?
+            pm_pick(l,"All games  ·  Applies now","전체 게임  ·  즉시 적용","所有游戏  ·  立即生效","所有遊戲  ·  立即生效"):live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
-        pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
+        if(!menu_volume)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
         const char *detail=v->help[v->sel]?v->help[v->sel]:"";
         if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);
         else pm_para(38,387,560,14,17,2,PM_INK,detail);
@@ -114,6 +117,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     else if (v->page==PAGE_GRAPHICS && v->profile && v->sel==v->n-3)
         pm_chip(328,PM_FOOT_Y,"Y",pm_pick(l,"Use global","전체값 복원","使用全局","使用全域"),0);
     else if (v->page==PAGE_GRAPHICS) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
+    else if (v->profile && v->page==PAGE_SYSTEM && card_key(v->page,v->sel)==CARD_MENU_VOLUME)
+        pm_chip(328,PM_FOOT_Y,"Y",pm_pick(l,"Default 75%","기본 75%","默认 75%","預設 75%"),0);
     else if (v->profile) pm_chip(328,PM_FOOT_Y,"Y",v->page==1 && v->sel==QUICK_SCALE?
         pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page>0?
         pm_pick(l,"Use default","전체값 복원","恢复默认","還原預設"):

@@ -56,6 +56,13 @@ class Tests(unittest.TestCase):
         self.assertLess(u.number("v0.1.10"), u.number("v0.2.0-dev"))
         self.assertLess(u.number("v0.2.0-dev"), u.number("v0.2.0"))
 
+    def test_021_prerelease(self):
+        items = [release("v0.2.0", True), release("v0.2.1", True), release("v0.2.2-dev")]
+        self.assertEqual(u.resolve(items, True)[0], "v0.2.1")
+        self.assertIsNone(u.resolve(items, False))
+        for old in ("v0.2.0-dev", "v0.2.0", "v0.2.1-dev"):
+            self.assertLess(u.number(old), u.number("v0.2.1"))
+
     def test_dev_build_can_upgrade(self):
         self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
         self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))

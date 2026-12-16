@@ -66,8 +66,15 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 | Y or the star | Add or remove a favorite |
 | Select | [Search the current tab](../assets/screenshots/search-en.png) |
 | X | Open settings for all games. Press Y there for the selected game |
-| A / Start | Launch the selection |
+| A | Play, or confirm Quick Resume if available |
+| START | Compare five manual slots and timestamps if a save exists. Otherwise launch the selection |
 | B | Clear an active filter, then exit to BananaOS |
+
+**Menu volume and sorting.** In **X → System**, change menu sounds from 0% to 100% in 5% steps. The default is 75%. Set 0% to mute both menus. Game audio is independent. BananaOS can also disable menu sounds. During play, open **F → System** to change the same volume for all games. Library order affects All games and Favorites.
+
+**Game overrides.** Open **F → Down → Game overrides** in the library. Compare settings with the global values, press A to review one change, then X to reset it or B to cancel. Button mapping highlights held buttons and shows conflicts before you assign an action.
+
+**Performance data.** Press **X → R → START**. When both settings have at least three consistent samples in the same environment, Peel shows the measured change in speed and top-screen hold time per minute.
 
 **Search.** Type by touch or with the D-pad and A. `le` matches `Legend`. Search ignores ASCII case, spaces and hyphens. L/R cycles through extra characters from titles, including Chinese characters and Korean initials. X deletes one character, Y clears the field, Start applies and B cancels.
 

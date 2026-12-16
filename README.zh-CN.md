@@ -11,9 +11,9 @@
 
 <p align="center">一款独立运行的双屏 Nintendo 3DS 模拟器，针对 RG DS Plus 优化了模拟核心和图形驱动。</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0"><strong>v0.2.0 · 预发布版</strong></a> · BananaOS 0.7.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1"><strong>v0.2.1 · 预发布版</strong></a> · BananaOS 0.7.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 33.1 MiB</strong></a> · <a href="#安装到-bananaos-070">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 33.1 MiB</strong></a> · <a href="#安装到-bananaos-070">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 3DS 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
@@ -33,13 +33,13 @@
 </p>
 </details>
 
-## v0.2.0 更新内容
+## v0.2.1 更新内容
 
-- **按游戏设置按键**。在 **X → 输入** 中选中 **按键映射**，按 **Y** 选择应用范围。按 **A** 进入后可重新分配按键、交换方向键与左摇杆，或复制其他游戏的布局。按 **START** 应用。
-- **重命名游戏**。在游戏库中按 **F → 下 → 重命名游戏**，只更改显示名称，文件和存档保持不变。
-- **性能和输入改进**。r29 核心会复用已编译的顶点着色器。修复了使用快捷键存读档后按键无响应的问题。
+- **改善画面流畅度。** 画面显示延迟时缩短等待时间，双屏仍保持垂直同步。沿用 r29 核心、驱动和着色器缓存。
+- **菜单音量和排序。** 在 **X → 系统** 中单独调整菜单音量，并按名称、最近启动或游戏时长排序。
+- **存档和设置。** 按 **START** 比较五个存档位，按 **F → 下 → 游戏个别设置** 查看差异并逐项重置。修复了简体和繁体中文菜单中的文字重叠问题。
 
-[完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.0) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
+[完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.1) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
 
 ## 主要功能
 
@@ -53,12 +53,12 @@
 
 **从 v0.1.4 或更新版本升级**时，请连接 Wi-Fi，在 **X → 系统 → START** 中开启 **包括预发布版**，然后[检查更新](docs/guide.zh-CN.md#应用内更新)。
 
-1. 下载[安装包](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-BananaOS-aarch64.zip)。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
+1. 下载[安装包](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-BananaOS-aarch64.zip)。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
 2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。确认 `store/tiles/Peel 3DS.sh` 存在。
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
 4. 插回 SD 卡并开机，打开 [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **Test controls** 测试按键和触屏。
 
-<details><summary>校验安装包 · SHA-256</summary><code>6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef</code></details>
+<details><summary>校验安装包 · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
 
 ## 常用操作
 
@@ -76,4 +76,4 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为 RG DS Plus 修改了 Azahar RF 核心和 Mesa 驱动，并开发了双屏前端与独立应用。
 
-[构建与测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.0/Peel-3DS-v0.2.0-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[构建与测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.1/Peel-3DS-v0.2.1-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt)

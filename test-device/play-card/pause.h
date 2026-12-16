@@ -78,7 +78,7 @@ static void card_quick_view(struct pm_view* v) {
             continue;
         }
         struct card_row row;
-        int key=card_first(v->page)+i;
+        int key=card_key(v->page,i);
         if (!card_get(key,v->lang,&row)) continue;
         int live=card_live(key);
         if (live>=0 && live!=row.index) {

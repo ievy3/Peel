@@ -84,13 +84,15 @@ struct TitleCache {
     }
 };
 struct SessionTools {
-    enum Page {Closed,Desk,Cache,Continue,Recovery} page=Closed;
+    enum Page {Closed,Desk,Cache,Continue,Recovery,Overrides} page=Closed;
     int row=0,notice=0,reason=0,retry=0;
     bool armed=false,load=false,compatible=false;
     slot_info quick{};
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
-    int count() const {return page==Desk?4:page==Cache?3:page==Continue?2:5;}
+    struct Override {string key,label,value,base;};
+    vector<Override> changes;
+    int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2:5;}
     static bool enabled(const peel::Preferences& p) {
         auto it=p.game.find("peel_quick_resume");
         return it!=p.game.end() && it->second=="on";

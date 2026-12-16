@@ -49,6 +49,12 @@ static void test_learning() {
     auto& l=m.learning;
     m.key(Key::START);
     assert(l.open && l.best==0 && l.stats.records[0].count==6);
+    assert(l.comparison() && l.comparison()->count==3);
+    auto other=l.stats.records[1];
+    l.stats.records[1].count=2;assert(!l.comparison());
+    l.stats.records[1]=other;l.stats.records[1].ctx++;assert(!l.comparison());
+    l.stats.records[1]=other;
+    puts("PASS only compare confident runs with matching game and context");
     for(auto lang:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
         auto words=language(lang);
         View v(w,w*3/4,words.lang);

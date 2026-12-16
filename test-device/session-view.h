@@ -45,6 +45,38 @@ void sessionView(const Labels& words,const Catalog& m) {
     const auto& s=m.session;
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     const char* desk=tr({"Game tools","게임 도구","游戏工具","遊戲工具"});
+    auto summary=tr({"Game overrides","게임별 변경 사항","游戏个别设置","遊戲個別設定"});
+    if(s.page==S::Overrides){
+        resetTitles(-1);header(0);
+        titleBlock(m.games[m.index()].title,96,576,PEEL_HEADING);
+        textAt(1,summary,22,21,22,paper,400);
+        if(s.count()){
+            const auto& item=s.changes[s.row];
+            textAt(1,"‹    "+std::to_string(s.row/5+1)+" / "+std::to_string((s.count()+4)/5)+"    ›",432,21,20,gold,186,1);
+            label(0,item.label,0,151,21,muted,582,true);
+            for(int i=0;i<2;i++){
+                int x=22+306*i;
+                box(0,x,210,290,112,15,0x24252d);
+                textAt(0,i?tr({"Default","기본값","默认值","預設值"}):tr({"This game","이 게임","当前游戏","目前遊戲"}),x+8,225,16,muted,274,1);
+                textAt(0,i?item.base:item.value,x+8,260,22,i?paper:gold,274,1);
+            }
+            for(int i=s.row/5*5;i<std::min(s.count(),s.row/5*5+5);i++){
+                int y=79+i%5*58;
+                box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
+                if(i==s.row)box(1,22,y+9,5,33,2,gold);
+                textAt(1,s.changes[i].label,40,y+12,18,i==s.row?gold:paper,328);
+                textAt(1,s.changes[i].value,373,y+13,16,paper,226,2);
+            }
+            cardButton(229,397,389,62,s.armed?"X":"A",s.armed?tr({"Reset this setting","이 항목 초기화","重置此项","重設此項"}):
+                tr({"Review reset","초기화 검토","查看重置","檢視重設"}),true);
+        }else label(1,tr({"No differences","변경 사항 없음","无差异","無差異"}),0,205,23,muted,570,true);
+        label(0,s.armed?tr({"Reset only this setting?","이 항목만 기본값으로 되돌릴까요?","仅重置此项？","僅重設此項？"}):
+            s.notice<0?tr({"Save failed. Reopen the library.","저장 실패. 목록을 다시 여세요.","保存失败，请重新打开游戏库。","儲存失敗，請重新開啟遊戲庫。"}):
+            s.notice>0?tr({"Setting reset","초기화 완료","已重置","已重設"}):
+            tr({"Only settings that differ from defaults appear here.","기본값과 다른 설정만 표시합니다.","仅显示不同于默认值的设置。","僅顯示不同於預設值的設定。"}),0,382,18,s.armed||s.notice?gold:muted,595,true);
+        cardButton(22,397,196,62,"B",tr({"Back","뒤로","返回","返回"}));
+        return;
+    }
     const char* titles[]={desk,desk,
         tr({"Shader cache","셰이더 캐시","着色器缓存","著色器快取"}),
         tr({"Quick resume","빠른 이어하기","快速继续","快速繼續"}),
@@ -54,13 +86,14 @@ void sessionView(const Labels& words,const Catalog& m) {
         name[0]=titles[S::Continue];name[1]=titles[S::Cache];
         name[2]=tr({"Performance advice","실측 기반 추천","性能建议","效能建議"});
         name[3]=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
+        name[4]=summary;
         value[0]=S::enabled(m.prefs)?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"});
         const char* hints[]={
             tr({"Saves separately on Quit. Keep in-game saves.","게임 종료 시 별도 저장합니다. 게임 내 저장도 해 주세요.","退出时单独保存。请保留游戏内存档。","退出時單獨儲存。請保留遊戲內存檔。"}),
             tr({"Inspect sizes before clearing cache files.","캐시 용량을 확인하고 정리합니다.","查看容量并清理缓存。","查看容量並清理快取。"}),
             tr({"Review measurements from previous runs.","이전 실행에서 측정한 결과를 확인합니다.","查看以前的测量结果。","查看先前的測量結果。"}),
             tr({"Only the name in Peel changes.","Peel에 표시되는 이름만 바뀝니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"})};
-        detail=hints[s.row];
+        detail=s.row==4?tr({"Compare with defaults and reset one setting.","기본값과 비교하고 항목별로 초기화합니다.","比较默认值并单独重置。","比較預設值並個別重設。"}):hints[s.row];
     } else if(s.page==S::Cache) {
         name[0]=tr({"This title · compiled only","현재 타이틀 · 컴파일 캐시","当前游戏 · 已编译","目前遊戲 · 已編譯"});
         name[1]=tr({"This title · all shaders","현재 타이틀 · 모든 셰이더","当前游戏 · 所有着色器","目前遊戲 · 所有著色器"});
@@ -91,12 +124,7 @@ void sessionView(const Labels& words,const Catalog& m) {
     resetTitles(-1);header(0);
     slot_picture pic{};
     if(s.page==S::Continue && slot_picture_read(&s.quick,&pic)) {
-        rnds::Bitmap b;b.w=SLOT_W;b.h=SLOT_H;b.px.resize(SLOT_W*SLOT_H*4);
-        for(int i=0;i<SLOT_W*SLOT_H;i++) {
-            uint32_t p=pic.pixels[i];
-            b.px[4*i]=p>>16;b.px[4*i+1]=p>>8;b.px[4*i+2]=p;b.px[4*i+3]=255;
-        }
-        draw(0,rnds::resize(b,px(432),px(260)),px(104),px(76));
+        draw(0,rnds::resize(Catalog::previewImage(pic),px(432),px(260)),px(104),px(76));
         titleBlock(m.games[m.index()].title,368,580,20);
     } else {
         picture(0,artwork.get(m.index(),m.games[m.index()],m.keys[m.index()]),265,86,110,20);
@@ -107,7 +135,7 @@ void sessionView(const Labels& words,const Catalog& m) {
     label(0,detail,0,408,17,paper,590,true);
     textAt(1,titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
     static constexpr int actions[][5]={
-        {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
+        {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME,MARK_UNDO},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
         {MARK_RESUME,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
     };
     for(int i=0;i<s.count();i++) {

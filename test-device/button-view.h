@@ -66,7 +66,8 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     string missing,dupes;
     for(int i=0;i<12;i++) {
         auto n=map_sources[i];int uses=0;
-        for(auto b:draft.target)uses+=b==n;
+        for(int j=0;j<MAP_ROWS;j++)if(!tilt || j!=9)uses+=draft.target[j]==n;
+        if(tilt && n==13 && !uses)continue;
         if(!uses)missing+=string(" ")+labels[n];
         if(uses>1)dupes+=string(" ")+labels[n];
     }
@@ -87,7 +88,9 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     if(grid){
         for(int i=0;i<12;i++){
             int x=20+306*(i/6),y=68+46*(i%6);
+            bool held=i==0?(abs(sx)>5500 || abs(sy)>5500):i==1?(live&240):(live&(1u<<map_sources[i]));
             box(x,y,294,40,10,row==i?accent:panel);
+            if(held)box(x+3,y+7,6,26,3,row==i?bg:mint);
             txt(x+13,y+7,16,107,row==i?bg:fg,inputs[i]);
             bool locked=tilt && i==9;
             txt(x+113,y+7,16,168,row==i?bg:duplicate(i)?warning:mint,
@@ -103,7 +106,10 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     }else for(int j=cursor/6*6;j<count() && j<cursor/6*6+6;j++){
         int y=72+54*(j%6);
         box(20,y,600,48,11,cursor==j?accent:panel);
-        txt(38,y+10,18,560,cursor==j?bg:fg,page==Sources?sources[j].label:labels[option(j)]);
+        int other=page==Choices?sharedWith(row,option(j)):-1;
+        txt(38,y+10,18,other<0?560:205,cursor==j?bg:fg,page==Sources?sources[j].label:labels[option(j)]);
+        if(other>=0)txt(247,y+12,16,354,cursor==j?bg:warning,
+            string(tr({"Also on ","중복 버튼  ","已分配给 ","已指派給 "}))+inputs[other],2);
     }
     action(20,422,164,false,tr({"B  Cancel","B  취소","B  取消","B  取消"}));
     action(420,422,200,true,grid?tr({"START  Apply","START  적용","START  应用","START  套用"}):
