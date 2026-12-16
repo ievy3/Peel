@@ -1,4 +1,15 @@
-# Library tools · 0.2.3
+# Library tools · 0.2.4 development
+
+## New controls in the development build
+
+- **Top screen fit → 16:10** uses the full width, stretches the top image slightly vertically and keeps both sides visible. The lower screen keeps its original layout. Cycle fits with **F + L3** in game. Choose **Keep aspect** to restore the original proportions. Existing settings are preserved.
+- **X → Manage → Y → X** opens the per-game 3GX picker. Put a trusted plugin in `Azahar/sdmc/luma/plugins/<TITLE_ID>/` under the active save root. Select a file with **A** or choose **Off** (default). The picker leaves regular mod profiles alone. The r29 core cannot load plugins. Gameplay with the new loader still needs testing on both r30 cores. Restart the game after changing the selection. A loaded save state can keep its own plugin active until a restart.
+- **Game details → X** shows time played, sessions, last measured speed and FPS, game file size and total state slot size. Missing measurements appear as a dash. Performance Advice pauses recommendations after two consecutive tracked launch failures. Finish a normal play session to resume.
+- **Launch recovery** can compare the current settings with those from the last normal play session. If available, select the previous settings, then press **A** and **X** to try them once. After a successful trial, **A** then **X** saves the changes for that game. **B** keeps the original settings. Recovery never re-enables a different 3GX file. A card read error identifies the card and the failed check. A readable header alone cannot confirm the entire file is valid.
+- **Save manager → X** opens the backup list for the selected save or slot. Browse with Left and Right, and switch cards with **X**. Export copies to SD2 under `roms/peel-backups/`. Import a copy to SD1 before restoring it. Highlight the desired operation and press **A** twice. Restoring preserves the current save first.
+- **Auto backup on quit** is off by default. Enable it separately for each title under its in-game save on SD1. Peel keeps up to three verified automatic copies of changed SD save data. Manual backups, pre-restore copies and state slots are separate. NAND and extdata are excluded.
+
+## Library shortcuts
 
 Open **X → Manage** from the library for the six management cards. Use L/R to switch settings tabs, or touch the tab name. **X → Controls → START** still opens the selected title’s tools. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
 
