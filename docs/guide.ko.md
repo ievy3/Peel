@@ -164,7 +164,7 @@ BananaOS 0.7.0에서 비공개 테스트 빌드로 복구한 다음 GitHub에서
 
 ## 게임별 공유 글꼴
 
-v0.2.3에서 개발 중입니다. 원본 패치는 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20)이 기여했습니다.
+원본 패치는 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20)이 기여했습니다.
 
 번역 패치에서 별도의 3DS 공유 글꼴을 요구할 때만 변경하세요. 자체 글꼴을 사용하는 게임에는 효과가 없을 수 있습니다.
 

@@ -1,4 +1,4 @@
-# Library tools · 0.2.2
+# Library tools · 0.2.3
 
 Open **X → Manage** from the library for the six management cards. Use L/R to switch settings tabs, or touch the tab name. **X → Controls → START** still opens the selected title’s tools. With a selected game, **F → Up** or the Tools button on its Play card opens the same view. L and R change pages. With an empty list press F for device tools. Use B to cancel a confirmation. No new menu is added to the game core.
 

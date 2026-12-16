@@ -1,3 +1,4 @@
 v0.2.3
 new	Per-game shared fonts	게임별 공유 글꼴	游戏独立字库	遊戲獨立字型	Select a game and open X → System → Y → Shared font. Choose a .bin file for this game only.	게임 선택 후 X → 시스템 → Y → 공유 글꼴에서 이 게임에만 사용할 .bin 파일을 고르세요.	选中游戏，按 X → 系统 → Y → 共享字库，为该游戏选择 .bin 文件。	選取遊戲，按 X → 系統 → Y → 共用字型，為該遊戲選擇 .bin 檔案。
 change	Font fallback	기본 글꼴 복구	默认字库回退	預設字型備援	Missing or invalid files fall back to the default font. Start without loading a save state to see changes.	파일이 없거나 잘못되면 기본 글꼴을 사용합니다. 저장 상태를 불러오지 말고 새로 실행하세요.	文件丢失或无效时使用默认字库。请重新启动游戏，不要加载即时存档。	檔案遺失或無效時使用預設字型。請重新啟動遊戲，不要載入即時存檔。
+fix	Controls after pause	메뉴 복귀 후 조작	暂停后操作	暫停後操作	After changing resolution, you can move even if you are still holding a menu button.	해상도를 바꾸고 메뉴 버튼을 누른 채 게임으로 돌아와도 바로 움직일 수 있습니다.	更改分辨率后，即使仍按着菜单按键，也可以立即移动。	變更解析度後，即使仍按著選單按鍵，也可以立即移動。

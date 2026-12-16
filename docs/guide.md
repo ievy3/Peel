@@ -164,7 +164,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 ## Per-game shared fonts
 
-In development for v0.2.3. Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.
+Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.
 
 Leave **Shared font** on **Default** unless a translation requires a particular 3DS system font. Games with their own fonts may ignore this option.
 

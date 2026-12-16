@@ -154,6 +154,6 @@ cleanup:
     if(visible && !quit_req)commit_game(src);
     pthread_mutex_lock(&mx);scr[0].have_seq=scr[1].have_seq=0;pthread_mutex_unlock(&mx);
     pm_fonts_close();m_free();free(pixels);
-    pad_block=1;menu_touch_block=t_down;
+    resume_mask=pad_raw();menu_touch_block=t_down;
     menu_req=state_shortcut=pad_hit=t_tap=0;
 }

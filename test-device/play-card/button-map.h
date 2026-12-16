@@ -23,8 +23,10 @@ static inline int map_axis(int v,int held) {
 static inline struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
     struct mapped_input out={0,0,0};
     if(s->wait_neutral) {
-        if(!raw && x*x+(int64_t)y*y<=4900*4900) s->wait_neutral=0;
-        return out;
+        // Only the physical stick needs to recenter after editing its mapping.
+        // A drifting axis must not disable the D-pad and every face button.
+        if(x*x+(int64_t)y*y<=4900*4900) s->wait_neutral=0;
+        x=y=0;
     }
     const uint8_t *dst=s->config.target;
     int dx=((raw>>7)&1)-((raw>>6)&1),dy=((raw>>5)&1)-((raw>>4)&1);

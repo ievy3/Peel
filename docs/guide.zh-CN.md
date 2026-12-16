@@ -164,7 +164,7 @@
 
 ## 游戏独立字库
 
-此功能正在为 v0.2.3 开发。感谢 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) 提供原始补丁。
+感谢 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) 提供原始补丁。
 
 一般情况下保留**默认**即可。部分翻译补丁需要特定的 3DS 共享字库。使用自带字体的游戏可能不受此设置影响。
 

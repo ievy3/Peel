@@ -98,6 +98,19 @@ static void test_pad_recovery(void) {
     input_poll();
     assert(!f_held && !menu_req && !pad_hit && !pad_lost[0] && stick[0]==32767 && hat_x==-1);
     snapshot_x=snapshot_hat=0;pad_after_state(0);
+    struct input_event hat[]={{.type=EV_ABS,.code=ABS_HAT0X,.value=1},
+        {.type=EV_ABS,.code=ABS_HAT0X,.value=0},{.type=EV_ABS,.code=ABS_HAT0X,.value=1}};
+    assert(write(fds[1],hat,sizeof hat[0])==sizeof hat[0]);
+    input_poll();
+    resume_mask=pad_raw();
+    assert(resume_mask==128);
+    tilt_event(fds[1],BTN_EAST,1);
+    assert(mapped.buttons==256);
+    assert(write(fds[1],hat+1,2*sizeof hat[0])==2*sizeof hat[0]);
+    game_input_poll();
+    assert(mapped.buttons==(256|128) && !resume_mask);
+    tilt_event(fds[1],BTN_EAST,0);
+    pad_after_state(0);
     tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],BTN_MODE,0);
     assert(menu_req && !f_held && !state_shortcut && !pad_raw());
     menu_req=0;st_rng[0][0]=(struct stick_axis){0};
@@ -303,9 +316,10 @@ int main(int argc,char** argv) {
     assert(map_input(&ms,1,0,0,0).buttons==512);
     assert(!map_input(&ms,0,0,0,0).buttons);
     ms.wait_neutral=1;
-    assert(!map_input(&ms,1,0,0,0).buttons && ms.wait_neutral);
+    assert(map_input(&ms,1,32000,0,0).buttons==512 && ms.wait_neutral);
+    assert(map_input(&ms,128,32000,0,0).x==32767 && ms.wait_neutral);
     assert(!map_input(&ms,0,32000,0,0).buttons && ms.wait_neutral);
-    assert(!map_input(&ms,0,0,0,0).buttons && !ms.wait_neutral);
+    assert(map_input(&ms,1,0,0,0).buttons==512 && !ms.wait_neutral);
     puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
     test_pad_recovery();

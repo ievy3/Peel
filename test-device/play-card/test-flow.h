@@ -4,7 +4,17 @@ static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
 static int fit_check,map_check;
+static int resolution_check;
 static void simulate_press(void) {
+    if(resolution_check) {
+        // Quick > Internal resolution > Right. Keep Right down across START.
+        static const uint16_t seq[]={0,2048,128,8};
+        assert(event_i<sizeof seq/sizeof seq[0]);
+        if(event_i==2)pad=128;
+        if(event_i==3)pad|=8;
+        pad_hit=seq[event_i++];
+        return;
+    }
     if(map_check) {
         // Four right shoulders to Input, up to the last action, A to open,
         // up to Swap, preview, START to save or B to discard, then resume.
@@ -157,15 +167,15 @@ static void test_keyboard_flow(void) {
     extern void keyboard_fixture(int);
     for(int w=640;w<=1024;w+=384)for(key_cancel_case=0;key_cancel_case<2;key_cancel_case++) {
         PW=w;PH=w*3/4;key_step=key_restore=0;
-        t_down=menu_touch_block=pad_block=0;
+        t_down=menu_touch_block=resume_mask=0;
         keyboard_fixture(0);
         simulate_keyboard();
         assert(!keyboard_pending() && !quit_req && !m_px && !pm_ft.lib);
         assert(key_restore==1 && key_step==(key_cancel_case?2:3));
-        assert(!pad_hit && !t_tap && pad_block && menu_touch_block==!key_cancel_case);
+        assert(!pad_hit && !t_tap && !resume_mask && menu_touch_block==!key_cancel_case);
         keyboard_fixture(-1);
     }
-    t_down=menu_touch_block=pad_block=0;
+    t_down=menu_touch_block=resume_mask=0;
     puts("PASS SWKBD modal loop, stale input, touch typing, confirm, cancel and game restore");
 }
 
@@ -191,7 +201,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         PW=i==9?1024:640; PH=PW*3/4;
         event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==14 && !quit_req && pad_block && menu_touch_block);
+        assert(event_i==14 && !quit_req && !resume_mask && menu_touch_block);
         assert(pauses==i+1 && resumes==i+1 && !m_px && !pm_ft.lib);
         assert(fps_on==(i+1)%4);
     }
@@ -204,6 +214,28 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     }
     fit_check=0;
     puts("PASS Stretch to Crop to Half-way to Aspect to Stretch via Pause and Quick on both panels");
+    card_profile="./resume-check.conf";
+    resolution_check=1;
+    event_i=t_down=menu_touch_block=0;
+    simulate_menu();
+    assert(event_i==4 && resume_mask==(128|8));
+    set_bit(3,0);
+    stick[0]=-32767;
+    set_bit(8,1);
+    game_input_poll();
+    assert(mapped.x==-32767 && mapped.buttons==256 && resume_mask==128);
+    set_bit(7,0);
+    set_bit(7,1); // release and repress before the next game poll
+    game_input_poll();
+    assert(mapped.buttons==(256|128) && !resume_mask);
+    set_bit(7,0);set_bit(8,0);stick[0]=0;
+    game_input_poll();
+    resolution_check=pad_hit=0;
+    struct card_row changed;
+    assert(card_open(card_profile) && card_get(0,0,&changed) && changed.custom);
+    card_close();
+    card_profile=profile;
+    puts("PASS resolution change with overlapping buttons, immediate stick and same-poll repress");
     trial_available=1; meter.invalid=0; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
     assert(event_i==2 && meter.phase==TR_ARMED);

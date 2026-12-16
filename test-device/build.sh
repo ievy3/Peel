@@ -2,8 +2,8 @@
 # Rebuild both cores and menus in a fresh extraction. Keep the release driver byte for byte.
 set -euo pipefail
 base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")
-src=$(realpath "${2:?extracted v0.2.2 source directory}")
-release=$(realpath "${3:?v0.2.2 installation ZIP with r29 Mesa}")
+src=$(realpath "${2:?extracted v0.2.3 source directory}")
+release=$(realpath "${3:?v0.2.3 installation ZIP with r29 Mesa}")
 output=$(realpath -m "${4:?new ZIP path}")
 cd "$src"
 python3 r22/build.py --check-only
