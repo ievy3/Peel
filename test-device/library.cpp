@@ -378,7 +378,7 @@ static Launch choose(int argc, char** argv) {
             int x=info.raw[0],y=info.raw[1];
             bool online=info.connected;
             int right[2]{};
-            info.pollPad(fds,n,model.mapping.open && model.mapping.dualStick(view.w)?right:nullptr);
+            info.pollPad(fds,n,model.mapping.open && peel::dualStick(view.w)?right:nullptr);
             if(model.mapping.open){
                 if(model.mapping.rx!=right[0] || model.mapping.ry!=right[1])redraw=true;
                 model.mapping.rx=right[0]; model.mapping.ry=right[1];

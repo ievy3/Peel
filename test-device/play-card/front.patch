@@ -419,7 +419,7 @@ diff -ruN original/peel.c edit/peel.c
 +    if(f_held)pad&=~(1u<<14);
 +    if(tilt.enabled)tilt.blocked=(pad&TILT_R2) && (f_held || pause_active || (resume_mask&TILT_R2) || shortcut);
 +    mapped=(struct mapped_input){0};
-+    map_controls.dx=map_controls.dy=0;
++    map_controls.dx=map_controls.dy=map_controls.rdx=map_controls.rdy=0;
 +    pad_resynced=1;
 +}
 +static void pad_after_state(int shortcut) {
@@ -527,9 +527,9 @@ diff -ruN original/peel.c edit/peel.c
 +                  stick[0],stick[1],now());
 +    if(f_held || menu_req || pause_active) {
 +        mapped=(struct mapped_input){0};
-+        map_controls.dx=map_controls.dy=0;
++        map_controls.dx=map_controls.dy=map_controls.rdx=map_controls.rdy=0;
 +    }else {
-+        mapped=map_input(&map_controls,buttons,stick[0],stick[1],tilt.enabled && (buttons&TILT_R2));
++        mapped=map_sticks(&map_controls,buttons,stick[0],stick[1],tilt.enabled && (buttons&TILT_R2),stick[2],stick[3]);
 +    }
 +    if(!f_held && !pause_active && !menu_req && ((buttons & ~previous) || (t_down && !touching))) {
 +        uint64_t ts=(uint64_t)(now()*1000000);
@@ -555,7 +555,7 @@ diff -ruN original/peel.c edit/peel.c
 -    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = pad_state(); return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
 -    if (dev == RETRO_DEVICE_ANALOG && idx < 2 && id < 2) { int a = have_auto && idx == 0 ? auto_stick(id) : 0; return a ? (int16_t)a : stick[idx * 2 + id]; }
 +    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0); return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
-+    if (dev == RETRO_DEVICE_ANALOG && idx < 2 && id < 2) { int a = have_auto && idx == 0 ? auto_stick(id) : 0; return a ? (int16_t)a : idx ? stick[idx*2+id] : id ? mapped.y : mapped.x; }
++    if (dev == RETRO_DEVICE_ANALOG && idx < 2 && id < 2) { int a = have_auto && idx == 0 ? auto_stick(id) : 0; return a ? (int16_t)a : idx ? (id ? mapped.ry : mapped.rx) : id ? mapped.y : mapped.x; }
      if (dev == RETRO_DEVICE_POINTER) {
          int ax = 0, ay = 0, at = have_auto && auto_on(20, &ax, &ay);
 -        if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return t_down || at;

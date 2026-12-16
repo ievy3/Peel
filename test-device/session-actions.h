@@ -29,7 +29,7 @@ void showOverrides(int selected=0) {
         Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),on.title.get(lang),off.title.get(lang)});
     auto base=resolveMap(prefs.global),own=resolveMap(prefs.global,prefs.game);
     const char* physical[]={"Stick","D-pad","A","B","X","Y","L1","R1","L2","R2","START","SELECT"};
-    const char* target[]={"B","Y","SELECT","START","↑","↓","←","→","A","X","L","R","ZL","ZR","","","Circle Pad","D-pad",off.title.get(lang)};
+    const char* target[]={"B","Y","SELECT","START","↑","↓","←","→","A","X","L","R","ZL","ZR","","","Circle Pad","D-pad",off.title.get(lang),Text{"Swap with right stick","오른쪽 스틱과 교환","与右摇杆互换","與右搖桿互換"}.get(lang)};
     for(int i=0;i<MAP_ROWS;i++)if(own.target[i]!=base.target[i])
         list.push_back({mapKey(i),string(buttonTitle(lang))+" · "+physical[i],target[own.target[i]],target[base.target[i]]});
     s.show(SessionTools::Overrides,std::max(0,std::min(selected,int(list.size())-1)));

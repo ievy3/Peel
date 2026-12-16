@@ -793,6 +793,11 @@ int main() {
                 assert(pixel(537,282)==(width==640?0x79dfc2u:0x222328u));
                 edit.rx=0;
             }
+            c.tap(50,128);assert(edit.page==peel::ButtonEditor::Choices && edit.count()==4);
+            c.tap(50,250);assert(edit.draft.target[1]==MAP_RIGHT && edit.draft.target[0]==MAP_STICK);
+            c.key(Key::START);
+            assert(peel::read(c.prefs.path).at("peel_map_dpad")=="right_swap");
+            c.key(Key::A);assert(edit.draft.target[1]==MAP_RIGHT);
             c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
             c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
             c.key(Key::DOWN);

@@ -323,9 +323,26 @@ static void test_menu_icons(void) {
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
     puts("PASS pause icons, six tabs, settings parity and bounds");
 }
+static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
+    return map_sticks(s,raw,x,y,tilted,0,0);
+}
 int main(int argc,char** argv) {
     test_menu_icons();
     struct map_state ms=map_controls;
+    ms.config.target[0]=MAP_STICK;ms.config.target[1]=MAP_RIGHT;
+    for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
+        unsigned bits=(dx<0?64:dx?128:0)|(dy<0?16:dy?32:0);
+        struct mapped_input a=map_sticks(&ms,bits,27500,-8456,0,-dx*22000,-dy*22000);
+        assert(a.buttons==((dx>0?64:dx?128:0)|(dy>0?16:dy?32:0)));
+        assert(a.rx==dx*(dy?23170:32767) && a.ry==dy*(dx?23170:32767));
+        assert(a.x==27500 && a.y==-8456);
+    }
+    assert(map_sticks(&ms,0,0,0,0,-11500,0).buttons==64);
+    assert(!map_sticks(&ms,0,0,0,0,-9500,0).buttons);
+    ms.config.target[1]=MAP_DPAD;
+    struct mapped_input normal=map_sticks(&ms,128,0,0,0,18777,0);
+    assert(normal.buttons==128 && normal.rx==18777);
+    puts("PASS right stick swap, eight directions, independent left stick and analog passthrough");
     ms.config.target[0]=MAP_DPAD;ms.config.target[1]=MAP_STICK;
     for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
         unsigned bits=(dx<0?64:dx?128:0)|(dy<0?16:dy?32:0);

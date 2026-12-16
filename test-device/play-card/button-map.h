@@ -5,13 +5,13 @@
 
 // The first two entries are axis pairs. Others are libretro joypad bits.
 // Store a fresh sample for all callbacks, including the combined bitmask.
-enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_ROWS=12 };
+enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_ROWS=12 };
 static const uint8_t map_sources[MAP_ROWS]={MAP_STICK,MAP_DPAD,8,0,9,1,10,11,12,13,3,2};
 struct button_map { uint8_t target[MAP_ROWS]; };
-struct mapped_input { uint16_t buttons; int16_t x,y; };
+struct mapped_input { uint16_t buttons; int16_t x,y,rx,ry; };
 struct map_state {
     struct button_map config;
-    int8_t dx,dy;
+    int8_t dx,dy,rdx,rdy;
     int wait_neutral;
 };
 static inline int map_axis(int v,int held) {
@@ -20,8 +20,8 @@ static inline int map_axis(int v,int held) {
     if((held>0 && v>10000)||(held<0 && v<-10000))return held;
     return 0;
 }
-static inline struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
-    struct mapped_input out={0,0,0};
+static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,int x,int y,int tilted,int rx,int ry) {
+    struct mapped_input out={0,0,0,(int16_t)rx,(int16_t)ry};
     if(s->wait_neutral) {
         // Only the physical stick needs to recenter after editing its mapping.
         // A drifting axis must not disable the D-pad and every face button.
@@ -34,6 +34,13 @@ static inline struct mapped_input map_input(struct map_state *s,uint16_t raw,int
     if(dst[0]==MAP_STICK){out.x=x;out.y=y;}
     s->dx=map_axis(x,s->dx); s->dy=map_axis(y,s->dy);
     if(dst[0]==MAP_DPAD)out.buttons=(s->dx<0?64:s->dx>0?128:0)|(s->dy<0?16:s->dy>0?32:0);
+    if(dst[1]==MAP_RIGHT) {
+        // Exchange physical inputs before the core applies its analog role.
+        int mag=dx&&dy?23170:32767;
+        out.rx=dx*mag;out.ry=dy*mag;
+        s->rdx=map_axis(rx,s->rdx);s->rdy=map_axis(ry,s->rdy);
+        out.buttons|=(s->rdx<0?64:s->rdx>0?128:0)|(s->rdy<0?16:s->rdy>0?32:0);
+    }else s->rdx=s->rdy=0;
     if(dst[1]==MAP_STICK && (dx||dy)) {
         int mag=dx&&dy?23170:32767;
         out.x=dx*mag; out.y=dy*mag;

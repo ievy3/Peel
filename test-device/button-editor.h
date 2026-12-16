@@ -6,11 +6,22 @@
 #include <vector>
 namespace peel {
 inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","left","right",
-    "a","x","l","r","zl","zr","","","circle","dpad","off"};
+    "a","x","l","r","zl","zr","","","circle","dpad","off","right_swap"};
 inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
+inline bool dualStick(int panelWidth=640) {
+    static const string board=[] {
+        ifstream f("/etc/banana/board");
+        string id; f>>id; return id;
+    }();
+    if(board=="rgds")return true;
+    if(board=="rgds-plus")return false;
+    return panelWidth==640;
+}
 inline int mapChoice(const Values& v,int i,int fallback) {
     auto it=v.find(mapKey(i));
+    if(i==1 && it!=v.end() && it->second==mapCodes[MAP_RIGHT])
+        return dualStick()?MAP_RIGHT:fallback;
     if(it!=v.end())for(int j=0;j<(i<2?3:15);++j){
         int n=i<2?MAP_STICK+j:mapChoices[j];
         if(it->second==mapCodes[n])return n;
@@ -21,6 +32,7 @@ inline button_map resolveMap(const Values& global,const Values& game={}) {
     button_map m{};
     for(int i=0;i<MAP_ROWS;++i)
         m.target[i]=mapChoice(game,i,mapChoice(global,i,map_sources[i]));
+    if(m.target[1]==MAP_RIGHT && m.target[0]==MAP_DPAD)m.target[0]=MAP_STICK;
     return m;
 }
 struct ButtonEditor {
@@ -30,15 +42,6 @@ struct ButtonEditor {
     int row=0,cursor=0;
     uint16_t live=0;
     int sx=0,sy=0,rx=0,ry=0,rightMode=2;
-    static bool dualStick(int panelWidth) {
-        static const string board=[] {
-            ifstream f("/etc/banana/board");
-            string id; f>>id; return id;
-        }();
-        if(board=="rgds")return true;
-        if(board=="rgds-plus")return false;
-        return panelWidth==640;
-    }
     Page page=Grid;
     string name;
     button_map base{},draft{};
@@ -56,6 +59,7 @@ struct ButtonEditor {
             custom[i]=n>=0;
             draft.target[i]=custom[i]?n:base.target[i];
         }
+        if(draft.target[1]==MAP_RIGHT && draft.target[0]==MAP_DPAD)draft.target[0]=MAP_STICK;
         tilt=p.index(graphicsRow-1,local)!=0;
         rightMode=p.index(stickRow,local);
         open=true;
@@ -104,6 +108,9 @@ struct ButtonEditor {
             auto next=layer;
             bool any=false;
             for(int i=0;i<MAP_ROWS;i++){
+                if(i==1 && !dualStick() && !custom[i] && layer.count(mapKey(i)) && layer.at(mapKey(i))==mapCodes[MAP_RIGHT]) {
+                    any=true;continue; // Keep a layout imported from a two-stick device.
+                }
                 if(custom[i]){next[mapKey(i)]=mapCodes[draft.target[i]];any=true;}
                 else next.erase(mapKey(i));
             }
@@ -118,7 +125,7 @@ struct ButtonEditor {
             open=false;return true;
         }catch(...){return false;}
     }
-    int count() const {return page==Sources?int(sources.size()):row<2?3:15;}
+    int count() const {return page==Sources?int(sources.size()):row==1 && dualStick()?4:row<2?3:15;}
     int option(int j) const {return row<2?MAP_STICK+j:mapChoices[j];}
     void activate(const Preferences& p) {
         if(row==Swap){
@@ -166,7 +173,12 @@ struct ButtonEditor {
                     const auto& src=sources[cursor];
                     for(int i=0;i<MAP_ROWS;i++)
                         assign(i,(!local || (src.overrides&(1u<<i)))?src.config.target[i]:-1);
-                }else assign(row,option(cursor));
+                }else {
+                    int choice=option(cursor);
+                    if(row==1 && choice==MAP_RIGHT && draft.target[0]==MAP_DPAD)assign(0,MAP_STICK);
+                    if(row==0 && choice==MAP_DPAD && draft.target[1]==MAP_RIGHT)assign(1,MAP_STICK);
+                    assign(row,choice);
+                }
                 page=Grid;
             }
         }else if(saveNow){
