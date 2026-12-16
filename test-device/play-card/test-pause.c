@@ -67,7 +67,7 @@ static void test_hud(void) {
     fit_mode=FIT_ASPECT;FW=400;FH=480;PW=640;PH=480;
     hud_capacity=margin_capacity(FW);hud_refused=1;rectangles=0;fps_draw(60,60,60);
     assert(!frame_margin(cur));hud_refused=fps_on=0;
-    puts("PASS HUD margin and fallback, all four fits, two LCD sizes, 0.75x to 4x");
+    puts("PASS HUD margin and fallback, all five fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
 #include "test-flow.h"
