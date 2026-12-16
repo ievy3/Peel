@@ -113,6 +113,22 @@ static void test_fit_notice(const char *fonts) {
     memcpy(pixels,note.pixels,sizeof pixels);
     notice_render(0,0,0,0,card_live_value(1,FIT_ASPECT,notice_language()));
     assert(w==note.w && !memcmp(pixels,note.pixels,w*note.h*sizeof *pixels));
+    note.until=0;
+    struct volume_watch v={.path="osd-fixture"};
+    FILE *f=fopen(v.path,"w");assert(f);fputs("volume 50\n",f);fclose(f);
+    assert(volume_change(&v,1)==-1 && volume_change(&v,0)==-1);
+    for(int n=0;n<=100;n+=50) {
+        f=fopen(v.path,"w");assert(f);fprintf(f,"volume %d\n",n);fclose(f);
+        v.stamp.tv_sec=0;volume_tick(&v,now()+n);
+        assert(note.volume && note.until && v.value==n && volume_change(&v,0)==-1);
+    }
+    const char *bad[]={"brightness 60\n","volume -1\n","volume 101\n","volume 10x\n","volume 3"};
+    for(int i=0;i<5;i++) {
+        f=fopen(v.path,"w");assert(f);fputs(bad[i],f);fclose(f);
+        v.stamp.tv_sec=0;assert(volume_change(&v,0)==-1);
+    }
+    unlink(v.path);
+    puts("PASS volume notice, startup suppression, mute, rapid changes and malformed records");
     note.until=0; fit_pick=FIT_ASPECT; need_rects=0; meter.invalid=0;
     FW=400; FH=480; n_pad=0; close(fds[0]); close(fds[1]);
     unsetenv("PEEL_MENU_FONTS"); unsetenv("PEEL_MENU_LANGUAGE");

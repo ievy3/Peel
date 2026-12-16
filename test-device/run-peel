@@ -64,6 +64,10 @@ unset PEEL_R2_TILT PEEL_TILT_DEADZONE
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
+export PEEL_VOLUME_INDICATOR=1
+if [ -r "$defaults" ] && grep -Eq '^peel_volume_indicator[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
+    export PEEL_VOLUME_INDICATOR=0
+fi
 export PEEL_THEME=dark
 if [ -r "$defaults" ] && awk '$1=="peel_theme" && $2=="=" {light=($3=="light")} END {exit !light}' "$defaults"; then
     export PEEL_THEME=light

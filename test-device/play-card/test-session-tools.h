@@ -156,6 +156,11 @@ static void test_updates021() {
     auto duration=profile(items[2].source);
     ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
     c.key(Key::X);c.changePage(2);
+    c.key(Key::UP);assert(c.appRow==AppIndicator && p.indicator());
+    Feedback indicatorBefore(c);c.key(Key::A);
+    assert(indicatorBefore.after(c)==Cue::Move && !Preferences().indicator());
+    take("indicator");
+    c.key(Key::X);assert(p.indicator() && original==p.global);
     c.key(Key::UP);assert(c.appRow==AppAnimations && p.animations());
     Feedback beforeToggle(c);c.key(Key::A);
     assert(beforeToggle.after(c)==Cue::Move && !p.animations() && !Preferences().animations());

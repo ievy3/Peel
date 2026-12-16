@@ -3,7 +3,7 @@
 #pragma once
 enum { NOTE_W=480, NOTE_H=56 };
 static struct {
-    int w,h,dirty;
+    int w,h,dirty,volume;
     unsigned texture,read_fb;
     double until;
     uint32_t pixels[NOTE_W*NOTE_H];
@@ -19,7 +19,7 @@ static void notice_render(int loading,int undo,int busy,int rc,const char *custo
     // notice. Cover it completely even if the new text is shorter.
     int old_w=busy && note.until ? note.w : 0;
     int old_h=busy && note.until ? note.h : 0;
-    note.w=note.h=0; note.until=0;
+    note.w=note.h=note.volume=0; note.until=0;
     int lang=notice_language();
     const char *label=rc?state_message(lang,rc+1):
         busy?(loading?pm_pick(lang,"Loading...","불러오는 중","读取中","讀取中"):
@@ -65,6 +65,47 @@ static void notice_fit(void) {
     if (!ready) return;
     fit_notice_pending=0;
     notice_render(0,0,0,0,card_live_value(1,shown,notice_language()));
+}
+
+#include <sys/stat.h>
+// BananaOS publishes the final mixer percentage, including headset changes.
+// Ignore the existing record at launch. Only read a new, complete volume event.
+struct volume_watch {
+    const char *path;
+    struct timespec stamp;
+    double next;
+    int value;
+    double expires;
+};
+static int volume_change(struct volume_watch *v,int prime) {
+    struct stat st;
+    if(!v->path || stat(v->path,&st) || !S_ISREG(st.st_mode))return -1;
+    if(st.st_mtim.tv_sec==v->stamp.tv_sec && st.st_mtim.tv_nsec==v->stamp.tv_nsec)return -1;
+    if(prime) { v->stamp=st.st_mtim; return -1; }
+    FILE *f=fopen(v->path,"r");
+    if(!f)return -1;
+    char buf[48],tail;
+    int pct=-1;
+    if(fgets(buf,sizeof buf,f) && strchr(buf,'\n') &&
+       sscanf(buf,"volume %3d %c",&pct,&tail)==1 && pct>=0 && pct<=100) {
+        v->stamp=st.st_mtim;
+        fclose(f);
+        return pct;
+    }
+    fclose(f);
+    return -1;
+}
+static void volume_tick(struct volume_watch *v,double t) {
+    if(!v->path || t<v->next)return;
+    v->next=t+0.08;
+    int value=volume_change(v,0);
+    if(value>=0) { v->value=value; v->expires=t+1.8; }
+    if(t>=v->expires || fit_notice_pending || (note.until>t && !note.volume))return;
+    char label[72];
+    snprintf(label,sizeof label,"%s  %d%%",pm_pick(notice_language(),"Volume","음량","音量","音量"),v->value);
+    notice_render(0,0,0,0,label);
+    note.volume=1;
+    v->expires=0;
 }
 
 static void notice_prepare(int loading,int undo,int busy,int rc) {

@@ -240,7 +240,11 @@ inline constexpr Text animationsLabel{"Menu animations","메뉴 애니메이션"
 inline constexpr Text animationsHelp{"Animate menu transitions, tab changes and long titles.",
     "메뉴와 탭 전환 효과, 긴 제목 자동 스크롤을 켜거나 끕니다.",
     "控制菜单和标签页切换动画及长标题自动滚动。","控制選單和分頁切換動畫及長標題自動捲動。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppRows=AppAnimations };
+inline constexpr Text indicatorLabel{"Volume indicator","게임 중 음량 표시","游戏音量提示","遊戲音量提示"};
+inline constexpr Text indicatorHelp{"Show system volume when using the side buttons in game.",
+    "게임 중 옆면 음량 버튼을 누르면 시스템 음량을 표시합니다.",
+    "游戏中按侧边音量键时显示系统音量。","遊戲中按側邊音量鍵時顯示系統音量。"};
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppRows=AppIndicator };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -281,6 +285,10 @@ struct Preferences {
         }
         return LibraryOrder::Name;
     }
+    bool indicator() const {
+        auto it=global.find("peel_volume_indicator");
+        return it==global.end() || it->second!="off";
+    }
     bool animations() const {
         auto it=global.find("peel_menu_animations");
         return it==global.end() || it->second!="off";
@@ -288,9 +296,10 @@ struct Preferences {
     bool changeApp(int appRow,int step) {
         if(appRow<1 || appRow>AppRows)return false;
         auto next=global;
-        const char* key=appRow==AppAnimations?"peel_menu_animations":
+        const char* key=appRow==AppIndicator?"peel_volume_indicator":appRow==AppAnimations?"peel_menu_animations":
                         appRow==AppOrder?"peel_library_order":"peel_menu_volume";
         if(!step)next.erase(key);
+        else if(appRow==AppIndicator)next[key]=indicator()?"off":"on";
         else if(appRow==AppAnimations)next[key]=animations()?"off":"on";
         else if(appRow==AppOrder){
             static const char* modes[]={"name","recent","time"};

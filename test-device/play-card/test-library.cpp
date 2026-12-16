@@ -536,7 +536,7 @@ int main() {
     {
         auto& p=m.prefs;
         p.row=peel::themeRow;
-        assert(!p.light() && p.pitch()==32);
+        assert(!p.light() && p.pitch()==peel::SettingsLayout::pitch(7+p.systemExtras()));
         m.editing=true;
         m.tap(530,peel::SettingsLayout::list+p.pitch()+14);
         assert(p.row==peel::themeRow && p.light() && peel::Preferences().light());

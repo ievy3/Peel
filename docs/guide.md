@@ -84,6 +84,8 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 
 **During play.** Press **F** to pause, **F + L3** to cycle the top-screen fit or **F + Y** to toggle the FPS counter. Save in the game before choosing **Quit game** or pressing **F + Start**. A normal exit restores your tab, filter and selection. A failed launch or forced exit can return you to BananaOS.
 
+**Volume indicator.** Press the side volume buttons during play to see the system volume on the upper screen. To hide it, switch off **X → System → Volume indicator** in the library before launching the game. Menu volume controls only the sound effects in Peel’s menus.
+
 **Fast-forward.** Press **F + R2** to switch between normal speed and fast-forward. Version 0.1.7 updates audio timing during fast-forward to prevent freezes during video playback. If a scene still stalls, try normal speed and include the selected speed limit when reporting it.
 
 Choose **Quick settings → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
