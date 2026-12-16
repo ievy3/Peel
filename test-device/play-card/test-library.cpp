@@ -376,15 +376,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.2.1-dev";
+        u.current="v0.2.2-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.1");
+        assert(std::getline(notesFile,row) && row=="v0.2.2");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.2").items.size());
-        assert(!ReleaseNotes::parse("v0.2.1\nnew\tshort","v0.2.1").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.3").items.size());
+        assert(!ReleaseNotes::parse("v0.2.2\nnew\tshort","v0.2.2").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -400,7 +400,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.1"; again.showNewVersion();
+        a.current="v0.2.2"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -423,7 +423,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.2 123 digest");
+        a.message("available v0.2.3 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -443,11 +443,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.2" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.3" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.2");
+        assert(a.worker<0 && a.notes().tag=="v0.2.3");
         again.key(Key::B);
-        a.message("available v0.2.3 123 digest");
+        a.message("available v0.2.4 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -524,7 +524,7 @@ int main() {
     {
         auto& p=m.prefs;
         p.row=peel::themeRow;
-        assert(!p.light() && p.pitch()==35);
+        assert(!p.light() && p.pitch()==32);
         m.editing=true;
         m.tap(530,peel::SettingsLayout::list+p.pitch()+14);
         assert(p.row==peel::themeRow && p.light() && peel::Preferences().light());
@@ -593,17 +593,28 @@ int main() {
             p.local=local;
             for(int group=0;group<5;group++){
                 layout.changePage(group);
-                int count=peel::sections[group+1]-p.first(group)+(group==3 || (group==2 && !local)?2:0);
-                int end=S::list+count*p.pitch()-S::rowGap;
+                int count=peel::sections[group+1]-p.first(group)+(group==3?2:group==2 && !local?int(peel::AppRows):0);
+                int end=S::list+count*p.pitch()-p.rowGap();
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
                 assert(p.row==peel::sections[group+1]-1);
-                assert(layout.appRow==(group==2 && !local?2:0));
+                assert(layout.appRow==(group==2 && !local?int(peel::AppRows):0));
                 if(!local)for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
                     auto words=language(tag);
                     View v(w,w*3/4,words.lang);
                     v.light=w==1024;
                     v.settings(words,games[0],p,false,&layout);
+                    if(group==2){
+                        // Only the row text falls inside each horizontal range.
+                        for(int i=0;i<count;i++)for(int x:{69,378}){
+                            int y=v.px(S::list+i*p.pitch()),h=v.px(p.pitch()-p.rowGap());
+                            auto bg=v.panels[1][y*w+v.px(64)];
+                            int first=h,last=-1;
+                            for(int j=0;j<h;j++)for(int k=v.px(x);k<v.px(x+(x==69?280:198));k++)
+                                if(v.panels[1][(y+j)*w+k]!=bg){first=std::min(first,j);last=std::max(last,j);}
+                            assert(first<=last && std::abs(first-(h-last-1))<=2);
+                        }
+                    }
                     if(words.lang==peel::KO || words.lang==peel::EN) {
                         std::ofstream shot("icons-library-"+string(tag)+"-"+std::to_string(w)+"-"+std::to_string(group)+".rgb",std::ios::binary);
                         shot.write(reinterpret_cast<char*>(v.panels[1].data()),w*w*3);

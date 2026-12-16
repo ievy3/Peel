@@ -977,7 +977,7 @@ diff -ruN original/peel.c edit/peel.c
 +            }
              for (int y = 0; y < 2 * PH; y++) memcpy(m_px + (size_t)y * m_pitch, back + (size_t)y * PW, (size_t)PW * 4);
 +            int64_t stamp=(int64_t)(now()*1000);
-+            peel_aim(&motion,46+100*pv.page,pm_row_y(pv.n,sel)+(pm_row_h(pv.n,sel)-23)/2,stamp);
++            peel_aim(&motion,46+100*pv.page,pm_row_y(pv.n,sel)+(pm_row_h(pv.n,sel)-23)/2,stamp,card_animations_enabled());
 +            animating=mapping?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
              if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
              if (!shown_once) {
@@ -1876,7 +1876,37 @@ diff -ruN original/pmenu.h edit/pmenu.h
      int hpx = (px + 6) / 12 * 12; if (hpx < 12) hpx = 12;
      pm_ft.size(pm_ft.lat, 0, px); if (pm_ft.latb) pm_ft.size(pm_ft.latb, 0, px); if (pm_ft.han) pm_ft.size(pm_ft.han, 0, hpx);
      int base = ytop + (int)(pm_ft.lat->size->metrics.ascender >> 6);
-@@ -148,31 +153,15 @@
+@@ -138,6 +143,29 @@
+ static int pm_textw(double size, int bold, const char *s) { return pm_text_px(0, 0, pm_u(size), bold, 0, 0, s, 0); }
+ static void pm_text(double x, double y, double size, int bold, uint32_t c, const char *s) { pm_text_px(pm_u(x), pm_u(y), pm_u(size), bold, c, 255, s, 1); }
+ static void pm_rtext(double xr, double y, double size, int bold, uint32_t c, const char *s) { pm_text_px(pm_u(xr) - pm_textw(size, bold, s), pm_u(y), pm_u(size), bold, c, 255, s, 1); }
++// Place the visible glyphs around the center of a menu row. Use the same
++// pixel sizes, faces and CJK baseline adjustment as the drawing pass.
++static void pm_row_text(double x,double center,int align,double size,int bold,uint32_t color,const char* text) {
++    int px=pm_u(size);
++    int width=pm_text_px(0,0,px,bold,0,0,text,0);
++    int top=px*2,bottom=-px*2;
++    const char* s=text;
++    while (*s) {
++        FT_UInt gi;
++        FT_Face face=pm_face_for(pm_utf8(&s),bold,&gi);
++        if (pm_ft.load(face,gi,FT_LOAD_TARGET_LIGHT)) continue;
++        const FT_Glyph_Metrics* g=&face->glyph->metrics;
++        if (!g->height) continue;
++        int start=(face==pm_ft.han?(int)lround(px*0.06):0)-(int)(g->horiBearingY>>6);
++        int end=start+(int)((g->height+63)>>6);
++        if(start<top)top=start;
++        if(end>bottom)bottom=end;
++    }
++    if(top>=bottom)return;
++    int base=pm_u(center)-(top+bottom)/2;
++    int y=base-(int)(pm_ft.lat->size->metrics.ascender>>6);
++    pm_text_px(pm_u(x)-width*align/2,y,px,bold,color,255,text,1);
++}
+ // one line cut to fit width (units) with an ellipsis
+ static void pm_fit(char *s, double size, int bold, double width) {
+     if (pm_textw(size, bold, s) <= pm_u(width)) return;
+@@ -148,31 +176,15 @@
          if (pm_textw(size, bold, t) <= pm_u(width)) { strcpy(s, t); return; }
      }
  }
@@ -1916,7 +1946,18 @@ diff -ruN original/pmenu.h edit/pmenu.h
  }
  // a small left/right arrow (filled triangle), units
  static void pm_arrow(double x, double ymid, double s, int right, uint32_t c) {
-@@ -217,7 +206,7 @@
+@@ -186,8 +198,8 @@
+     if (right_align) x -= w;
+     pm_box(x, y, w, h, 9, PM_HERO, 255, 0xFFFFFF, 60);
+     pm_box(x + 6, y + 6, kw, h - 12, 5, 0xE6E7EA, 255, 0, 0);
+-    pm_text(x + 6 + 6, y + 10, ks, 1, 0x17161C, key);
+-    pm_text(x + 8 + kw + 8, y + 8, ls, 0, PM_INK, label);
++    pm_row_text(x + 6 + 6, y + h/2, 0, ks, 1, 0x17161C, key);
++    pm_row_text(x + 8 + kw + 8, y + h/2, 0, ls, 0, PM_INK, label);
+     return w;
+ }
+ 
+@@ -217,7 +229,7 @@
              uint32_t o = 0;
              for (int c = 0; c < 3; c++) {
                  float v = (grid[ya][xa][c] * (1 - tx) + grid[ya][xb][c] * tx) * (1 - ty) + (grid[yb][xa][c] * (1 - tx) + grid[yb][xb][c] * tx) * ty;
@@ -1925,7 +1966,7 @@ diff -ruN original/pmenu.h edit/pmenu.h
                  o = o << 8 | (uint32_t)(q > 255 ? 255 : q);
              }
              row[x] = o;
-@@ -226,25 +215,31 @@
+@@ -226,25 +238,31 @@
  }
  
  // ---------------------------------------------------------------- the menu
@@ -1962,10 +2003,12 @@ diff -ruN original/pmenu.h edit/pmenu.h
  
  // the paused top screen as a small picture with round corners (units); a plain tile if there is none
  static void pm_thumb(double x, double y, double w, double h, double r, const struct pm_view *v) {
-@@ -269,6 +264,28 @@
+@@ -267,6 +285,28 @@
+             const unsigned char *p = src + ((size_t)(h - 1 - yy) * w + xx) * 4; s0 += p[0]; s1 += p[1]; s2 += p[2]; n++;
+         }
          out[(size_t)ty * tw + tx] = n ? (s0 / n) << 16 | (s1 / n) << 8 | (s2 / n) : 0;
-     }
- }
++    }
++}
 +static void pm_temperature(char *out, size_t n, const char *sensor, int c) {
 +    if (c<0) snprintf(out,n,"%s  —",sensor);
 +    else snprintf(out,n,"%s  %d°C",sensor,c);
@@ -1986,12 +2029,10 @@ diff -ruN original/pmenu.h edit/pmenu.h
 +        char *dot=strrchr(out,'.');
 +        if(dot && dot!=out)*dot=0;
 +        for(char *q=out;*q;q++)if(*q=='_')*q=' ';
-+    }
-+}
+     }
+ }
  static void pm_draw_top(const struct pm_view *v) {
-     pm_oy = 0;
-     // status line
-@@ -280,62 +297,56 @@
+@@ -280,62 +320,56 @@
      // the game card
      pm_box(24, 56, 592, 132, 16, PM_HERO, 235, 0xFFFFFF, 20);
      pm_thumb(44, 76, 152, 92, 10, v);

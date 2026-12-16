@@ -90,6 +90,7 @@ enum PeelMark {
     MARK_LOCK,
     MARK_LOWER_AUTO,
     MARK_DUAL_AUTO,
+    MARK_ANIMATIONS,
     MARK_COUNT
 };
 
@@ -607,6 +608,11 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         PEEL_PATH(5,12,13,12);
         PEEL_PATH(13,4,21,12,13,20);
         break;
+    case MARK_ANIMATIONS:
+        PEEL_PATH(3,6,3,18);
+        PEEL_PATH(7,4,7,20);
+        PEEL_PATH(11,3,22,12,11,21,11,3);
+        break;
     case MARK_FIND:
         PEEL_RING(10,10,7.5);
         PEEL_PATH(16,16,22,22);
@@ -686,7 +692,8 @@ static inline int peel_position(int a,int b,int64_t elapsed) {
     double u=(140-elapsed)/140.;
     return b+(int)lround((a-b)*u*u*u);
 }
-static inline void peel_aim(struct PeelMotion* m,int x,int y,int64_t now) {
+static inline void peel_aim(struct PeelMotion* m,int x,int y,int64_t now,int animate) {
+    if (!animate) m->initialized=0;
     if (m->initialized && x==m->toX && y==m->toY) return;
     m->fromX=m->initialized?peel_position(m->fromX,m->toX,now-m->start):x;
     // The filled selection changes immediately. Its left marker must never

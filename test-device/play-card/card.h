@@ -62,6 +62,7 @@ extern "C" {
 #endif
 enum { CARD_MOVE=1, CARD_SELECT, CARD_BACK, CARD_SAVED, CARD_ERROR };
 struct _snd_pcm;
+int card_animations_enabled(void);
 int card_sounds_enabled(void);
 void card_cue(struct _snd_pcm* handle,int cue);
 int card_open(const char* profile);

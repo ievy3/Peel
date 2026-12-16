@@ -7,8 +7,8 @@ void cardButton(int x,int y,int w,int h,const string& key,const string& label,bo
     int left=x+std::max(9,(w-width-cap-10)/2);
     box(1,x,y,w,h,12,primary?gold:0x25262e);
     box(1,left,y+(h-24)/2,cap,24,6,primary?ink:0xe6e7ea);
-    textAt(1,key,left,y+(h-18)/2,13,primary?gold:ink,cap,1);
-    textAt(1,label,left+cap+10,y+(h-size-6)/2,size,primary?ink:paper,x+w-left-cap-18);
+    rowText(1,key,left,y+(h-24)/2,24,13,primary?gold:ink,cap,1);
+    rowText(1,label,left+cap+10,y,h,size,primary?ink:paper,x+w-left-cap-18);
 }
 #include "lab-view.h"
 
@@ -33,7 +33,7 @@ void playCard(const Labels& words,const Catalog& m) {
         labView(words,m,pinned,panel);
         int y=m.lab.page!=1 ? 223+49*m.lab.row : peel::lab::compareMarker(m.lab.row);
         auto now=ticks();
-        peel_aim(&motion,71+m.lab.page*150,y,now);
+        peel_aim(&motion,71+m.lab.page*150,y,now,animations);
         labMotion(now);
         return;
     }

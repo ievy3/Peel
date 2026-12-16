@@ -112,6 +112,26 @@ static void test_updates021() {
     auto duration=profile(items[2].source);
     ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
     c.key(Key::X);c.changePage(2);
+    c.key(Key::UP);assert(c.appRow==AppAnimations && p.animations());
+    Feedback beforeToggle(c);c.key(Key::A);
+    assert(beforeToggle.after(c)==Cue::Move && !p.animations() && !Preferences().animations());
+    take("animations");
+    {
+        auto l=language("en");
+        View v(640,480,l.lang);
+        v.animations=p.animations();
+        v.changeScene(1,10);v.changeScene(2,11);
+        banana::Damage area[2]{};
+        assert(v.lowerFrame(11,area[1])==v.panels[1].data() && v.slidePixels.empty());
+        v.settingTabs(l,0);v.settingTabs(l,2);
+        v.title(0,string(48,'W'),30,80,18,128,gold,ink);
+        v.animate(1000,area);
+        assert(!v.nextTick && v.tabSlide.fromX==v.tabSlide.toX && !v.strips[0].overflow);
+    }
+    c.tap(520,SettingsLayout::list+9*p.pitch()+10);assert(p.animations());
+    c.key(Key::LEFT);assert(!p.animations());
+    c.key(Key::X);assert(p.animations() && original==p.global);
+    puts("PASS animation toggle, immediate tabs, static titles, touch, persistence and reset");
     c.key(Key::UP);assert(c.appRow==2);
     c.key(Key::RIGHT);assert(c.visible[0]==1 && c.index()==0);
     c.key(Key::RIGHT);assert(c.visible[0]==2 && c.index()==0);

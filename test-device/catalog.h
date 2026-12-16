@@ -113,7 +113,7 @@ struct Catalog {
     StickWizard preview;
     int appRow=0; // Additional global System rows, outside the emulated console settings.
     void appChange(int step) {
-        if(prefs.changeApp(appRow==2,step) && appRow==2)orderShelf();
+        if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
     int settingsPage() const {return hub?5:prefs.section();}
     void changePage(int group) {
@@ -434,7 +434,7 @@ struct Catalog {
                 int group=prefs.section(),first=prefs.first(group),end=peel::sections[group+1];
                 if(group==2 && !prefs.local){
                     int pos=appRow?end-first+appRow-1:prefs.row-first;
-                    int count=end-first+2;
+                    int count=end-first+peel::AppRows;
                     pos=(pos+count+(k==Key::UP?-1:1))%count;
                     appRow=std::max(0,pos-(end-first)+1);
                     prefs.row=std::min(end-1,first+pos);
@@ -615,7 +615,7 @@ struct Catalog {
                 else if ((prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
                 else if (S::hit(x,S::center,(prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }
-            else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-S::rowGap) {
+            else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-prefs.rowGap()) {
                 int section=prefs.section();
                 int line=(y-S::list)/prefs.pitch();
                 if(section==3 && line<2){
@@ -623,8 +623,8 @@ struct Catalog {
                 }
                 int next=prefs.first(section)+line-(section==3?2:0);
                 if (next>=peel::sections[section+1]) {
-                    if(section==2 && !prefs.local && line<9){
-                        appRow=line-6;prefs.row=peel::sections[3]-1;
+                    if(section==2 && !prefs.local && next<peel::sections[3]+peel::AppRows){
+                        appRow=next-peel::sections[3]+1;prefs.row=peel::sections[3]-1;
                         if(x>=348)appChange(x<475?-1:1);
                     }
                     return;

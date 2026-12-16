@@ -1,9 +1,3 @@
-v0.2.1
-change	Frame pacing	화면 표시 대기 개선	画面帧间隔	畫面幀間隔	Peel now shortens the wait for a late frame to reduce stutter. Both screens stay synchronized to refresh.	화면 표시가 늦어지면 대기 시간을 줄여 끊김을 완화합니다. 두 화면의 수직 동기화는 유지됩니다.	画面显示延迟时会缩短等待时间，减少卡顿。双屏仍保持垂直同步。	畫面顯示延遲時會縮短等待時間，減少卡頓。雙螢幕仍維持垂直同步。
-new	Menu volume	메뉴 음량	菜单音量	選單音量	In System, adjust the library and pause sounds together without changing game audio. Set to 0% to mute.	시스템에서 게임 소리는 그대로 두고 메뉴 효과음만 조절하세요. 0%로 설정하면 꺼집니다.	在系统中单独调整菜单音量。设为 0% 可静音，不影响游戏。	在系統中單獨調整選單音量。設為 0% 可靜音，不影響遊戲。
-new	Save previews	저장 화면 비교	存档预览	存檔預覽	Press START in the library to compare five save slots. A still offers Quick Resume when enabled and available.	목록에서 START로 저장 슬롯 5개를 비교하세요. 빠른 이어하기를 켜고 저장한 경우 A로 확인합니다.	在游戏库按 START 比较五个存档位。快速继续可用时按 A 确认。	在遊戲庫按 START 比較五個存檔位。快速繼續可用時按 A 確認。
-new	Game overrides	게임별 변경 사항	游戏个别设置	遊戲個別設定	Open Game tools with F then Down. Compare overrides with defaults and reset one at a time.	목록에서 F 다음 아래를 눌러 게임 도구를 여세요. 기본값과 비교하고 한 항목씩 초기화할 수 있습니다.	按 F 再按下打开游戏工具，对比默认值并单独重置。	按 F 再按下開啟遊戲工具，比較預設值並個別重設。
-new	Library order	게임 목록 정렬	游戏库排序	遊戲庫排序	In System, sort All games and Favorites by name, last played or total play time.	시스템에서 전체 게임과 즐겨찾기를 이름, 최근 실행, 누적 시간순으로 정렬하세요.	在系统中按名称、最近游玩或游玩时长排列全部游戏和收藏。	在系統中按名稱、最近遊玩或遊玩時間排列全部遊戲和收藏。
-new	Button mapping	버튼 배치	按键映射	按鍵對應	See which other button already uses an action before choosing it.	버튼을 배정하기 전에 같은 동작을 쓰는 버튼을 확인하세요.	分配前可查看已使用该操作的按键。	指派前可查看已使用該動作的按鍵。
-new	Performance data	성능 학습 기록	性能记录	效能紀錄	Compare speed and top screen holds with your current settings when both have enough consistent runs.	현재 설정과 후보 설정에 일관된 기록이 충분하면 속도와 상단 화면 멈춤 차이를 표시합니다.	两组记录足够稳定时可比较速度和上屏停顿。	兩組紀錄足夠穩定時可比較速度和上螢幕停頓。
-fix	Chinese text spacing	중국어 글자 간격	中文字符间距	中文字元間距	Fixed overlapping characters in Simplified and Traditional Chinese menus.	간체와 번체 메뉴에서 글자가 겹치는 문제를 수정했습니다.	修复了简体和繁体中文菜单中的文字重叠问题。	修正簡體與繁體中文選單中的文字重疊問題。
+v0.2.2
+new	Menu animations	메뉴 애니메이션	菜单动画	選單動畫	Turn off Menu animations in System for instant menu changes and stationary titles.	시스템에서 메뉴 애니메이션을 끄면 화면 전환 효과와 긴 제목 자동 스크롤이 멈춥니다.	在系统中关闭菜单动画可立即切换菜单并停止长标题滚动。	在系統中關閉選單動畫可立即切換選單並停止長標題捲動。
+fix	Vertical alignment	글자 세로 정렬	文字垂直居中	文字垂直置中	Menu labels and values are now centered in their rows.	메뉴 항목과 설정값을 각 행의 세로 중앙에 맞췄습니다.	菜单文字和设置值现在垂直居中。	選單文字和設定值現在垂直置中。

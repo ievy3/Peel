@@ -1,4 +1,4 @@
-# Peel 3DS v0.2.1 · r29
+# Peel 3DS v0.2.2 · r29
 
 The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores reuse compiled vertex shaders across programs. Mesa skips unnecessary file lookups and spends less CPU time compressing new records. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged.
 

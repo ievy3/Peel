@@ -44,7 +44,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         if (i==v->page) pm_box(x+2,15,96,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
         uint32_t ink=i==v->page?PM_ACCENT:PM_INK;
         if (i>0 && i<PAGE_GRAPHICS && !v->profile) ink=PM_DIM;
-        card_center(x+50,24,14,1,ink,tabs[i]);
+        pm_row_text(x+50,34,1,14,1,ink,tabs[i]);
     }
     for (int i=0;i<v->n;++i) {
         double y=pm_row_y(v->n,i), h=pm_row_h(v->n,i);
@@ -61,37 +61,37 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         snprintf(label,sizeof label,"%.248s",v->label[i]?v->label[i]:"");
         int font=pm_textw(PEEL_ROW,on,label)>pm_u(width)?16:PEEL_ROW;
         pm_fit(label,font,on,width);
-        pm_text(69,y+(font==16?13:12),font,on,ink,label);
+        pm_row_text(69,y+22,0,font,on,ink,label);
         if (v->stepper[i]) {
             char value[96];
             snprintf(value,sizeof value,"%s",v->value[i]);
             int valueSize=pm_textw(PEEL_BODY,0,value)>pm_u(160)?PEEL_HINT:PEEL_BODY;
             pm_fit(value,valueSize,0,160);
             pm_arrow(411,y+22,6,0,dim);
-            card_center(504,y+(44-valueSize-4)/2,valueSize,0,ink,value);
+            pm_row_text(504,y+22,1,valueSize,0,ink,value);
             pm_arrow(591,y+22,6,1,dim);
         } else if (!v->page && i==0) {
             if (v->scale_mode) {
                 unsigned status=v->scale_status;
-                pm_rtext(365,y+13,16,1,dim,v->played);
+                pm_row_text(365,y+22,2,16,1,dim,v->played);
                 char text[80];
                 if (!(status&1) || (status&16))
                     snprintf(text,sizeof text,"%s",pm_pick(l,"Auto unavailable","자동 배율 미지원","自动不可用","自動不可用"));
                 else snprintf(text,sizeof text,"%s  %s / %s",pm_pick(l,"Auto","자동","自动","自動"),
                               status&8?"0.75x":"1x",status&4?"0.75x":"1x");
-                pm_rtext(598,y+13,16,1,dim,text);
-            } else if (!v->trial) pm_rtext(598,y+13,16,1,dim,v->played);
+                pm_row_text(598,y+22,2,16,1,dim,text);
+            } else if (!v->trial) pm_row_text(598,y+22,2,16,1,dim,v->played);
             else {
-                pm_rtext(365,y+13,16,1,dim,v->played);
+                pm_row_text(365,y+22,2,16,1,dim,v->played);
                 pm_box(387,y+4,222,36,10,PM_HERO,255,0,0);
-                card_center(498,y+13,15,1,PM_ACCENT,v->trial==TR_DONE+1?
+                pm_row_text(498,y+22,1,15,1,PM_ACCENT,v->trial==TR_DONE+1?
                     pm_pick(l,"Test complete","측정 완료","测试完成","測試完成"):v->trial==TR_INTERRUPTED+1?
                     pm_pick(l,"L2   Retry 180 s","L2   180초 다시 측정","L2   重测 180 秒","L2   重測 180 秒"):
                     pm_pick(l,"L2   Test 180 s","L2   180초 측정","L2   测试 180 秒","L2   測試 180 秒"));
             }
         }
         if (v->page==PAGE_GRAPHICS && i<v->n-1)
-            pm_rtext(387,y+15,13,0,dim,(i==v->n-2 || (i==v->n-3 && v->profile))?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
+            pm_row_text(387,y+22,2,13,0,dim,(i==v->n-2 || (i==v->n-3 && v->profile))?pm_pick(l,"This game","이 게임","本游戏","本遊戲"):
                          pm_pick(l,"All games","전체 게임","所有游戏","所有遊戲"));
     }
     if (v->page>0 && v->page<PAGE_GRAPHICS) {

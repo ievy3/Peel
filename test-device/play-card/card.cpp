@@ -17,6 +17,10 @@ static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
 // The pause menu borrows the game PCM. Its worker stops before the game
 // prepares the same handle again, even if the most recent cue is unfinished.
 static std::unique_ptr<peel::MenuAudio> pauseAudio;
+extern "C" int card_animations_enabled() {
+    try {return !menu || menu->animations();}
+    catch(...) {return 1;}
+}
 extern "C" int card_sounds_enabled() {
     try {return menu && peel::lab::field(menu->system,"sounds")!="off";}
     catch(...) {return 0;}
@@ -106,7 +110,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
 extern "C" int card_change(int i,int step,int live) {
     if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME) || step < -1 || step > 1) return 0;
     try {
-        if(i==CARD_MENU_VOLUME)return menu->changeApp(false,step);
+        if(i==CARD_MENU_VOLUME)return menu->changeApp(peel::AppVolume,step);
         if (i==QUICK_SCALE) {
             int mode=peel::lab::scaleMode(*menu);
             if (step && !card_scale_ready()) return 0;

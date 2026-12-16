@@ -70,6 +70,8 @@ Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.
 | START | Compare five manual slots and timestamps if a save exists. Otherwise launch the selection |
 | B | Clear an active filter, then exit to BananaOS |
 
+**Menu animations.** Open **X → System → Menu animations** in the library and select **Off** for instant menu and tab changes, including in the pause menu. Long titles stop scrolling. This setting applies to all games and defaults to **On**.
+
 **Menu volume and sorting.** In **X → System**, change menu sounds from 0% to 100% in 5% steps. The default is 75%. Set 0% to mute both menus. Game audio is independent. BananaOS can also disable menu sounds. During play, open **F → System** to change the same volume for all games. Library order affects All games and Favorites.
 
 **Game overrides.** Open **F → Down → Game overrides** in the library. Compare settings with the global values, press A to review one change, then X to reset it or B to cancel. Button mapping highlights held buttons and shows conflicts before you assign an action.

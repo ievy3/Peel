@@ -26,11 +26,11 @@ def package(base, src, dest, rebuilt=False):
     legacy = (manifest["version"] in ("r24u", "r25.2", "r25.3") and
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
     recent = (manifest["version"], manifest["release"]) in {
-        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"),
+        ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"), ("r29", "v0.2.2"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r29", release="v0.2.1", core_build_date="2026-12-15",
+    manifest.update(version="r29", release="v0.2.2", core_build_date="2026-12-15",
                     core_note="r29 fixed and dynamic cores with compiled vertex shader reuse and matched Mesa cache lookup and compression changes.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch"):
         if patch not in manifest["core_patches"]:
@@ -60,6 +60,7 @@ def package(base, src, dest, rebuilt=False):
     )
     manifest["menu_settings"].update({
         "peel_menu_volume": [str(n) for n in range(0,101,5)],
+        "peel_menu_animations": ["on","off"],
         "peel_library_order": ["name","recent","time"],
         "peel_fps": ["off", "on", "temp", "detail"],
         "peel_quick_resume": ["off", "on"],
@@ -143,7 +144,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.1-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.2-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"

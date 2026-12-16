@@ -348,6 +348,18 @@ int main(int argc,char** argv) {
     assert(card_open(profile));
     assert(card_sounds_enabled());
     puts("PASS pause cue sounds-off preference");
+    assert(card_animations_enabled());
+    cfg=fopen("data/peel/settings.conf","a");
+    assert(cfg); long oldSize=ftell(cfg);
+    fputs("peel_menu_animations = off\n",cfg); fclose(cfg);
+    assert(card_open(profile) && !card_animations_enabled());
+    struct PeelMotion instant={0};
+    peel_aim(&instant,46,78,10,1);
+    peel_aim(&instant,146,88,20,card_animations_enabled());
+    assert(!peel_moving(&instant,20) && instant.fromX==146 && instant.fromY==88);
+    assert(!truncate("data/peel/settings.conf",oldSize));
+    assert(card_open(profile) && card_animations_enabled());
+    puts("PASS pause menu follows animation preference");
     snd_pcm_t* sink=NULL;
     assert(!snd_pcm_open(&sink,"null",SND_PCM_STREAM_PLAYBACK,SND_PCM_NONBLOCK));
     assert(!snd_pcm_set_params(sink,SND_PCM_FORMAT_S16_LE,SND_PCM_ACCESS_RW_INTERLEAVED,2,48000,1,10000));

@@ -177,7 +177,7 @@ struct Feedback {
     bool editing, searching, local, favorite, card;
     string query, value;
     int dialog,dialogRow,appRow,volume,sortMode,slot;
-    bool learningOpen,learningArmed;
+    bool animations,learningOpen,learningArmed;
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
@@ -186,11 +186,11 @@ struct Feedback {
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),dialog(m.session.page),dialogRow(m.session.row),
           appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
-          learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
+          animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
-        if(editing && m.editing && (appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
+        if(editing && m.editing && (animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
             return Cue::Move;
         if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
         if(learningOpen) {
@@ -288,6 +288,7 @@ static Launch choose(int argc, char** argv) {
         if (redraw && !display.flipPending()) {
             minute=time(nullptr)/60;
             view.light=model.prefs.light();
+            view.animations=model.prefs.animations();
             auto next=model.prefs.interfaceLanguage();
             if (locale!=next) {
                 locale=next;

@@ -5,7 +5,7 @@
 constexpr uint32_t gold = 0xffa334, paper = 0xf9f5ec, muted = 0xb5b4bd, ink = 0x121215;
 
 struct View {
-    bool light=false;
+    bool light=false, animations=true;
     // Map only UI masks and fills. Full-color icons, QR modules and game images bypass the palette.
     uint32_t ui(uint32_t color) const {
         if (!light) return color;
@@ -106,6 +106,24 @@ struct View {
         for(int i=0;i<n;++i)textAt(screen,lines[i],(640-width)/2,center-((use+8)*n)/2+i*(use+8),use,paper,width,1);
         return n;
     }
+    // Center the visible ink, including fallback glyphs and fitted labels.
+    // Font ascent alone includes different amounts of whitespace per script.
+    void rowText(int screen,const string& str,int x,int top,int height,int size,uint32_t color,int width,int align=0) {
+        auto line=fitLine(str,size,width);
+        rnds::TextStyle style{font,float(px(size))};
+        auto text=rnds::renderLine(line,style,1,font->ascent(style.size));
+        const auto& b=text.bmp;
+        auto blank=[&](int y) {
+            auto start=b.px.begin()+y*b.w;
+            return std::none_of(start,start+b.w,[](unsigned char a){return a>=16;});
+        };
+        int first=0,end=b.h;
+        while(first<end && blank(first))++first;
+        if(first==end)return;
+        while(blank(end-1))--end;
+        int left=px(x)+int((px(width)-line.width)*align/2);
+        draw(screen,b,left-text.padX,px(top)+(px(height)-(end-first))/2-first,color);
+    }
     void label(int screen, const string& str, int x, int y, int size, uint32_t color, int width, bool center=false) {
         int fit=size;
         auto line=fitLine(str,fit,width);
@@ -144,7 +162,7 @@ struct View {
     void title(int screen,const string& name,int x,int y,int size,int width,uint32_t color,uint32_t bg) {
         rnds::TextStyle style{font,float(px(size))};
         auto line=rnds::layoutLine(rnds::utf8to32(name),style);
-        if (line.width<=px(width)) {
+        if (!animations || line.width<=px(width)) {
             textAt(screen,name,x,y,size,color,width,screen==0);
             return;
         }
@@ -203,11 +221,11 @@ struct View {
         return m.tab;
     }
     void changeScene(int id,int64_t now) {
-        direction=scene<0 || scene==id?0:id>scene?1:-1;
+        direction=!animations || scene<0 || scene==id?0:id>scene?1:-1;
         scene=id;sceneAt=now;
     }
     const uint32_t* lowerFrame(int64_t now,banana::Damage& area) {
-        if(!direction)return panels[1].data();
+        if(!animations || !direction)return panels[1].data();
         area={0,0,w,h};
         int shift=peel_position(px(12),0,now-sceneAt);
         if(!shift){direction=0;return panels[1].data();}
@@ -309,7 +327,12 @@ struct View {
         }
         bool appSettings=prefs.section()==2 && !prefs.local;
         int appRow=appSettings && model?model->appRow:0;
+        auto appName=[&](int n){
+            return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
+        };
+        auto appMark=[](int n){return n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
+            if(n==peel::AppAnimations)return (prefs.animations()?peel::on:peel::off).title.get(words.lang);
             return n==1?std::to_string(prefs.menuVolume())+"%":peel::sortModes[int(prefs.order())].get(words.lang);
         };
         bool buttons=model && model->mapFocus && prefs.section()==3;
@@ -324,11 +347,11 @@ struct View {
             auto color=prefs.failed?0xff8270:gold;
             textAt(0,scope,24,19,20,muted,592,1);
             box(0,22,70,596,218,20,0x222328);
-            mark(0,298,92,44,audio?MARK_AUDIO:MARK_LIBRARY,color);
-            textAt(0,(audio?peel::menuVolumeLabel:peel::sortLabel).get(words.lang),38,148,21,paper,564,1);
+            mark(0,298,92,44,appMark(appRow),color);
+            textAt(0,appName(appRow),38,148,21,paper,564,1);
             textAt(0,appValue(appRow),38,184,34,color,564,1);
             if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
-            auto help=audio?peel::menuVolumeHelp.get(words.lang):
+            auto help=appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
                 tr({"Sort All games and Favorites. Recent keeps its order.","전체 게임과 즐겨찾기에 적용됩니다. 최근 실행순 탭은 유지됩니다.","仅更改全部游戏和收藏的顺序。","僅變更全部遊戲和收藏的順序。"});
             textAt(0,help,24,325,17,paper,592,1);
             textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
@@ -415,48 +438,48 @@ struct View {
         if(shared || empty || calibration)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,S::scope,67,15,muted,288,2);
         else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
             tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),S::scope,67,15,paper,288,2);
-        const int pitch=prefs.pitch();
+        const int pitch=prefs.pitch(),rowHeight=pitch-prefs.rowGap();
         int shift=group==3?2:0;
         if(shift) {
-            box(1,22,S::list,596,pitch-S::rowGap,12,calibration?gold:0x222328);
+            box(1,22,S::list,596,rowHeight,12,calibration?gold:0x222328);
             mark(1,38,S::list+(pitch-7-22)/2,22,MARK_CALIBRATE,calibration?ink:muted);
-            textAt(1,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),71,S::list+(pitch-7-28)/2,19,calibration?ink:paper,450);
+            rowText(1,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),71,S::list,rowHeight,19,calibration?ink:paper,450);
             arrow(580,S::list+(pitch-7-16)/2,16,true,calibration?ink:gold);
             int top=S::list+pitch;
-            box(1,22,top,596,pitch-S::rowGap,12,buttons?gold:0x222328);
+            box(1,22,top,596,rowHeight,12,buttons?gold:0x222328);
             mark(1,38,top+(pitch-7-22)/2,22,MARK_MAPPING,buttons?ink:muted);
-            textAt(1,peel::buttonTitle(words.lang),71,top+(pitch-7-28)/2,19,buttons?ink:paper,450);
+            rowText(1,peel::buttonTitle(words.lang),71,top,rowHeight,19,buttons?ink:paper,450);
             arrow(580,top+(pitch-7-16)/2,16,true,buttons?ink:gold);
         }
         static_assert(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks)==peel::sections[5]);
-        auto row = rnds::paintMask(px(596), px(pitch-S::rowGap), px(12));
+        auto row = rnds::paintMask(px(596), px(rowHeight), px(12));
         for (int i=first; i<peel::sections[group+1]; ++i) {
             auto& o = peel::options[i];
             bool active = i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
                 (i<peel::graphicsRow || i==peel::halfRow) && prefs.game.count(o.key));
-            int top=S::list+(i-first+shift)*pitch, y=top-(60-pitch)/2;
+            int top=S::list+(i-first+shift)*pitch;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
-            mark(1,38,y+15,21,peel_setting_marks[i],active?ink:muted);
-            label(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, y+12, 18, active ? ink : paper, 280);
+            mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);
+            rowText(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, top,rowHeight, 18, active ? ink : paper, 280);
             auto title = prefs.value(i,words.lang);
             if (i==peel::modRow && prefs.shared.root.empty()) {
-                textAt(1,title,378,y+13,18,active ? ink : muted,198,1);
+                rowText(1,title,378,top,rowHeight,18,active ? ink : muted,198,1);
                 continue;
             }
-            arrow(358, y+17, 16, false, active ? ink : gold);
-            arrow(580, y+17, 16, true, active ? ink : gold);
-            textAt(1,title,378,y+13,18,active ? ink : gold,198,1);
+            arrow(358, top+(rowHeight-16)/2, 16, false, active ? ink : gold);
+            arrow(580, top+(rowHeight-16)/2, 16, true, active ? ink : gold);
+            rowText(1,title,378,top,rowHeight,18,active ? ink : gold,198,1);
         }
-        if(appSettings)for(int n=1;n<=2;n++){
-            int top=S::list+(6+n)*pitch,y=top-(60-pitch)/2;
+        if(appSettings)for(int n=1;n<=peel::AppRows;n++){
+            int top=S::list+(peel::sections[3]-first+n-1)*pitch;
             bool active=appRow==n;
             draw(1,row,px(22),px(top),active?gold:0x222328);
-            mark(1,38,y+15,21,n==1?MARK_AUDIO:MARK_LIBRARY,active?ink:muted);
-            label(1,(n==1?peel::menuVolumeLabel:peel::sortLabel).get(words.lang),69,y+12,18,active?ink:paper,280);
-            arrow(358,y+17,16,false,active?ink:gold);
-            arrow(580,y+17,16,true,active?ink:gold);
-            textAt(1,appValue(n),378,y+13,18,active?ink:gold,198,1);
+            mark(1,38,top+(rowHeight-21)/2,21,appMark(n),active?ink:muted);
+            rowText(1,appName(n),69,top,rowHeight,18,active?ink:paper,280);
+            arrow(358,top+(rowHeight-16)/2,16,false,active?ink:gold);
+            arrow(580,top+(rowHeight-16)/2,16,true,active?ink:gold);
+            rowText(1,appValue(n),378,top,rowHeight,18,active?ink:gold,198,1);
         }
         cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
         if(group==1)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
@@ -475,7 +498,7 @@ struct View {
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
         if(!calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,S::list+(pitch-30)/2+pitch*(calibration?0:buttons?1:appRow?6+appRow:prefs.row-first+shift),now);
+        peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:prefs.row-first+shift+appRow),now,animations);
         labMotion(now);
     }
 
@@ -535,7 +558,7 @@ struct View {
     }
     void badge(int s,int x,int y,const string& key) {
         box(s,x,y,24,22,6,0x393b44);
-        textAt(s,key,x,y+2,14,paper,24,1);
+        rowText(s,key,x,y,22,14,paper,24,1);
     }
     void header(int total) {
         picture(0,logo,24,16,40,10);
@@ -626,7 +649,7 @@ struct View {
             for(int i=0;i<4;i++) {
                 int x=88+i*116;
                 if(i==m.tab) box(1,x,24,114,44,12,0x483222);
-                textAt(1,tabs[i],x,34,16,i==m.tab?gold:muted,114,1);
+                rowText(1,tabs[i],x,24,44,16,i==m.tab?gold:muted,114,1);
             }
         }
         if(m.installing()){installList(words,m);return;}
@@ -719,7 +742,7 @@ struct View {
         textAt(1,origin+"   /   "+type,152,144,15,gold,160);
         if (!m.empty()) {
             box(1,317,138,182,32,10,0x493322);
-            textAt(1,m.package()?tr({"F   CIA details","F   CIA 정보","F   CIA 详情","F   CIA 詳情"}):tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,144,15,gold,182,1);
+            rowText(1,m.package()?tr({"F   CIA details","F   CIA 정보","F   CIA 详情","F   CIA 詳情"}):tr({"F   Play card","F   플레이 카드","F   游玩卡片","F   遊玩卡片"}),317,138,32,15,gold,182,1);
         }
         auto folder=m.empty()?string("Peel 3DS"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
         if (!m.empty() && !m.played.empty()) {
@@ -737,7 +760,7 @@ struct View {
             auto& o=peel::options[i];
             bool custom=!m.empty() && m.prefs.game.count(o.key);
             textAt(1,string(custom?"* ":"")+o.name.get(words.lang),x+14,247,15,muted,262,1);
-            textAt(1,o.choices[m.prefs.index(i,!m.empty())].title.get(words.lang),x+35,277,22,paper,220,1);
+            rowText(1,o.choices[m.prefs.index(i,!m.empty())].title.get(words.lang),x+35,267,43,22,paper,220,1);
             if(!m.empty()) {
                 arrow(x+17,280,17,false,gold);
                 arrow(x+256,280,17,true,gold);
@@ -750,15 +773,15 @@ struct View {
             cardButton(390,344,228,68,"START",tr({"Save slots","저장 슬롯","存档位","存檔位"}),true);
         } else box(1,238,344,380,68,18,gold);
         box(1,47,365,26,26,13,0x494b55);
-        textAt(1,"X",47,368,15,paper,26,1);
-        textAt(1,tr({"Settings","설정","设置","設定"}),76,365,20,paper,130,1);
+        rowText(1,"X",47,365,26,15,paper,26,1);
+        rowText(1,tr({"Settings","설정","设置","設定"}),76,344,68,20,paper,130,1);
         if (!m.hasSlots()) {
         shape(1,273,367,22,{{.18f,0},{.96f,.5f},{.18f,1}},ink);
         auto action=canContinue?tr({"Quick resume","빠른 이어하기","快速继续","快速繼續"}):m.empty()?(m.tab?tabs[0]:tr({"Test controls","입력 테스트","测试按键","測試按鍵"})):
             m.package()?tr({"Review CIA","CIA 확인","查看 CIA","查看 CIA"}):tr({"Play","게임 실행","启动游戏","啟動遊戲"});
-        textAt(1,action,305,363,22,ink,246,1);
+        rowText(1,action,305,344,68,22,ink,246,1);
         box(1,565,365,26,26,13,0x291c12);
-        textAt(1,"A",565,368,15,paper,26,1);
+        rowText(1,"A",565,365,26,15,paper,26,1);
         }
         banana::Damage ignored[2]{};
         animate(ticks(),ignored);

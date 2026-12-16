@@ -8,10 +8,10 @@ void settingTabs(const Labels& words,int active) {
     box(1,20,12,600,44,13,0x202128);
     for(int i=0;i<6;i++) {
         if(i==active) box(1,22+100*i,15,96,38,10,0x523522);
-        textAt(1,names[i].get(words.lang),21+100*i,23,14,i==active?gold:paper,98,1);
+        rowText(1,names[i].get(words.lang),21+100*i,15,38,14,i==active?gold:paper,98,1);
     }
     auto now=ticks();
-    peel_aim(&tabSlide,48+100*active,0,now);
+    peel_aim(&tabSlide,48+100*active,0,now,animations);
     paintTabSlide(now);
 }
 void stickPanel(const Labels& words,const StickWizard& c) {

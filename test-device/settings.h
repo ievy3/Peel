@@ -236,6 +236,11 @@ inline constexpr Text menuVolumeLabel{"Menu volume","메뉴 음량","菜单音�
 inline constexpr Text menuVolumeHelp{"Library and pause sounds only. Set to 0% to mute.",
     "게임 목록과 일시정지 효과음만 바꿉니다. 0%는 무음입니다.",
     "仅调整游戏库和暂停菜单的音效。0% 为静音。","僅調整遊戲庫和暫停選單的音效。0% 為靜音。"};
+inline constexpr Text animationsLabel{"Menu animations","메뉴 애니메이션","菜单动画","選單動畫"};
+inline constexpr Text animationsHelp{"Animate menu transitions, tab changes and long titles.",
+    "메뉴와 탭 전환 효과, 긴 제목 자동 스크롤을 켜거나 끕니다.",
+    "控制菜单和标签页切换动画及长标题自动滚动。","控制選單和分頁切換動畫及長標題自動捲動。"};
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppRows=AppAnimations };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -276,11 +281,18 @@ struct Preferences {
         }
         return LibraryOrder::Name;
     }
-    bool changeApp(bool sort,int step) {
+    bool animations() const {
+        auto it=global.find("peel_menu_animations");
+        return it==global.end() || it->second!="off";
+    }
+    bool changeApp(int appRow,int step) {
+        if(appRow<1 || appRow>AppRows)return false;
         auto next=global;
-        const char* key=sort?"peel_library_order":"peel_menu_volume";
+        const char* key=appRow==AppAnimations?"peel_menu_animations":
+                        appRow==AppOrder?"peel_library_order":"peel_menu_volume";
         if(!step)next.erase(key);
-        else if(sort){
+        else if(appRow==AppAnimations)next[key]=animations()?"off":"on";
+        else if(appRow==AppOrder){
             static const char* modes[]={"name","recent","time"};
             next[key]=modes[(int(order())+step+3)%3];
         }else next[key]=to_string(clamp(menuVolume()+step*5,0,100));
@@ -334,8 +346,9 @@ struct Preferences {
     int pitch() const {
         const int group=section();
         // Controls starts with stick calibration and button mapping.
-        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3 || (group==2 && !local)?2:0));
+        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:group==2 && !local?int(AppRows):0));
     }
+    int rowGap() const { return section()==2 && !local?5:SettingsLayout::rowGap; }
     bool light() const { return index(themeRow,false)==1; }
     void page(int step) { row=first((section()+5+step)%5); }
     void move(int step) {
