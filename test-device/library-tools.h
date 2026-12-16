@@ -22,6 +22,7 @@ struct LibraryTools {
     string id, key, region, reply, job, notice, reason, backup, kind, version, gate, exported;
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
+    bool stats=false;
     bool present=false, sd2=false, autoSave=false;
     int archiveCount=0, archiveIndex=0;
     uint64_t archiveBytes=0;
@@ -236,7 +237,7 @@ struct LibraryTools {
         notice="error";
     }
     void selectPage(int i) {
-        row=0; page=i; notice.clear(); reason.clear(); armed=false;
+        stats=false;row=0; page=i; notice.clear(); reason.clear(); armed=false;
         if(page==1) {present=false;backup.clear();run("status");}
         if(page==0 && package) {gate.clear();run("inspect");}
         if(page==0 && gameSave()) run("titles");
@@ -301,6 +302,7 @@ struct LibraryTools {
             else if(!entry.review && notice=="error")notice.clear();
             return;
         }
+        if(page==0 && !package && !armed && k==Key::X){stats=!stats;return;}
         if(page==1 && k==Key::X && !armed) {
             sd2=false;row=0;autoSave=false;history();return;
         }
@@ -398,7 +400,7 @@ struct LibraryTools {
                 return;
             }
             if(x<203) press(Key::B,p);
-            if((page==1 || page==5) && x>=209 && x<369)press(Key::X,p);
+            if((page==1 || page==5 || (page==0 && !package)) && x>=209 && x<369)press(Key::X,p);
             if(x>=375) press(Key::A,p);
         } else if(y>=88 && y<88+count()*62 && (y-88)%62<54) {
             int target=(y-88)/62;

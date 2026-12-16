@@ -184,7 +184,8 @@ struct Catalog {
         if(d)guidePage=(guidePage+guidePages+d)%guidePages;
         else if(k==Key::A || k==Key::B || k==Key::START || k==Key::MENU)closeWelcome();
     }
-    long long lastFPS=-1;
+    long long lastFPS=-1,lastSpeed=-1;
+    unsigned long long sessions=0;
     std::string played, lastPlayed;
     bool hasSlots() const { return !empty() && !package() && slots.latest>=0; }
     void showResume() {
@@ -258,7 +259,7 @@ struct Catalog {
         if (installing()) loadPage();
         else if (!empty()) prefs.open(games[index()].source);
         else prefs.open("probe.3dsx");
-        slots={}; slots.latest=-1; resume=-1; played.clear(); lastPlayed.clear(); lastFPS=-1;
+        slots={}; slots.latest=-1; resume=-1; played.clear(); lastPlayed.clear(); lastFPS=lastSpeed=-1;sessions=0;
         if (!empty() && !package()) {
             slot_scan(&slots,games[index()].file.c_str());
             auto path=prefs.path;
@@ -273,7 +274,11 @@ struct Catalog {
                     strftime(buf,sizeof buf,"%m/%d %H:%M",&local);
                     lastPlayed=buf;
                 }
-                lastFPS=peel::lab::number(peel::read(peel::lab::file(prefs.path)),"run.fps");
+                sessions=rec.sessions;
+                auto report=peel::read(peel::lab::file(prefs.path));
+                lastFPS=peel::lab::number(report,"run.fps");
+                if(peel::lab::number(report,"run.clean")==1)
+                    lastSpeed=peel::lab::number(report,"run.speed");
             }
         }
     }

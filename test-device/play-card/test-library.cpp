@@ -951,6 +951,8 @@ for i in range(5):
         assert(x.prefs.index(peel::stickRow,true)==2);
         x.key(Key::MENU);x.key(Key::UP);
         assert(x.tools.open && x.tools.page==0);
+        x.key(Key::X);assert(x.tools.stats);capture(x,"stats");
+        x.tap(270,430);assert(!x.tools.stats);
         x.key(Key::A);x.key(Key::B);assert(!x.tools.armed && !LibraryTools::preset(x.prefs));
         x.key(Key::A);x.key(Key::A);assert(LibraryTools::preset(x.prefs));
         x.prefs.local=true;x.prefs.row=0;x.prefs.change(1);

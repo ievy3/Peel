@@ -246,6 +246,19 @@ void toolsView(const Labels& words,const Catalog& m) {
         else hint="/data/peel/vault/";
         sub=t.slot?slot+std::to_string(t.slot):regular;
     } else {
+        if(t.stats && !t.package) {
+            auto metric=[](long long n,const string& unit){
+                return n<0?string("—"):std::to_string(n/10)+"."+std::to_string(n%10)+unit;
+            };
+            uint64_t stateBytes=0;
+            for(auto& s:m.slots.item)stateBytes+=s.bytes;
+            info(0,tr({"Play time","플레이 시간","游玩时长","遊玩時間"}),m.played.empty()?"—":m.played);
+            info(1,tr({"Sessions","플레이 횟수","游玩次数","遊玩次數"}),std::to_string(m.sessions));
+            info(2,tr({"Last measured speed","최근 측정 속도","上次实测速度","上次實測速度"}),metric(m.lastSpeed,"%"));
+            info(3,tr({"Last measured FPS","최근 측정 FPS","上次实测帧率","上次實測幀率"}),metric(m.lastFPS," FPS"));
+            info(4,tr({"Game file","게임 파일","游戏文件","遊戲檔案"}),t.bytes?size(t.bytes):"—");
+            info(5,tr({"State slots 1–5","스테이트 슬롯 1~5","即时存档 1–5","即時存檔 1–5"}),size(stateBytes));
+        } else {
         info(0,"Title ID",t.id.empty()?"—":t.id);
         info(1,tr({"File size","파일 크기","文件大小","檔案大小"}),size(t.bytes));
         if(t.package) {
@@ -258,6 +271,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         }
         info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
         info(5,tr({"Update / DLC","업데이트 / DLC","更新 / DLC","更新 / DLC"}),ver(t.update)+"   /   "+ver(t.dlc));
+        }
         if(t.package) {
             allow=t.gate=="ready";
             option(0,MARK_INSTALL,tr({"Install CIA","CIA 설치","安装 CIA","安裝 CIA"}),allow?"A":"—");
@@ -308,6 +322,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     textAt(1,sub,22,374,15,muted,596,1);
     if(!t.busy()) {
         cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+        if(!t.armed && t.page==0 && !t.package)cardButton(209,416,160,56,"X",t.stats?tr({"Details","정보","详情","詳情"}):tr({"Stats","통계","统计","統計"}));
         if(!t.armed && (t.page==1 || t.page==5))cardButton(209,416,160,56,"X",t.page==5?(t.sd2?"SD1":"SD2"):tr({"History","백업 목록","历史","歷史"}));
         if(allow) cardButton(375,416,243,56,"A",t.armed?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
     }
