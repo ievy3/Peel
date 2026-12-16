@@ -325,13 +325,16 @@ struct View {
         if(model && model->mapping.open) {
             motion={};tabSlide={};nextTick=0;drawButtons(model->mapping,words.lang);return;
         }
-        bool appSettings=prefs.section()==2 && !prefs.local;
+        bool appSettings=prefs.section()==2;
+        bool fontSettings=appSettings && prefs.local;
         int appRow=appSettings && model?model->appRow:0;
         auto appName=[&](int n){
+            if(fontSettings)return peel::GameFonts::label.get(words.lang);
             return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
         };
-        auto appMark=[](int n){return n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
+        auto appMark=[&](int n){return fontSettings?MARK_FONT:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
+            if(fontSettings)return peel::GameFonts::title(prefs,words.lang);
             if(n==peel::AppAnimations)return (prefs.animations()?peel::on:peel::off).title.get(words.lang);
             return n==1?std::to_string(prefs.menuVolume())+"%":peel::sortModes[int(prefs.order())].get(words.lang);
         };
@@ -342,7 +345,27 @@ struct View {
         const bool perGame=shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
-        if(appRow){
+        if(appRow && fontSettings){
+            using F=peel::GameFonts;
+            const auto& fonts=model->fonts;
+            const bool rejected=!fonts.rejected.empty(),missing=!fonts.found(prefs);
+            const auto color=prefs.failed || rejected || missing?0xff8270:gold;
+            textAt(0,game.title,24,19,20,muted,592,1);
+            box(0,22,66,596,202,20,0x222328);
+            mark(0,298,84,44,MARK_FONT,color);
+            textAt(0,appName(appRow),38,139,21,paper,564,1);
+            titleBlock(rejected?fonts.rejected:appValue(appRow),213,548,27);
+            textAt(0,tr({"3DS shared font files (.bin)","3DS 공유 글꼴 파일 (.bin)","3DS 共享字库文件 (.bin)","3DS 共用字型檔案 (.bin)"}),24,290,17,muted,592,1);
+            const bool legacy=F::selected(prefs)==peel_font::legacy && !rejected;
+            textAt(0,fonts.root.string()+(legacy?"/":"/fonts/"),24,320,18,paper,592,1);
+            textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
+                rejected?F::retry.get(words.lang):missing?F::missing.get(words.lang):
+                fonts.files.empty()?tr({"No fonts found. Add a file and reopen settings.","글꼴이 없습니다. 파일을 넣고 설정을 다시 여세요.",
+                    "未找到字库，请添加文件并重新打开设置。","找不到字型，請新增檔案並重新開啟設定。"}):
+                tr({"Left / Right   Choose   ·   X   Default","좌우   선택   ·   X   기본값","左右   选择   ·   X   默认","左右   選擇   ·   X   預設"}),22,375,17,color,596,1);
+            textAt(0,F::cold.get(words.lang),22,416,16,muted,596,1);
+        }
+        else if(appRow){
             bool audio=appRow==1;
             auto color=prefs.failed?0xff8270:gold;
             textAt(0,scope,24,19,20,muted,592,1);
@@ -471,12 +494,12 @@ struct View {
             arrow(580, top+(rowHeight-16)/2, 16, true, active ? ink : gold);
             rowText(1,title,378,top,rowHeight,18,active ? ink : gold,198,1);
         }
-        if(appSettings)for(int n=1;n<=peel::AppRows;n++){
+        if(appSettings)for(int n=1;n<=prefs.systemExtras();n++){
             int top=S::list+(peel::sections[3]-first+n-1)*pitch;
             bool active=appRow==n;
             draw(1,row,px(22),px(top),active?gold:0x222328);
             mark(1,38,top+(rowHeight-21)/2,21,appMark(n),active?ink:muted);
-            rowText(1,appName(n),69,top,rowHeight,18,active?ink:paper,280);
+            rowText(1,string(fontSettings && !peel::GameFonts::selected(prefs).empty()?"* ":"")+appName(n),69,top,rowHeight,18,active?ink:paper,280);
             arrow(358,top+(rowHeight-16)/2,16,false,active?ink:gold);
             arrow(580,top+(rowHeight-16)/2,16,true,active?ink:gold);
             rowText(1,appValue(n),378,top,rowHeight,18,active?ink:gold,198,1);

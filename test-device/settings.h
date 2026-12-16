@@ -343,10 +343,11 @@ struct Preferences {
     }
     int section() const { return int(upper_bound(begin(sections),end(sections),row)-begin(sections))-1; }
     int first(int group) const { return sections[group]+(local && group==2 ? 2 : 0); }
+    int systemExtras() const { return local?1:int(AppRows); }
     int pitch() const {
         const int group=section();
         // Controls starts with stick calibration and button mapping.
-        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:group==2 && !local?int(AppRows):0));
+        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:group==2?systemExtras():0));
     }
     int rowGap() const { return section()==2 && !local?5:SettingsLayout::rowGap; }
     bool light() const { return index(themeRow,false)==1; }

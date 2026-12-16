@@ -7,6 +7,7 @@
 #include "test-advice.h"
 #include "test-learning.h"
 #include "test-session-tools.h"
+#include "test-fonts.h"
 // Compare actual glyph ink with layout advances so a fallback scale mismatch
 // fails even when the entire string still fits inside its label.
 static void checkChineseSpacing(const View& v, const char* label, int size) {
@@ -376,15 +377,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.2.2-dev";
+        u.current="v0.2.3-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.2");
+        assert(std::getline(notesFile,row) && row=="v0.2.3");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.3").items.size());
-        assert(!ReleaseNotes::parse("v0.2.2\nnew\tshort","v0.2.2").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.4").items.size());
+        assert(!ReleaseNotes::parse("v0.2.3\nnew\tshort","v0.2.3").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -400,7 +401,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.2"; again.showNewVersion();
+        a.current="v0.2.3"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -423,7 +424,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.3 123 digest");
+        a.message("available v0.2.4 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -443,11 +444,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.3" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.4" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.3");
+        assert(a.worker<0 && a.notes().tag=="v0.2.4");
         again.key(Key::B);
-        a.message("available v0.2.4 123 digest");
+        a.message("available v0.2.5 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -564,7 +565,7 @@ int main() {
         m.tap(180,peel::SettingsLayout::list+p.pitch()*6+14);
         assert(p.row==peel::sections[3]-1);
         p.row=peel::themeRow; p.toggleScope();
-        assert(p.row==peel::themeRow+1 && p.pitch()==63);
+        assert(p.row==peel::themeRow+1 && p.pitch()==53);
         p.toggleScope(); p.row=peel::themeRow; p.change(0);
         assert(!p.light() && !peel::Preferences().light());
         for (int section=0;section<5;section++) {
@@ -593,12 +594,12 @@ int main() {
             p.local=local;
             for(int group=0;group<5;group++){
                 layout.changePage(group);
-                int count=peel::sections[group+1]-p.first(group)+(group==3?2:group==2 && !local?int(peel::AppRows):0);
+                int count=peel::sections[group+1]-p.first(group)+(group==3?2:group==2?p.systemExtras():0);
                 int end=S::list+count*p.pitch()-p.rowGap();
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
                 assert(p.row==peel::sections[group+1]-1);
-                assert(layout.appRow==(group==2 && !local?int(peel::AppRows):0));
+                assert(layout.appRow==(group==2?p.systemExtras():0));
                 if(!local)for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
                     auto words=language(tag);
                     View v(w,w*3/4,words.lang);
@@ -710,6 +711,7 @@ int main() {
     }
     test_session_tools();
     test_updates021();
+    test_game_fonts();
     test_lab(m);
     test_advice();
     test_learning();

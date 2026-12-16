@@ -27,14 +27,16 @@ def package(base, src, dest, rebuilt=False):
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
     recent = (manifest["version"], manifest["release"]) in {
         ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"), ("r29", "v0.2.2"),
+        ("r29", "v0.2.3-dev"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r29", release="v0.2.2", core_build_date="2026-12-15",
-                    core_note="r29 fixed and dynamic cores with compiled vertex shader reuse and matched Mesa cache lookup and compression changes.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch"):
+    manifest.update(version="r29", release="v0.2.3-dev", core_build_date="2026-12-16",
+                    core_note="r29 fixed and dynamic cores with per-game shared fonts, compiled vertex shader reuse and matched Mesa cache lookup and compression changes.")
+    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
+    manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
     manifest["dynamic_core"].update(base="r29", patches=["standalone/r25.2/dynamic-core-r25.patch"])
@@ -124,6 +126,8 @@ def package(base, src, dest, rebuilt=False):
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
+    if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (fixed, dynamic)):
+        raise SystemExit("Expected per-game font support in both cores")
     if rebuilt:
         # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
         if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
@@ -144,7 +148,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.2-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.3-dev-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"

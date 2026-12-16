@@ -90,7 +90,7 @@ enum PeelMark {
     MARK_LOCK,
     MARK_LOWER_AUTO,
     MARK_DUAL_AUTO,
-    MARK_ANIMATIONS,
+    MARK_ANIMATIONS, MARK_FONT,
     MARK_COUNT
 };
 
@@ -221,6 +221,13 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         PEEL_DOT(17,6);
         PEEL_DOT(17,12);
         PEEL_DOT(17,18);
+        break;
+    case MARK_FONT:
+        PEEL_PATH(2,8,2,4,18,4,18,8);
+        PEEL_PATH(10,4,10,20);
+        PEEL_PATH(5,20,15,20);
+        PEEL_PATH(15,13,22,13,22,16);
+        PEEL_PATH(19,13,19,21);
         break;
     case MARK_UI_LANG:
         PEEL_PATH(3,21,3,6,5,3,19,3,21,5,21,15,19,17,8,17,3,21);

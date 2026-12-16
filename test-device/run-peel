@@ -72,6 +72,12 @@ profile=${PEEL_GAME_SETTINGS:-/dev/null}
 [ -r "$settings" ] || settings=/dev/null
 [ -r "$defaults" ] || defaults=/dev/null
 [ -r "$profile" ] || profile=/dev/null
+# No global font override. APT validates the selected name, size and contents.
+unset PEEL_SHARED_FONT
+if [ "$profile" != /dev/null ]; then
+    font=$(awk '/^peel_shared_font = / {sub(/^peel_shared_font = /,"");v=$0} END {print v}' "$profile")
+    case "$font" in shared_font.bin|fonts/*.bin) export PEEL_SHARED_FONT="$font" ;; esac
+fi
 if [ -r "$settings" ]; then
     peel_setting() {
         awk -v key="$1" -v allowed="${2:-}" '
@@ -264,6 +270,7 @@ export PAN_GLTHREAD_SAFE="${PAN_GLTHREAD_SAFE:-1}" mesa_glthread="${mesa_glthrea
 #   command lists and compile early. TIDY_VS: shorter vertex shaders. Each can be turned off from the environment (0).
 export PEEL_GL_GENERAL_FS="${PEEL_GL_GENERAL_FS:-1}" PEEL_GL_SHADER_AHEAD="${PEEL_GL_SHADER_AHEAD:-1}" PEEL_GLSL_TIDY_VS="${PEEL_GLSL_TIDY_VS:-1}"
 
+mkdir -p "$PEEL_SAVE/Azahar/sysdata/fonts" 2>/dev/null || :
 mkdir -p "$state" "$PEEL_SAVE" "$PEEL_SYSTEM" "$MESA_SHADER_CACHE_DIR" /data/screenshots || exit 1
 if [ -f "$PEEL_LOG" ]; then
     if ! tail -n 4 "$PEEL_LOG" | grep -qF '[launcher] exit='; then

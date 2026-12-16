@@ -28,6 +28,7 @@ cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
 test "$PEEL_LAB_CONTEXT" = 18645
+test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
@@ -124,3 +125,11 @@ echo 0.8.0 > platform/version
 sh ./run-peel Demo.3dsx
 test "$(wc -l < attempts)" = 2
 echo "PASS menu memory default, global, game, environment, model and OS guards"
+echo 'peel_shared_font = fonts/global.bin' >> data/peel/settings.conf
+PEEL_SHARED_FONT=shared_font.bin sh ./run-peel Demo.3dsx
+echo 'peel_shared_font = fonts/Two words.bin' >> "$PEEL_GAME_SETTINGS"
+expected_font="fonts/Two words.bin" sh ./run-peel Demo.3dsx
+echo 'peel_shared_font = shared_font.bin' >> "$PEEL_GAME_SETTINGS"
+expected_font=shared_font.bin sh ./run-peel Demo.3dsx
+test -d data/peel/save/Azahar/sysdata/fonts
+echo 'PASS font scope, no inherited or global selection, spaces and legacy filename'

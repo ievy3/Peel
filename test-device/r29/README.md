@@ -1,4 +1,6 @@
-# Peel 3DS v0.2.2 · r29
+# Peel 3DS v0.2.3-dev · r29
+
+This pair adds [per-game shared fonts](shared-font.patch) after the r29 patch. [XJChan's original contribution](https://github.com/ievy3/Peel-3DS/pull/20) introduced the priority change. Peel opts in from a single game profile and validates the font with [shared-font.h](shared-font.h) before relocation. The pinned Mesa binary is unchanged. For the earlier binaries use [the v0.2.2 checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.2/test-device/r29/SHA256SUMS).
 
 The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores reuse compiled vertex shaders across programs. Mesa skips unnecessary file lookups and spends less CPU time compressing new records. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged.
 

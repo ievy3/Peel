@@ -63,6 +63,10 @@ class Tests(unittest.TestCase):
         for old in ("v0.2.1-dev", "v0.2.1", "v0.2.2-dev"):
             self.assertLess(u.number(old), u.number("v0.2.2"))
 
+    def test_font_development_build(self):
+        self.assertLess(u.number("v0.2.2"), u.number("v0.2.3-dev"))
+        self.assertLess(u.number("v0.2.3-dev"), u.number("v0.2.3"))
+
     def test_dev_build_can_upgrade(self):
         self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
         self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))

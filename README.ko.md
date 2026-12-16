@@ -40,6 +40,8 @@
 
 [전체 변경 사항](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.2) · [이전 릴리즈](https://github.com/ievy3/Peel-3DS/releases)
 
+**[게임별 공유 글꼴](docs/guide.ko.md#게임별-공유-글꼴)** · v0.2.3에서 개발 중입니다. 원본 패치는 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20)이 기여했습니다.
+
 ## 주요 기능
 
 - 위 화면에서 게임을 찾고 아래 터치 화면에서 실행하거나 즐겨찾기에 추가하세요.

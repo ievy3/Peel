@@ -1,6 +1,8 @@
-# Peel 3DS · v0.2.2 · BananaOS
+# Peel 3DS · v0.2.3-dev · BananaOS
 
-This pre-release targets the RG DS Plus running stock BananaOS 0.7.0. It rebuilds the library and the game frontend using the fixed and dynamic r29 cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+For this development build, replace the extracted v0.2.2 source tree's `standalone/` directory with the current `test-device/` directory before following the build instructions. Both cores must include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
+
+This build targets the RG DS Plus running stock BananaOS 0.7.0. It rebuilds the library and the game frontend using the fixed and dynamic r29 cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -30,7 +32,7 @@ When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Starting with v0.1.9, the incoming app removes the older backup after presenting its first frame. Restoring swaps the two versions. Installing the ZIP manually does not create this backup.
 
-The v0.2.2 package includes both r29 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The development package includes both r29 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 

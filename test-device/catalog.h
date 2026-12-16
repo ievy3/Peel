@@ -4,6 +4,7 @@
 #include "state/slots.h"
 #include "library-tools.h"
 #include "session-tools.h"
+#include "font-library.h"
 #include "install-index.h"
 #include "play-card/controls.h"
 #include "play-card/learning-panel.h"
@@ -111,8 +112,10 @@ struct Catalog {
         mods.active=false;
     }
     StickWizard preview;
-    int appRow=0; // Additional global System rows, outside the emulated console settings.
+    peel::GameFonts fonts;
+    int appRow=0; // Additional System rows depend on the active scope.
     void appChange(int step) {
+        if(prefs.local){fonts.change(prefs,step);return;}
         if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
     int settingsPage() const {return hub?5:prefs.section();}
@@ -121,6 +124,7 @@ struct Catalog {
         appRow=0;hub=group==5;
         mapFocus=false;calFocus=group==3;
         if(!hub)prefs.row=prefs.first(group);
+        if(group==2 && prefs.local)fonts.scan();
     }
     void openTile() {
         if(tile==0) {
@@ -432,9 +436,9 @@ struct Catalog {
             }
             if(k==Key::UP || k==Key::DOWN) {
                 int group=prefs.section(),first=prefs.first(group),end=peel::sections[group+1];
-                if(group==2 && !prefs.local){
+                if(group==2){
                     int pos=appRow?end-first+appRow-1:prefs.row-first;
-                    int count=end-first+peel::AppRows;
+                    int count=end-first+prefs.systemExtras();
                     pos=(pos+count+(k==Key::UP?-1:1))%count;
                     appRow=std::max(0,pos-(end-first)+1);
                     prefs.row=std::min(end-1,first+pos);
@@ -461,7 +465,10 @@ struct Catalog {
                 case Key::LEFT: prefs.change(-1); break;
                 case Key::RIGHT: case Key::A: prefs.change(1); break;
                 case Key::X: prefs.change(0); break;
-                case Key::Y: if (!empty()) prefs.toggleScope(); break;
+                case Key::Y:
+                    if (!empty()) prefs.toggleScope();
+                    if(prefs.section()==2 && prefs.local)fonts.scan();
+                    break;
                 case Key::B: editing=false; break;
                 default: break;
             }
@@ -623,7 +630,7 @@ struct Catalog {
                 }
                 int next=prefs.first(section)+line-(section==3?2:0);
                 if (next>=peel::sections[section+1]) {
-                    if(section==2 && !prefs.local && next<peel::sections[3]+peel::AppRows){
+                    if(section==2 && next<peel::sections[3]+prefs.systemExtras()){
                         appRow=next-peel::sections[3]+1;prefs.row=peel::sections[3]-1;
                         if(x>=348)appChange(x<475?-1:1);
                     }

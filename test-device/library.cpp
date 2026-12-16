@@ -175,7 +175,7 @@ struct Feedback {
     bool updating; int updateRevision;
     bool reading; int noteIndex;
     bool editing, searching, local, favorite, card;
-    string query, value;
+    string query, value, fontSelection;
     int dialog,dialogRow,appRow,volume,sortMode,slot;
     bool animations,learningOpen,learningArmed;
     int learningIndex;
@@ -184,13 +184,14 @@ struct Feedback {
           hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
-          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),dialog(m.session.page),dialogRow(m.session.row),
-          appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
+          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),
+          fontSelection(peel::GameFonts::selected(m.prefs)),dialog(m.session.page),dialogRow(m.session.row),appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
           animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
-        if(editing && m.editing && (animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
+        if(editing && m.editing && m.appRow && m.prefs.local && (m.prefs.failed || !m.fonts.rejected.empty()))return Cue::Unavailable;
+        if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
             return Cue::Move;
         if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
         if(learningOpen) {

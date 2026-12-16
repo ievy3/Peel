@@ -1,3 +1,3 @@
-v0.2.2
-new	Menu animations	메뉴 애니메이션	菜单动画	選單動畫	Turn off Menu animations in System for instant menu changes and stationary titles.	시스템에서 메뉴 애니메이션을 끄면 화면 전환 효과와 긴 제목 자동 스크롤이 멈춥니다.	在系统中关闭菜单动画可立即切换菜单并停止长标题滚动。	在系統中關閉選單動畫可立即切換選單並停止長標題捲動。
-fix	Vertical alignment	글자 세로 정렬	文字垂直居中	文字垂直置中	Menu labels and values are now centered in their rows.	메뉴 항목과 설정값을 각 행의 세로 중앙에 맞췄습니다.	菜单文字和设置值现在垂直居中。	選單文字和設定值現在垂直置中。
+v0.2.3
+new	Per-game shared fonts	게임별 공유 글꼴	游戏独立字库	遊戲獨立字型	Select a game and open X → System → Y → Shared font. Choose a .bin file for this game only.	게임 선택 후 X → 시스템 → Y → 공유 글꼴에서 이 게임에만 사용할 .bin 파일을 고르세요.	选中游戏，按 X → 系统 → Y → 共享字库，为该游戏选择 .bin 文件。	選取遊戲，按 X → 系統 → Y → 共用字型，為該遊戲選擇 .bin 檔案。
+change	Font fallback	기본 글꼴 복구	默认字库回退	預設字型備援	Missing or invalid files fall back to the default font. Start without loading a save state to see changes.	파일이 없거나 잘못되면 기본 글꼴을 사용합니다. 저장 상태를 불러오지 말고 새로 실행하세요.	文件丢失或无效时使用默认字库。请重新启动游戏，不要加载即时存档。	檔案遺失或無效時使用預設字型。請重新啟動遊戲，不要載入即時存檔。

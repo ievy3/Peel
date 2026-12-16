@@ -40,6 +40,8 @@
 
 [Full release notes](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.2) · [Previous releases](https://github.com/ievy3/Peel-3DS/releases)
 
+**[Per-game shared fonts](docs/guide.md#per-game-shared-fonts)** · In development for v0.2.3. Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.
+
 ## Features
 
 - Browse games on the top screen and use the touchscreen to launch them, mark favorites or adjust the picture.

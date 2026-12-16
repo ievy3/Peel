@@ -11,7 +11,8 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front
 cp -R "$base/front/." front
-mkdir -p td/r25.2/cia
+mkdir -p td/r25.2/cia td/r29
+cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
 cp "$td/r25.2/cia/peel_api.h" td/r25.2/cia/
 mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
@@ -27,9 +28,9 @@ cat > update.py <<'PY'
 from pathlib import Path
 import sys
 assert sys.argv[1] == "notes"
-if sys.argv[2] == "v0.2.3":
+if sys.argv[2] == "v0.2.4":
     data = Path("runtime/whats-new.tsv").read_text()
-    print("v0.2.3", data.split("\n",1)[1], sep="\n", end="")
+    print("v0.2.4", data.split("\n",1)[1], sep="\n", end="")
 else:
     print("restart")
 PY

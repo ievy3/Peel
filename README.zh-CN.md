@@ -40,6 +40,8 @@
 
 [完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.2) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
 
+**[游戏独立字库](docs/guide.zh-CN.md#游戏独立字库)** · 此功能正在为 v0.2.3 开发。感谢 [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) 提供原始补丁。
+
 ## 主要功能
 
 - 在上屏浏览游戏，用下方触摸屏启动游戏、添加收藏或调整画面。

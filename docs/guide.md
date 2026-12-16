@@ -162,6 +162,18 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. Pause and Quick preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
+## Per-game shared fonts
+
+In development for v0.2.3. Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.
+
+Leave **Shared font** on **Default** unless a translation requires a particular 3DS system font. Games with their own fonts may ignore this option.
+
+1. Put your 3DS shared font dumps in `/data/peel/save/Azahar/sysdata/fonts/` with distinct filenames ending in `.bin`. Each needs the 0x80-byte APT header and an uncompressed CFNT or CFNU font. Renaming a TTF or OTF file will not work.
+2. Select a game, open **X → System → Y (This game) → Shared font**, and use Left/Right or the touch arrows. The selection is saved for this game only. Press **X** on this row to restore **Default**.
+3. Start without loading a save state. A state can retain the previous font. Regular in-game saves still work.
+
+The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel uses that save root. An existing `Azahar/sysdata/shared_font.bin` can also be selected. No user fonts are bundled or copied automatically. A failed selection keeps the previous choice. If the selected file is missing or invalid at launch, Peel uses the NAND or built-in font.
+
 ## Graphics and mod profiles
 
 **Preview a profile.** Select a game and open **X → Manage → Y**, or press **Select** on Game mods. Up and Down preview a folder, **L/R** changes pages, **A** applies the choice and **B** cancels. The list check marks the saved profile. The top checks only show which files exist. Put any required `exheader.bin` directly in the named profile folder. Peel checks the header at launch. For Legacy, keep the files directly in the title folder. Press **X** on the Game mods row to disable mods without deleting files.
