@@ -796,7 +796,7 @@ diff -ruN original/peel.c edit/peel.c
      uint16_t prev = pad_raw(); int ptouch = t_down;
      int k = FW / 400 > 0 ? FW / 400 : 1;
      int tx, ty, tw, th, bx, by, bw, bh; screen_rect(0, &tx, &ty, &tw, &th); screen_rect(1, &bx, &by, &bw, &bh);
-@@ -1118,61 +1429,122 @@
+@@ -1118,82 +1429,200 @@
          if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
          pv.lang = lang; pv.n = M_N; pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
          const char *g = strrchr(game_path, '/'); g = g ? g + 1 : game_path;
@@ -932,8 +932,11 @@ diff -ruN original/peel.c edit/peel.c
 +            if (report) pv.label[sel] = state_message(lang, report);
              pv.sel = sel; pv.battery = battery_pct();
              time_t tt = time(NULL); struct tm lt; localtime_r(&tt, &lt); strftime(pv.clock, sizeof pv.clock, "%H:%M", &lt);
-             const char *fit = fit_pick == FIT_STRETCH ? pm_pick(lang, "Stretch", "늘리기", "拉伸", "拉伸") : fit_pick == FIT_CROP ? pm_pick(lang, "Crop", "자르기", "裁剪", "裁切")
-@@ -1182,18 +1554,75 @@
+-            const char *fit = fit_pick == FIT_STRETCH ? pm_pick(lang, "Stretch", "늘리기", "拉伸", "拉伸") : fit_pick == FIT_CROP ? pm_pick(lang, "Crop", "자르기", "裁剪", "裁切")
++            const char *fit = fit_pick == FIT_16_10 ? "16:10" : fit_pick == FIT_STRETCH ? pm_pick(lang, "Stretch", "늘리기", "拉伸", "拉伸") : fit_pick == FIT_CROP ? pm_pick(lang, "Crop", "자르기", "裁剪", "裁切")
+                             : fit_pick == FIT_HALF ? pm_pick(lang, "Half-way", "절반", "半裁剪", "半裁切") : pm_pick(lang, "Aspect", "원본", "原始比例", "原始比例");
+             const char *on = pm_pick(lang, "On", "켬", "开", "開"), *off = pm_pick(lang, "Off", "끔", "关", "關");
+             if (vol >= 0) snprintf(pv.value[M_VOL], 48, "%d%%", vol); else snprintf(pv.value[M_VOL], 48, "-");
              if (bri >= 0) snprintf(pv.value[M_BRIGHT], 48, "%d%%", bri); else snprintf(pv.value[M_BRIGHT], 48, "-");
              snprintf(pv.value[M_FIT], 48, "%s", fit);
              snprintf(pv.value[M_FPS], 48, "%s", fps_on ? on : off);
@@ -1012,7 +1015,7 @@ diff -ruN original/peel.c edit/peel.c
                      free(back); free(backdrop); back = backdrop = NULL;
                      if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                      redraw = 1; continue;
-@@ -1221,7 +1650,7 @@
+@@ -1221,19 +1650,27 @@
              m_ctext(tx + tw / 2, ty + th - 44 * k, k, 0xC0C0C0, option_error ? "Save failed" : options ? (korean ? "다음 실행 시 적용" : "Applies on relaunch") : (korean ? "X 그래픽 및 모드" : "X Graphics & mods"));
              m_ctext(tx + tw / 2, ty + th - 22 * k, k, 0x909090, korean ? "위아래 선택  좌우 조절  A 확인  B 닫기" : "Up/Down Select  Left/Right Adjust  A OK  B Back");
              if (options) gl_options_view(&pv,lang,0);
@@ -1021,8 +1024,10 @@ diff -ruN original/peel.c edit/peel.c
                  char t[128];
                  if (options) snprintf(t,sizeof t,"%s  %s",pv.label[i],pv.value[i]);
                  else if (i == M_RESUME) snprintf(t, sizeof t, korean ? "계속하기" : "Resume");
-@@ -1230,10 +1659,18 @@
-                 else if (i == M_FIT) snprintf(t, sizeof t, korean ? "화면  < %s >" : "Screen  < %s >", fit_pick == FIT_STRETCH ? (korean ? "늘리기" : "Stretch") : fit_pick == FIT_CROP ? (korean ? "자르기" : "Crop") : fit_pick == FIT_HALF ? (korean ? "절반" : "Half-way") : (korean ? "원본" : "Aspect"));
+                 else if (i == M_VOL) { if (vol >= 0) snprintf(t, sizeof t, korean ? "음량  < %d%% >" : "Volume  < %d%% >", vol); else snprintf(t, sizeof t, korean ? "음량  < >" : "Volume  < >"); }
+                 else if (i == M_BRIGHT) { if (bri >= 0) snprintf(t, sizeof t, korean ? "밝기  < %d%% >" : "Brightness  < %d%% >", bri); else snprintf(t, sizeof t, korean ? "밝기  < >" : "Brightness  < >"); }
+-                else if (i == M_FIT) snprintf(t, sizeof t, korean ? "화면  < %s >" : "Screen  < %s >", fit_pick == FIT_STRETCH ? (korean ? "늘리기" : "Stretch") : fit_pick == FIT_CROP ? (korean ? "자르기" : "Crop") : fit_pick == FIT_HALF ? (korean ? "절반" : "Half-way") : (korean ? "원본" : "Aspect"));
++                else if (i == M_FIT) snprintf(t, sizeof t, korean ? "화면  < %s >" : "Screen  < %s >", fit_pick == FIT_16_10 ? "16:10" : fit_pick == FIT_STRETCH ? (korean ? "늘리기" : "Stretch") : fit_pick == FIT_CROP ? (korean ? "자르기" : "Crop") : fit_pick == FIT_HALF ? (korean ? "절반" : "Half-way") : (korean ? "원본" : "Aspect"));
                  else if (i == M_FPS) snprintf(t, sizeof t, korean ? "FPS 표시  < %s >" : "FPS  < %s >", fps_on ? (korean ? "켬" : "On") : (korean ? "끔" : "Off"));
                  else if (i == M_FF) snprintf(t, sizeof t, korean ? "빨리 감기  < %s >" : "Fast-forward  < %s >", ff_on ? (korean ? "켬" : "On") : (korean ? "끔" : "Off"));
 +                else if (i == M_SAVE || i == M_LOAD) {
