@@ -19,6 +19,7 @@ void showOverrides(int selected=0) {
         int own=prefs.index(i,true),base=prefs.index(i,false);
         if(own!=base)list.push_back({opt.key,opt.name.get(lang),opt.choices[own].title.get(lang),opt.choices[base].title.get(lang)});
     }
+    if(plugin::selected(prefs)!=".off")list.push_back({plugin::key,"3GX",plugin::selected(prefs),off.title.get(lang)});
     if(!GameFonts::selected(prefs).empty())
         list.push_back({GameFonts::key,GameFonts::label.get(lang),GameFonts::title(prefs,lang),GameFonts::normal.get(lang)});
     if(int mode=lab::scaleMode(prefs))list.push_back({"peel_dynamic_scale",
@@ -97,7 +98,7 @@ void sessionKey(Key k) {
         } else if(s.page==S::Recovery) {
             if(s.row<2) {
                 prefs.prepare(games[index()].file);
-                if(!s.row && (prefs.shared.root.empty() || prefs.shared.profile==".off")){s.notice=-5;return;}
+                if(!s.row && peel::plugin::selected(prefs)==".off" && (prefs.shared.root.empty() || prefs.shared.profile==".off")){s.notice=-5;return;}
                 s.retry=s.row+1;s.show(S::Closed);launch=true;
             } else if(s.row==2) {
                 if(!LibraryTools::preset(prefs)){s.notice=-6;return;}

@@ -14,7 +14,7 @@ static int notice_language(void) {
     const char *s=envs("PEEL_MENU_LANGUAGE","en");
     return !strcmp(s,"ko")?1:!strcmp(s,"zh-cn")?2:!strcmp(s,"zh-hant")?3:0;
 }
-static void notice_prepare(int loading,int undo,int busy,int rc) {
+static void notice_render(int loading,int undo,int busy,int rc,const char *custom) {
     // The scanout copied for a second operation can still contain the last
     // notice. Cover it completely even if the new text is shorter.
     int old_w=busy && note.until ? note.w : 0;
@@ -27,9 +27,10 @@ static void notice_prepare(int loading,int undo,int busy,int rc) {
         loading?pm_pick(lang,"Loaded","불러오기 완료","读取完成","讀取完成"):
                 pm_pick(lang,"Saved","저장 완료","保存完成","儲存完成");
     char text[128];
-    if (undo) snprintf(text,sizeof text,"%s  /  %s",pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
+    if (custom) snprintf(text,sizeof text,"%s",custom);
+    else if (undo) snprintf(text,sizeof text,"%s  /  %s",pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
     else snprintf(text,sizeof text,"%s %d  /  %s",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,label);
-    say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",undo?0:state_slot+1,rc);
+    if (!custom) say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",undo?0:state_slot+1,rc);
     if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana"))) return;
     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
     int px=w>=760?23:w>=540?18:w>=375?13:11;
@@ -53,6 +54,10 @@ static void notice_prepare(int loading,int undo,int busy,int rc) {
         o[0]=v>>16; o[1]=v>>8; o[2]=v; o[3]=255;
     }
     if(!busy) { note.dirty=1; note.until=now()+(rc?2.6:1.6); }
+}
+
+static void notice_prepare(int loading,int undo,int busy,int rc) {
+    notice_render(loading,undo,busy,rc,NULL);
 }
 
 // Wait for both panels, copy the displayed frame, then present the progress chip

@@ -61,14 +61,14 @@ struct Catalog {
         int cursor=0;
         bool active=false,failed=false;
         string root,initial;
-        bool header=false,rom=false,code=false;
+        bool header=false,rom=false,code=false,plugin=false;
         int first() const {return cursor/rows*rows;}
         void focus(int index) {
             using namespace peel::graphics;
             cursor=index;
             const auto& name=names[cursor];
             failed=header=rom=code=false;
-            if(name==".off")return;
+            if(plugin || name==".off")return;
             fs::path dir=root;
             if(name!=".default")dir=dir/"peel"/name;
             header=Regular(dir/"exheader.bin");
@@ -81,6 +81,7 @@ struct Catalog {
         auto& g=prefs.shared;
         if(empty() || package() || g.root.empty())return;
         if(!peel::graphics::Profiles(g.root,mods.names)){prefs.failed=true;return;}
+        mods.plugin=false;
         mods.initial=g.profile=peel::graphics::Read(g.root);
         g.checkHeaders();
         mods.root=g.root;
@@ -92,6 +93,15 @@ struct Catalog {
     }
     void modKey(Key k) {
         auto& g=prefs.shared;
+        if(k==Key::X) {
+            if(mods.plugin){openMods();return;}
+            auto dir=peel::plugin::directory(prefs);
+            if(dir.empty()){mods.failed=true;return;}
+            mods.plugin=true;mods.root=dir.string();mods.names=peel::plugin::scan(dir);
+            mods.initial=peel::plugin::selected(prefs);
+            auto it=std::find(mods.names.begin(),mods.names.end(),mods.initial);
+            mods.focus(it==mods.names.end()?0:int(it-mods.names.begin()));return;
+        }
         int n=int(mods.names.size());
         if(k==Key::B || k==Key::SELECT) {mods.active=false;return;}
         if(k==Key::UP || k==Key::DOWN) mods.focus((mods.cursor+n+(k==Key::UP?-1:1))%n);
@@ -102,6 +112,16 @@ struct Catalog {
         }
         if(k!=Key::A)return;
         const auto& name=mods.names[mods.cursor];
+        if(mods.plugin) {
+            auto next=prefs.game;
+            if(name==".off")next.erase(peel::plugin::key);
+            else if(peel::plugin::directory(prefs)!=mods.root || !peel::plugin::safe(mods.root,name)) {
+                mods.failed=true;return;
+            }else next[peel::plugin::key]=name;
+            mods.failed=!SessionTools::write(prefs,next);
+            mods.active=mods.failed;
+            return;
+        }
         if(g.root!=mods.root || peel::graphics::Read(g.root)!=mods.initial ||
             (name!=mods.initial && !peel::graphics::Save(g.root,name))) {
             mods.failed=true;
@@ -591,6 +611,7 @@ struct Catalog {
             if(mods.active) {
                 if(y>=424 && y<470) {
                     if(S::hit(x,22,190))key(Key::B);
+                    else if(S::hit(x,218,204))key(Key::X);
                     else if(S::hit(x,428,190))key(Key::A);
                 } else if(y>=ModList::top && y<ModList::top+ModList::step*ModList::rows &&
                     (y-ModList::top)%ModList::step<ModList::step-6 && S::hit(x,22,596)) {

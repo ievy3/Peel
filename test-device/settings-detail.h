@@ -138,13 +138,19 @@ void profileList(const Labels& words,const Catalog& m) {
     };
     auto& key=list.names[list.cursor];
     bool disabled=key==".off", legacy=key==".default", current=key==list.initial;
-    auto heading=tr({"Game mods","게임별 모드","游戏模组","遊戲模組"});
+    auto heading=list.plugin?"3GX":tr({"Game mods","게임별 모드","游戏模组","遊戲模組"});
     textAt(0,heading,26,21,22,gold,220);
     textAt(0,m.games[m.index()].title,249,24,17,muted,362,2);
     box(0,22,74,596,289,18,0x202126);
     mark(0,46,101,34,disabled?MARK_PAUSE:MARK_FOLDER,gold);
     textAt(0,title(key),95,101,25,paper,340);
     textAt(0,current?tr({"Selected","적용 중","已选择","已選擇"}):tr({"Preview","미리보기","预览","預覽"}),445,106,17,current?0x79dfc2:muted,146,2);
+    if(list.plugin) {
+        textAt(0,list.names.size()==1?tr({"No .3gx files found","3GX 파일 없음","未找到 3GX 文件","找不到 3GX 檔案"}):
+            tr({"Only use trusted plugins.","신뢰하는 플러그인만 사용하세요.","仅使用可信插件。","僅使用可信外掛。"}),36,170,19,paper,568,1);
+        textAt(0,tr({"Start normally after changing plugins.","변경 후에는 이어하기 대신 일반 실행을 선택하세요.","更换插件后请正常启动。","更換外掛後請正常啟動。"}),36,225,17,gold,568,1);
+        textAt(0,tr({"States may restore a previous plugin.","스테이트를 불러오면 이전 플러그인도 복원될 수 있습니다.","即时存档可能恢复旧插件。","即時存檔可能還原舊外掛。"}),36,274,16,muted,568,1);
+    } else {
     if(!disabled) {
         const char* parts[]={"Code","RomFS","exheader.bin"};
         bool found[]={list.code,list.rom,list.header};
@@ -163,8 +169,10 @@ void profileList(const Labels& words,const Catalog& m) {
     textAt(0,message,38,disabled?188:235,19,paper,564,1);
     if(!disabled)textAt(0,
         tr({"Use a patch that matches your game version.","게임 버전에 맞는 패치를 사용하세요.","请使用与游戏版本匹配的补丁。","請使用與遊戲版本相符的修補檔。"}),34,282,17,muted,572,1);
+    }
     textAt(0,list.root,22,384,17,gold,596,1);
     textAt(0,list.failed?tr({"Files changed or save failed. Reopen the list.","파일 변경 또는 저장 실패. 목록을 다시 여세요.","文件变动或保存失败。请重新打开。","檔案變動或儲存失敗。請重新開啟。"}):
+        list.plugin?"3GX · "+list.initial:
         disabled||legacy?tr({"Legacy folder","기존 모드 폴더","旧版目录","舊版目錄"}):"peel/"+key+"/",20,423,17,list.failed?0xff7268:muted,600,1);
     int pages=(int(list.names.size())+List::rows-1)/List::rows;
     textAt(1,heading,108,25,23,paper,424,1);
@@ -180,11 +188,11 @@ void profileList(const Labels& words,const Catalog& m) {
         textAt(1,title(list.names[i]),83,y+14,20,focus?ink:paper,466);
         if(list.names[i]==list.initial)mark(1,567,y+15,26,MARK_CHECK,focus?ink:0x79dfc2);
     }
-    if(list.names.size()==2) {
+    if(!list.plugin && list.names.size()==2) {
         textAt(1,tr({"Add profiles to this title’s peel/ folder.","타이틀 폴더 안의 peel/에 프로필을 추가하세요.","请在游戏目录的 peel/ 中添加配置。","請在遊戲目錄的 peel/ 中新增設定。"}),22,274,18,muted,596,1);
         textAt(1,"peel/   →   "+string(tr({"Profile","프로필","配置","設定"}))+"   →   code.bps / romfs",22,314,16,gold,596,1);
     }
     cardButton(22,424,190,46,"B",tr({"Back","뒤로","返回","返回"}));
-    textAt(1,std::to_string(list.cursor/List::rows+1)+" / "+std::to_string(pages),215,436,17,muted,210,1);
+    cardButton(218,424,204,46,"X",list.plugin?tr({"Mods","모드","模组","模組"}):"3GX");
     cardButton(428,424,190,46,"A",tr({"Apply","적용","应用","套用"}),true);
 }

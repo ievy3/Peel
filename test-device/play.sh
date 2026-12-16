@@ -26,6 +26,9 @@ launch() {
     fi
     if [ "$profile" != /dev/null ]; then export PEEL_MAP_PROFILE="$profile"; fi
     export PEEL_GAME_SETTINGS="$tmp/once.conf"
+    if [ "$PEEL_RETRY" = mods ] && [ -z "${PEEL_MOD_DIR:-}" ]; then
+        sh ./run-peel "$1"; return $?
+    fi
     if [ "$PEEL_RETRY" = advice ]; then
         case "${PEEL_ADVICE:-}" in
             peel_resolution=0.75|peel_resolution=1|peel_resolution=1.25|peel_resolution=1.5|peel_resolution=1.75|peel_resolution=2|peel_upscaling=off|peel_frameskip=on) ;;
@@ -79,7 +82,7 @@ if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}
         python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
     fi
 fi
-unset PEEL_BACKUP_TITLE
+unset PEEL_BACKUP_TITLE PEEL_3GX PEEL_PLUGIN_PATH PEEL_PLUGIN_MISSING
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
 unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
 unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED

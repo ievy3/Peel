@@ -33,7 +33,7 @@ test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
-test "$PEEL_SCREEN_FIT" = crop
+test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
 grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
@@ -132,4 +132,6 @@ expected_font="fonts/Two words.bin" sh ./run-peel Demo.3dsx
 echo 'peel_shared_font = shared_font.bin' >> "$PEEL_GAME_SETTINGS"
 expected_font=shared_font.bin sh ./run-peel Demo.3dsx
 test -d data/peel/save/Azahar/sysdata/fonts
+echo 'peel_screen_fit = 16:10' >> "$PEEL_GAME_SETTINGS"
+expected_fit=16:10 expected_font=shared_font.bin sh ./run-peel Demo.3dsx
 echo 'PASS font scope, no inherited or global selection, spaces and legacy filename'

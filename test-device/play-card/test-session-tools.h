@@ -16,6 +16,27 @@ static void test_session_tools() {
         }
     };
     auto& p=m.prefs;auto& s=m.session;
+    {
+        using namespace peel::plugin;
+        auto base=fs::absolute("plugin-fixture");
+        p.shared.titleId="0004000000001234";
+        p.shared.root=(base/"Azahar/load/mods"/p.shared.titleId).string()+"/";
+        auto dir=directory(p);
+        assert(dir==base/"Azahar/sdmc/luma/plugins"/p.shared.titleId);
+        fs::create_directories(dir);
+        std::ofstream(dir/"Good plugin.3gx")<<"test";
+        fs::create_symlink(dir/"Good plugin.3gx",dir/"bad.3gx");
+        assert(scan(dir).size()==2 && !safe(dir,"../bad.3gx"));
+        m.editing=true;m.openMods();assert(m.mods.active);
+        m.modKey(Key::X);assert(m.mods.plugin && m.mods.names.size()==2);
+        m.modKey(Key::DOWN);capture("plugin",m);m.modKey(Key::A);
+        prepare(p,false);assert(getenv("PEEL_PLUGIN_PATH") && selected(p)=="Good plugin.3gx");
+        prepare(p,true);assert(!getenv("PEEL_PLUGIN_PATH"));
+        fs::remove(dir/"Good plugin.3gx");prepare(p,false);assert(getenv("PEEL_PLUGIN_MISSING"));
+        m.openMods();m.modKey(Key::X);m.modKey(Key::A);prepare(p,false);
+        assert(selected(p)==".off" && !getenv("PEEL_PLUGIN_MISSING"));
+        m.editing=false;p.prepare({});
+    }
     assert(peel::options[10].key=="peel_shader_cache");
     assert(!S::enabled(p));
     m.key(Key::MENU);capture("card",m);m.tap(390,31);assert(s.page==S::Desk);

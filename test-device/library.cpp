@@ -24,6 +24,7 @@ using std::vector;
 using banana::Key;
 using banana::InputEvent;
 #include "settings.h"
+#include "plugin-choice.h"
 #include "sound.h"
 #include "play-card/help-wrap.h"
 #include "install-index.h"
@@ -443,7 +444,7 @@ static Launch choose(int argc, char** argv) {
             throw std::runtime_error("Cannot prepare performance test");
     } else if(model.session.retry) {
         setenv("PEEL_RETRY",model.session.retry==1?"mods":"safe",1);
-        if(!model.prefs.shared.root.empty())
+        if(!model.prefs.shared.root.empty() && model.prefs.shared.profile!=".off")
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
         if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
@@ -462,6 +463,7 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_RESUME_SLOT");
     if (model.resume>=0 && setenv("PEEL_RESUME_SLOT",std::to_string(model.resume+1).c_str(),1))
         throw std::runtime_error("Cannot select save slot");
+    peel::plugin::prepare(model.prefs,model.session.retry!=0);
     unsetenv("PEEL_BACKUP_TITLE");
     if(model.prefs.shared.titleId.size()==16)
         setenv("PEEL_BACKUP_TITLE",model.prefs.shared.titleId.c_str(),1);

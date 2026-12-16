@@ -20,7 +20,16 @@ static void check_hud(int x,int y,int w,int h) {
         else assert(x-cut<=FW/200+1 && FH-y-h<=FW/200+1);
     }
 }
+static int plugin_fixture(struct plugin_report_v1 *r) {
+    r->version=1;r->state=3;r->reason=7;r->active=1;return 0;
+}
 static void test_hud(void) {
+    unsetenv("PEEL_3GX");assert(!plugin_start_status());
+    setenv("PEEL_3GX","/tmp/demo.3gx",1);
+    assert(plugin_start_status()==14);
+    plugin_status=plugin_fixture;
+    assert(plugin_start_status()==7 && plugin_state_differs());
+    plugin_status=NULL;unsetenv("PEEL_3GX");
     glBindFramebuffer=fake_bind;glEnable=glDisable=glClear=fake_flag;
     glClearColor=fake_color;glScissor=check_hud;
     for(PW=640;PW<=1024;PW+=384) {
