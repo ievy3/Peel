@@ -87,11 +87,65 @@ struct SessionTools {
     enum Page {Closed,Desk,Cache,Continue,Recovery,Overrides} page=Closed;
     int row=0,notice=0,reason=0,retry=0;
     bool armed=false,load=false,compatible=false;
+    bool previous=false,review=false,successfulTrial=false;
+    peel::Values recovered;
+    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow};
+    static fs::path checkpoint(const peel::Preferences& p) {
+        return fs::path(p.path).replace_extension(".good");
+    }
+    static peel::Values effective(const peel::Preferences& p) {
+        peel::Values data;
+        for(int i:fields) {
+            auto& o=peel::options[i];
+            data[o.key]=o.choices[p.index(i,true)].value;
+        }
+        data["peel_dynamic_scale"]=peel::lab::scaleMode(p)==1?"bottom":peel::lab::scaleMode(p)==2?"dual":"off";
+        data[peel::GameFonts::key]=peel::GameFonts::selected(p);
+        data[peel::plugin::key]=peel::plugin::selected(p);
+        return data;
+    }
+    static bool remember(const peel::Preferences& p) {
+        auto data=effective(p);
+        return peel::read(checkpoint(p))==data || peel::save(checkpoint(p),data);
+    }
     slot_info quick{};
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
     struct Override {string key,label,value,base;};
     vector<Override> changes;
+    bool compare(const peel::Preferences& p,peel::Language lang) {
+        using namespace peel;
+        previous=false;changes.clear();recovered=p.game;
+        auto prior=read(checkpoint(p)),now=effective(p);
+        if(prior.size()!=now.size())return false;
+        for(const auto& pair:now)if(!prior.count(pair.first))return false;
+        auto add=[&](const string& key,string label,string from,string to,bool remove=false){
+            if(now.at(key)==prior.at(key))return;
+            changes.push_back({key,label,from,to});
+            if(remove)recovered.erase(key);
+            else recovered[key]=prior.at(key);
+        };
+        for(int i:fields) {
+            auto& o=options[i];
+            auto it=find_if(o.choices.begin(),o.choices.end(),[&](const auto& c){return c.value==prior.at(o.key);});
+            if(it==o.choices.end())return false;
+            add(o.key,o.name.get(lang),o.choices[p.index(i,true)].title.get(lang),it->title.get(lang));
+        }
+        auto mode=prior.at("peel_dynamic_scale");
+        if(mode!="off" && mode!="bottom" && mode!="dual")return false;
+        add("peel_dynamic_scale",Text{"Auto scale","자동 배율","动态分辨率","動態解析度"}.get(lang),
+            lab::modeTitles[lab::scaleMode(p)].get(lang),lab::modeTitles[mode=="bottom"?1:mode=="dual"?2:0].get(lang),mode=="off");
+        auto font=prior.at(GameFonts::key);
+        if(!font.empty() && !peel_font::validName(font))return false;
+        add(GameFonts::key,GameFonts::label.get(lang),GameFonts::title(p,lang),
+            font.empty()?GameFonts::normal.get(lang):font,font.empty());
+        auto pluginName=prior.at(plugin::key);
+        // A recovery must never re-enable executable content without a fresh selection.
+        if(pluginName!=".off" && pluginName!=plugin::selected(p))return false;
+        add(plugin::key,"3GX",plugin::selected(p),pluginName,pluginName==".off");
+        previous=!changes.empty();
+        return previous;
+    }
     int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2:5;}
     static bool enabled(const peel::Preferences& p) {
         auto it=p.game.find("peel_quick_resume");

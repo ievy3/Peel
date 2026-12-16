@@ -33,6 +33,10 @@ case "${PEEL_RETRY:-}" in
             *) exit 90 ;;
         esac
         echo advice > ran ;;
+    last)
+        test -z "${PEEL_QUICK_LOAD:-}"
+        grep -Fxq 'peel_resolution = 1.5' "$PEEL_GAME_SETTINGS"
+        echo last > ran ;;
     safe)
         grep -Fxq 'citra_resolution_factor = "1"' "$PEEL_OPTS"
         grep -Fxq 'citra_shaders_accurate_mul = "enabled"' "$PEEL_OPTS"
@@ -70,6 +74,9 @@ check() {
     test -z "$(find run -name 'peel-retry.*' -print -quit)"
 }
 check 0 normal
+PEEL_RETRY=last check 76 none
+printf '%s\n' 'peel_resolution = 1.5' 'peel_fps = detail' > "$PEEL_GAME_SETTINGS.trial"
+PEEL_RETRY=last check 0 last
 export PEEL_LAB_CONTEXT=measure
 for opt in peel_resolution=1.25 peel_frameskip=on peel_upscaling=off;do
     PEEL_RETRY=advice PEEL_ADVICE="$opt" check 0 advice

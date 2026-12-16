@@ -9,6 +9,7 @@ void askLaunch() {
 void showOverrides(int selected=0) {
     using namespace peel;
     auto& s=session;
+    s.review=false;
     auto& list=s.changes;
     list.clear();
     auto lang=language(prefs.interfaceLanguage()).lang;
@@ -39,6 +40,11 @@ void sessionKey(Key k) {
     if(k==Key::B || k==Key::MENU) {
         if(s.armed)s.show(s.page,s.row);
         else if(s.page==S::Cache)s.show(S::Desk,1);
+        else if(s.page==S::Overrides && s.review) {
+            s.review=false;
+            if(s.successfulTrial)s.show(S::Closed);
+            else s.show(S::Recovery,4);
+        }
         else if(s.page==S::Overrides)s.show(S::Desk,4);
         else s.show(S::Closed);
         return;
@@ -50,6 +56,19 @@ void sessionKey(Key k) {
             if(k!=Key::X)return;
             s.armed=false;
             try {
+                if(s.review) {
+                    if(peel::read(prefs.path)!=prefs.game || peel::read(prefs.defaults)!=prefs.global) {
+                        s.notice=-1;return;
+                    }
+                    if(s.successfulTrial) {
+                        if(!S::write(prefs,s.recovered)){s.notice=-1;return;}
+                        s.review=false;s.show(S::Closed);
+                    }else {
+                        if(!peel::save(prefs.path.string()+".trial",s.recovered)){s.notice=-1;return;}
+                        s.retry=3;s.show(S::Closed);launch=true;
+                    }
+                    return;
+                }
                 auto next=prefs.game;
                 const auto& key=s.changes[s.row].key;
                 next.erase(key);
@@ -104,6 +123,7 @@ void sessionKey(Key k) {
                 if(!LibraryTools::preset(prefs)){s.notice=-6;return;}
                 s.notice=LibraryTools::profile(prefs)?1:-1;
             } else {
+                if(s.row==4 && s.previous){s.review=true;s.show(S::Overrides);return;}
                 if(s.row==3){tools.show(nullptr,slots);tools.run("export");}
                 s.show(S::Closed);
             }

@@ -49,7 +49,7 @@ void sessionView(const Labels& words,const Catalog& m) {
     if(s.page==S::Overrides){
         resetTitles(-1);header(0);
         titleBlock(m.games[m.index()].title,96,576,PEEL_HEADING);
-        textAt(1,summary,22,21,22,paper,400);
+        textAt(1,s.review?tr({"Previous settings","이전 정상 설정","上次正常设置","上次正常設定"}):summary,22,21,22,paper,400);
         if(s.count()){
             const auto& item=s.changes[s.row];
             textAt(1,"‹    "+std::to_string(s.row/5+1)+" / "+std::to_string((s.count()+4)/5)+"    ›",432,21,20,gold,186,1);
@@ -57,7 +57,7 @@ void sessionView(const Labels& words,const Catalog& m) {
             for(int i=0;i<2;i++){
                 int x=22+306*i;
                 box(0,x,210,290,112,15,0x24252d);
-                textAt(0,i?tr({"Default","기본값","默认值","預設值"}):tr({"This game","이 게임","当前游戏","目前遊戲"}),x+8,225,16,muted,274,1);
+                textAt(0,i && s.review?tr({"Last working","마지막 정상 실행","上次正常运行","上次正常執行"}):i?tr({"Default","기본값","默认值","預設值"}):tr({"This game","이 게임","当前游戏","目前遊戲"}),x+8,225,16,muted,274,1);
                 textAt(0,i?item.base:item.value,x+8,260,22,i?paper:gold,274,1);
             }
             for(int i=s.row/5*5;i<std::min(s.count(),s.row/5*5+5);i++){
@@ -67,10 +67,15 @@ void sessionView(const Labels& words,const Catalog& m) {
                 textAt(1,s.changes[i].label,40,y+12,18,i==s.row?gold:paper,328);
                 textAt(1,s.changes[i].value,373,y+13,16,paper,226,2);
             }
-            cardButton(229,397,389,62,s.armed?"X":"A",s.armed?tr({"Reset this setting","이 항목 초기화","重置此项","重設此項"}):
+            cardButton(229,397,389,62,s.armed?"X":"A",s.review?
+                (s.successfulTrial?tr({"Save for this game","이 게임에 저장","保存到此游戏","儲存至此遊戲"}):tr({"Try previous settings","이전 설정으로 시험","试用上次设置","試用上次設定"})):
+                s.armed?tr({"Reset this setting","이 항목 초기화","重置此项","重設此項"}):
                 tr({"Review reset","초기화 검토","查看重置","檢視重設"}),true);
         }else label(1,tr({"No differences","변경 사항 없음","无差异","無差異"}),0,205,23,muted,570,true);
-        label(0,s.armed?tr({"Reset only this setting?","이 항목만 기본값으로 되돌릴까요?","仅重置此项？","僅重設此項？"}):
+        label(0,s.review && s.notice>=0?(s.armed?tr({"X confirms all listed changes","X로 표시된 변경 전체 확인","X 确认全部更改","X 確認全部變更"}):
+            s.successfulTrial?tr({"Trial finished · B keeps current settings","시험 완료 · B로 기존 설정 유지","试用完成 · B 保留原设置","試用完成 · B 保留原設定"}):
+            tr({"One launch only · No changes saved","한 번만 실행 · 설정은 바뀌지 않습니다","仅启动一次，不保存","僅啟動一次，不儲存"})):
+            s.armed?tr({"Reset only this setting?","이 항목만 기본값으로 되돌릴까요?","仅重置此项？","僅重設此項？"}):
             s.notice<0?tr({"Save failed. Reopen the library.","저장 실패. 목록을 다시 여세요.","保存失败，请重新打开游戏库。","儲存失敗，請重新開啟遊戲庫。"}):
             s.notice>0?tr({"Setting reset","초기화 완료","已重置","已重設"}):
             tr({"Only settings that differ from defaults appear here.","기본값과 다른 설정만 표시합니다.","仅显示不同于默认值的设置。","僅顯示不同於預設值的設定。"}),0,382,18,s.armed||s.notice?gold:muted,595,true);
@@ -120,7 +125,10 @@ void sessionView(const Labels& words,const Catalog& m) {
             s.reason==77?tr({"Low memory stop","메모리 부족으로 중지","内存不足","記憶體不足"}):
             tr({"Game stopped unexpectedly","예상치 못한 게임 종료","游戏意外结束","遊戲意外結束"});
         detail=tr({"Temporary runs leave your profile unchanged.","임시 실행은 게임 설정을 변경하지 않습니다.","临时启动不更改游戏设置。","暫時啟動不變更遊戲設定。"});
-        value[4]="B";
+        if(s.previous) {
+            name[4]=tr({"Last working settings","마지막 정상 설정","上次正常设置","上次正常設定"});
+            value[4]=std::to_string(s.changes.size())+"  ›";
+        }else value[4]="B";
     }
     resetTitles(-1);header(0);
     slot_picture pic{};

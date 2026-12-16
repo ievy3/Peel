@@ -95,6 +95,29 @@ static void test_session_tools() {
     m.tap(310,433);assert(m.launch && s.load && m.resume==-1);
     Catalog normal(games);normal.key(Key::A);normal.key(Key::DOWN);normal.key(Key::A);
     assert(normal.launch && !normal.session.load);
+    {
+        Catalog restored(games);
+        auto& conf=restored.prefs;
+        auto& dialog=restored.session;
+        auto original=conf.game;
+        assert(S::remember(conf));
+        assert(!dialog.compare(conf,peel::EN));
+        auto changed=conf.game;
+        changed["peel_resolution"]=conf.index(0,true)==1?"2":"1";
+        changed["unrelated"]="keep";
+        assert(S::write(conf,changed));
+        assert(dialog.compare(conf,peel::EN) && dialog.changes.size()==1);
+        dialog.show(S::Recovery,4);restored.key(Key::A);
+        assert(dialog.review && dialog.page==S::Overrides);capture("working",restored);
+        restored.key(Key::A);restored.key(Key::X);
+        assert(restored.launch && dialog.retry==3 && peel::read(conf.path)==changed);
+        assert(peel::read(conf.path.string()+".trial")==dialog.recovered);
+        assert(dialog.compare(conf,peel::EN));
+        dialog.review=dialog.successfulTrial=true;dialog.show(S::Overrides);
+        restored.key(Key::A);restored.key(Key::X);
+        assert(conf.game.at("unrelated")=="keep" && conf.game.at("peel_resolution")!=changed.at("peel_resolution"));
+        assert(S::write(conf,original));
+    }
     Catalog recovery(games);
     recovery.session.show(S::Recovery);
     recovery.key(Key::A);assert(recovery.session.notice==-5 && !recovery.launch);

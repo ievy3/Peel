@@ -12,13 +12,19 @@ trap 'cleanup; exit 143' HUP INT TERM
 export PEEL_SUPERVISED=1
 launch() {
     case "${PEEL_RETRY:-}" in
-        safe|mods|advice) tmp=$(mktemp -d /run/peel-retry.XXXXXX) || return 76 ;;
+        safe|mods|advice|last) tmp=$(mktemp -d /run/peel-retry.XXXXXX) || return 76 ;;
         '') sh ./run-peel "$1"; return $? ;;
         *) return 76 ;;
     esac
     [ "$PEEL_RETRY" = advice ] || unset PEEL_LAB_CONTEXT
     unset PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RESUME_SLOT
     profile=${PEEL_GAME_SETTINGS:-/dev/null}
+    if [ "$PEEL_RETRY" = last ]; then
+        [ -f "$profile.trial" ] && [ ! -L "$profile.trial" ] || return 76
+        cp "$profile.trial" "$tmp/once.conf" || return 76
+        export PEEL_GAME_SETTINGS="$tmp/once.conf"
+        sh ./run-peel "$1"; return $?
+    fi
     if [ -f "$profile" ]; then
         cp "$profile" "$tmp/once.conf" || return 76
     else
@@ -81,6 +87,16 @@ if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}
     if [ -f "/data/peel/vault/$title/auto.enabled" ] && grep -q 'clean exit$' /data/peel/last.log; then
         python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
     fi
+fi
+unset PEEL_KEEP_GOOD PEEL_TRIAL_OK
+if [ "$status" = 0 ] && [ -r /data/peel/last.log ] &&
+   grep -q 'clean exit$' /data/peel/last.log &&
+   grep -Eq '프레임 [1-9][0-9]*, 보여 준 것 [1-9]' /data/peel/last.log &&
+   ! grep -Eq '3GX launch result=[1-9]|3GX checksum rejected' /data/peel/last.log; then
+    case "${PEEL_RETRY:-}" in
+        last) export PEEL_TRIAL_OK=1 ;;
+        '') export PEEL_KEEP_GOOD=1 ;;
+    esac
 fi
 unset PEEL_BACKUP_TITLE PEEL_3GX PEEL_PLUGIN_PATH PEEL_PLUGIN_MISSING
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi

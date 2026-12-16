@@ -251,10 +251,22 @@ static Launch choose(int argc, char** argv) {
     Item probe{fs::absolute("probe.3dsx"), words.test, words.bundled};
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
-    if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
-       model.keys[model.index()]==argv[3] && getenv("PEEL_FAILURE")) {
+    const bool sameTitle=argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
+                         model.keys[model.index()]==argv[3];
+    if(sameTitle)try {
+        auto& s=model.session;
+        auto& p=model.prefs;
+        p.prepare(items[model.index()].file);
+        if(getenv("PEEL_TRIAL_OK") && s.compare(p,words.lang)) {
+            s.review=s.successfulTrial=true;
+            s.show(SessionTools::Overrides);
+        } else if(getenv("PEEL_KEEP_GOOD"))SessionTools::remember(p);
+        else if(getenv("PEEL_FAILURE"))s.compare(p,words.lang);
+    }catch(...){model.session.previous=false;}
+    unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
+    if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
-        model.session.show(SessionTools::Recovery,model.session.reason==73?0:1);
+        model.session.show(SessionTools::Recovery,model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);
     }
     if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
        model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
@@ -443,7 +455,7 @@ static Launch choose(int argc, char** argv) {
         if(setenv("PEEL_RETRY","advice",1) || setenv("PEEL_ADVICE",model.lab.trialChange.c_str(),1))
             throw std::runtime_error("Cannot prepare performance test");
     } else if(model.session.retry) {
-        setenv("PEEL_RETRY",model.session.retry==1?"mods":"safe",1);
+        setenv("PEEL_RETRY",model.session.retry==1?"mods":model.session.retry==3?"last":"safe",1);
         if(!model.prefs.shared.root.empty() && model.prefs.shared.profile!=".off")
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
@@ -463,7 +475,11 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_RESUME_SLOT");
     if (model.resume>=0 && setenv("PEEL_RESUME_SLOT",std::to_string(model.resume+1).c_str(),1))
         throw std::runtime_error("Cannot select save slot");
-    peel::plugin::prepare(model.prefs,model.session.retry!=0);
+    if(model.session.retry==3) {
+        auto previous=model.prefs;
+        previous.game=model.session.recovered;
+        peel::plugin::prepare(previous,false);
+    }else peel::plugin::prepare(model.prefs,model.session.retry!=0);
     unsetenv("PEEL_BACKUP_TITLE");
     if(model.prefs.shared.titleId.size()==16)
         setenv("PEEL_BACKUP_TITLE",model.prefs.shared.titleId.c_str(),1);
