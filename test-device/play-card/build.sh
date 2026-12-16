@@ -3,6 +3,8 @@
 set -euo pipefail
 td=$(cd "$(dirname "$0")/.." && pwd)
 base=$(realpath "${1:?extracted v0.1.4 source directory}")
+# The state slot header is shared by the C frontend and C++ library.
+export CPATH="$base/core/externals/xxHash${CPATH:+:$CPATH}"
 mesa=$(realpath "${2:?Mesa sources}")
 libs=$(realpath "${3:?target Mesa libraries}")
 out=$(realpath -m "${4:?new output directory}")

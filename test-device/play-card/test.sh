@@ -4,6 +4,8 @@ set -euo pipefail
 unset PEEL_KEYBOARD_PREF
 td=$(cd "$(dirname "$0")/.." && pwd)
 base=$(realpath "$1")
+# The state slot header is shared by the C frontend and C++ library.
+export CPATH="$base/core/externals/xxHash${CPATH:+:$CPATH}"
 fonts=$(realpath "$2")
 out=$(realpath -m "$3")
 tmp=$(mktemp -d)
