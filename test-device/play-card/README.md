@@ -1,6 +1,6 @@
-# Peel 3DS v0.2.3 · Play Card
+# Peel 3DS v0.2.4-dev · Play Card
 
-Fixed mode uses the state-enabled r29 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
+Fixed mode uses the state-enabled r30 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -28,7 +28,7 @@ After F + R1 (save) or F + L1 (load), Peel discards queued pad events and reads 
 
 ## Game keyboard in 0.1.9
 
-After retro_init the frontend registers a SWKBD handler with the two bundled r29 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
+After retro_init the frontend registers a SWKBD handler with the two bundled r30 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
 
 On English and accented layouts, Shift or X capitalizes the next letter. Two presses within 350 ms lock uppercase until the next press. A temporary switch to symbols preserves the lock. Changing languages or opening a new input prompt clears it.
 
@@ -41,6 +41,8 @@ The optional pinyin input uses a read-only mapping of runtime/pinyin.bin from th
 The checked-in dictionary is built from [Unicode 17.0 Unihan](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) and filtered by the BananaOS Fusion Pixel font's supported characters. Preserve vendor/Unicode-License.txt when redistributing. For regeneration see build-pinyin.py, which requires Python and fontTools. The normal build uses the supplied binary. The Linux test suite samples the dictionary mapping in /proc/self/smaps separately from the fonts and panel buffers.
 
 ## Button mapping and display names in 0.2.0
+
+On the original RG DS, 0.2.4 adds **Button mapping → D-pad → Swap with right stick**. Press START to apply. The right stick sends eight-way D-pad input. The D-pad takes over the selected right-stick role. Choose **D-pad** again to disable the swap. The RG DS Plus has one stick and keeps the left-stick swap only.
 
 Select a game, open **X → Controls**, highlight **Button mapping** and press **Y** to choose **This game** or **All games**. Press **A** to edit. The pause menu opens the same editor for the current game.
 
@@ -143,7 +145,7 @@ Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#b
 bash test-device/play-card/build.sh /path/to/extracted-0.2.3 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.2.3 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.3/Peel-3DS-v0.2.3-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r29 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.2.3 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.3/Peel-3DS-v0.2.3-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r30 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
