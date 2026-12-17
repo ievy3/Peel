@@ -317,6 +317,55 @@ static void test_stick_pairs(void) {
     n_pad=0;
     puts("PASS independent paired stick samples across controllers and recenter");
 }
+static void test_pointer_release(void) {
+    int joy[2],touch[2];
+    assert(!pipe2(joy,O_NONBLOCK) && !pipe2(touch,O_NONBLOCK));
+    pad_fd[0]=joy[0];n_pad=1;touch_fd=touch[0];
+    for(int i=0;i<4;i++)st_rng[0][i]=(struct stick_axis){-1800,1800};
+    struct map_state saved=map_controls;
+    map_controls.deadzone_pct=15;map_controls.right_disabled=0;
+    for(int both=0;both<2;both++) {
+        pointer_role(&map_controls.pointer,both?"c_stick_and_touchscreen":"touchscreen_pointer",0,0);
+        inject_axis(joy[1],ABS_RX,-400);inject_axis(joy[1],ABS_RY,400);
+        inject_axis(joy[1],ABS_X,1400);
+        tilt_event(joy[1],BTN_THUMBR,1);
+        game_input_poll();
+        assert(mapped.rx<0 && mapped.ry>0 && (mapped.buttons&0x8000));
+        inject_axis(touch[1],ABS_MT_TRACKING_ID,12);
+        game_input_poll();
+        assert(input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+        assert(mapped.x>0 && !mapped.rx && !mapped.ry && !(mapped.buttons&0x8000));
+        inject_axis(touch[1],ABS_MT_TRACKING_ID,-1);
+        for(int i=0;i<120;i++) {
+            inject_axis(joy[1],ABS_RX,-400-(i%3)*5);
+            game_input_poll();
+            assert(!input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+            assert(!mapped.rx && !mapped.ry && !(mapped.buttons&0x8000));
+        }
+        tilt_event(joy[1],BTN_THUMBR,0);
+        inject_axis(joy[1],ABS_RX,900);game_input_poll();
+        assert(mapped.rx>0);
+        tilt_event(joy[1],BTN_THUMBR,1);game_input_poll();
+        assert(mapped.buttons&0x8000);
+        tilt_event(joy[1],BTN_THUMBR,0);
+        inject_axis(touch[1],ABS_MT_TRACKING_ID,13);game_input_poll();
+        inject_axis(touch[1],ABS_MT_TRACKING_ID,-1);
+        inject_axis(joy[1],ABS_RX,0);inject_axis(joy[1],ABS_RY,0);game_input_poll();
+        inject_axis(joy[1],ABS_RY,300);game_input_poll();
+        assert(mapped.ry>0);
+    }
+    pointer_role(&map_controls.pointer,"c_stick",0,0);
+    inject_axis(touch[1],ABS_MT_TRACKING_ID,14);game_input_poll();
+    assert(mapped.ry>0 && t_down);
+    inject_axis(touch[1],ABS_MT_TRACKING_ID,-1);
+    inject_axis(joy[1],ABS_RY,0);inject_axis(joy[1],ABS_X,0);game_input_poll();
+    assert(!strcmp(pointer_role(&map_controls.pointer,NULL,1,1),"off") && !map_controls.pointer.enabled);
+    map_controls=saved;
+    close(touch[0]);close(touch[1]);close(joy[0]);close(joy[1]);
+    n_pad=0;touch_fd=-1;t_tap=0;pad_hit=0;
+    memset(st_rng,0,sizeof st_rng);
+    puts("PASS direct touch over residual pointer input, R3, recenter, new movement, Both and C-Stick");
+}
 static void test_pad_recovery(void) {
     int fds[2];
     assert(!pipe2(fds,O_NONBLOCK));
@@ -635,6 +684,7 @@ int main(int argc,char** argv) {
     puts("PASS Circle Pad radius, angle, signs and exact in-range movement");
     test_scripted_stick();
     test_stick_pairs();
+    test_pointer_release();
     diagnostic_enabled=1;
     map_controls.deadzone_pct=15;
     for(int dx=-1;dx<=1;dx+=2)for(int dy=-1;dy<=1;dy+=2) {

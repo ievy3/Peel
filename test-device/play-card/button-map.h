@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
 #define MAP_R2_BIT (1u << 13)
 
 // The first two entries are axis pairs. Others are libretro joypad bits.
@@ -10,10 +11,41 @@ enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_ROWS=12 };
 static const uint8_t map_sources[MAP_ROWS]={MAP_STICK,MAP_DPAD,8,0,9,1,10,11,12,13,3,2};
 struct button_map { uint8_t target[MAP_ROWS]; };
 struct mapped_input { uint16_t buttons; int16_t x,y,rx,ry; };
+// Direct touch owns the pointer until a previously held stick is released
+// or pushed deliberately in a new direction. The core otherwise adds the
+// same RX/RY offset to every frame, even on the frame of the tap.
+struct pointer_guard { int enabled, x, y, held_r3; };
+static inline const char *pointer_role(struct pointer_guard *g,const char *role,int disabled,int off) {
+    int cstick=role && (!strcmp(role,"c_stick") || !strcmp(role,"C-Stick"));
+    g->enabled=!disabled && !cstick;
+    g->x=g->y=g->held_r3=0;
+    if(disabled)return off?"off":"unavailable";
+    if(cstick)return "c_stick";
+    return role && (!strcmp(role,"touchscreen_pointer") || !strcmp(role,"Touchscreen Pointer"))
+           ? "pointer":"both";
+}
+static inline int pointer_push(int v,int held) {
+    // Ignore small fluctuations and the return stroke towards center.
+    return v>(held>0?held:0)+4096 || v<(held<0?held:0)-4096;
+}
+static inline void pointer_touch(struct pointer_guard *g,struct mapped_input *out,int down) {
+    if(!g->enabled || (!down && !g->x && !g->y && !g->held_r3))return;
+    int r3=out->buttons & (1u<<15);
+    if(down) {
+        g->x=out->rx;g->y=out->ry;g->held_r3=r3;
+    } else {
+        if(!r3)g->held_r3=0;
+        if((!out->rx && !out->ry) || pointer_push(out->rx,g->x) || pointer_push(out->ry,g->y))
+            g->x=g->y=0;
+    }
+    if(down || g->x || g->y)out->rx=out->ry=0;
+    if(g->held_r3)out->buttons&=~(1u<<15);
+}
 struct map_state {
     struct button_map config;
     int8_t dx,dy,rdx,rdy;
     int wait_neutral, right_disabled, deadzone_pct;
+    struct pointer_guard pointer;
 };
 static inline int map_axis(int v,int held) {
     if(v>=15000)return 1;

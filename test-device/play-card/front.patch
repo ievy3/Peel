@@ -595,8 +595,7 @@ diff -ruN original/peel.c edit/peel.c
 +static long rss_kb(void);
 +#include "diagnostic.h"
 +static void game_input_poll(void) {
-+    uint16_t previous=game_buttons();
-+    int touching=t_down;
++    int previous=game_buttons(),touching=t_down;
 +    input_poll();
 +    resume_mask &= pad_raw(); // Also reconcile snapshots after SYN_DROPPED.
 +    uint16_t buttons=game_buttons();
@@ -608,6 +607,7 @@ diff -ruN original/peel.c edit/peel.c
 +        map_controls.dx=map_controls.dy=map_controls.rdx=map_controls.rdy=0;
 +    }else {
 +        mapped=map_sticks(&map_controls,buttons,stick[0],stick[1],tilt.enabled && (buttons&TILT_R2),stick[2],stick[3]);
++        pointer_touch(&map_controls.pointer,&mapped,t_down && !menu_touch_block);
 +        if(diagnostic_enabled)diagnostic_axes(tilt.enabled && (buttons&TILT_R2));
 +    }
 +    if(!f_held && !pause_active && !menu_req && ((buttons & ~previous) || (t_down && !touching))) {
@@ -1468,15 +1468,15 @@ diff -ruN original/peel.c edit/peel.c
 +        if (fd>=0) { if (dup2(fd,STDERR_FILENO)>=0) metrics_fd=STDERR_FILENO; if (fd!=STDERR_FILENO) close(fd); }
 +    }
 +    diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
-+    if(diagnostic_enabled && !have_auto) {
++    // Resolve the same right-stick role seen by the core, even with diagnostics off.
++    {
 +        struct retro_variable role={"citra_analog_function",NULL};
-+        const char *mode="both";
-+        if(map_controls.right_disabled)mode=right_off?"off":"unavailable";
-+        else if(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && role.value) {
-+            if(!strcmp(role.value,"touchscreen_pointer"))mode="pointer";
-+            else if(!strcmp(role.value,"c_stick"))mode="c_stick";
++        env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role);
++        const char *mode=pointer_role(&map_controls.pointer,role.value,
++                                      map_controls.right_disabled,right_off);
++        if(diagnostic_enabled && !have_auto) {
++            say("Stick policy zone=%d right=%s",map_controls.deadzone_pct,mode);
 +        }
-+        say("Stick policy zone=%d right=%s",map_controls.deadzone_pct,mode);
 +    }
 +    struct run_window window={0};
 +    meter.scale_mode=card_scale_mode(card_profile);
