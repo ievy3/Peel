@@ -612,8 +612,9 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int first[]={0,0,5,13,18,24};
-    static const int count[]={9,6,6,6,7,GFX_ROWS};
+    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{13,14,15,16,17},
+        {18,19,20,21,22,23},{3,7,8,10},{24,25,27,28,29,30},{24,25,26,27,28,29,30,31}};
+    static const int count[]={9,4,5,6,7,5,6,GFX_ROWS};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
@@ -621,16 +622,22 @@ static void test_menu_icons(void) {
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
             if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
             else if(p==PAGE_INPUT && i==6)assert(mark==MARK_MAPPING);
-            else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
-                assert(mark==peel_setting_marks[first[p]+i]);
+            else if(p && !(p==PAGE_SPEED && i==4) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
+                assert(mark==peel_setting_marks[ids[p][i]]);
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
     }
     assert(card_mark(PAGE_PAUSE,M_FIT)==MARK_FIT && card_mark(PAGE_PAUSE,M_FF)==MARK_FAST);
     assert(card_mark(PAGE_PAUSE,M_SAVE)==MARK_SAVE && card_mark(PAGE_PAUSE,M_LOAD)==MARK_LOAD);
-    assert(card_mark(PAGE_QUICK,QUICK_SCALE)==MARK_AUTO);
+    assert(card_mark(PAGE_SPEED,4)==MARK_AUTO);
+    assert(card_section_hit(PAGE_VIDEO,310,85)==PAGE_SPEED);
+    assert(card_section_hit(PAGE_SPEED,520,85)==PAGE_ADVANCED);
+    assert(card_section_hit(PAGE_ADVANCED,120,85)==PAGE_VIDEO);
+    assert(card_section_hit(PAGE_QUICK,120,85)==-1);
+    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
+    assert(card_key(PAGE_SPEED,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
-    puts("PASS pause icons, six tabs, settings parity and bounds");
+    puts("PASS pause icons, five tabs, three renderer sections, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
     return map_sticks(s,raw,x,y,tilted,0,0);
@@ -891,7 +898,7 @@ int main(int argc,char** argv) {
     assert(c.elapsed==29);
     assert(!card_commit(profile,0));
     assert(card_commit(profile,3600) && card_commit(profile,29));
-    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(225,52)==2 && card_tab(500,30)==4 && card_tab(530,30)==5);
+    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(285,52)==2 && card_tab(450,30)==3 && card_tab(530,30)==4);
     assert(card_tab(621,26)==-1 && card_footer(355,452)==2);
     assert(card_footer(197,444)==1 && card_footer(501,454)==0);
     assert(card_adjust(0,1) && card_adjust(1,1) && fit_pick==FIT_STRETCH);
@@ -1013,19 +1020,19 @@ int main(int argc,char** argv) {
                 pm_light=0;
                 pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             }
-            for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
+            for (int page=PAGE_VIDEO;page<=PAGE_ADVANCED;page++) {
                 v.page=page; v.sel=page==PAGE_INPUT?3:page==PAGE_SYSTEM?5:0;
                 card_quick_view(&v);
-                assert(v.n==(page==PAGE_INPUT?7:6));
-                assert(pm_row_y(v.n,v.n-1)+pm_row_h(v.n,v.n-1)<=360);
+                assert(v.n==card_count(page));
+                assert(card_row_y(page,v.n,v.n-1)+card_row_h(page,v.n,v.n-1)<=360);
                 for (int row=0;row<v.n;++row) {
-                    int side=0,y=pm_row_y(v.n,row),height=pm_row_h(v.n,row);
-                    assert(pm_hit(320,y+height/2,v.n,&side)==row);
-                    assert(pm_hit(320,y+height,v.n,&side)==-1);
+                    int side=0,y=card_row_y(page,v.n,row),height=card_row_h(page,v.n,row);
+                    assert(card_hit(page,320,y+height/2,v.n,&side)==row);
+                    assert(card_hit(page,320,y+height,v.n,&side)==-1);
                 }
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
-                if(w==640 && (l==0 || l==1)) {
+                if(w==640) {
                     char file[64];
                     snprintf(file,sizeof file,"icons-game-%d-%d.rgb",l,page);
                     FILE *shot=fopen(file,"wb");

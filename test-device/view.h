@@ -464,10 +464,19 @@ struct View {
         const int group=prefs.section(), first=prefs.first(group);
         using S=peel::SettingsLayout;
         settingTabs(words,group);
-        textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
-        if(shared || empty || calibration)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,S::scope,67,15,muted,288,2);
+        int rendererSection=display_renderer_section(group);
+        if(rendererSection>=0) {
+            for(int i=0;i<3;i++) {
+                int x=22+i*105;
+                bool selected=i==rendererSection;
+                box(1,x,64,101,30,9,selected?0x523522:0x222328);
+                rowText(1,display_section_name(i,words.lang),x+2,64,30,14,selected?gold:muted,97,1);
+            }
+        } else textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
+        int scopeX=rendererSection>=0?344:S::scope;
+        if(shared || empty || calibration)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,scopeX,67,15,muted,616-scopeX,2);
         else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
-            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),S::scope,67,15,paper,288,2);
+            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),scopeX,67,15,paper,616-scopeX,2);
         const int pitch=prefs.pitch(),rowHeight=pitch-prefs.rowGap();
         int shift=group==3?2:0;
         if(shift) {
@@ -483,12 +492,13 @@ struct View {
         }
         static_assert(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks)==peel::sections[5]);
         auto row = rnds::paintMask(px(596), px(rowHeight), px(12));
-        for (int i=first; i<peel::sections[group+1]; ++i) {
+        for (int line=0;line<prefs.visibleCount(group);++line) {
+            int i=prefs.rowAt(group,line);
             auto& o = peel::options[i];
             bool active = i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
                 (i<peel::graphicsRow || peel::gameGraphics(i)) && prefs.game.count(o.key));
-            int top=S::list+(i-first+shift)*pitch;
+            int top=S::list+(line+shift)*pitch;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
             mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);
             rowText(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, top,rowHeight, 18, active ? ink : paper, 280);
@@ -512,7 +522,10 @@ struct View {
             rowText(1,appValue(n),378,top,rowHeight,18,active?ink:gold,198,1);
         }
         cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
-        if(group==1)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
+        if(rendererSection>=0) {
+            cardButton(S::center,S::top,S::half,S::height,"START",tr({"Perf data","성능 기록","性能记录","效能紀錄"}),true);
+            cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Next","다음","下一页","下一頁"}));
+        }
         else if (group==2) {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Updates","업데이트","更新","更新"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Credits","크레딧","致谢","致謝"}));
@@ -521,14 +534,14 @@ struct View {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Tools","관리","管理","管理"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Calibrate","스틱 보정","校准","校準"}));
         }
-        else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA",true);
-        else if (!group && !empty) cardButton(S::center,S::top,S::span,S::height,"START",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}),true);
         else if(mods && !prefs.shared.root.empty() && !empty && (!model || !model->package()))
             cardButton(S::center,S::top,S::span,S::height,"SELECT",tr({"Profiles","모드 목록","配置列表","設定清單"}),true);
+        else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA",true);
+        else if (!group && !empty) cardButton(S::center,S::top,S::span,S::height,"START",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}),true);
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
         if(!calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:prefs.row-first+shift+appRow),now,animations);
+        peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:prefs.position()+shift+appRow),now,animations);
         labMotion(now);
     }
 

@@ -138,9 +138,12 @@ struct Catalog {
         if(prefs.local){fonts.change(prefs,step);return;}
         if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
-    int settingsPage() const {return hub?5:prefs.section();}
+    int settingsPage() const {return hub?DISPLAY_MANAGE:prefs.section();}
+    void changeSettingsTab(int tab) {
+        changePage(peel::settingsGroup((tab+DISPLAY_TABS)%DISPLAY_TABS));
+    }
     void changePage(int group) {
-        group=(group+6)%6;
+        if(group<0 || group>GLES_SPEED)return;
         appRow=0;hub=group==5;
         mapFocus=false;calFocus=group==3;
         if(!hub)prefs.row=prefs.first(group);
@@ -449,7 +452,11 @@ struct Catalog {
             if((hub && k==Key::Y) || (!hub && prefs.row==peel::modRow && k==Key::SELECT)) {
                 openMods();return;
             }
-            if(k==Key::L || k==Key::R){changePage(settingsPage()+(k==Key::L?-1:1));return;}
+            if(k==Key::L || k==Key::R){changeSettingsTab(peel::settingsTab(settingsPage())+(k==Key::L?-1:1));return;}
+            int rendererSection=display_renderer_section(settingsPage());
+            if(rendererSection>=0 && k==Key::SELECT) {
+                changePage(display_renderer_group(rendererSection+1));return;
+            }
             if(hub) {
                 if(k==Key::X){editing=false;returnHub=true;tools.show(nullptr,slots,4);return;}
                 if(k==Key::B){editing=hub=false;return;}
@@ -482,7 +489,18 @@ struct Catalog {
                 return;
             }
             if(k==Key::UP || k==Key::DOWN) {
-                int group=prefs.section(),first=prefs.first(group),end=peel::sections[group+1];
+                int group=prefs.section();
+                if(display_page(group)) {
+                    int count=prefs.visibleCount(group);
+                    int pos=prefs.position()+(k==Key::UP?-1:1);
+                    if(rendererSection>=0 && (pos<0 || pos==count)) {
+                        group=display_renderer_group(rendererSection+(pos<0?-1:1));
+                        pos=pos<0?prefs.visibleCount(group)-1:0;
+                    } else pos=(pos+count)%count;
+                    prefs.row=prefs.rowAt(group,pos);
+                    return;
+                }
+                int first=prefs.first(group),end=peel::sections[group+1];
                 if(group==2){
                     int pos=appRow?end-first+appRow-1:prefs.row-first;
                     int count=end-first+prefs.systemExtras();
@@ -501,7 +519,7 @@ struct Catalog {
             if (prefs.section()==2 && k==Key::SELECT) {credits=true;return;}
             switch (k) {
                 case Key::START:
-                    if (prefs.section()==1) showLearning();
+                    if (rendererSection>=0) showLearning();
                     else if (prefs.section()==2) updates.show();
                     else if (prefs.section()==3) manage();
                     else if (!empty() && prefs.section()==0 && package()) manage();
@@ -650,7 +668,12 @@ struct Catalog {
                 }
                 return;
             }
-            if(y>=12 && y<56 && x>=20 && x<620)changePage((x-20)/100);
+            int tabHit=display_tab_hit(x,y);
+            int rendererSection=display_renderer_section(settingsPage());
+            if(tabHit>=0)changeSettingsTab(tabHit);
+            else if(rendererSection>=0 && y>=64 && y<95 && x>=22 && x<337) {
+                changePage(display_renderer_group((x-22)/105));
+            }
             else if(hub) {
                 if(y>=61 && y<94 && x>=350 && x<618)key(Key::Y);
                 else if(y>=95 && y<409 && x>=22 && x<618 && (x-22)%202<192 && (y-95)%160<150) {
@@ -662,19 +685,25 @@ struct Catalog {
                     else if(x>=438 && x<618)key(Key::A);
                 }
             }
-            else if(y>=59 && y<97 && x>=S::scope)key(Key::Y);
+            else if(y>=59 && y<97 && x>=(rendererSection>=0?344:S::scope))key(Key::Y);
             else if (y>=S::top && y<S::top+S::height) {
                 if (S::hit(x,S::back,S::side)) key(Key::B);
                 else if (S::hit(x,S::reset,S::side)) key(Key::X);
                 else if (prefs.row==peel::modRow && S::hit(x,S::center,S::span)) key(Key::SELECT);
-                else if ((prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
-                else if (S::hit(x,S::center,(prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
+                else if ((rendererSection>=0 || prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
+                else if (S::hit(x,S::center,(rendererSection>=0 || prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }
             else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-prefs.rowGap()) {
                 int section=prefs.section();
                 int line=(y-S::list)/prefs.pitch();
                 if(section==3 && line<2){
                     calFocus=line==0;mapFocus=!calFocus;key(Key::A);return;
+                }
+                if(display_page(section)) {
+                    if(line>=prefs.visibleCount(section))return;
+                    prefs.row=prefs.rowAt(section,line);
+                    if(x>=348)prefs.change(x<475?-1:1);
+                    return;
                 }
                 int next=prefs.first(section)+line-(section==3?2:0);
                 if (next>=peel::sections[section+1]) {
