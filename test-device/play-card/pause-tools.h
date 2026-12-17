@@ -8,11 +8,12 @@ struct tool_view {
     double next;
 };
 static const char *tool_title(int lang,int page) {
+    if(page==3) return TXT("Media","미디어","媒体","媒體");
     if(page==2) return TXT("Local wireless","근거리 통신","本地联机","本機連線");
     return TXT("Display","화면","显示","顯示");
 }
 static int tool_count(int page) { return page==2?(room_active() || lobby.state<0?1:6):4; }
-static int tool_pages(void) { return 2; }
+static int tool_pages(void) { return 3; }
 
 static void tool_row(int y,int selected,const char *name,const char *value) {
     pm_box(22,y,596,49,11,selected?PM_PANEL:PM_HERO,255,0,0);
@@ -55,6 +56,7 @@ static void tool_display(struct tool_view *t,int lang) {
 }
 
 #include "room-menu.h"
+#include "media-menu.h"
 static void tools_draw(struct tool_view *t,int lang) {
     pm_oy=pm_H/2;
     pm_box(0,0,640,480,0,PM_HERO,255,0,0);
@@ -66,12 +68,13 @@ static void tools_draw(struct tool_view *t,int lang) {
     }
     if(t->page==1) tool_display(t,lang);
     if(t->page==2) room_draw(t,lang);
+    if(t->page==3) media_draw(t,lang);
     pm_row_text(28,451,0,16,1,PM_INK,TXT("B  Back","B  뒤로","B  返回","B  返回"));
     if(t->page==2 && lobby.field)
         pm_row_text(612,451,2,16,1,PM_DIM,TXT("A  Type","A  입력","A  输入","A  輸入"));
     else if(t->page==2)
         pm_row_text(612,451,2,16,1,PM_DIM,TXT("X  Scan     L/R  Tabs     A  Select","X  검색     L/R  탭     A  선택","X  搜索     L/R  切换     A  选择","X  搜尋     L/R  切換     A  選擇"));
-    else pm_row_text(612,451,2,16,1,PM_DIM,TXT("< >  Change     A  Select","좌우  변경     A  선택","左右  更改     A  选择","左右  變更     A  選擇"));
+    else pm_row_text(612,451,2,16,1,PM_DIM,TXT("L/R  Tabs     < >  Change     A  Select","L/R  탭     좌우  변경     A  선택","L/R  切换     左右  更改     A  选择","L/R  切換     左右  變更     A  選擇"));
     pm_oy=0;
 }
 
@@ -79,7 +82,7 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     int n=tool_pages(),count=tool_count(t->page);
     t->error=0;
     if(t->page==2 && lobby.field) { room_type(down,x,y);return 0; }
-    if(t->page==2 && (down&512) && !room_active()) {
+    if(t->page==2 && (down&512) && rooms_ready() && !room_active()) {
         t->row=3;lobby.found=0;room_action(t,down);return 0;
     }
     if((down&1) || (y>=430 && x<165)) { t->page=0; return 0; }
@@ -98,6 +101,7 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
         else down|=t->page==1 && x>=450 && x<527?64:256;
     }
     if(!(down&(256|64|128))) return 0;
+    if(t->page==3) return media_action(t->row,down);
     if(t->page==2) { room_action(t,down); return 0; }
     int dir=down&64?-1:1;
     if(t->row<2) {

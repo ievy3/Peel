@@ -727,6 +727,14 @@ int main(int argc,char** argv) {
     test_hud();
     test_display();
     test_rooms();
+    unsetenv("PEEL_REC");
+    assert(!media_enabled() && !media_action(1,256) && !rec_req);
+    assert(!media_action(0,256) && media_enabled());
+    assert(media_action(1,256) && rec_req);
+    rec_req=0;
+    assert(!media_action(0,256) && !media_enabled());
+    assert(!media_action(2,256) && !media_action(3,256) && !dev_req);
+    puts("PASS recording opt-in, menu action, disable and missing device API");
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();

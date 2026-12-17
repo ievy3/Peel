@@ -4,8 +4,17 @@ static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
 static int fit_check,map_check;
-static int resolution_check;
+static int resolution_check,tools_check;
 static void simulate_press(void) {
+    if(tools_check) {
+        // Pause > display > align and reset > wireless > media > back twice.
+        static const uint16_t commands[]={0,32,32,256,32,32,256,256,2048,2048,1,1};
+        assert(event_i<sizeof commands/sizeof commands[0]);
+        if(event_i==7) assert(top_edge);
+        if(event_i==8) assert(!top_edge);
+        pad_hit=commands[event_i++];
+        return;
+    }
     if(resolution_check) {
         // Quick > Internal resolution > Right. Keep Right down across START.
         static const uint16_t seq[]={0,2048,128,8};
@@ -213,6 +222,14 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(!quit_req && fit_pick==FIT_STRETCH && !m_px);
     }
     fit_check=0;
+    tools_check=1;
+    for(int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==12 && !quit_req && !m_px && !top_edge);
+    }
+    tools_check=0;
+    puts("PASS F menu through display tools, wireless, media and back on both panel sizes");
     puts("PASS Stretch to Crop to Half-way to 16:10 to Aspect to Stretch via Pause and Quick on both panels");
     card_profile="./resume-check.conf";
     resolution_check=1;
