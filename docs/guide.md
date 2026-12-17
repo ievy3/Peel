@@ -142,7 +142,7 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log, half-scale targets and title-specific mods |
 
-**Right stick (development build)**
+**Right stick (0.2.5)**
 
 RG DS Plus automatically ignores the built-in pad’s unused right-stick axes. To use a supported external controller, connect it before starting the game. Peel keeps your saved stick mode.
 
@@ -163,7 +163,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **R2 tilt** · Select a game, open **X → Controls**, press **Y** to switch to this game and turn on **R2 tilt**. From 0.1.10, changes in the pause menu take effect when you resume. If you held R2 in the menu, release it first. On 0.1.9, exit and relaunch the game. Hold **R2** and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release R2 to return to level. This option replaces ZR and is off by default. For fast-forward, hold **F** first and then press **R2**.
 
-**Stick dead zone (development build)** · In **X → Controls**, the default 15% filters small movements on each axis after calibration. If a game drifts, raise the setting for that game and relaunch. Set 0% for unfiltered analog movement. The calibration screen still shows the unfiltered values.
+**Stick dead zone (0.2.5)** · In **X → Controls**, the default 15% filters small movements on each axis after calibration. If a game drifts, raise the setting for that game and relaunch. Set 0% for unfiltered analog movement. The calibration screen still shows the unfiltered values.
 
 **Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
 
@@ -212,7 +212,7 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 
 Paths below are relative to the first card’s data partition.
 
-**Run diagnostics.** Under **X → System**, switch off **Run diagnostics** before starting a game to disable extra sampling and the interruption prompt. Basic launch and exit logs remain. With sampling on, the JSON can include up to ten recent speed, temperature and memory readings per log, speed before and during fast-forward, and stick readings before calibration, after calibration and after mapping. The development build records the dead zone and effective right-stick mode, plus up to eight directions per stick, including diagonals. It keeps one example per direction without storing the sequence of button presses or touch coordinates. These are measurements at the frontend boundary. They cannot tell how a particular game interprets the input.
+**Run diagnostics.** Under **X → System**, switch off **Run diagnostics** before starting a game to disable extra sampling and the interruption prompt. Basic launch and exit logs remain. With sampling on, the JSON can include up to ten recent speed, temperature and memory readings per log, speed before and during fast-forward, and stick readings before calibration, after calibration and after mapping. Version 0.2.5 records the dead zone and effective right-stick mode, plus up to eight directions per stick, including diagonals. It keeps one example per direction without storing the sequence of button presses or touch coordinates. These are measurements at the frontend boundary. They cannot tell how a particular game interprets the input.
 
 If Peel can match a reported crash address to a known executable module, the report includes its name and relative offset. It omits absolute addresses. An encryption warning means the loader reported encryption. A header flag alone cannot prove that the entire file is encrypted.
 
