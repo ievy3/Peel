@@ -593,6 +593,7 @@ def runtime_samples(text):
     health=[]
     sticks={}
     inputs=None
+    priority_used=False
     policy=None
     # Collapse repeated directions, discarding ordering and timestamps of inputs.
     fast_compare=[]
@@ -618,6 +619,7 @@ def runtime_samples(text):
             match=re.fullmatch(r"Stick policy zone=(\d{1,2}) right=(off|unavailable|pointer|c_stick|both)",line)
             if match and int(match[1]) in range(0,36,5):
                 policy={"deadzone_pct":int(match[1]),"right_mode":match[2]}
+        if line=="Stick priority builtin_left": priority_used=True
         if line.startswith("Stick inputs "):
             match=re.fullmatch(r"Stick inputs left=([0-4]) calibrated=([01])",line)
             if match:
@@ -645,7 +647,10 @@ def runtime_samples(text):
         for key,sample in sticks.items():
             if key.startswith("right.") and sample["target"]=="c_stick":
                 sample["target"]=policy["right_mode"]
-    if sticks and inputs: info["stick_inputs"]=inputs
+    if sticks and inputs:
+        if inputs["left_sources"] > 1 and priority_used:
+            inputs["builtin_priority_used"] = True
+        info["stick_inputs"]=inputs
     if sticks: info["stick_axes"]=dict(sorted(sticks.items()))
     if fast_compare and health: info["ff_comparison"]=fast_compare[-12:]
     return info

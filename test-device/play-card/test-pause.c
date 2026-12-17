@@ -219,6 +219,46 @@ static void test_stick_pairs(void) {
         game_input_poll();
         assert(!mapped.x && !mapped.y && !mapped.rx);
     }
+    // A stronger diagonal on a second evdev source must not change the
+    // direction of a deliberate horizontal movement on the handheld.
+    map_controls.deadzone_pct=15;
+    for(int builtin=0;builtin<2;builtin++) {
+        onboard_pad=builtin;
+        int other=1-builtin;
+        for(int sign=-1;sign<=1;sign+=2) {
+            inject_axis(fds[builtin][1],ABS_X,sign*1250);
+            inject_axis(fds[builtin][1],ABS_Y,0);
+            inject_axis(fds[other][1],ABS_X,-sign*1600);
+            inject_axis(fds[other][1],ABS_Y,sign*1600);
+            game_input_poll();
+            assert(mapped.x==pad_axes[builtin][0] && mapped.x*sign>0 && !mapped.y);
+            assert(before_cal[0]==pad_uncal[builtin][0] && !before_cal[1]);
+            assert(builtin_priority_used && !builtin_priority_seen);
+            diagnostic_enabled=1;diagnostic_axes(0);
+            assert(builtin_priority_seen==1);
+            diagnostic_enabled=0;builtin_priority_seen=0;
+            memset(axes_seen,0,sizeof axes_seen);
+            inject_axis(fds[builtin][1],ABS_X,sign*140);
+            game_input_poll();
+            assert(!builtin_priority_used && mapped.x*sign<0 && mapped.y*sign>0);
+            inject_axis(fds[other][1],ABS_X,0);
+            inject_axis(fds[other][1],ABS_Y,0);
+            game_input_poll();
+            assert(!mapped.x && !mapped.y);
+        }
+    }
+    int forced;
+    int16_t sample[2][4]={{1,0,12000,0},{32767,0,32767,0}};
+    assert(stick_source(sample,2,0,0,0,&forced)==1 && !forced);
+    sample[0][0]=10000;
+    assert(stick_source(sample,2,0,0,35,&forced)==1 && !forced);
+    sample[0][0]=12000;
+    assert(stick_source(sample,2,0,0,35,&forced)==0 && forced);
+    assert(stick_source(sample,2,2,0,15,&forced)==1 && !forced);
+    map_controls.deadzone_pct=0;onboard_pad=0;
+    for(int k=0;k<2;k++)inject_axis(fds[k][1],ABS_X,0);
+    game_input_poll();
+    puts("PASS built-in left stick, opposite stronger diagonal, both device orders and release");
     // A Plus can report a full RX/RY range and even nonzero samples.
     // Simulate initial values, later events, and the state-load snapshot.
     n_pad=1;

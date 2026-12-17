@@ -380,16 +380,16 @@ diff -ruN original/peel.c edit/peel.c
 +    pad_axes[k][a]=stick_scale(st_rng[k][a],value,calibrated);
 +    pad_uncal[k][a]=calibrated?stick_scale(st_rng[k][a],value,0):pad_axes[k][a];
 +}
++static int builtin_priority_used;
 +static void publish_sticks(int count) {
 +    for(int a=0;a<4;a+=2) {
-+        int best=-1, strength=-1;
-+        for(int k=0;k<count;k++) {
-+            int x=abs(pad_axes[k][a]),y=abs(pad_axes[k][a+1]);
-+            int level=x>y?x:y;
-+            if(level>strength || (level==strength && k==onboard_pad)) {
-+                strength=level;
-+                best=k;
-+            }
++        int preferred;
++        int best=stick_source(pad_axes,count,a,onboard_pad,
++                              map_controls.deadzone_pct,&preferred);
++        // Remember only the arbitration decision for this poll. Never
++        // record device names or the secondary controller's position.
++        if(a==0) {
++            builtin_priority_used=preferred;
 +        }
 +        for(int i=a;i<a+2;i++) {
 +            stick[i]=best<0?0:pad_axes[best][i];

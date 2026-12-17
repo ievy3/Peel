@@ -46,8 +46,12 @@ static void diagnostic_modules(void) {
 enum { AXIS_DIRECTIONS=8 };
 struct axis_example { int score,dirty,raw[2],cal[2],out[2],route; };
 static struct axis_example axes_seen[2][AXIS_DIRECTIONS];
+// Record only whether built-in priority actually changed the selected
+// vector. A device count alone cannot tell us if two sources competed.
+static int builtin_priority_seen;
 static void diagnostic_axes(int tilted) {
     if(!diagnostic_enabled || have_auto || map_controls.wait_neutral)return;
+    if(!tilted && builtin_priority_used && !builtin_priority_seen)builtin_priority_seen=1;
     for(int side=0;side<2;side++) {
         if(!side && tilted)continue;
         if(side && map_controls.right_disabled)continue;
@@ -71,6 +75,10 @@ static void diagnostic_axes(int tilted) {
 }
 static void diagnostic_flush_axes(void) {
     int reported=0;
+    if(builtin_priority_seen==1) {
+        say("Stick priority builtin_left");
+        builtin_priority_seen=2;
+    }
     for(int i=0;i<2;i++)for(int k=0;k<AXIS_DIRECTIONS;k++) {
         struct axis_example *s=&axes_seen[i][k];
         if(!s->dirty)continue;

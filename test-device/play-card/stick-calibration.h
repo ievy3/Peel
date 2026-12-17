@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdint.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -48,6 +49,30 @@ static inline int16_t stick_scale(struct stick_axis s,int raw,int calibrated) {
     if (span<=0) return 0;
     double value=(raw-mid)/span;
     return (int16_t)(32767*(value<-1?-1:value>1?1:value));
+}
+
+// Keep X and Y on one source. Give deliberate built-in left-stick motion
+// priority over a stronger secondary pad. The 5% floor only affects device
+// arbitration, so zero dead zone still passes small single-pad movements.
+static inline int stick_source(const int16_t axes[][4],int count,int pair,int onboard,
+                               int deadzone_pct,int *preferred) {
+    int best=-1, strength=-1, local=0;
+    *preferred=0;
+    for(int k=0;k<count;k++) {
+        int x=abs(axes[k][pair]),y=abs(axes[k][pair+1]);
+        int level=x>y?x:y;
+        if(k==onboard)local=level;
+        if(level>strength || (level==strength && k==onboard)) {
+            strength=level;
+            best=k;
+        }
+    }
+    int threshold=deadzone_pct>5?deadzone_pct:5;
+    if(pair==0 && best!=onboard && local*100>=32767*threshold) {
+        *preferred=1;
+        return onboard;
+    }
+    return best;
 }
 
 // Accept both axes or neither. The two stored hardware ranges must still match.
