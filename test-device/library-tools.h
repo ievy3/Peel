@@ -15,7 +15,9 @@ struct LibraryTools {
     CheatEntry entry;
     bool open=false, package=false, armed=false, restart=false, refresh=false;
     int side=0;
-    string qr;
+    string qr, finding;
+    bool showingReport() const {return !qr.empty() || !finding.empty();}
+    void closeReport() {qr.clear();finding.clear();}
     int page=0, row=0, slot=0, percent=-1, revision=0, fd=-1;
     pid_t child=-1;
     fs::path file;
@@ -222,8 +224,12 @@ struct LibraryTools {
         if(cmd=="exported" && in>>exported) {
             notice="exported";
             string bits;
-            if (in>>side>>bits && side>=21 && side<=161 && bits.size()==size_t(side*side) &&
-                bits.find_first_not_of("01")==string::npos) qr=std::move(bits);
+            closeReport();
+            if(in>>side>>bits) {
+                if(side>=21 && side<=161 && bits.size()==size_t(side*side) &&
+                   bits.find_first_not_of("01")==string::npos) qr=std::move(bits);
+                in>>finding;
+            }
             return;
         }
         if(cmd=="dsp" && job=="opendsp") {
@@ -296,8 +302,8 @@ struct LibraryTools {
     }
     void press(Key k,peel::Preferences& prefs) {
         if(busy()) return;
-        if(!qr.empty()) {
-            if(k==Key::B || k==Key::MENU || k==Key::A) qr.clear();
+        if(showingReport()) {
+            if(k==Key::B || k==Key::MENU || k==Key::A) closeReport();
             return;
         }
         ++revision;
@@ -383,7 +389,7 @@ struct LibraryTools {
             }
             return;
         }
-        if(!qr.empty()) {if(y>=416 && y<472) qr.clear();return;}
+        if(showingReport()) {if(y>=416 && y<472) closeReport();return;}
         if(page==4 && y>=70) {
             if(y>=416 && y<472) {
                 if(x<203)press(Key::B,p);

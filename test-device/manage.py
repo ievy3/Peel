@@ -794,6 +794,28 @@ def retain_interrupted():
         Path(tmp.name).unlink(missing_ok=True)
 
 
+def last_run_finding(run):
+    """Local UI only. Exit evidence takes precedence over playback symptoms."""
+    end=run.get("termination")
+    if not end: return "unknown"
+    if end=="memory_guard": return "memory"
+    if end=="load_failed":
+        detail=run.get("core_exit",{})
+        if detail.get("reason") in ("encryption_flag_mismatch","encryption_reported"):
+            return "crypto"
+        return "load"
+    if end=="missing_end": return "incomplete"
+    if end in ("restore_failed","quick_save_failed"): return "state"
+    if end!="clean": return "error"
+    t=run.get("playback_totals",{})
+    audio=t.get("audio_recoveries",0)>=2 or t.get("audio_dropped_ms",0)>=100
+    gaps=t.get("hitches",0)>0
+    if audio and gaps: return "both"
+    if audio: return "audio"
+    if gaps: return "gaps"
+    return "clean"
+
+
 def diagnostics():
     # Only export counters and categories. Avoid paths, titles, usernames and game data.
     report = {}
@@ -824,7 +846,7 @@ def diagnostics():
         bits = qr_bits(url)
     except (OSError,ImportError,ValueError):
         pass  # The local export still succeeded.
-    emit("exported", Path(f.name).name, bits)
+    emit("exported", Path(f.name).name, bits or "0 -", last_run_finding(report.get("runtime",{})))
 
 
 CHEAT_PAGE = 4

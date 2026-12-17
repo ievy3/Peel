@@ -232,6 +232,31 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(m.runtime_samples(line.replace(" ms","000000000000 ms")),{})
             self.assertEqual(m.runtime_samples(line[:50]),{})
 
+    def test_last_run_finding(self):
+        self.assertEqual(m.last_run_finding({}),"unknown")
+        totals=dict(hitches=0,audio_recoveries=1,audio_dropped_ms=99)
+        run=dict(termination="clean",playback_totals=totals)
+        self.assertEqual(m.last_run_finding(run),"clean")
+        totals["hitches"]=1
+        self.assertEqual(m.last_run_finding(run),"gaps")
+        totals["audio_dropped_ms"]=100
+        self.assertEqual(m.last_run_finding(run),"both")
+        totals.update(hitches=0,audio_recoveries=2,audio_dropped_ms=0)
+        self.assertEqual(m.last_run_finding(run),"audio")
+        for status,code in (("memory_guard","memory"),("missing_end","incomplete"),
+                ("load_failed","load"),("restore_failed","state"),("segfault","error")):
+            self.assertEqual(m.last_run_finding(dict(run,termination=status)),code)
+        log="[peel] FATAL: /private/secret.3ds\n[core-exit] phase=2 category=2 status=5 events=1\n"
+        self.assertEqual(m.last_run_finding(m.capture_metrics(log)),"crypto")
+        with patch.object(m,"qr_bits",side_effect=ValueError):
+            m.diagnostics()
+        self.assertIn("0 - unknown",self.text.getvalue())
+        Path("last.log").write_text(log)
+        Path("last.1.log").write_text("[launcher] exit=1 memory_guard=1\n")
+        m.diagnostics()
+        self.assertEqual(self.text.getvalue().split()[-1],"crypto")
+        self.assertNotIn("private",self.text.getvalue())
+
     def test_speed_samples(self):
         r=m.capture_metrics("FF sample cap=2 frames=123 dupes=10 audio=5000 /private/game.3ds")
         self.assertEqual(r["fast_forward"],[dict(cap="2",frames=123,dupes=10,audio=5000)])

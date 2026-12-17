@@ -37,22 +37,56 @@ void toolsView(const Labels& words,const Catalog& m) {
         textAt(1,value,392,y+14,17,active?ink:muted,206,2);
     };
     resetTitles(-1); nextTick=0; motion={};
-    if(!t.qr.empty()) {
-        // Render whole physical pixels, including a four-module white quiet zone.
-        int unit=std::min(w,h)/(t.side+10);
-        int x0=(w-t.side*unit)/2,y0=(h-t.side*unit)/2;
-        for(int j=-4;j<t.side+4;++j) for(int i=-4;i<t.side+4;++i) {
-            bool black=i>=0 && j>=0 && i<t.side && j<t.side && t.qr[j*t.side+i]=='1';
-            for(int k=0;k<unit;++k)
-                std::fill_n(panels[0].data()+(y0+j*unit+k)*w+x0+i*unit,unit,black?0:0xffffff);
+    if(t.showingReport()) {
+        if(t.qr.empty()) {
+            mark(0,294,151,52,MARK_CHECK,gold);
+            textAt(0,tr({"Report saved locally","기기에 진단 저장 완료","诊断已保存到本机","診斷已儲存至本機"}),24,224,22,paper,592,1);
+            textAt(0,tr({"QR code unavailable","QR 코드 생성 불가","无法生成二维码","無法產生 QR 碼"}),24,267,17,muted,592,1);
+        } else {
+            // Render whole physical pixels, including a four-module white quiet zone.
+            int unit=std::min(w,h)/(t.side+10);
+            int x0=(w-t.side*unit)/2,y0=(h-t.side*unit)/2;
+            for(int j=-4;j<t.side+4;++j) for(int i=-4;i<t.side+4;++i) {
+                bool black=i>=0 && j>=0 && i<t.side && j<t.side && t.qr[j*t.side+i]=='1';
+                for(int k=0;k<unit;++k)
+                    std::fill_n(panels[0].data()+(y0+j*unit+k)*w+x0+i*unit,unit,black?0:0xffffff);
+            }
         }
-        textAt(1,tr({"Report on GitHub","GitHub 이슈 작성","在 GitHub 报告","在 GitHub 回報"}),22,24,25,gold,596,1);
-        textAt(1,"ievy3 / Peel-3DS",22,69,17,muted,596,1);
+        if(m.prefs.diagnostics() && !t.finding.empty()) {
+            textAt(1,tr({"Last run · Auto diagnosis","마지막 실행 · 자동 진단","上次运行 · 自动诊断","上次執行 · 自動診斷"}),22,12,16,muted,596,1);
+            auto& f=t.finding;
+            string result=f=="memory"?tr({"Memory guard stopped the game","메모리 보호 기능으로 종료됨","触发内存保护，游戏已停止","觸發記憶體保護，遊戲已停止"}):
+                f=="crypto"?tr({"Loader detected an encryption flag","로더가 암호화 표시를 감지함","检测到加密标志","偵測到加密標記"}):
+                f=="load"?tr({"Game failed to load","게임 로드 실패","游戏加载失败","遊戲載入失敗"}):
+                f=="state"?tr({"Save or restore failed","저장 또는 복원 실패","存档或恢复失败","存檔或復原失敗"}):
+                f=="incomplete"?tr({"No exit record · Cause unknown","종료 기록 없음 · 원인 미확인","无退出记录 · 原因未知","無結束記錄 · 原因未知"}):
+                f=="error"?tr({"Game ended with an error","오류로 게임 종료","游戏异常结束","遊戲異常結束"}):
+                f=="both"?tr({"Frame gaps and audio interruptions","화면 지연과 오디오 출력 불안정","画面停顿和音频中断","畫面停頓和音訊中斷"}):
+                f=="audio"?tr({"Audio output interruptions","오디오 출력 불안정","音频输出不稳定","音訊輸出不穩定"}):
+                f=="gaps"?tr({"Gaps in screen updates","화면 표시 지연 감지","画面更新停顿","畫面更新停頓"}):
+                f=="clean"?tr({"Game exited normally","게임 정상 종료","游戏正常退出","遊戲正常結束"}):
+                tr({"No run data","실행 기록 없음","无运行记录","無執行記錄"});
+            string step=f=="memory"?tr({"Close other apps and retry at 1×.","다른 앱을 종료하고 1배에서 다시 시도하세요.","请关闭其他应用并以 1× 重试。","請關閉其他應用程式並以 1× 重試。"}):
+                f=="crypto" || f=="load"?tr({"Check your decrypted dump and SD card.","직접 덤프한 복호화 파일과 SD 카드를 확인하세요.","请检查自行导出的已解密文件和 SD 卡。","請檢查自行匯出的已解密檔案與 SD 卡。"}):
+                f=="state"?tr({"Start normally and check free storage.","일반 실행 후 저장 공간을 확인하세요.","请正常启动并检查存储空间。","請正常啟動並檢查儲存空間。"}):
+                f=="both" || f=="audio" || f=="gaps" || f=="clean"?tr({"Open Performance advice for that game.","해당 게임의 실측 기반 추천을 확인하세요.","请查看该游戏的性能建议。","請查看該遊戲的效能建議。"}):
+                tr({"If it happens again, include this report.","반복되면 제보에 진단 파일을 첨부하세요.","若再次发生，请附上诊断文件。","若再次發生，請附上診斷檔。"});
+            textAt(1,result,22,38,22,f=="clean"?paper:gold,596,1);
+            textAt(1,step,22,77,17,paper,596,1);
+        } else {
+            textAt(1,tr({"Report on GitHub","GitHub 이슈 작성","在 GitHub 报告","在 GitHub 回報"}),22,24,25,gold,596,1);
+            textAt(1,"ievy3 / Peel-3DS",22,69,17,muted,596,1);
+        }
         box(1,22,118,596,154,18,0x24252d);
-        textAt(1,tr({"Scan with your phone to open a draft.","휴대폰으로 스캔하면 작성 화면이 열립니다.","用手机扫码打开草稿。","用手機掃碼開啟草稿。"}),35,138,18,paper,570,1);
-        textAt(1,tr({"Add the game and steps, then review.","게임명과 재현 방법을 적고 내용을 확인하세요.","填写游戏和重现步骤后检查。","填寫遊戲和重現步驟後檢查。"}),35,181,17,paper,570,1);
-        textAt(1,tr({"Submitting on GitHub makes the issue public.","GitHub에서 제출하면 공개됩니다.","提交后内容将公开。","提交後內容將公開。"}),35,222,17,gold,570,1);
-        textAt(1,tr({"Versions, last exit and memory only · No files sent","기기·버전·종료 상태·메모리 요약만 포함 · 파일 전송 없음","仅版本、机型、退出和内存摘要，不上传文件","僅版本、機型、結束和記憶體摘要，不上傳檔案"}),22,298,16,muted,596,1);
+        if(t.qr.empty()) {
+            textAt(1,tr({"The JSON file is on SD1.","진단 JSON 파일은 SD1에 있어요.","诊断 JSON 文件在 SD1 上。","診斷 JSON 檔案在 SD1 上。"}),35,153,19,paper,570,1);
+            textAt(1,tr({"Review it before sharing.","공유 전에 파일 내용을 확인하세요.","分享前请检查文件。","分享前請檢查檔案。"}),35,208,17,muted,570,1);
+        } else {
+            textAt(1,tr({"Scan with your phone to open a GitHub draft.","스캔하면 GitHub 이슈 작성 화면이 열립니다.","用手机扫码打开草稿。","用手機掃碼開啟草稿。"}),35,138,18,paper,570,1);
+            textAt(1,tr({"Add the game and steps, then review.","게임명과 재현 방법을 적고 내용을 확인하세요.","填写游戏和重现步骤后检查。","填寫遊戲和重現步驟後檢查。"}),35,181,17,paper,570,1);
+            textAt(1,tr({"Submitting on GitHub makes the issue public.","GitHub에서 제출하면 공개됩니다.","提交后内容将公开。","提交後內容將公開。"}),35,222,17,gold,570,1);
+            textAt(1,tr({"Draft includes a short summary · No files sent","초안에는 진단 요약만 포함 · 파일 자동 전송 없음","草稿仅含诊断摘要，不会自动上传文件","草稿僅含診斷摘要，不會自動上傳檔案"}),22,298,16,muted,596,1);
+        }
         textAt(1,"/data/peel/diagnostics/",22,339,16,muted,596,1);
         textAt(1,t.exported,22,366,16,paper,596,1);
         cardButton(22,416,596,56,"B",tr({"Close","닫기","关闭","關閉"}));

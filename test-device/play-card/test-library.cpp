@@ -1099,6 +1099,7 @@ for i in range(5):
         x.key(Key::B);wait();assert(x.tools.page==1);
         x.tap(570,35);assert(x.tools.page==2);
         x.key(Key::A);wait();assert(x.tools.notice=="exported" && x.tools.qr.size()>=441);
+        assert(!x.tools.finding.empty());
         for(int w:{640,1024}) {
             View v(w,w*3/4,words.lang);
             v.render(words,probe,x);
@@ -1107,7 +1108,15 @@ for i in range(5):
                 f.write(reinterpret_cast<char*>(v.panels[s].data()),w*w*3);
             }
         }
-        x.key(Key::B);assert(x.tools.open && x.tools.qr.empty());
+        x.key(Key::B);assert(x.tools.open && !x.tools.showingReport());
+        x.tools.finding="memory";
+        assert(x.tools.showingReport() && x.tools.qr.empty());
+        for(auto lang:{"ko","en","zh-cn","zh-hant"}) {
+            auto label=language(lang);
+            View v(640,480,label.lang);
+            v.render(label,probe,x);
+        }
+        x.tap(430,440);assert(!x.tools.showingReport() && x.tools.open);
         x.tap(240,230);assert(x.tools.armed && !x.tools.busy());
         x.tap(500,445);wait();assert(x.tools.notice=="dsp-new" && !x.tools.restart);
         x.key(Key::A);x.key(Key::A);wait();assert(x.tools.notice=="dsp-ready");
