@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <stdint.h>
+#include <math.h>
 #define MAP_R2_BIT (1u << 13)
 
 // The first two entries are axis pairs. Others are libretro joypad bits.
@@ -26,6 +27,17 @@ static inline int map_filter_axis(int value,int percent) {
     int limit=32767*percent;
     return value*100>-limit && value*100<limit ? 0 : value;
 }
+// The 3DS Circle Pad accepts a unit disk. Per-axis calibration can
+// saturate both axes, and the libretro core only divides them by 32767.
+// Preserve the angle and every in-range value, including full cardinals.
+static inline void map_circle_pad(struct mapped_input *out) {
+    int x=out->x,y=out->y;
+    int64_t r2=(int64_t)x*x+(int64_t)y*y;
+    if(r2<=32767*32767)return;
+    double scale=32767.0/sqrt((double)r2);
+    out->x=(int16_t)(x*scale);
+    out->y=(int16_t)(y*scale);
+}
 static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,int x,int y,int tilted,int rx,int ry) {
     x=map_filter_axis(x,s->deadzone_pct);y=map_filter_axis(y,s->deadzone_pct);
     rx=map_filter_axis(rx,s->deadzone_pct);ry=map_filter_axis(ry,s->deadzone_pct);
@@ -39,7 +51,10 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
     const uint8_t *dst=s->config.target;
     int dx=((raw>>7)&1)-((raw>>6)&1),dy=((raw>>5)&1)-((raw>>4)&1);
     if(tilted) {x=y=0;raw&=~MAP_R2_BIT;}
-    if(dst[0]==MAP_STICK){out.x=x;out.y=y;}
+    if(dst[0]==MAP_STICK) {
+        out.x=x;out.y=y;
+        map_circle_pad(&out);
+    }
     s->dx=map_axis(x,s->dx); s->dy=map_axis(y,s->dy);
     if(dst[0]==MAP_DPAD)out.buttons=(s->dx<0?64:s->dx>0?128:0)|(s->dy<0?16:s->dy>0?32:0);
     int dpad=dst[1];
@@ -56,7 +71,7 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
         out.buttons|=(s->rdx<0?64:s->rdx>0?128:0)|(s->rdy<0?16:s->rdy>0?32:0);
     }else s->rdx=s->rdy=0;
     if(dpad==MAP_STICK && (dx||dy)) {
-        int mag=dx&&dy?23170:32767;
+        int mag=dx&&dy?23169:32767; // floor(32767 / sqrt(2))
         out.x=dx*mag; out.y=dy*mag;
     } else if(dpad==MAP_DPAD)out.buttons|=raw&240;
     for(int i=2;i<MAP_ROWS;i++)if((raw&(1u<<map_sources[i])) && dst[i]<16)

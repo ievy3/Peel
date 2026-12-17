@@ -41,13 +41,21 @@ void check_sticks(void (*bind_state)(retro_input_state_t),retro_input_state_t re
         sample_axis(1,0,-x*900);sample_axis(1,1,x*900);
         publish_sticks(2);
         mapped=map_sticks(&map_controls,0,stick[0],stick[1],0,0,0);
-        assert(read_state(0,RETRO_DEVICE_ANALOG,0,0)==x*32767);
-        assert(read_state(0,RETRO_DEVICE_ANALOG,0,1)==y*32767);
+        int magnitude=x && y?23169:32767;
+        assert(read_state(0,RETRO_DEVICE_ANALOG,0,0)==x*magnitude);
+        assert(read_state(0,RETRO_DEVICE_ANALOG,0,1)==y*magnitude);
         assert(!read_state(0,RETRO_DEVICE_ANALOG,1,0));
         assert(!read_state(0,RETRO_DEVICE_ANALOG,1,1));
     }
     map_controls.deadzone_pct=15;
+    onboard_pad=0;
     for(int sign=-1;sign<=1;sign+=2) {
+        sample_axis(0,0,sign*1250);sample_axis(0,1,0);
+        sample_axis(1,0,-sign*1600);sample_axis(1,1,sign*1600);
+        publish_sticks(2);
+        mapped=map_sticks(&map_controls,0,stick[0],stick[1],0,0,0);
+        assert(builtin_priority_used && read_state(0,RETRO_DEVICE_ANALOG,0,0)==sign*26390);
+        assert(!read_state(0,RETRO_DEVICE_ANALOG,0,1));
         mapped=map_sticks(&map_controls,0,sign*32000,sign*3200,0,-sign*2200,-sign*5500);
         assert(read_state(0,RETRO_DEVICE_ANALOG,0,0)==sign*32000);
         assert(!read_state(0,RETRO_DEVICE_ANALOG,0,1));

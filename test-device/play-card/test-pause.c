@@ -178,7 +178,7 @@ static void test_stick_pairs(void) {
             inject_axis(fds[0][1],ABS_X,dx*1600);
             inject_axis(fds[0][1],ABS_Y,dy*1600);
             game_input_poll();
-            int full=calibrated?32767:29126;
+            int full=dx && dy?23169:calibrated?32767:29126;
             assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==dx*full);
             assert(input_state(0,RETRO_DEVICE_ANALOG,0,1)==dy*full);
         }
@@ -591,7 +591,7 @@ int main(int argc,char** argv) {
         unsigned bits=(dx<0?64:dx?128:0)|(dy<0?16:dy?32:0);
         struct mapped_input a=map_input(&ms,bits,dx*17500,dy*17500,0);
         assert(a.buttons==bits);
-        assert(a.x==dx*(dy?23170:32767) && a.y==dy*(dx?23170:32767));
+        assert(a.x==dx*(dy?23169:32767) && a.y==dy*(dx?23169:32767));
     }
     assert(map_input(&ms,240,12000,0,0).buttons==128);
     assert(!map_input(&ms,240,9500,0,0).buttons);
@@ -623,6 +623,16 @@ int main(int argc,char** argv) {
     filtered.deadzone_pct=0;
     assert(map_input(&filtered,0,-1,2,0).x==-1);
     puts("PASS per-axis drift filtering, threshold, sign, diagonals, D-pad and zero bypass");
+    for(int x=-32767;x<=32767;x+=151)for(int y=-32767;y<=32767;y+=131) {
+        struct mapped_input m=map_input(&filtered,0,x,y,0);
+        assert(m.x*m.x + m.y*m.y <= 32767*32767);
+        if(x*x+y*y<=32767*32767)assert(m.x==x && m.y==y);
+        else {
+            assert(m.x*m.x + m.y*m.y >= 32765*32765);
+            assert(x*m.x+y*m.y>0 && abs(x*m.y-y*m.x)<=abs(x)+abs(y));
+        }
+    }
+    puts("PASS Circle Pad radius, angle, signs and exact in-range movement");
     test_scripted_stick();
     test_stick_pairs();
     diagnostic_enabled=1;
