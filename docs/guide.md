@@ -169,7 +169,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
-**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
+**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel 0.2.6 adds BananaOS 0.8.0 support. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
 The library and pause menu use five cues for movement, selection, saving, unavailable actions and going back. BananaOS controls the sound preference.
 
@@ -225,6 +225,6 @@ If Peel can match a reported crash address to a known executable module, the rep
 | Empty list | Return to All games, clear the filter with B, check the folder and extension, then reopen Peel to rescan. |
 | A game closes unexpectedly | Check `peel/standalone.log` for the launch path, `peel/last.log` for runtime messages and `peel/guard.log` for low-memory exits. Recent records launch attempts, including failures. |
 
-**Memory on stock BananaOS.** The library releases its memory before starting a game. The launcher also has the BananaOS menu return memory it has freed but still holds. The launcher monitors available memory and can stop the game to protect the system. Stock BananaOS 0.7.0 on RG DS Plus [disables swap and zram](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180). Installing Peel leaves that unchanged. Memory-intensive games may close during longer sessions. Save frequently.
+**Memory on stock BananaOS.** The library releases its memory before starting a game. The launcher also has the BananaOS menu return memory it has freed but still holds. The launcher monitors available memory and can stop the game to protect the system. Stock BananaOS 0.7.0 on RG DS Plus [disables swap and zram](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180). Stock [0.8.0 also disables swap](https://github.com/Bananalinux/BananaLinux/blob/v0.8.0/buildroot/board/rgds/linux-banana.fragment#L204). Installing Peel leaves that unchanged. Memory-intensive games may close during longer sessions. Save frequently.
 
 **Uninstall.** Remove only `store/apps/peel3ds/`, `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png`. Keep `peel/` and `3ds-dev/` to preserve your data.

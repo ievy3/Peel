@@ -13,7 +13,7 @@ The checksums and manifest here describe the v0.1.2 base. The [state build](../s
 - The original r24u binary and the optional dynamic variant use the same shader cache pin and Mesa driver. The driver build ID is 7079c2e718ed15602c902e85e9c3b2f1588737f9. Keep its generated ID when rebuilding. The release driver uses a new cache namespace.
 - The checksum list records the input kit paths. The runtime paths start inside the application. Both patches are in this directory. The [runtime manifest](peel-runtime.json) describes the installed files.
 
-The menu memory helper source is in `standalone/menutrim/` in this archive. Its checksum is in the runtime manifest. The launcher restricts it to RG DS Plus on BananaOS 0.7.0.
+The menu memory helper source is in `standalone/menutrim/` in this archive. Its checksum is in the runtime manifest. The launcher restricts it to RG DS Plus on BananaOS 0.7.0 or 0.8.0.
 
 ## Rebuild
 

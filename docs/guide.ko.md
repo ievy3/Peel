@@ -169,7 +169,7 @@ RG DS Plus에서는 내장 패드가 보내는 가상의 오른쪽 스틱 입력
 
 **홈브루 사운드** · **X → 입력 → START**를 누르고 필요하면 L로 **기기 및 진단**을 여세요. **OpenDSP 설치**를 선택하고 확인하면 `sdmc:/3ds/`에 없는 파일만 추가합니다. 설치 후 홈브루를 다시 실행하세요.
 
-**메뉴 메모리 회수**는 BananaOS 0.7.0을 쓰는 RG DS Plus에서 기본으로 켜집니다. 게임 실행 시 순정 홈 메뉴를 잠시 멈추고 남는 메모리를 돌려받습니다. 메뉴 복귀에 문제가 있다면 게임 목록의 **X → 시스템**에서 끄세요. 게임별 설정도 가능합니다. 최근 실행 기록은 `peel/menu-trim.log`에 남으며 회수량은 달라집니다.
+**메뉴 메모리 회수**는 BananaOS 0.7.0을 쓰는 RG DS Plus에서 기본으로 켜집니다. Peel 0.2.6부터 BananaOS 0.8.0에서도 기본으로 켜집니다. 게임 실행 시 순정 홈 메뉴를 잠시 멈추고 남는 메모리를 돌려받습니다. 메뉴 복귀에 문제가 있다면 게임 목록의 **X → 시스템**에서 끄세요. 게임별 설정도 가능합니다. 최근 실행 기록은 `peel/menu-trim.log`에 남으며 회수량은 달라집니다.
 
 게임 목록과 일시정지 메뉴에서 이동, 선택, 저장, 조작 불가, 뒤로 가기 효과음이 나옵니다. BananaOS의 메뉴 소리 설정을 따릅니다.
 
@@ -225,6 +225,6 @@ RG DS Plus에서는 내장 패드가 보내는 가상의 오른쪽 스틱 입력
 | 목록이 비어 있음 | 전체 게임 탭에서 B로 검색을 해제하세요. 폴더와 확장자를 확인한 뒤 Peel을 다시 열면 재검색합니다. |
 | 실행하자마자 종료됨 | 실행 경로는 `peel/standalone.log`, 실행 기록은 `peel/last.log`, 메모리 부족으로 인한 보호 종료는 `peel/guard.log`에서 확인하세요. 최근 실행에는 실패한 시도도 남습니다. |
 
-**순정 BananaOS의 메모리 관리** — 게임을 시작하기 전에 게임 목록이 사용하던 메모리를 반납합니다. BananaOS 메뉴가 다 쓰고도 잡고 있던 메모리도 돌려받습니다. 실행기는 남은 메모리를 확인하고, 여유가 부족하면 시스템 보호를 위해 게임을 종료할 수 있습니다. RG DS Plus의 순정 BananaOS 0.7.0에서는 [스왑과 zram이 비활성화되어 있습니다](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180). 앱을 설치해도 이 설정은 유지됩니다. 메모리를 많이 쓰는 게임은 장시간 플레이 중 종료될 수 있으니 자주 저장하세요.
+**순정 BananaOS의 메모리 관리** — 게임을 시작하기 전에 게임 목록이 사용하던 메모리를 반납합니다. BananaOS 메뉴가 다 쓰고도 잡고 있던 메모리도 돌려받습니다. 실행기는 남은 메모리를 확인하고, 여유가 부족하면 시스템 보호를 위해 게임을 종료할 수 있습니다. RG DS Plus의 순정 BananaOS 0.7.0에서는 [스왑과 zram이 비활성화되어 있습니다](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180). [순정 0.8.0도 스왑이 꺼져 있습니다](https://github.com/Bananalinux/BananaLinux/blob/v0.8.0/buildroot/board/rgds/linux-banana.fragment#L204). 앱을 설치해도 이 설정은 유지됩니다. 메모리를 많이 쓰는 게임은 장시간 플레이 중 종료될 수 있으니 자주 저장하세요.
 
 **삭제 방법** — `store/apps/peel3ds/`, `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png` 항목만 삭제하세요. `peel/`과 `3ds-dev/`은 저장 데이터 보존을 위해 남겨 두세요.

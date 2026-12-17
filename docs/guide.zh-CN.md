@@ -163,7 +163,7 @@
 
 **自制软件音频** · 打开 **X → 输入 → START**，如有需要按 L 切到**设备与诊断**。选择**安装 OpenDSP** 并确认。仅在 `sdmc:/3ds/` 中添加缺失的文件，保留原文件。请重新启动自制软件。
 
-**回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上默认开启。启动游戏时会短暂暂停系统主菜单，回收空闲内存。如返回菜单时出现卡顿，可在 **X → 系统** 中关闭。可单独为游戏设置。回收量因情况而异，最近一次记录在 `peel/menu-trim.log`。
+**回收菜单内存**在搭载 BananaOS 0.7.0 的 RG DS Plus 上默认开启。Peel 0.2.6 起也支持 BananaOS 0.8.0。启动游戏时会短暂暂停系统主菜单，回收空闲内存。如返回菜单时出现卡顿，可在 **X → 系统** 中关闭。可单独为游戏设置。回收量因情况而异，最近一次记录在 `peel/menu-trim.log`。
 
 游戏库和暂停菜单提供移动、选择、保存、操作不可用和返回五种音效，跟随 BananaOS 菜单声音设置。
 
@@ -217,6 +217,6 @@
 | 游戏库为空 | 切换到全部游戏，按 B 清除筛选，确认目录和扩展名后重新打开 Peel 进行扫描。 |
 | 游戏意外退出 | 在 `peel/standalone.log` 查看启动路径，在 `peel/last.log` 查看运行信息，在 `peel/guard.log` 查看内存不足引起的保护性退出。最近启动也会记录失败的尝试。 |
 
-**原版 BananaOS 的内存管理。** 启动游戏前，游戏库会释放占用的内存。启动器还会让 BananaOS 菜单归还已释放但仍占用的内存。启动器持续检查可用内存，内存不足时可能结束游戏以保护系统。RG DS Plus 的原版 BananaOS 0.7.0 [禁用了 swap 和 zram](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)。安装 Peel 会保留这一设置。占用内存较多的游戏长时间运行后可能退出，请经常存档。
+**原版 BananaOS 的内存管理。** 启动游戏前，游戏库会释放占用的内存。启动器还会让 BananaOS 菜单归还已释放但仍占用的内存。启动器持续检查可用内存，内存不足时可能结束游戏以保护系统。RG DS Plus 的原版 BananaOS 0.7.0 [禁用了 swap 和 zram](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180)。[原版 0.8.0 也禁用了 swap](https://github.com/Bananalinux/BananaLinux/blob/v0.8.0/buildroot/board/rgds/linux-banana.fragment#L204)。安装 Peel 会保留这一设置。占用内存较多的游戏长时间运行后可能退出，请经常存档。
 
 **卸载。** 只移除 `store/apps/peel3ds/`, `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png`。保留 `peel/` 和 `3ds-dev/` 以保存个人数据。
