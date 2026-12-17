@@ -589,6 +589,7 @@ def native_fault(ranges, pid):
 def runtime_samples(text):
     health=[]
     sticks={}
+    inputs=None
     # Collapse repeated directions, discarding ordering and timestamps of inputs.
     fast_compare=[]
     normal=None
@@ -609,6 +610,10 @@ def runtime_samples(text):
         if line.startswith("FF start "):
             fast_compare.append({"before_pct":normal,"during_pct":None})
             normal=None
+        if line.startswith("Stick inputs "):
+            match=re.fullmatch(r"Stick inputs left=([0-4]) calibrated=([01])",line)
+            if match:
+                inputs={"left_sources":int(match[1]),"builtin_calibrated":match[2]=="1"}
         if line.startswith("Axes "):
             parts=line.split()
             if len(parts)!=10 or not all(re.fullmatch(r"-?\d{1,5}",x) for x in parts[1:]):
@@ -621,6 +626,7 @@ def runtime_samples(text):
                          "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
     info={}
     if health: info["health"]=health[-10:]
+    if sticks and inputs: info["stick_inputs"]=inputs
     if sticks: info["stick_axes"]=dict(sorted(sticks.items()))
     if fast_compare and health: info["ff_comparison"]=fast_compare[-12:]
     return info

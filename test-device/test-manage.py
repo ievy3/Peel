@@ -301,6 +301,8 @@ class LibraryTests(unittest.TestCase):
         text=("[peel    3.000] Health fast=0 fps=59.8 speed=99.5 cpu=61 gpu=-1 rss=280 free=310\n"
               "FF start cap=2 frame=180\n"
               "Health fast=1 fps=45.0 speed=75.0 cpu=64 gpu=59 rss=283 free=279\n"
+              "Stick inputs left=2 calibrated=1\n"
+              "Stick inputs left=1 calibrated=0 /private\n"
               "Axes 0 0 16 -29000 0 -32767 0 -32767 0\n"
               "Axes 1 2 19 0 -99999 0 0 0 0\n"
               "[launcher] exit=139 memory_guard=0\n")
@@ -308,6 +310,8 @@ class LibraryTests(unittest.TestCase):
         self.assertIsNone(result["health"][0]["gpu_c"])
         self.assertEqual(result["ff_comparison"],[{"before_pct":99.5,"during_pct":75.0}])
         self.assertEqual(result["stick_axes"]["left.left"]["mapped"],[-32767,0])
+        self.assertEqual(result["stick_inputs"],{"left_sources":2,"builtin_calibrated":True})
+        self.assertNotIn("stick_inputs",m.runtime_samples("Stick inputs left=1 calibrated=0"))
         self.assertEqual(len(result["stick_axes"]),1)
         self.assertEqual(len(m.capture_metrics(text*20)["health"]),10)
         self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")

@@ -89,6 +89,8 @@ From the library press **X → Controls → SELECT**, or choose **Calibrate left
 
 Press A to save or B to discard the measurement. Reopen to preview the corrected X and Y percentages. Press X then A to restore the original ranges. The setting lives in `/data/peel/stick.conf` and applies to the built-in left stick on the next game launch. The right stick, external pads and dead zone settings are independent.
 
+When several controllers are connected, Peel keeps the two axes of each stick together. For each stick it uses the controller with the largest movement on either axis. The built-in pad wins ties. With run diagnostics enabled, the report includes the number of left-stick sources and whether built-in calibration was loaded.
+
 ## Homebrew audio
 
 In **Device & diagnostics**, select **Install OpenDSP** and confirm with A. Restart the homebrew. This offline operation uses [OpenDSP v1.3.1](https://github.com/Cellenseres/OpenDSP/tree/v1.3.1). It supplies `sdmc:/3ds/dspfirm.cdc` for libctru and `sdmc:/3ds/opendsp.cdc` for ports that look there. Both contain the same firmware. Existing files are preserved, including empty placeholders. If a port still has no sound, check its own audio requirements.

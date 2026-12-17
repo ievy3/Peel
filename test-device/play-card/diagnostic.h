@@ -64,9 +64,17 @@ static void diagnostic_axes(int tilted) {
     }
 }
 static void diagnostic_flush_axes(void) {
+    int reported=0;
     for(int i=0;i<2;i++)for(int k=0;k<4;k++) {
         struct axis_example *s=&axes_seen[i][k];
         if(!s->dirty)continue;
+        if(!reported) {
+            int count=0;
+            for(int p=0;p<n_pad;p++)
+                if(st_rng[p][0].max>st_rng[p][0].min && st_rng[p][1].max>st_rng[p][1].min)count++;
+            say("Stick inputs left=%d calibrated=%d",count,onboard_pad>=0 && st_calibrated[onboard_pad]);
+            reported=1;
+        }
         say("Axes %d %d %d %d %d %d %d %d %d",i,k,s->route,s->raw[0],s->raw[1],
             s->cal[0],s->cal[1],s->out[0],s->out[1]);
         s->dirty=0;
