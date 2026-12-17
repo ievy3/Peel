@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r30 cores and Mesa."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r31 cores and Mesa."""
 import argparse
 import hashlib
 import json
@@ -28,24 +28,26 @@ def package(base, src, dest, rebuilt=False):
     recent = (manifest["version"], manifest["release"]) in {
         ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"), ("r29", "v0.2.2"),
         ("r29", "v0.2.3"), ("r30", "v0.2.4-dev"), ("r30", "v0.2.4"),
+        ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r30", release="v0.2.4-dev", core_build_date="2026-12-16",
-                    core_note="r30 fixed and dynamic cores with per-game 3GX selection, loader status and save state compatibility.")
+    manifest.update(version="r31", release="v0.2.4-dev", core_build_date="2026-12-17",
+                    core_note="r31 fixed and dynamic cores with GPU geometry shaders, shared fonts, 3GX and the disabled shadow texture fix.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
-                  "standalone/r30/shadow-image.patch"):
+                  "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r30", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r31", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
     manifest["software_keyboard"] = {"applet":"SWKBD", "touch":True, "dpad":True, "layouts":["latin","hangul","symbols","accents","numeric","pinyin-hans","pinyin-hant","kana"], "pinyin":"PY01", "language_picker":True, "remember_language":True}
+    manifest["gpu_geometry_shaders"] = {"default":True, "global":True, "per_game":True, "restart_required":True}
     manifest["r2_tilt"] = {"default":False, "per_game":True, "max_degrees":90, "live_toggle":True}
     manifest["button_mapping"] = {"global":True, "per_game":True, "swap_stick_dpad":True,
                                   "copy_from_game":True, "fixed_menu_shortcuts":True}
@@ -66,6 +68,7 @@ def package(base, src, dest, rebuilt=False):
         "for slots and two A presses. F + R1 overwrites, F + L1 loads. START previews saved states."
     )
     manifest["menu_settings"].update({
+        "peel_gpu_gs": ["on","off"],
         "peel_menu_volume": [str(n) for n in range(0,101,5)],
         "peel_menu_animations": ["on","off"],
         "peel_library_order": ["name","recent","time"],
@@ -75,16 +78,17 @@ def package(base, src, dest, rebuilt=False):
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
     })
     manifest["launcher_environment"].update({
+        "PEEL_GL_GPU_GS": "Unset enables GPU geometry shaders. 0 uses the CPU. 2 compares paths for development.",
         "PEEL_3GX": "Absolute path of one selected per-game plugin, otherwise unset",
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
-    pins = {n:h for h,n in (line.split() for line in (HERE / "r30/SHA256SUMS").read_text().splitlines())}
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r31/SHA256SUMS").read_text().splitlines())}
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
     if set(pins) != {driver_name, "runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
-        raise SystemExit("Incomplete r30 runtime manifest")
+        raise SystemExit("Incomplete r31 runtime manifest")
     hashes[driver_name] = pins[driver_name]
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -133,22 +137,24 @@ def package(base, src, dest, rebuilt=False):
     dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
     if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
+    if not all(b"PEEL_GL_GPU_GS\0" in blob for blob in (fixed, dynamic)) or b"peel_gpu_gs" not in files[APP+"run-peel"]:
+        raise SystemExit("Expected GPU geometry shader support in both cores and the launcher")
     if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (fixed, dynamic)):
         raise SystemExit("Expected per-game font support in both cores")
     if rebuilt:
         # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
         if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
                    for blob in (fixed, dynamic)):
-            raise SystemExit("Expected both rebuilt r30 cores")
+            raise SystemExit("Expected both rebuilt r31 cores")
     else:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
-                raise SystemExit("Wrong r30 input: " + name)
+                raise SystemExit("Wrong r31 input: " + name)
     if not all(b"peel_plugin_status_v1\0" in blob and b"PEEL_3GX\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
         raise SystemExit("Missing 3GX API in core or frontend")
     for symbol in (b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
-            raise SystemExit("Missing r30 API")
+            raise SystemExit("Missing r31 API")
     if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:
