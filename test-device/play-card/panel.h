@@ -114,7 +114,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     else pm_chip(144,PM_FOOT_Y,"SELECT",v->details?pm_pick(l,"Scene","장면","画面","畫面"):
                                                    pm_pick(l,"Info","정보","详情","詳情"),0);
     if (v->notice) card_center(402,441,15,1,PM_ACCENT,v->notice);
-    else if (v->page==PAGE_GRAPHICS && v->profile && v->sel==v->n-3)
+    else if (v->page==PAGE_GRAPHICS && v->profile && (v->sel==v->n-3 || v->sel==v->n-4))
         pm_chip(328,PM_FOOT_Y,"Y",pm_pick(l,"Use global","전체값 복원","使用全局","使用全域"),0);
     else if (v->page==PAGE_GRAPHICS) card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
     else if (v->profile && v->page==PAGE_SYSTEM && card_key(v->page,v->sel)==CARD_MENU_VOLUME)

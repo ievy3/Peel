@@ -55,17 +55,28 @@ extern "C" int card_scale_ready() {
 // With a path, read before core startup. While paused, use the live profile.
 extern "C" int card_half_override(const char* profile) {
     try {
-        if (profile && *profile) return peel::halfOverride(peel::read(profile));
-        return menu?peel::halfOverride(menu->game):-1;
+        if (profile && *profile) return peel::graphicsOverride(peel::read(profile),peel::halfRow);
+        return menu?peel::graphicsOverride(menu->game,peel::halfRow):-1;
     } catch (...) {return -1;}
 }
-extern "C" int card_half_change(int step) {
+extern "C" int card_graphics_change(int row,int step) {
     if(!menu)return -1;
     try {
-        menu->row=peel::halfRow;
+        if(!peel::gameGraphics(peel::graphicsRow+row))return -1;
+        menu->row=peel::graphicsRow+row;
         menu->change(step);
         return menu->failed?-1:0;
     } catch (...) {return -1;}
+}
+
+extern "C" int card_gpu_mode(int *inherited) {
+    *inherited=0;
+    if(!menu) {
+        auto flag=getenv("PEEL_GL_GPU_GS");
+        return !flag || strcmp(flag,"0")!=0;
+    }
+    *inherited=peel::graphicsOverride(menu->game,peel::gpuRow)<0;
+    return menu->index(peel::gpuRow,true);
 }
 
 // Graphics and mods also work on direct launches without a play card.

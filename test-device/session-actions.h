@@ -14,9 +14,9 @@ void showOverrides(int selected=0) {
     list.clear();
     auto lang=language(prefs.interfaceLanguage()).lang;
     prefs.prepare(games[index()].file);
-    for(int i=0;i<=halfRow;++i){
+    for(int i=0;i<modRow;++i){
         const auto& opt=options[i];
-        if(globalOnly(i) || (i>=graphicsRow && i!=halfRow) || !prefs.game.count(opt.key))continue;
+        if(globalOnly(i) || (i>=graphicsRow && !gameGraphics(i)) || !prefs.game.count(opt.key))continue;
         int own=prefs.index(i,true),base=prefs.index(i,false);
         if(own!=base)list.push_back({opt.key,opt.name.get(lang),opt.choices[own].title.get(lang),opt.choices[base].title.get(lang)});
     }

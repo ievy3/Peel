@@ -634,10 +634,16 @@ int main() {
                 }
                 if(group==4) {
                     assert(p.row==peel::modRow);
-                    layout.tap(580,end-p.pitch()-16);
-                    assert(p.row==peel::modRow-1 && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    layout.tap(580,end-2*p.pitch()-16);
+                    assert(p.row==peel::halfRow && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
                     layout.tap(580,S::top+20);
                     assert(!p.failed && p.index(p.row,false)==0);
+                    p.row=peel::gpuRow;
+                    assert(p.index(p.row,local)==1);
+                    p.change(-1);
+                    assert(!p.failed && !p.index(p.row,local) && p.index(p.row,false)==local);
+                    p.change(0);
+                    assert(!p.failed && p.index(p.row,local)==1);
                 }
                 if(group==3) {
                     assert(peel::options[p.row].key=="peel_r2_tilt" && !p.index(p.row,local));

@@ -30,7 +30,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,30> options{{
+inline const array<Setting,31> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -133,6 +133,11 @@ inline const array<Setting,30> options{{
       "일부 3D 장면을 절반 크기로 그려 GPU 부하를 줄입니다. 글자가 흐려지면 끄세요. 재실행 시 적용됩니다.",
       "部分 3D 场景以一半尺寸渲染，降低 GPU 负载。文字模糊时请关闭。重启游戏后生效。",
       "部分 3D 場景以一半尺寸算繪，降低 GPU 負載。文字模糊時請關閉。重啟遊戲後生效。"}, {off,on},0},
+    {"peel_gpu_gs",{"GPU geometry shaders","GPU 지오메트리 셰이더","GPU 几何着色器","GPU 幾何著色器"},
+     {"Use the GPU for sprites and particles. Turn off for visual glitches. Restart the game to apply.",
+      "스프라이트와 입자 효과를 GPU에서 처리합니다. 화면이 깨지면 끄세요. 게임을 다시 실행하면 적용됩니다.",
+      "由 GPU 处理精灵和粒子效果。画面异常时请关闭。重启游戏后生效。",
+      "由 GPU 處理精靈和粒子效果。畫面異常時請關閉。重新啟動遊戲後生效。"}, {off,on},1},
     {"mods",{"Game mods","게임별 모드","游戏模组","遊戲模組"},
      {"Pick a mod profile for this game. Turn off if it fails to start.",
       "이 게임에 쓸 모드 프로필을 고릅니다. 실행이 안 되면 끄세요.",
@@ -152,9 +157,10 @@ struct SettingsLayout {
     }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
-inline constexpr int sections[]={0,5,11,18,23,30};
-inline constexpr int graphicsRow=sections[4], modRow=graphicsRow+graphics::Shared::mods;
+inline constexpr int sections[]={0,5,11,18,23,31};
+inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
+inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
@@ -204,8 +210,8 @@ inline fs::path profile(const string& id) {
 }
 
 // -1 inherits the global GLES flag. Explicit values survive a change of default.
-inline int halfOverride(const Values& game) {
-    auto it=game.find(options[halfRow].key);
+inline int graphicsOverride(const Values& game,int row) {
+    auto it=game.find(options[row].key);
     if(it==game.end())return -1;
     return it->second=="on"?1:it->second=="off"?0:-1;
 }
@@ -353,7 +359,7 @@ struct Preferences {
         return options[modRow].help.get(lang);
     }
     std::string value(int i,Language lang) const {
-        if (i==halfRow && local && halfOverride(game)<0)
+        if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
         if (shared.root.empty()) return "—";
@@ -376,7 +382,7 @@ struct Preferences {
         do { row=(row+n+step)%n; } while(local && globalOnly(row));
     }
     void toggleScope() {
-        if (row>=graphicsRow && row!=halfRow) return;
+        if (row>=graphicsRow && !gameGraphics(row)) return;
         local=!local;
         if(local && globalOnly(row)) move(1);
     }
@@ -396,8 +402,9 @@ struct Preferences {
 
     // The launcher reads the same three layers in this order.
     int index(int i, bool includeGame) const {
-        if (i==halfRow && includeGame && halfOverride(game)>=0) return halfOverride(game);
-        if (i>=graphicsRow) return shared.index(i-graphicsRow);
+        if (i==halfRow && includeGame && graphicsOverride(game,i)>=0) return graphicsOverride(game,i);
+        if (i==modRow) return 0;
+        if (i>=graphicsRow && i<gpuRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
         for (auto layer:{&game,&global,&system,&base}) {
             if (layer==&base && !consoleLocale(i)) continue;
@@ -407,28 +414,28 @@ struct Preferences {
             if (it==layer->end()) continue;
             for (size_t j=0;j<o.choices.size();++j)
                 if (it->second==o.choices[j].value) return int(j);
-            if (consoleLocale(i) && layer!=&base) continue;
+            if ((consoleLocale(i) || i==gpuRow) && layer!=&base) continue;
             break;
         }
         return o.initial;
     }
     void change(int delta) {
-        if (row==halfRow && local) {
+        if (gameGraphics(row) && local) {
             auto next=game;
             // Cycle inherit -> on -> off. Reset always restores inheritance.
-            int mode=halfOverride(game);
+            int mode=graphicsOverride(game,row);
             int value=delta ? (mode+3-delta)%3 : 2;
-            auto& key=options[halfRow].key;
+            auto& key=options[row].key;
             if(value==2)next.erase(key);
             else next[key]=value?"on":"off";
             failed=next!=game && (path.empty() || read(path)!=game || !save(path,next));
             if(!failed)game.swap(next);
             return;
         }
-        if (row>=graphicsRow) {
+        if (row>=graphicsRow && row!=gpuRow) {
             int n=int(options[row].choices.size());
             int choice=delta ? (index(row,false)+n+delta)%n : options[row].initial;
-            failed=!shared.change(row-graphicsRow,choice,delta);
+            failed=!shared.change(row==modRow?graphics::Shared::mods:row-graphicsRow,choice,delta);
             return;
         }
         if (local && globalOnly(row)) return;

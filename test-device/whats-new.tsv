@@ -1,4 +1,5 @@
 v0.2.4
+new	GPU geometry shaders	GPU 지오메트리 셰이더	GPU 几何着色器	GPU 幾何著色器	Some sprite-heavy scenes run faster. If graphics look wrong, turn this off for the game and relaunch.	스프라이트가 많은 장면의 속도를 개선했습니다. 화면이 깨지면 이 게임에서 옵션을 끄고 다시 실행하세요.	部分精灵较多的场景运行更快。若画面异常，请为该游戏关闭此选项并重启游戏。	部分精靈較多的場景執行更快。若畫面異常，請為該遊戲關閉此選項並重新啟動遊戲。
 new	16:10 top screen	16:10 상단 화면	16:10 上屏	16:10 上螢幕	Choose 16:10 in Top screen fit or cycle with F + L3. The full picture stays visible.	상단 화면 맞춤에서 16:10을 고르거나 F + L3로 전환하세요. 좌우를 자르지 않습니다.	在上屏显示中选择 16:10，或按 F + L3 切换。画面两侧不会被裁切。	在上螢幕顯示中選擇 16:10，或按 F + L3 切換。畫面兩側不會被裁切。
 new	Right stick swap on RG DS	RG DS 오른쪽 스틱 교환	RG DS 右摇杆互换	RG DS 右搖桿互換	In Button mapping, choose D-pad → Swap with right stick. Press START to apply. Off by default.	버튼 배치에서 십자키 → 오른쪽 스틱과 교환을 고른 뒤 START로 적용하세요. 기본은 꺼짐입니다.	在按键映射中选择十字键 → 与右摇杆互换，按 START 应用。默认关闭。	在按鍵對應中選擇十字鍵 → 與右搖桿互換，按 START 套用。預設關閉。
 new	Per-game 3GX plugins	게임별 3GX 플러그인	游戏独立 3GX 插件	遊戲獨立 3GX 外掛	Open Manage → Y → X to select one trusted plugin per game. Off by default. Restart after switching.	관리 → Y → X에서 게임마다 신뢰하는 파일 하나를 선택하세요. 기본값은 끄기입니다. 변경 후 게임을 다시 시작하세요.	管理 → Y → X 可为每个游戏选一个可信插件。默认关闭。更改后请重启游戏。	管理 → Y → X 可為每款遊戲選擇一個可信的外掛。預設關閉。變更後請重啟遊戲。

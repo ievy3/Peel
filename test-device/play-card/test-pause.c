@@ -448,7 +448,7 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int first[]={0,0,5,13,18,23};
-    static const int count[]={9,6,6,6,6,8};
+    static const int count[]={9,6,6,6,6,GFX_ROWS};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
@@ -456,7 +456,7 @@ static void test_menu_icons(void) {
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
             if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
             else if(p==PAGE_INPUT && i==5)assert(mark==MARK_MAPPING);
-            else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==7))
+            else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
                 assert(mark==peel_setting_marks[first[p]+i]);
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
@@ -521,7 +521,7 @@ int main(int argc,char** argv) {
     test_timing();
     logf_=stderr;
     const char* profile=argv[1];
-    for (int i=0;i<GFX_MODS;i++) unsetenv(gl_names[i]);
+    for (int i=0;i<GFX_GPU;i++) unsetenv(gl_names[i]);
     FILE *legacy=fopen("peel-gles.cfg","w");
     assert(legacy && fputs("v1 1 1 5 1 0\n",legacy)>=0 && fclose(legacy)==0);
     gl_options_load(".");
@@ -533,12 +533,18 @@ int main(int argc,char** argv) {
     assert(!strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"1"));
     assert(gl_adjust(GFX_HALF,-1)==0 && !picks[GFX_HALF]);
     assert(card_open(profile));
-    assert(card_half_change(1)==0 && card_half_override(profile)==1);
+    int inherited;
+    assert(card_gpu_mode(&inherited) && inherited);
+    assert(!card_graphics_change(GFX_GPU,-1) && !card_gpu_mode(&inherited) && !inherited);
+    card_close();
+    assert(card_open(profile) && !card_gpu_mode(&inherited) && !inherited);
+    assert(!card_graphics_change(GFX_GPU,0) && card_gpu_mode(&inherited) && inherited);
+    assert(card_graphics_change(GFX_HALF,1)==0 && card_half_override(profile)==1);
     setenv("PEEL_GAME_SETTINGS",profile,1);
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
     assert(!picks[GFX_HALF] && !strcmp(getenv(gl_names[GFX_HALF]),"1"));
-    assert(card_half_change(1)==0 && card_half_override(profile)==0);
-    assert(card_half_change(0)==0 && card_half_override(profile)==-1);
+    assert(card_graphics_change(GFX_HALF,1)==0 && card_half_override(profile)==0);
+    assert(card_graphics_change(GFX_HALF,0)==0 && card_half_override(profile)==-1);
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
     assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
     unsetenv("PEEL_GAME_SETTINGS");

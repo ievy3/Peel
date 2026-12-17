@@ -345,7 +345,7 @@ struct View {
         bool buttons=model && model->mapFocus && prefs.section()==3;
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
-        const bool shared=prefs.row>=peel::graphicsRow && prefs.row!=peel::halfRow, mods=prefs.row==peel::modRow;
+        const bool shared=prefs.row>=peel::graphicsRow && !peel::gameGraphics(prefs.row), mods=prefs.row==peel::modRow;
         const bool perGame=shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
@@ -433,10 +433,10 @@ struct View {
             hint = tr({"Applies immediately. X restores System Default.","즉시 적용됩니다. X를 누르면 시스템 언어로 돌아갑니다.","立即生效。按 X 恢复跟随系统。","立即生效。按 X 恢復跟隨系統。"});
         if (!shared && prefs.local)
             hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
-        if (prefs.row==peel::halfRow && prefs.local)
+        if (peel::gameGraphics(prefs.row) && prefs.local)
             hint=tr({"Next launch   ·   X  Use global value","다음 실행 시 적용   ·   X  전체 설정 따르기","下次启动   ·   X  跟随全局","下次啟動   ·   X  跟隨全域"});
         if (shared) hint=tr({"All games   ·   Shared with F + X","전체 게임 적용   ·   게임 중 F + X와 공유","所有游戏   ·   与 F + X 同步","所有遊戲   ·   與 F + X 同步"});
-        if (prefs.row==peel::halfRow && !prefs.local && peel::halfOverride(prefs.game)>=0 && !empty)
+        if (peel::gameGraphics(prefs.row) && !prefs.local && peel::graphicsOverride(prefs.game,prefs.row)>=0 && !empty)
             hint=tr({"This game has its own value. Press Y to edit.","이 게임에 별도 설정이 있습니다. Y로 확인하세요.","此游戏有单独设置。按 Y 查看。","此遊戲有單獨設定。按 Y 查看。"});
         const bool modPath=mods && !prefs.shared.root.empty();
         if (mods) {
@@ -487,7 +487,7 @@ struct View {
             auto& o = peel::options[i];
             bool active = i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
-                (i<peel::graphicsRow || i==peel::halfRow) && prefs.game.count(o.key));
+                (i<peel::graphicsRow || peel::gameGraphics(i)) && prefs.game.count(o.key));
             int top=S::list+(i-first+shift)*pitch;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
             mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);

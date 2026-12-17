@@ -87,6 +87,11 @@ void graphicDiagram(int row,int mode) {
         }
         if(mode)for(int x:{491,557})for(int y:{147,203})box(0,x-3,y-2,8,8,4,gold);
         else grid(504,158,10,4,4,gold);
+    } else if(row==peel::gpuRow) {
+        frame(437,108,125,98,mode?gold:dim);
+        textAt(0,mode?"GPU":"CPU",481,116,19,mode?gold:paper,62);
+        for(int i=0;i<4;i++)for(int j=0;j<3;j++)
+            box(0,455+i*24,146+j*17,15,12,3,mode || !i?accent:dim);
     } else if(row==10) {
         for(int i=0;i<3;i++) {
             frame(444,111+i*34,111,29,i<=mode?gold:dim);
@@ -123,7 +128,8 @@ const char* graphicsGoal(int row,peel::Language lang) {
         {"Bottom screen detail","하단 화면 선명도","下屏清晰度","下螢幕清晰度"},
         {"Skip identical images","같은 화면 다시 쓰기","复用静止画面","重用靜止畫面"},
         {"Investigate stutter","끊김 원인 조사","排查卡顿","排查卡頓"},
-        {"Reduce GPU work","그래픽 부하 줄이기","减轻 GPU 负载","減輕 GPU 負載"}};
+        {"Reduce GPU work","그래픽 부하 줄이기","减轻 GPU 负载","減輕 GPU 負載"},
+        {"Sprites and particles","스프라이트와 입자 효과","精灵和粒子效果","精靈和粒子效果"}};
     return names[row<peel::interfaceRow?row:11+row-peel::graphicsRow].get(lang);
 }
 

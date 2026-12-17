@@ -1241,8 +1241,8 @@ diff -ruN original/peel.c edit/peel.c
 -            if (sel==6 && act) { options=0; sel=0; redraw=1; }
 -            else if (sel<6 && (adj || act)) {
 +            if (sel==GFX_BACK && act) { options=0; sel=0; redraw=1; }
-+            else if (sel==GFX_HALF && profile && (alt || adj || act)) {
-+                option_error=card_half_change(alt?0:adj?adj:1);
++            else if ((sel==GFX_HALF || sel==GFX_GPU) && profile && (alt || adj || act)) {
++                option_error=card_graphics_change(sel,alt?0:adj?adj:1);
 +                redraw=1;
 +            }
 +            else if (sel<GFX_BACK && (adj || act)) {
@@ -1826,9 +1826,9 @@ diff -ruN original/peel_options.h edit/peel_options.h
  enum { SCALE_COUNT = sizeof scales / sizeof scales[0] };
  _Static_assert(sizeof scale_order / sizeof scale_order[0] == SCALE_COUNT, "Scale order");
 -static int picks[] = {1,1,0,1,0};
-+enum { GFX_HALF=5, GFX_MODS, GFX_BACK, GFX_ROWS };
-+_Static_assert(sizeof gl_names / sizeof gl_names[0] == GFX_MODS, "Graphics options");
-+static int picks[GFX_MODS] = {1,1,0,1,0,0};
++enum { GFX_HALF=5, GFX_GPU, GFX_MODS, GFX_BACK, GFX_ROWS };
++_Static_assert(sizeof gl_names / sizeof gl_names[0] == GFX_GPU, "Graphics options");
++static int picks[GFX_GPU] = {1,1,0,1,0,0};
  static char settings_file[384];
  
  static void gl_options_load(const char *dir) {
@@ -1839,7 +1839,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
 -        int tmp[5];
 -        if (fscanf(f, "v1 %1d %1d %1d %1d %1d", tmp,tmp+1,tmp+2,tmp+3,tmp+4) == 5) {
 -            for (int i=0; i<5; ++i)
-+        int tmp[GFX_MODS];
++        int tmp[GFX_GPU];
 +        int n=fscanf(f, "v1 %1d %1d %1d %1d %1d %1d", tmp,tmp+1,tmp+2,tmp+3,tmp+4,tmp+5);
 +        if (n >= 5) {
 +            for (int i=0; i<n; ++i)
@@ -1848,7 +1848,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
          fclose(f);
      }
 -    for (int i=0; i<5; ++i) {
-+    for (int i=0; i<GFX_MODS; ++i) {
++    for (int i=0; i<GFX_GPU; ++i) {
          const char *s = getenv(gl_names[i]);
 -        if (!s) setenv(gl_names[i], i==2 ? scales[picks[i]] : picks[i] ? "1" : "0", 0);
 +        // Do not copy a per-game choice into the shared picks when saving other rows.
@@ -1868,7 +1868,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
          return mod_count<0 ? -1 : 0;
      }
 -    if (i<0 || i>=5) return -1;
-+    if (i<0 || i>=GFX_MODS) return -1;
++    if (i<0 || i>=GFX_GPU) return -1;
      char tmp[400];
      snprintf(tmp,sizeof tmp,"%s.XXXXXX",settings_file);
      int fd=mkstemp(tmp);
@@ -1881,7 +1881,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
      if (close(fd) || !ok || rename(tmp,settings_file)) {
          unlink(tmp);
          picks[i]=before;
-@@ -61,23 +68,29 @@
+@@ -61,23 +68,33 @@
      return 0;
  }
  static void gl_options_view(struct pm_view *v, int lang, int hires) {
@@ -1914,8 +1914,12 @@ diff -ruN original/peel_options.h edit/peel_options.h
 +        v->stepper[i]=i<GFX_BACK;
          v->value[i][0]=0;
 -        if (i<5) snprintf(v->value[i],48,"%s",picks[i]?pm_pick(lang,"On","켬","开","開"):off);
-+        if (i<GFX_MODS) snprintf(v->value[i],48,"%s",picks[i]?pm_pick(lang,"On","켬","开","開"):off);
++        if (i<GFX_GPU) snprintf(v->value[i],48,"%s",picks[i]?pm_pick(lang,"On","켬","开","開"):off);
 +    }
++    int inherited, gpu=card_gpu_mode(&inherited);
++    v->stepper[GFX_GPU]=v->profile;
++    snprintf(v->value[GFX_GPU],48,"%s%s",inherited?pm_pick(lang,"Global · ","전체 · ","全局 · ","全域 · "):"",
++             gpu?pm_pick(lang,"On","켬","开","開"):off);
 +    if (v->profile) {
 +        int mode=card_half_override(NULL);
 +        const char* state=(mode<0?picks[GFX_HALF]:mode)?pm_pick(lang,"On","켬","开","開"):off;
@@ -1923,7 +1927,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
      }
      if (picks[2]) snprintf(v->value[2],48,"%sx",scales[picks[2]]);
      else snprintf(v->value[2],48,"%s",def);
-@@ -93,10 +106,13 @@
+@@ -93,10 +110,13 @@
          while (len && ((unsigned char)short_name[len]&0xc0)==0x80) --len;
          strcpy(short_name+len,"…");
      }

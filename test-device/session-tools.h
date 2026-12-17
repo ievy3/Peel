@@ -89,7 +89,7 @@ struct SessionTools {
     bool armed=false,load=false,compatible=false;
     bool previous=false,review=false,successfulTrial=false;
     peel::Values recovered;
-    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow};
+    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow};
     static fs::path checkpoint(const peel::Preferences& p) {
         return fs::path(p.path).replace_extension(".good");
     }
