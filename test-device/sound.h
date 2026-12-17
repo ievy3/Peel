@@ -49,7 +49,7 @@ inline Samples synth(Cue cue) {
 // selected tone overlaps the previous tail for 3 ms, including across writes.
 class CuePlayer {
     const Samples *current=nullptr;
-    size_t pos=0,lead=0;
+    size_t pos=0,lead=0,recovery=0;
     static constexpr size_t fade=144;
     int16_t tail[fade]={};
     bool fading=false;
@@ -67,9 +67,14 @@ public:
         }else fading=false;
         gain=std::clamp(percent,0,100);
         current=&tone;
-        pos=0;
+        pos=recovery=0;
     }
-    void prime() { lead=480;fading=false; }
+    void prime() {
+        // An underrun may have interrupted a loud sample. Returning from
+        // silence at that amplitude creates a step even without clipping.
+        recovery=current && pos && !finished()?fade:0;
+        lead=480;fading=false;
+    }
     bool finished() const {return !current || (pos>=current->size() && !lead);}
     void render(int16_t* dst,size_t frames) const {
         for(size_t i=0;i<frames;++i) {
@@ -81,6 +86,8 @@ public:
                     int a=int(j);
                     sample=(sample*a+int(tail[j])*(int(fade)-a))/int(fade);
                 }
+                if(i-lead<recovery)
+                    sample=sample*int(fade-recovery+i-lead)/int(fade);
             }
             dst[i*2]=dst[i*2+1]=int16_t(sample);
         }
@@ -88,7 +95,18 @@ public:
     void advance(size_t n) {
         size_t silence=std::min(lead,n);
         lead-=silence;
+        recovery-=std::min(recovery,n-silence);
         if(current)pos=std::min(current->size(),pos+n-silence);
+    }
+    using Tail=std::array<int16_t,fade*2>;
+    bool stopTail(Tail& dst) const {
+        if(finished() || lead || (!pos && !fading) || (!gain && !fading))return false;
+        render(dst.data(),fade);
+        for(size_t i=0;i<fade;++i) {
+            int value=dst[2*i]*int(fade-1-i)/int(fade-1);
+            dst[2*i]=dst[2*i+1]=int16_t(value);
+        }
+        return true;
     }
 };
 
@@ -105,6 +123,26 @@ class MenuAudio {
         struct stat s{};
         if (stat("/run/banana/asound.conf",&s)) return 0;
         return s.st_mtim.tv_sec*1000000000LL+s.st_mtim.tv_nsec+static_cast<long long>(s.st_ino);
+    }
+    // The pause menu returns a nonblocking PCM handle to the game. Finish
+    // only an audible tail, with a hard limit even if the output stalls.
+    static void finishPause(snd_pcm_t* pcm,const CuePlayer& player) {
+        CuePlayer::Tail tail;
+        if(!player.stopTail(tail))return;
+        using namespace std::chrono;
+        const auto deadline=steady_clock::now()+milliseconds(38);
+        size_t sent=0;
+        while(sent<tail.size()/2 && steady_clock::now()<deadline) {
+            auto n=snd_pcm_writei(pcm,tail.data()+2*sent,tail.size()/2-sent);
+            if(n>0)sent+=size_t(n);
+            else if(n==-EAGAIN || !n)std::this_thread::sleep_for(milliseconds(1));
+            else if(n!=-EINTR)return;
+        }
+        snd_pcm_sframes_t queued=0;
+        if(snd_pcm_delay(pcm,&queued)>=0 && queued>0) {
+            auto wait=microseconds((std::min<snd_pcm_sframes_t>(queued,1824)*1000+47)/48);
+            std::this_thread::sleep_until(std::min(deadline,steady_clock::now()+wait));
+        }
     }
     void run() {
         std::array<Samples,6> tones{{{},synth(Cue::Move),synth(Cue::Select),synth(Cue::Back),
@@ -136,7 +174,7 @@ class MenuAudio {
                 pending=Cue::Silent;
                 finish=done;
             }
-            if(finish && borrowed)break;
+            if(finish && borrowed) {finishPause(pcm,player);break;}
             // Don't open a muted output. An active player still fades out its previous cue.
             if(!volume && !pcm && !finish)continue;
             if(cue!=Cue::Silent && (volume || pcm)) {

@@ -81,6 +81,31 @@ int main() {
             }
         }
         puts("PASS five stereo tones, startup silence, 67-frame partial writes, retry and 3ms crossfade");
+        for(int volume:{0,75,100})for(int id=1;id<=5;id++) {
+            auto tone=synth(static_cast<Cue>(id));
+            int gain=volume*9/10;
+            for(size_t offset=1;offset+192<tone.size();offset+=71) {
+                CuePlayer q;
+                q.start(tone,gain);q.advance(offset);
+                CuePlayer::Tail tail;
+                assert(q.stopTail(tail)==(gain!=0));
+                if(gain) {
+                    assert(tail[0]==tone[offset]*gain/100);
+                    assert(tail[tail.size()-2]==0 && tail.back()==0);
+                }
+                q.prime();
+                int16_t whole[2*672],partial[2*672];
+                q.render(whole,672);
+                for(int i=0;i<=480;i++)assert(!whole[2*i] && !whole[2*i+1]);
+                assert(whole[2*(480+144)]==tone[offset+144]*gain/100);
+                for(int i=0;i<672;) {
+                    int n=std::min(37,672-i);
+                    q.render(partial+2*i,n);q.advance(n);i+=n;
+                }
+                assert(!memcmp(whole,partial,sizeof whole));
+            }
+        }
+        puts("PASS menu underrun fade-in, short writes and pause exit ramp at 0, 75 and 100 percent");
     }
 
     vector<Item> games={{"Demo.3dsx","Peel Demo","SD 1  /  Demo.3dsx"},
