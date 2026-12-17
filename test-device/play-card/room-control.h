@@ -60,7 +60,12 @@ static void room_refresh(void) {
     lobby.state=net.status(text,sizeof text);
     room_status_text(text,&lobby.info);
 }
-static int room_active(void) { return lobby.state==1 || lobby.state==2; }
+static int room_connected_or_joining(int state) { return state==1 || state==2; }
+static int room_active(void) { return room_connected_or_joining(lobby.state); }
+// A hotkey can run long after the room tab closed. Query only the live phase.
+static int room_blocks_load(void) {
+    return net.status && room_connected_or_joining(net.status(NULL,0));
+}
 static int room_endpoint(const char *input,char ip[16]) {
     size_t len=strcspn(input,":");
     if(len==0 || len>15) return 0;

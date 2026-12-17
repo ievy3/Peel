@@ -3,6 +3,7 @@ static int mock_state;
 static int mock_available(void) { return 1; }
 static void mock_leave(void) { mock_state=0; }
 static int mock_status(char *text,int size) {
+    if(!text) { assert(size==0);return mock_state; }
     snprintf(text,size,"{\"host\":true,\"my_ips\":[\"192.0.2.45\"],\"port\":24872,"
         "\"members\":[{\"nick\":\"Player1\",\"game\":\"private\"},{\"nick\":\"Player2\"}]}");
     return mock_state;
@@ -29,8 +30,14 @@ static void test_rooms(void) {
     struct tool_view t={.page=1};
     tools_event(&t,2048,-1,-1);
     assert(t.page==2 && lobby.state==-1);
+    assert(!room_blocks_load());
     net.available=mock_available; net.host=mock_host;net.join=mock_join;
     net.leave=mock_leave; net.status=mock_status;net.scan=mock_scan;
+    for(mock_state=-1;mock_state<=3;mock_state++) {
+        assert(room_blocks_load()==(mock_state==1 || mock_state==2));
+        assert(!block_room_restore(M_SAVE));
+    }
+    mock_state=0;
     room_refresh();
     tools_event(&t,256,-1,-1);
     assert(lobby.field==1);

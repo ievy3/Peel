@@ -62,7 +62,24 @@ static void simulate_press(void) {
     int ev=events[event_i++];
     if (state_check) {
         if (event_i==1) return;
-        if (state_check==1) {
+        if (state_check==5 || state_check==6) {
+            // Connect between confirmation taps, or try Undo in a joined room.
+            assert(event_i<=5);
+            if (event_i==5) {
+                if (PW==640 && state_check==5) {
+                    char name[64];
+                    snprintf(name,sizeof name,"room-block-%s.rgb",getenv("PEEL_MENU_LANGUAGE"));
+                    FILE* f=fopen(name,"wb");
+                    assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+                }
+                pad_hit=1;
+                return;
+            }
+            if (event_i==4 && state_check==5) mock_state=1;
+            t_x=event_i==2 && state_check==6?410:150;
+            t_y=pm_row_y(M_N,event_i==2 && state_check==5?M_SAVE:M_LOAD)+15;
+            t_tap=1;
+        } else if (state_check==1) {
             // Up wraps to Quit, then Load and Save. Confirm with two presses.
             assert(event_i<=6);
             if (PW==640 && event_i==5) {
@@ -293,6 +310,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         PW=i==1?640:1024; PH=PW*3/4;
         setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
         setenv("PEEL_THEME",i==2?"light":"dark",1);
+        mock_state=i==1?2:0; // saving stays available while connected
         state_check=i; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
         assert(!quit_req && !m_px && !pm_ft.lib);
@@ -307,6 +325,22 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     assert(mkdir(undo_info.dir,0755)==0);
     FILE *backup=fopen(undo_info.path,"wb");
     assert(backup && fputs("undo",backup)>=0 && !fclose(backup));
+    for (int lang=0;lang<4;++lang) for (int i=5;i<=6;++i) {
+        PW=i==5?640:1024; PH=PW*3/4;
+        setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
+        state_check=i; event_i=0; t_down=menu_touch_block=undo_selected=0;
+        mock_state=i==5?0:2;
+        simulate_menu();
+        assert(event_i==5 && !state_action && !quit_req && undo_selected==(i==6));
+        note.until=0;
+        assert(block_room_restore(M_LOAD) && note.until>0 && note.w>0);
+        note.until=0;
+        mock_leave();
+        assert(!block_room_restore(M_LOAD) && !note.until);
+    }
+    puts("PASS wireless blocks confirmation, Undo and direct restore in four languages, permits save and return after leave");
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    undo_selected=0;
     state_check=4; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
     assert(state_action==M_LOAD && undo_selected && state_slot==0);
