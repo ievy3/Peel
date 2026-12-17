@@ -217,10 +217,13 @@ class LibraryTests(unittest.TestCase):
         partial=m.capture_metrics(rows)
         self.assertNotIn("playback_totals",partial)
         self.assertEqual(partial["termination"],"missing_end")
-        Path("last.log").write_text(rows+total+"clean exit\n[launcher] exit=0 memory_guard=0\n")
+        diagnosis="[peel   92.200] Diagnosis v1 result=audio holds_100ms=0\n"
+        Path("last.log").write_text(rows+total+diagnosis+"clean exit\n[launcher] exit=0 memory_guard=0\n")
         m.diagnostics()
         run=json.loads(next(Path("diagnostics").glob("*.json")).read_text())["logs"]["runtime"]
         self.assertEqual(run["termination"],"clean")
+        self.assertEqual(run["diagnosis"],dict(finding="audio",holds_100ms=0))
+        self.assertEqual(self.text.getvalue().split()[-1],"audio")  # five short hitches, no 100 ms holds
         self.assertEqual([x["end_frame"] for x in run["playback_segments"]],list(range(180,721,60)))
         self.assertEqual(run["playback_segments"][-1],dict(end_frame=720,frames=60,fps=41.2,
             shown=59,dropped=1,dupes=0,max_run_ms=240.8,slow_frames=6,hitches=3,
@@ -234,15 +237,16 @@ class LibraryTests(unittest.TestCase):
 
     def test_last_run_finding(self):
         self.assertEqual(m.last_run_finding({}),"unknown")
-        totals=dict(hitches=0,audio_recoveries=1,audio_dropped_ms=99)
-        run=dict(termination="clean",playback_totals=totals)
-        self.assertEqual(m.last_run_finding(run),"clean")
-        totals["hitches"]=1
-        self.assertEqual(m.last_run_finding(run),"gaps")
-        totals["audio_dropped_ms"]=100
-        self.assertEqual(m.last_run_finding(run),"both")
-        totals.update(hitches=0,audio_recoveries=2,audio_dropped_ms=0)
-        self.assertEqual(m.last_run_finding(run),"audio")
+        run=dict(termination="clean",playback_totals=dict(hitches=6,audio_recoveries=2))
+        self.assertEqual(m.last_run_finding(run),"limited")  # no 100 ms count in old logs
+        for key,count in (("audio",0),("gaps",1),("both",2),("clean",0),("partial",2),("slow",0),("limited",0)):
+            log=f"[peel  73.001] Diagnosis v1 result={key} holds_100ms={count}"
+            run.update(m.runtime_samples(log))
+            self.assertEqual(m.last_run_finding(run),key)
+            self.assertEqual(run["diagnosis"]["holds_100ms"],count)
+        for bad in ("-1","1 /private/title.3ds","10000000000"):
+            self.assertEqual(m.runtime_samples("Diagnosis v1 result=audio holds_100ms="+bad),{})
+        self.assertEqual(m.runtime_samples("Diagnosis v1 result=invalid holds_100ms=0"),{})
         for status,code in (("memory_guard","memory"),("missing_end","incomplete"),
                 ("load_failed","load"),("restore_failed","state"),("segfault","error")):
             self.assertEqual(m.last_run_finding(dict(run,termination=status)),code)

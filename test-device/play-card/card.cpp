@@ -224,7 +224,7 @@ extern "C" int lab_matches(int position,const char* loaded) {
     if (!loaded) return !specified[position];
     return peel::options[rows[position]].choices[launchCode[position]-'0'].value==loaded;
 }
-extern "C" int lab_finish(const display_meter* m,shader_report shader) {
+extern "C" const char* lab_finish(const display_meter* m,shader_report shader) {
     using namespace peel::lab;
     if (reportPath.empty() || !m) return 0;
     try {
@@ -282,8 +282,8 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
                !peel::learning::Database(true).add(sample))
                 fprintf(stderr,"Peel: performance learning skipped (storage unavailable)\n");
         }
-        return 1;
-    } catch (...) { return 0; }
+        return findingCode(playbackFinding(d,prefix,launchContext,measuredCode,m->audio_measured));
+    } catch (...) { return nullptr; }
 }
 
 namespace {

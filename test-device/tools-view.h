@@ -63,13 +63,17 @@ void toolsView(const Labels& words,const Catalog& m) {
                 f=="error"?tr({"Game ended with an error","오류로 게임 종료","游戏异常结束","遊戲異常結束"}):
                 f=="both"?tr({"Frame gaps and audio interruptions","화면 지연과 오디오 출력 불안정","画面停顿和音频中断","畫面停頓和音訊中斷"}):
                 f=="audio"?tr({"Audio output interruptions","오디오 출력 불안정","音频输出不稳定","音訊輸出不穩定"}):
-                f=="gaps"?tr({"Gaps in screen updates","화면 표시 지연 감지","画面更新停顿","畫面更新停頓"}):
-                f=="clean"?tr({"Game exited normally","게임 정상 종료","游戏正常退出","遊戲正常結束"}):
+                f=="gaps"?tr({"Long gaps between frames","화면 표시 지연 감지","画面出现停顿","畫面出現停頓"}):
+                f=="slow"?tr({"Below target speed","목표 속도 미달","低于目标速度","低於目標速度"}):
+                f=="partial"?tr({"Measurements only","측정값만 표시 · 재측정 필요","仅显示测量值","僅顯示測量值"}):
+                f=="limited"?tr({"Some readings unavailable","일부 측정값 없음","部分数据不可用","部分資料無法取得"}):
+                f=="clean"?tr({"Speed and frame timing look steady","속도와 화면 표시 간격이 안정적이에요","速度和帧间隔稳定","速度和影格間隔穩定"}):
                 tr({"No run data","실행 기록 없음","无运行记录","無執行記錄"});
             string step=f=="memory"?tr({"Close other apps and retry at 1×.","다른 앱을 종료하고 1배에서 다시 시도하세요.","请关闭其他应用并以 1× 重试。","請關閉其他應用程式並以 1× 重試。"}):
                 f=="crypto" || f=="load"?tr({"Check your decrypted dump and SD card.","직접 덤프한 복호화 파일과 SD 카드를 확인하세요.","请检查自行导出的已解密文件和 SD 卡。","請檢查自行匯出的已解密檔案與 SD 卡。"}):
                 f=="state"?tr({"Start normally and check free storage.","일반 실행 후 저장 공간을 확인하세요.","请正常启动并检查存储空间。","請正常啟動並檢查儲存空間。"}):
-                f=="both" || f=="audio" || f=="gaps" || f=="clean"?tr({"Open Performance advice for that game.","해당 게임의 실측 기반 추천을 확인하세요.","请查看该游戏的性能建议。","請查看該遊戲的效能建議。"}):
+                f=="partial" || f=="limited"?tr({"Play 60 s at fixed scale, then quit from F.","고정 배율로 60초 이상 플레이한 뒤 F 메뉴에서 종료하세요.","固定倍率游玩 60 秒后从 F 菜单退出。","固定倍率遊玩 60 秒後從 F 選單退出。"}):
+                f=="both" || f=="audio" || f=="gaps" || f=="slow" || f=="clean"?tr({"Open Performance advice for that game.","해당 게임의 실측 기반 추천을 확인하세요.","请查看该游戏的性能建议。","請查看該遊戲的效能建議。"}):
                 tr({"If it happens again, include this report.","반복되면 제보에 진단 파일을 첨부하세요.","若再次发生，请附上诊断文件。","若再次發生，請附上診斷檔。"});
             textAt(1,result,22,38,22,f=="clean"?paper:gold,596,1);
             textAt(1,step,22,77,17,paper,596,1);

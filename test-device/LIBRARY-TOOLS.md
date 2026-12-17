@@ -69,6 +69,12 @@ Backups go to `/data/peel/vault/` on card 1. The latest pointer selects the most
 4. The link includes app version, supported board and OS version if available, last exit status and available peak RSS and latest state-operation memory readings. The link also shows the most recent fast-forward limit, last reported time and longest core frame when available. The local JSON records up to 12 recent fast-forward sessions and the sources and results of recent state loads. A memory guard stop, failed state restore, frontend fatal error and nonzero exit have distinct labels. A missing stop marker can indicate an incomplete log. A game may stop responding while its core continues to deliver frames. Game names, paths and raw log lines are excluded. An incomplete exit is not evidence of a particular crash cause.
 5. If a panel is missing, choose **Reconnect both displays** and confirm. The picker restarts and reopens both panels. The picker also retries opening the display twice on a failed initial connection. These steps cannot fix every panel fault.
 
+**Auto diagnosis** and **Export & GitHub QR** use the same playback checks. The game card shows the selected game's baseline. The export describes the most recent run, which can be a different game or a temporary trial. For a valid baseline, play at normal speed and fixed resolution for at least 60 seconds, then exit from the F menu.
+
+- A frame gap counts when at least 100 ms elapse between new frames on the top screen. The JSON records the exact count in `logs.runtime.diagnosis.holds_100ms`. The older `playback_totals.hitches` counter measures missed refreshes (about 50 ms on a 60 Hz panel) and is retained for analysis only.
+- Two or more audio recoveries or at least 100 ms of dropped audio flag an audio interruption. Audio stretching alone does not.
+- Exit failures take priority. A clean log without the shared diagnosis, including an older log, shows **Some readings unavailable**.
+
 The QR encoder is Project Nayuki's QR Code generator library 1.8.0 (MIT, license included in `vendor/qrcodegen.py`). The build uses the packaged source offline.
 
 ## CIA integration

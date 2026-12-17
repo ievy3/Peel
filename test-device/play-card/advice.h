@@ -93,23 +93,41 @@ inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
 // This view describes the last baseline for this game, never another
 // title's last.log or an unconfirmed trial. Advice still owns the actions.
 enum class Finding { Missing, Failed, Changed, Partial, Slow, Holds, Audio, Both, Stable, Limited };
-inline Finding diagnose(const Values& d,const string& ctx,const Preferences& p,const Advice& plan) {
-    auto n=[&](string k){return number(d,"run."+k);};
-    if(plan.why==UNSTABLE || (!plan.available() && failures(p)>0))return Finding::Failed;
+// Both surfaces classify the same measurements. A trial is exported as the
+// last run, while the game card deliberately keeps showing its baseline.
+inline Finding playbackFinding(const Values& d,const string& prefix,const string& ctx,
+                               const string& code,bool audioEnabled) {
+    auto n=[&](string k){return number(d,prefix+k);};
     if(n("time")<=0)return Finding::Missing;
-    if(ctx.empty() || field(d,"run.context")!=ctx || field(d,"run.code")!=guideCode(p) ||
-       max(0LL,n("auto"))!=scaleMode(p))return Finding::Changed;
     if(n("clean")!=1 || n("time")<60000000 || n("time")>86400000000LL ||
        n("speed")<=0 || n("speed")>1050 || n("count")<0 || d.count("defect"))
         return Finding::Partial;
-    bool audio=p.diagnostics() && checkAudio(d,"run.");
+    bool audio=audioEnabled && checkAudio(d,prefix);
     if(audio && n("count")>0)return Finding::Both;
     if(n("speed")<970)return Finding::Slow;
     if(audio)return Finding::Audio;
     if(n("count")>0)return Finding::Holds;
     if(n("recoveries")<0 || n("dropped_ms")<0 || n("stretched_ms")<0 ||
-       !usable(d,"run.",ctx,guideCode(p)))return Finding::Limited;
+       !usable(d,prefix,ctx,code))return Finding::Limited;
     return Finding::Stable;
+}
+inline const char* findingCode(Finding f) {
+    switch(f) {
+    case Finding::Both:return "both";
+    case Finding::Audio:return "audio";
+    case Finding::Holds:return "gaps";
+    case Finding::Slow:return "slow";
+    case Finding::Partial:return "partial";
+    case Finding::Stable:return "clean";
+    default:return "limited";
+    }
+}
+inline Finding diagnose(const Values& d,const string& ctx,const Preferences& p,const Advice& plan) {
+    if(plan.why==UNSTABLE || (!plan.available() && failures(p)>0))return Finding::Failed;
+    if(number(d,"run.time")<=0)return Finding::Missing;
+    if(ctx.empty() || field(d,"run.context")!=ctx || field(d,"run.code")!=guideCode(p) ||
+       max(0LL,number(d,"run.auto"))!=scaleMode(p))return Finding::Changed;
+    return playbackFinding(d,"run.",ctx,guideCode(p),p.diagnostics());
 }
 // An undo record owns one option only. Never replace later user changes.
 inline int adviceUndoRow(const Preferences& p) {

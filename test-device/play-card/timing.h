@@ -151,7 +151,8 @@ extern "C" {
 int card_scale_mode(const char* path);
 int lab_begin(const char* path,const char* context);
 int lab_matches(int position,const char* loaded);
-int lab_finish(const struct display_meter* meter,struct shader_report shader);
+// A successful write returns a static diagnosis code for the log.
+const char* lab_finish(const struct display_meter* meter,struct shader_report shader);
 #ifdef __cplusplus
 }
 #endif

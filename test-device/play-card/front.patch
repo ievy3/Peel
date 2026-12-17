@@ -1879,7 +1879,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2553,13 @@
+@@ -1568,7 +2553,18 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);
@@ -1888,7 +1888,12 @@ diff -ruN original/peel.c edit/peel.c
 +    fflush(stderr);
 +    meter.external_stop=!manual_quit;
 +    if (manual_quit && frame_no>0 && shown>0 && playtime.elapsed>=1) say("[session] played");
-+    if (card_profile && !lab_finish(&meter,shader_tail(metrics_fd))) say("Unable to record performance");
++    if (card_profile) {
++        const char* result=lab_finish(&meter,shader_tail(metrics_fd));
++        if (!result) say("Unable to record performance");
++        else if (diagnostic_enabled) say("Diagnosis v1 result=%s holds_100ms=%llu",
++                                        result,(unsigned long long)meter.run.holds);
++    }
      say("clean exit");
      fflush(logf_);
 -    _exit(0);

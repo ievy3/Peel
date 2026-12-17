@@ -616,6 +616,7 @@ def runtime_samples(text):
     health=[]
     segments=[]
     totals=None
+    diagnosis=None
     sticks={}
     inputs=None
     priority_used=False
@@ -630,6 +631,11 @@ def runtime_samples(text):
             if seg:
                 segments.append({k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()})
                 if len(segments)>10: segments.pop(0)
+            continue
+        if line.startswith("Diagnosis v1 "):
+            reading=re.fullmatch(r"Diagnosis v1 result=(both|audio|gaps|slow|partial|limited|clean) holds_100ms=([0-9]{1,10})",line)
+            if reading:
+                diagnosis={"finding":reading[1],"holds_100ms":int(reading[2])}
             continue
         if line.startswith("종료 요청. "):
             summary=_PLAYBACK_TOTALS.fullmatch(line)
@@ -674,6 +680,7 @@ def runtime_samples(text):
     info={}
     if segments: info["playback_segments"]=segments
     if totals: info["playback_totals"]=totals
+    if diagnosis: info["diagnosis"]=diagnosis
     if health: info["health"]=health[-10:]
     trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]
@@ -807,13 +814,9 @@ def last_run_finding(run):
     if end=="missing_end": return "incomplete"
     if end in ("restore_failed","quick_save_failed"): return "state"
     if end!="clean": return "error"
-    t=run.get("playback_totals",{})
-    audio=t.get("audio_recoveries",0)>=2 or t.get("audio_dropped_ms",0)>=100
-    gaps=t.get("hitches",0)>0
-    if audio and gaps: return "both"
-    if audio: return "audio"
-    if gaps: return "gaps"
-    return "clean"
+    # The legacy hitch counter uses display refreshes (~50 ms). Only the
+    # frontend knows the actual 100 ms holds, audio and sample eligibility.
+    return run.get("diagnosis",{}).get("finding","limited")
 
 
 def diagnostics():

@@ -45,13 +45,23 @@ static void test_advice() {
         }
         assert(!lab_begin(path.c_str(),ctx.c_str()));
         assert(lab_matches(0,temp?"1.25":"1.5") && lab_matches(6,"off"));
-        assert(lab_finish(&meter,shader_report{-1,-1}));
+        const char* reported=lab_finish(&meter,shader_report{-1,-1});
+        assert(reported);
         unsetenv("PEEL_ADVICE_ORIGINAL");
         c.start(p,items[0].file);c.go(2,p);
-        return advise(c.data,ctx,p);
+        auto plan=advise(c.data,ctx,p);
+        if(!temp && !failures(p))
+            assert(string(reported)==findingCode(diagnose(c.data,ctx,p,plan)));
+        return plan;
     };
     using F=Finding;
     assert(diagnose({},ctx,p,{})==F::Missing);
+    intervals boundary{};
+    count_interval(&boundary,50000,1);
+    count_interval(&boundary,99999,1);
+    assert(boundary.holds==0);
+    count_interval(&boundary,100000,1);
+    assert(boundary.holds==1 && boundary.held==100000);
     meter.audio_measured=1;
     meter.audio_recoveries=3;meter.audio_drop_ms=112;meter.audio_stretch_ms=39;
     panel_temperature(&meter.panels,66,62);
@@ -69,6 +79,13 @@ static void test_advice() {
     assert(diagnose(readings,ctx,p,{})==F::Audio && !advise(readings,ctx,p).available());
     readings["run.recoveries"]="1";readings["run.dropped_ms"]="99";
     assert(diagnose(readings,ctx,p,{})==F::Stable && advise(readings,ctx,p).why==HEADROOM);
+    readings["run.dropped_ms"]="100";
+    assert(diagnose(readings,ctx,p,{})==F::Audio);
+    readings["run.dropped_ms"]="0"; readings["run.recoveries"]="2";
+    assert(diagnose(readings,ctx,p,{})==F::Audio);
+    readings["run.speed"]="969";assert(diagnose(readings,ctx,p,{})==F::Slow);
+    readings["run.speed"]="970";assert(diagnose(readings,ctx,p,{})==F::Audio);
+    readings["run.speed"]="1000";
     readings.erase("run.recoveries");
     assert(diagnose(readings,ctx,p,{})==F::Limited);
     readings["run.count"]="1"; readings["run.held"]="170000";

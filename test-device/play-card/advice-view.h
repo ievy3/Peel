@@ -64,7 +64,7 @@ void diagnosisView(const Catalog& m,const Labels& words,const peel::lab::Advice&
     row(2,tr({"Audio recoveries","오디오 출력 복구 횟수","音频恢复次数","音訊復原次數"}),val("recoveries"),n("recoveries")>=2);
     row(3,tr({"Audio dropped / stretched","오디오 누락 / 연장","音频丢弃 / 拉伸","音訊捨棄 / 拉伸"}),val("dropped_ms"," ms")+"  /  "+val("stretched_ms"," ms"),n("dropped_ms")>=100);
     row(4,tr({"Peak CPU / GPU","CPU / GPU 최고 온도","CPU / GPU 最高温度","CPU / GPU 最高溫度"}),val("cpu"," °C")+"  /  "+val("gpu"," °C"));
-    string next=tr({"Baseline · — unavailable","기준 실행 · — 미측정","基准运行 · — 无数据","基準執行 · — 無資料"});
+    string next=tr({"A dash means no reading","— 표시는 측정값이 없는 항목입니다","横线表示无测量值","橫線表示無測量值"});
     if(plan.available()) {
         const auto& opt=peel::options[plan.row];
         next=string(opt.name.get(words.lang))+"   "+opt.choices[plan.from].title.get(words.lang)+" → "+opt.choices[plan.to].title.get(words.lang);
