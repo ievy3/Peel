@@ -195,7 +195,13 @@ struct LibraryTools {
         child=-1;
         std::istringstream in(reply);
         string cmd; in>>cmd;
-        if(cmd=="error") { in>>reason; notice="error"; return; }
+        if(cmd=="error") {
+            in>>reason;
+            // The file can change between review and confirmation. Require a fresh review.
+            if(package && (reason=="encrypted_tmd" || reason=="encrypted_ncch")) gate=reason;
+            notice="error";
+            return;
+        }
         if(got<0 || status!=0) {notice="error";return;}
         if(cmd=="contents" && page==4 && job=="contents"){readContent(in);return;}
         if(cmd=="cheats" && cheatList()) {

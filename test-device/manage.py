@@ -129,10 +129,15 @@ def installed(title):
     return result
 
 
+# Keep the helper's two encryption checks distinct all the way to the review screen.
+CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
+              8: "space", 9: "busy"}
+
+
 def describe(path, install=False, expected=""):
     tid, version, kind, needed, encrypted = package(path)
     free = shutil.disk_usage(ROOT).free
-    status = ("encrypted" if encrypted else "space" if free < needed+32*1024**2
+    status = ("encrypted_tmd" if encrypted else "space" if free < needed+32*1024**2
               else "missing" if not INSTALLER.is_file() or not os.access(INSTALLER, os.X_OK)
               else "ready")
     if status == "ready":
@@ -143,8 +148,7 @@ def describe(path, install=False, expected=""):
         except subprocess.TimeoutExpired:
             raise ValueError("busy")
         info = json.loads(child.stdout)
-        status = {5:"encrypted", 6:"encrypted", 7:"unsupported", 8:"space",
-                  9:"busy"}.get(child.returncode, "invalid" if child.returncode else "ready")
+        status = CIA_ERRORS.get(child.returncode, "invalid" if child.returncode else "ready")
         if status == "ready":
             require(info.get("status")==0 and info.get("title_id")==tid and
                     info.get("version")==version and info.get("kind")==kind and
@@ -168,8 +172,7 @@ def describe(path, install=False, expected=""):
         for line in child.stdout:
             if re.fullmatch(r"progress \d{1,3}\s*", line):
                 emit("progress", min(100, int(line.split()[1])))
-    require(child.returncode == 0, {5:"encrypted", 6:"encrypted", 7:"unsupported",
-            8:"space", 9:"busy", 11:"hash"}.get(child.returncode, "install"))
+    require(child.returncode == 0, CIA_ERRORS.get(child.returncode, "hash" if child.returncode == 11 else "install"))
     if kind == "game":
         # An optional display name. An installation remains usable if this write fails.
         try:
@@ -951,6 +954,6 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (ValueError, OSError, struct.error, shutil.Error) as e:
         reason = str(e)
-        emit("error", reason if reason in ("invalid","encrypted","unsupported","empty","space","install","missing","changed","hash","busy","duplicate")
+        emit("error", reason if reason in CIA_ERRORS.values() or reason in ("invalid","empty","install","missing","changed","hash","duplicate")
              else "space" if getattr(e,"errno",0)==28 else "storage")
         sys.exit(1)

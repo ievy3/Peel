@@ -58,7 +58,14 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             m.describe(path)
             row = records[-1]
-            assert row[6] == {5:"encrypted", 6:"encrypted", 7:"unsupported"}.get(code, "ready"), row
+            assert row[6] == {5:"encrypted_tmd", 6:"encrypted_ncch", 7:"unsupported"}.get(code, "ready"), row
+            if code in (5, 6):
+                try:
+                    m.describe(path, True, f"{row[1]}-{row[2]}-{row[4]}")
+                except ValueError as e:
+                    assert str(e) == row[6], (name, e)
+                else:
+                    raise AssertionError(name)
             if code in (0, 11):
                 try:
                     m.describe(path, True, f"{row[1]}-{row[2]}-{row[4]}")

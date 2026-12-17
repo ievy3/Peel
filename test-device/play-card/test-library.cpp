@@ -1146,11 +1146,27 @@ for i in range(5):
         assert(c.tools.notice=="error");
         c.key(Key::A);c.key(Key::A);assert(!c.launch && !c.tools.armed);
         c.tools.notice.clear();
-        c.tools.gate="ready";
         c.tools.kind="game";
         for(auto lang:{"en","ko","zh-cn","zh-hant"}) for(int width:{640,1024}) {
             auto l=language(lang);
             View v(width,width*3/4,l.lang);
+            for(auto reason:{"encrypted_tmd","encrypted_ncch"}) {
+                int size=17;
+                auto hint=View::ciaEncryptionHint(l,reason);
+                assert(!hint.empty() && v.fitLine(hint,size,596,false).width<=v.px(596));
+            }
+            c.tools.armed=false;
+            c.tools.gate="encrypted_tmd";
+            c.key(Key::A);c.key(Key::A);
+            assert(!c.tools.armed && !c.tools.busy() && !c.launch);
+            v.render(l,probe,c);
+            auto tmdPanel=v.panels[1];
+            c.tools.gate="encrypted_ncch";
+            c.key(Key::A);c.key(Key::A);
+            assert(!c.tools.armed && !c.tools.busy() && !c.launch);
+            v.render(l,probe,c);
+            assert(tmdPanel!=v.panels[1]);
+            c.tools.gate="ready";
             for(bool armed:{false,true}) {
                 c.tools.armed=armed;
                 v.render(l,probe,c);

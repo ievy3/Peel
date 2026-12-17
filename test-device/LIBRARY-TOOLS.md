@@ -73,6 +73,8 @@ The QR encoder is Project Nayuki's QR Code generator library 1.8.0 (MIT, license
 
 ## CIA integration
 
+If the installer reports encryption, the message identifies which check blocked installation. **TMD** means the CIA metadata marks an included item as encrypted. **NCCH** means a header inside the package indicates encryption. The list checks the metadata first. Open **Review** to check the internal headers as well. Either flag blocks installation even if another tool reports the file as decrypted.
+
 Only your own dumps are supported. Encrypted files cannot be installed. Use the **Install** tab on the game list or **X → Manage → CIA installer**. The library reads .cia packages in roms/3ds on either card. Only the installer lists the original packages. Game, update and DLC labels come from the package metadata. The review checks the package against the currently installed version. A matching version does not establish that all optional DLC was installed. Press A for a review of the title, content type, version, size and available space. A package is never passed directly to the emulator. Encrypted, invalid and unsupported packages are blocked. Confirm only packages you are authorized to use. Updates and DLC can make earlier save states incompatible. Make an in-game save and a backup first.
 
 The bundled `runtime/peel-cia` helper checks content hashes during installation. Unsupported encryption, a mismatched hash or a missing or mismatched DLC ticket stops installation. Peel cannot tell who created a dump. These checks do not prove ownership or authenticate the publisher. The original file stays on the card. After success the library rescans installed base games. Updates and DLC have no launch entry. See the [installer API](r25.2/API.md).

@@ -422,7 +422,9 @@ class LibraryTests(unittest.TestCase):
             m.describe(path)
             self.assertIn("missing",self.text.getvalue())
         path=self.cia(flag=1)
-        with self.assertRaisesRegex(ValueError,"encrypted"):
+        m.describe(path)
+        self.assertIn(" encrypted_tmd ", self.text.getvalue())
+        with self.assertRaisesRegex(ValueError,"^encrypted_tmd$"):
             m.describe(path,True)
         path.write_bytes(path.read_bytes()[:-1])
         with self.assertRaises(ValueError):
@@ -439,6 +441,11 @@ class LibraryTests(unittest.TestCase):
             m.describe(path,True,"stale")
         m.describe(path,True,self.title+"-32-64")
         self.assertIn("progress 50\ninstalled",self.text.getvalue())
+        helper = m.INSTALLER.read_text()
+        for status, reason in ((5, "encrypted_tmd"), (6, "encrypted_ncch")):
+            m.INSTALLER.write_text(helper.replace("echo progress 50", f"exit {status}"))
+            with self.assertRaisesRegex(ValueError, f"^{reason}$"):
+                m.describe(path, True, self.title+"-32-64")
 
 
 if __name__=="__main__":

@@ -42,7 +42,8 @@ void installList(const Labels& words,const Catalog& m) {
             textAt(0,detail[r],285,176+r*53,18,paper,313,2);
         }
         textAt(0,tr({"Only your own dumps. Encrypted files cannot be installed.","직접 덤프한 파일만 지원하며, 암호화된 파일은 설치되지 않습니다.","仅支持自行导出的文件，无法安装加密文件。","僅支援自行匯出的檔案，無法安裝加密檔案。"}),18,399,16,gold,604,1);
-        textAt(0,tr({"Original files stay here. Installed games appear in All games.","원본은 여기에 남고 설치한 본편은 전체 게임에 표시됩니다.","保留原文件，安装后本体显示在游戏库。","保留原檔案，安裝後本體顯示在遊戲庫。"}),18,435,16,muted,604,1);
+        if(p.encrypted) textAt(0,ciaEncryptionHint(words,"encrypted_tmd"),18,435,16,muted,604,1);
+        else textAt(0,tr({"Original files stay here. Installed games appear in All games.","원본은 여기에 남고 설치한 본편은 전체 게임에 표시됩니다.","保留原文件，安装后本体显示在游戏库。","保留原檔案，安裝後本體顯示在遊戲庫。"}),18,435,16,muted,604,1);
     }
     cardButton(22,410,140,60,"B",tr({"Back","뒤로","返回","返回"}));
     if(count){

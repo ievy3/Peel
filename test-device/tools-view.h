@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included in View. The top panel stays informational, actions are on the bottom.
+static string ciaEncryptionHint(const Labels& words,const string& reason) {
+    auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
+    if(reason=="encrypted_tmd")
+        return tr({"CIA metadata (TMD) marks content as encrypted.","CIA 패키지 정보(TMD)에 암호화 표시가 있습니다.","CIA 元数据 (TMD) 标记了加密内容。","CIA 中繼資料 (TMD) 標記了加密內容。"});
+    if(reason=="encrypted_ncch")
+        return tr({"An internal content header (NCCH) indicates encryption.","내부 콘텐츠 헤더(NCCH)에 암호화 표시가 있습니다.","内部内容头 (NCCH) 标记为已加密。","內部內容標頭 (NCCH) 標記為已加密。"});
+    if(reason=="encrypted")
+        return tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"});
+    return string();
+}
+
 void toolsView(const Labels& words,const Catalog& m) {
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
@@ -280,7 +291,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(t.package) {
             allow=t.gate=="ready";
             option(0,MARK_INSTALL,tr({"Install CIA","CIA 설치","安装 CIA","安裝 CIA"}),allow?"A":"—");
-            if(t.gate=="encrypted") hint=tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"});
+            if(auto warning=ciaEncryptionHint(words,t.gate); !warning.empty()) hint=warning;
             else if(t.gate=="missing") hint=tr({"This build has no CIA installer.","현재 빌드에는 CIA 설치 모듈이 없습니다.","此版本无 CIA 安装程序。","此版本無 CIA 安裝程式。"});
             else if(t.gate=="space") hint=tr({"Insufficient space","저장 공간 부족","空间不足","空間不足"});
             else if(t.gate=="unsupported" || t.gate=="invalid") hint=tr({"Unsupported package or invalid ticket","지원하지 않는 파일 또는 유효하지 않은 티켓","不支持的文件或无效票据","不支援的檔案或無效票證"});
@@ -309,9 +320,10 @@ void toolsView(const Labels& words,const Catalog& m) {
     if(t.busy()) {hint=tr({"Working…","처리 중…","处理中…","處理中…"}); if(t.percent>=0) hint+=" "+std::to_string(t.percent)+"%";}
     else if(t.notice=="error") {
         color=0xff8270;
+        auto warning=ciaEncryptionHint(words,t.reason);
         hint=t.page==5?tr({"Check the backup and SD card.","백업과 SD 카드를 확인하세요.","请检查备份和 SD 卡。","請檢查備份和 SD 卡。"}):
              t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
-             t.reason=="encrypted"?tr({"Encrypted content is unsupported.","암호화된 파일은 지원하지 않습니다.","不支持加密内容。","不支援加密內容。"}):
+             !warning.empty()?warning:
              t.reason=="invalid"||t.reason=="unsupported"?tr({"Invalid or unsupported data","손상되었거나 지원하지 않는 데이터","数据无效或不支持","資料無效或不支援"}):
              tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
     } else if(!t.notice.empty()) {
