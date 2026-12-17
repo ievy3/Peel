@@ -1,6 +1,6 @@
 v0.2.7
 new	Auto diagnosis	자동 진단	自动诊断	自動診斷	Open Performance advice to review frame gaps, audio recoveries and peak temperatures for this game.	실측 기반 추천에서 이 게임의 화면 멈춤, 오디오 복구 횟수와 최고 온도를 확인하세요.	在性能建议中查看画面停顿、音频恢复次数和峰值温度。	在效能建議中查看畫面停頓、音訊復原次數和峰值溫度。
-change	Export diagnostics	진단 내보내기	导出诊断	匯出診斷	See the last run and what to check next. Reports stay on the device until you share them.	마지막 실행 결과와 다음 조치를 안내합니다. 보고서는 직접 공유할 때까지 기기에 남습니다.	显示上次运行结果和建议。报告仅保存在本机。	顯示上次執行結果和建議。報告僅儲存於本機。
+change	Export diagnostics	진단 내보내기	导出诊断	匯出診斷	Scan the QR to open a GitHub issue with a short JSON summary. The full report stays on your device.	QR을 스캔하면 진단 요약 JSON이 포함된 GitHub 이슈 작성 화면이 열립니다. 전체 보고서는 기기에 남습니다.	扫描二维码即可打开含 JSON 诊断摘要的 GitHub 议题草稿。完整报告保留在设备上。	掃描 QR 碼即可開啟含 JSON 診斷摘要的 GitHub 議題草稿。完整報告保留在裝置上。
 fix	Controls	입력 개선	操作改进	操作改善	Improve built-in stick priority and touch release handling.	내장 스틱 입력 우선순위와 터치를 뗀 뒤의 포인터 동작을 개선했습니다.	改进内置摇杆优先级和触摸释放处理。	改善內建搖桿優先順序和觸控放開處理。
 change	Menu sounds and installation	메뉴 소리와 설치 안내	菜单音效和安装说明	選單音效與安裝說明	Smooth out menu sound transitions and clarify CIA encryption warnings.	메뉴 효과음이 부드럽게 이어지도록 하고 CIA 암호화 경고를 구분했습니다.	优化菜单音效衔接并区分 CIA 加密提示。	改善選單音效銜接並區分 CIA 加密提示。
 fix	Fast-forward	빨리 감기	快进	快轉	Some videos slowed down during fast-forward. Peel now keeps video clock control active and evens out frame timing.	빨리 감기 중 일부 영상이 오히려 느려지던 문제를 줄였습니다. 영상 재생 중에도 클럭을 조절합니다.	快进时继续调节视频时钟，改善部分过场动画反而变慢的问题。	快轉時持續調節影片時脈，改善部分過場動畫反而變慢的問題。

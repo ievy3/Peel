@@ -490,6 +490,24 @@ def save_action(action, tid, key, slot, selection="", source=""):
     emit("ok")
 
 
+def issue_summary(runtime):
+    """Keep the QR small and never copy an entire report or arbitrary log fields."""
+    finding = last_run_finding(runtime)
+    if finding not in ("unknown", "memory", "crypto", "load", "incomplete", "state", "error",
+                       "both", "audio", "gaps", "slow", "partial", "limited", "clean"):
+        finding = "unknown"
+    summary = {"finding": finding}
+    diagnosis = runtime.get("diagnosis", {})
+    totals = runtime.get("playback_totals", {})
+    # Old logs have only a refresh-based hitch count. Never substitute it or
+    # invent zeros for unavailable measurements.
+    for key in ("holds_100ms", "audio_recoveries", "audio_dropped_ms", "audio_stretched_ms"):
+        value = (diagnosis if key == "holds_100ms" else totals).get(key)
+        if type(value) is int and 0 <= value < 10**10:
+            summary[key] = value
+    return summary
+
+
 def issue_link(version, report):
     # Only values with a fixed format may enter the URL. Never forward raw lines.
     from urllib.parse import urlencode
@@ -542,6 +560,8 @@ def issue_link(version, report):
         if "peak_ms" in ff:
             facts.append(f"Longest core frame {ff['peak_ms']:.1f} ms")
     body = "Game:\nWhat happened:\nSteps:\n\n" + "\n".join(facts)
+    summary = json.dumps(issue_summary(runtime), separators=(",", ":"))
+    body += "\n\n```json\n" + summary + "\n```"
     return "https://github.com/ievy3/Peel-3DS/issues/new?" + urlencode({
         "title":"[Peel "+version+"] ", "body":body
     })

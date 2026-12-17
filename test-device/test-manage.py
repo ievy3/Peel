@@ -205,6 +205,30 @@ class LibraryTests(unittest.TestCase):
             self.assertNotIn("123456789", link)
             self.assertLessEqual(int(m.qr_bits(link).split()[0]), 110)
 
+    def test_issue_summary(self):
+        from urllib.parse import parse_qs, urlsplit
+        stats = dict(audio_recoveries=4, audio_dropped_ms=0, audio_stretched_ms=290)
+        run = dict(termination="clean", diagnosis=dict(finding="audio", holds_100ms=0),
+                   playback_totals=dict(stats, hitches=7, raw="/private/secret.3ds"))
+        report = {"runtime":run, "previous":{"diagnosis":{"finding":"both","holds_100ms":88}}}
+        link = m.issue_link("0.2.7-dev", report)
+        query = parse_qs(urlsplit(link).query)
+        self.assertEqual(query["title"], ["[Peel 0.2.7-dev] "])
+        body = query["body"][0]
+        self.assertTrue(body.startswith("Game:\nWhat happened:\nSteps:\n"))
+        self.assertEqual(json.loads(body.split("```json\n")[1].split("\n```")[0]),
+                         dict(stats, finding="audio", holds_100ms=0))
+        self.assertNotIn("secret", link)
+        self.assertLessEqual(int(m.qr_bits(link).split()[0]), 110)
+        self.assertEqual(m.issue_summary({}), {"finding":"unknown"})
+        self.assertEqual(m.issue_summary({"termination":"memory_guard"}), {"finding":"memory"})
+        self.assertEqual(m.issue_summary(dict(run, termination="missing_end"))["finding"], "incomplete")
+        self.assertEqual(m.issue_summary(dict(termination="clean", playback_totals={"hitches":9})),
+                         {"finding":"limited"})
+        run["diagnosis"] = dict(finding="/private/file", holds_100ms=-1)
+        run["playback_totals"] = dict(audio_recoveries=True, audio_dropped_ms=10**10, audio_stretched_ms="path")
+        self.assertEqual(m.issue_summary(run), {"finding":"unknown"})
+
     def test_playback_diagnostics(self):
         seg=("[peel    2.625] seg {end:6d}  emu  41.2 fps  shown  59 drop   1 dupe   0 "
              "missvbl  15 flips  58  run avg 14.47 max  240.8 ms  over  11/60  maincpu 58.0%  "
@@ -223,6 +247,13 @@ class LibraryTests(unittest.TestCase):
         run=json.loads(next(Path("diagnostics").glob("*.json")).read_text())["logs"]["runtime"]
         self.assertEqual(run["termination"],"clean")
         self.assertEqual(run["diagnosis"],dict(finding="audio",holds_100ms=0))
+        link=next(Path("diagnostics").glob("*.txt")).read_text().strip()
+        self.assertEqual(self.text.getvalue().split()[2:4],m.qr_bits(link).split())
+        from urllib.parse import parse_qs, urlsplit
+        body=parse_qs(urlsplit(link).query)["body"][0]
+        self.assertEqual(json.loads(body.split("```json\n")[1].split("\n```")[0]),
+                         dict(finding="audio",holds_100ms=0,audio_recoveries=4,
+                              audio_stretched_ms=264,audio_dropped_ms=7))
         self.assertEqual(self.text.getvalue().split()[-1],"audio")  # five short hitches, no 100 ms holds
         self.assertEqual([x["end_frame"] for x in run["playback_segments"]],list(range(180,721,60)))
         self.assertEqual(run["playback_segments"][-1],dict(end_frame=720,frames=60,fps=41.2,
