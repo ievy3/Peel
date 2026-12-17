@@ -27,7 +27,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     txt(252,18,18,362,fg,local && !name.empty()?name:scope,2);
     box(20,66,600,267,26,panel);
     const bool dual=dualStick(paint.panel_width);
-    const bool rightSwap=dual && (page==Choices && row==1?option(cursor):draft.target[1])==MAP_RIGHT;
+    const bool rightSwap=dual && rightEnabled() && (page==Choices && row==1?option(cursor):draft.target[1])==MAP_RIGHT;
     const bool rightActive=dual && (abs(rx)>5500 || abs(ry)>5500);
     auto stickCap=[&](int x,int y,int dx,int dy,uint32_t c){
         box(x,y,72,72,36,c);
@@ -63,7 +63,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     if(tilt && (live&MAP_R2_BIT))focus=9;
     const bool showRight=rightActive && !live && abs(sx)<=5500 && abs(sy)<=5500 && page==Grid;
     txt(215,139,17,210,dim,showRight?options[stickRow].name.get(lang):focus<12?inputs[focus]:title,1);
-    int target=focus<12?draft.target[focus]:0;
+    int target=focus<12?activeTarget(focus):0;
     if(page==Choices && focus==row)target=option(cursor);
     txt(215,178,21,210,accent,showRight?(rightSwap?labels[MAP_DPAD]:options[stickRow].choices[rightMode].title.get(lang)):focus==1 && rightSwap?options[stickRow].choices[rightMode].title.get(lang):focus>=12?actions[focus-12]:tilt && focus==9 && page!=Choices?
         tr({"Tilt","기울이기","倾斜","傾斜"}):labels[target],1);
@@ -74,6 +74,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     if(tilt && row==9 && page==Choices)
         info=tr({"This assignment applies when R2 tilt is off.","R2 기울이기를 끄면 이 버튼 배치가 적용됩니다.","关闭 R2 倾斜后使用此按键设置。","關閉 R2 傾斜後使用此按鍵設定。"});
     if(dual && row==1)info=tr({"Swap D-pad and right stick. Left stick stays independent.","십자키와 오른쪽 스틱을 교환합니다. 왼쪽 스틱은 따로 동작합니다.","互换十字键与右摇杆。左摇杆独立操作。","互換十字鍵與右搖桿。左搖桿獨立操作。"});
+    if(dual && row==1 && !rightEnabled())info=tr({"Turn on Right stick to swap it with the D-pad.","오른쪽 스틱을 켜면 십자키와 교환할 수 있습니다.","开启右摇杆后可与十字键互换。","開啟右搖桿後可與十字鍵互換。"});
     if(noCopies)info=tr({"No other game has a custom layout.","복사할 다른 게임의 배치가 없습니다.","没有其他自定义布局。","沒有其他自訂配置。"});
     if(failed)info=tr({"Save failed. Reopen and try again.","저장 실패. 다시 열고 시도하세요.","保存失败，请重新打开。","儲存失敗，請重新開啟。"});
     txt(38,365,17,564,failed?warning:fg,info,1);
@@ -109,7 +110,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
             txt(x+13,y+7,16,107,row==i?bg:fg,inputs[i]);
             bool locked=tilt && i==9;
             txt(x+113,y+7,16,168,row==i?bg:duplicate(i)?warning:mint,
-                string(local && custom[i]?"* ":"")+(locked?tr({"Tilt","기울이기","倾斜","傾斜"}):labels[draft.target[i]]),2);
+                string(local && custom[i]?"* ":"")+(locked?tr({"Tilt","기울이기","倾斜","傾斜"}):labels[activeTarget(i)]),2);
         }
         for(int i=0;i<3;i++)action(20+200*i,354,194,row==12+i,actions[i]);
         if(row<12)action(194,422,216,false,tr({"X  Reset key","X  항목 초기화","X  重置单项","X  重設單項"}));

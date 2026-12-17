@@ -145,7 +145,12 @@ if [ -r "$settings" ]; then
     case "$sharpness" in 50|100|150|200) ;; *) sharpness= ;; esac
     case "$cpu_clock" in 50|75|100|125|150) ;; *) cpu_clock= ;; esac
     case "$texture_sampling" in GameControlled|NearestNeighbor|Linear) ;; *) texture_sampling= ;; esac
-    case "$right_stick" in c_stick_and_touchscreen|touchscreen_pointer|c_stick) ;; *) right_stick= ;; esac
+    export PEEL_RIGHT_STICK_OFF=0
+    case "$right_stick" in
+        off) export PEEL_RIGHT_STICK_OFF=1; right_stick=touchscreen_pointer ;;
+        c_stick_and_touchscreen|touchscreen_pointer|c_stick) ;;
+        *) right_stick= ;;
+    esac
     case "$deadzone" in 0|5|10|15|20|25|30|35) ;; *) deadzone= ;; esac
     case "$mic" in none|static_noise) ;; *) mic= ;; esac
     overrides=

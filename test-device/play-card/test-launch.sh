@@ -50,6 +50,7 @@ grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
 grep -Fxq "citra_analog_function = \"$expected_stick\"" "$PEEL_OPTS"
 test "$(grep -c '^citra_resolution_factor ' "$PEEL_OPTS")" = 1
 test "$PEEL_THEME" = "$expected_theme"
+test "$PEEL_RIGHT_STICK_OFF" = "${expected_off:-0}"
 test "$(grep -c '^citra_language_value ' "$PEEL_OPTS")" = 1
 test "$(grep -c '^citra_region_value ' "$PEEL_OPTS")" = 1
 grep -Fxq "citra_language_value = \"$expected_lang\"" "$PEEL_OPTS"
@@ -82,6 +83,16 @@ printf 'language = ko\npeel_language = Spanish\npeel_region = Europe\n' >> data/
 export expected_lang=Spanish expected_region=Europe
 sh ./run-peel Demo.3dsx
 cp "$PEEL_GAME_SETTINGS" saved.conf
+echo "peel_right_stick = off" >> "$PEEL_GAME_SETTINGS"
+expected_off=1 expected_stick=touchscreen_pointer sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "peel_right_stick = off" >> data/peel/settings.conf
+sh ./run-peel Demo.3dsx
+sed '/^peel_right_stick = /d' saved.conf > "$PEEL_GAME_SETTINGS"
+expected_off=1 expected_stick=touchscreen_pointer sh ./run-peel Demo.3dsx
+sed -i '/^peel_right_stick = /d' data/peel/settings.conf
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "PASS right stick Off, global inheritance and explicit per-game override"
 printf 'peel_language = English\npeel_region = USA\n' >> "$PEEL_GAME_SETTINGS"
 expected_lang=English expected_region=USA sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"

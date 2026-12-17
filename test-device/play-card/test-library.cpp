@@ -804,6 +804,16 @@ int main() {
             c.key(Key::START);
             assert(peel::read(c.prefs.path).at("peel_map_dpad")=="right_swap");
             c.key(Key::A);assert(edit.draft.target[1]==MAP_RIGHT);
+            {
+                auto disabled=edit;
+                disabled.rightMode=3;
+                disabled.row=1;
+                disabled.activate(c.prefs);
+                assert(disabled.count()==3 && disabled.option(disabled.cursor)==MAP_DPAD);
+                assert(disabled.activeTarget(1)==MAP_DPAD && disabled.draft.target[1]==MAP_RIGHT);
+                disabled.rightMode=2;
+                assert(disabled.activeTarget(1)==MAP_RIGHT && disabled.count()==4);
+            }
             c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
             c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
             c.key(Key::DOWN);

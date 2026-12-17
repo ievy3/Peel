@@ -142,6 +142,12 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
 | Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log, half-scale targets and title-specific mods |
 
+**Right stick (development build)**
+
+RG DS Plus automatically ignores the built-in pad’s unused right-stick axes. To use a supported external controller, connect it before starting the game. Peel keeps your saved stick mode.
+
+To disable the right stick for one game, open **X → Controls → Right stick**, press **Y** to select **This game**, and choose **Off**. Relaunch the game. Direct touch still works. On the original RG DS, an existing right-stick swap pauses while this setting is off. The D-pad works normally until you turn the right stick back on.
+
 **In-game keyboard (0.1.9)** · When a game requests the 3DS system keyboard, it opens on the lower screen. Tap a key or move with the D-pad and press **A**. **B** undoes one keystroke and **START** confirms. On the English and accented layouts, tap **Shift** or press **X** once for the next capital. Press twice within 350 ms for Caps Lock. A padlock appears on Shift. Press again to unlock. **SELECT** cancels when the game offers Cancel. Tap the globe or press **Y** to open the language list. Tap an entry or use Up/Down and **A**. Press **B** to close the list without editing. Peel remembers your language across games. Use **!?#** for symbols and **ABC** to return to the previous layout. Numeric prompts open a keypad. Games with their own keyboards keep using them. Text is visible while typing, so avoid entering real passwords.
 
 - **简 / 繁** — Type pinyin without tones, using **v** for ü. Tap a character or select it with the D-pad and A. **L/R** changes pages. **X** or Space accepts the first candidate on the current page. For 你好 enter ni, pick 你, then enter hao and pick 好. The offline dictionary offers one character at a time. Choose each syllable separately if a longer reading splits differently than expected.

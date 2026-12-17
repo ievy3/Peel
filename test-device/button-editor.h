@@ -2,6 +2,7 @@
 #pragma once
 #include "settings.h"
 #include "play-card/button-map.h"
+#include "play-card/stick-calibration.h"
 #include <algorithm>
 #include <vector>
 namespace peel {
@@ -10,12 +11,9 @@ inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","l
 inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
 inline bool dualStick(int panelWidth=640) {
-    static const string board=[] {
-        ifstream f("/etc/banana/board");
-        string id; f>>id; return id;
-    }();
-    if(board=="rgds")return true;
-    if(board=="rgds-plus")return false;
+    static const int board=stick_board();
+    if(board==STICK_RGDS)return true;
+    if(board==STICK_PLUS)return false;
     return panelWidth==640;
 }
 inline int mapChoice(const Values& v,int i,int fallback) {
@@ -125,7 +123,12 @@ struct ButtonEditor {
             open=false;return true;
         }catch(...){return false;}
     }
-    int count() const {return page==Sources?int(sources.size()):row==1 && dualStick()?4:row<2?3:15;}
+    bool rightEnabled() const {return options[stickRow].choices[rightMode].value!="off";}
+    int activeTarget(int i) const {
+        int target=draft.target[i];
+        return target==MAP_RIGHT && !rightEnabled() ? MAP_DPAD : target;
+    }
+    int count() const {return page==Sources?int(sources.size()):row==1 && dualStick() && rightEnabled()?4:row<2?3:15;}
     int option(int j) const {return row<2?MAP_STICK+j:mapChoices[j];}
     void activate(const Preferences& p) {
         if(row==Swap){
@@ -135,7 +138,7 @@ struct ButtonEditor {
         else if(row==Reset)page=Confirm;
         else {
             page=Choices;cursor=0;
-            while(cursor+1<count() && option(cursor)!=draft.target[row])++cursor;
+            while(cursor+1<count() && option(cursor)!=activeTarget(row))++cursor;
         }
     }
     // Keys are physical libretro bits. A touch targets one control and never
