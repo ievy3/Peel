@@ -56,7 +56,7 @@ gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-co
     -c td/play-card/test-pause.c -o pause.o
 g++ -std=c++20 -O2 -Wall -Wextra -I"$base/core/src" -I"$base/core/externals/fmt/include" td/play-card/test-ime-memory.cpp -ldl -o memory-test
 ./memory-test
-g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o keyboard.o -lm -ldl -l:libasound.so.2 -o pause
+g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
@@ -64,7 +64,20 @@ g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
 ./test-slots
 profile=$(python3 -c 'from functools import reduce;print(reduce(lambda h,b:((h^b)*1099511628211)%(1<<64),b"SD 1  /  Demo.3dsx",14695981039346656037))')
 printf 'untouched = value\n' > "data/peel/games/$profile.conf"
+mkdir -p lights/backlight{0,1}
+echo 1666 > lights/backlight1/max_brightness
+echo 1000 > lights/backlight1/brightness
+echo 1000 > lights/backlight0/max_brightness
+echo 300 > lights/backlight0/brightness
+export PEEL_LIGHT_RESTORE="$tmp/levels"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"
+# An external brightness change on the bottom screen must win on exit.
+echo 400 > lights/backlight0/brightness
+sed -n '/^# Only undo the last Peel/,/^fi$/p' "$td/run-peel" | sed 's|/sys/class/backlight|lights|g' | sh -eu
+test "$(cat lights/backlight1/brightness)" = 1000
+test "$(cat lights/backlight0/brightness)" = 400
+test ! -e "$PEEL_LIGHT_RESTORE"
+echo 'PASS supervisor restores only panels still at the Peel level'
 if [[ -n ${PEEL_TEST_ICON:-} ]]; then cp "$PEEL_TEST_ICON" icon.png; fi
 ./library
 mkdir -p "$out"

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 static int test_pad_ioctl(int,unsigned long,void*);
 #define PEEL_PAD_IOCTL test_pad_ioctl
+#define PEEL_BL_ROOT "lights"
+#define PEEL_LAYOUT_ROOT "data/peel"
 #define main emulate
 #include "peel.c"
 #undef main
@@ -72,6 +74,7 @@ static void test_hud(void) {
     puts("PASS HUD margin and fallback, all five fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
+#include "test-display.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -721,6 +724,7 @@ int main(int argc,char** argv) {
     test_tilt();
     test_panel();
     test_hud();
+    test_display();
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();
@@ -944,6 +948,15 @@ int main(int argc,char** argv) {
             pm_draw(image,w,w,h,bg,&v);
             assert(image[w*h+pm_u(88)*w+pm_u(28)]==PM_ACCENT);
             assert(!memcmp(image,bg,w*h*4));
+            for(int page=1;page<=tool_pages();page++) {
+                struct tool_view tools={.page=page};
+                tools_draw(&tools,l);
+                assert(!memcmp(image,bg,w*h*4));
+                char capture[80];
+                snprintf(capture,sizeof capture,"tools-%d-%d-%d.rgb",page,w,l);
+                FILE *out=fopen(capture,"wb");
+                assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
+            }
             for (int fit=0;fit<FIT_N;fit++) {
                 assert(pm_textw(15,1,fit_help(fit,l))<pm_u(570));
                 v.sel=1;
