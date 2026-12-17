@@ -9,3 +9,4 @@ change	Launch recovery	실행 오류 복구	启动恢复	啟動復原	After a fa
 ui	Game details	게임 정보	游戏详情	遊戲詳情	Press X in Game details for play time, speed and storage. Performance Advice pauses after repeated launch failures.	게임 정보에서 X를 누르면 플레이 시간, 속도와 용량을 볼 수 있습니다. 실행 실패가 반복되면 성능 추천을 보류합니다.	在游戏详情中按 X 查看时长、速度和存储用量。连续启动失败时暂停性能建议。	在遊戲詳情中按 X 查看時長、速度和儲存用量。連續啟動失敗時暫停效能建議。
 fix	Menu sounds	메뉴 효과음	菜单音效	選單音效	Rapid menu movements now fade between sounds more smoothly. Game volume stays the same.	메뉴를 빠르게 이동할 때 효과음이 더 자연스럽게 이어집니다. 게임 음량은 유지합니다.	快速移动菜单时音效衔接更平滑。游戏音量保持不变。	快速移動選單時音效銜接更平滑。遊戲音量保持不變。
 fix	Shadow rendering	그림자 렌더링	阴影渲染	陰影算繪	Fixed a crash when a scene stops using a shadow texture.	장면 전환 중 그림자 텍스처를 끌 때 게임이 종료되던 문제를 수정했습니다.	修复了场景切换时停用阴影纹理导致的崩溃。	修正了場景切換時停用陰影紋理導致的當機。
+new	Volume indicator	음량 표시	音量提示	音量提示	Changing the system volume shows a brief indicator during play. Turn it off in System.	게임 중 음량을 조절하면 상단에 잠시 표시됩니다. 시스템에서 끌 수 있습니다.	游戏中调节系统音量时会短暂显示音量。可在系统设置中关闭。	遊戲中調整系統音量時會短暫顯示音量。可在系統設定中關閉。
