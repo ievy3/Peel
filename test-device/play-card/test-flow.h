@@ -90,40 +90,47 @@ static void simulate_press(void) {
         return;
     }
     if (renderer_check) {
-        // Quality ends with the shared bottom scale. Crossing the list boundary
+        // Quality has a shared bottom scale followed by Advanced. Crossing a page
         // must not change a neighbouring game override or an advanced switch.
         switch(event_i) {
         case 1: return;
         case 2: t_x=320; t_y=30; t_tap=1; return;
-        case 3: assert(picks[2]==5); t_x=580; t_y=332; t_tap=1; return;
+        case 3: assert(picks[2]==5); t_x=580; t_y=288; t_tap=1; return;
         case 4: assert(picks[2]==1); pad_hit=32; return;
         case 5: pad_hit=16; return;
         case 6: pad_hit=64; return;
-        case 7: assert(picks[2]==5); t_x=520; t_y=85; t_tap=1; return;
-        case 8: assert(picks[0]); pad_hit=256; return;
-        case 9: assert(!picks[0]); pad_hit=256; return;
-        case 10: assert(picks[0]); pad_hit=8; return;
+        case 7: assert(picks[2]==5); t_x=520; t_y=335; t_tap=1; return;
+        case 8: t_x=520; t_y=85; t_tap=1; return;
+        case 9: assert(picks[0]); pad_hit=256; return;
+        case 10: assert(!picks[0]); pad_hit=256; return;
+        case 11: assert(picks[0]); pad_hit=1; return;
+        case 12: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
         default: assert(0);
         }
     }
     if (scale_check) {
-        // Open OpenGL ES > Performance > Auto scale, change it by D-pad, touch, A, then reset with Y.
+        // Open General > Advice, return to Auto scale, change it by D-pad, touch, A, then reset with Y.
         switch (event_i) {
         case 1: return;
         case 2: pad_hit=1<<11; return;
-        case 3: pad_hit=1<<11; return;
-        case 4: pad_hit=1<<13; return;
-        case 5: t_x=100; t_y=332; t_tap=1; return;
+        case 3: t_x=100; t_y=332; t_tap=1; return;
+        case 4:
+            if(PW==640) {
+                FILE *f=fopen("advice-pause-ko.rgb","wb");
+                assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+            }
+            pad_hit=1;return;
+        case 5: pad_hit=16; return;
         case 6: pad_hit=1<<6; return;
         case 7:
             assert(card_scale_mode(card_profile)==2);
-            assert(m_px[(PH+pm_u(61))*m_pitch+pm_u(320)]==PM_ACCENT);
+            assert(m_px[(PH+pm_u(61))*m_pitch+pm_u(200)]==PM_ACCENT);
             if (PW==640) {
                 FILE* f=fopen("quick-auto-ko.rgb","wb");
                 assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
                 fclose(f);
             }
-            t_x=580; t_y=338; t_tap=1; return;
+            t_x=580; t_y=288; t_tap=1; return;
         case 8: assert(card_scale_mode(card_profile)==0); pad_hit=1<<8; return;
         case 9: assert(card_scale_mode(card_profile)==1); pad_hit=1<<1; return;
         case 10: assert(card_scale_mode(card_profile)==0); pad_hit=1; return;
@@ -139,7 +146,7 @@ static void simulate_press(void) {
     }
     if (ev>=0) { pad_hit=ev; return; }
     // General tab, set FPS, Back, Resume. The final touch remains down until released.
-    const int positions[][2]={{160,30},{580,230},{50,445},{80,88}};
+    const int positions[][2]={{160,30},{580,188},{50,445},{80,88}};
     t_x=positions[-ev-1][0]; t_y=positions[-ev-1][1];
     t_tap=1; t_down=ev==-4;
 }
@@ -311,7 +318,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==10 && !quit_req && card_half_override(profile)==-1);
+        assert(event_i==12 && !quit_req && card_half_override(profile)==-1);
     }
     renderer_check=0;
     puts("PASS GLES tap, cross-section D-pad navigation and shared option isolation");
@@ -322,7 +329,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(event_i==11 && !quit_req && card_scale_mode(profile)==0);
     }
     assert(card_open(profile) && card_adjust(0,1));
-    puts("PASS OpenGL ES Performance, shoulder navigation, touch step, A change, Y restore and next-launch persistence");
+    puts("PASS General advice, return to Auto scale, touch step, A change, Y restore and next-launch persistence");
     card_close();
     scale_check=0;
     unsetenv("PEEL_MAP_TITLE");

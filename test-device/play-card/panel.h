@@ -23,6 +23,8 @@ static inline int card_mark(int page,int row) {
     if(row>=card_count(page))return -1;
     if(card_key(page,row)==CARD_MENU_VOLUME)return MARK_AUDIO;
     if(card_mapping_row(page,row))return MARK_MAPPING;
+    if(card_action(page,row)==DISPLAY_ADVICE)return MARK_ADVICE;
+    if(card_action(page,row)==DISPLAY_MORE)return MARK_SLIDERS;
     int gfx=card_gfx_row(page,row);
     if(gfx>=0)return peel_setting_marks[DISPLAY_GL_FIRST+gfx];
     int option=card_option_index(card_key(page,row));
@@ -31,12 +33,12 @@ static inline int card_mark(int page,int row) {
 
 // Keep hit targets, icons and the animated selection bar in the same coordinates.
 static int card_row_y(int page,int count,int i) {
-    if(card_section(page)>=0)return 106+i*(count==6?43:51);
-    return page==PAGE_QUICK?74+i*64:pm_row_y(count,i);
+    if(card_section(page)>0)return 106+i*(count==6?43:62);
+    return pm_row_y(count,i);
 }
 static int card_row_h(int page,int count,int i) {
-    if(card_section(page)>=0)return count==6?38:45;
-    return page==PAGE_QUICK?56:pm_row_h(count,i);
+    if(card_section(page)>0)return count==6?38:55;
+    return pm_row_h(count,i);
 }
 static int card_hit(int page,double x,double y,int count,int *side) {
     if(x<PM_ROW_X || x>=PM_ROW_X+PM_ROW_W)return -1;
@@ -50,9 +52,8 @@ static int card_hit(int page,double x,double y,int count,int *side) {
     return -1;
 }
 static int card_section_hit(int page,double x,double y) {
-    if(card_section(page)<0 || y<68 || y>=100 || x<20 || x>=620)return -1;
-    int part=(int)(x-20)/200;
-    return x<20+part*200+196?card_section_page(part):-1;
+    if(card_section(page)<=0 || y<68 || y>=100 || x<20 || x>=620)return -1;
+    return card_next_advanced(page);
 }
 
 static void pm_draw_bottom(const struct pm_view* v,int ph) {
@@ -74,10 +75,12 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         if (i && i!=PAGE_VIDEO && !v->profile) ink=PM_DIM;
         pm_row_text(x+DISPLAY_TAB_WIDTH/2,34,1,15,1,ink,tabs[i]);
     }
-    if(section>=0)for(int i=0;i<3;i++) {
-        int x=20+200*i;
-        pm_box(x,68,196,32,9,i==section?(pm_light?0xffdfbd:0x523522):PM_HERO,255,0,0);
-        pm_row_text(x+98,84,1,15,1,i==section?PM_ACCENT:PM_DIM,display_section_name(i,l));
+    if(section>0) {
+        char caption[96];
+        snprintf(caption,sizeof caption,"%s    %d / 2",display_action_name(DISPLAY_MORE,l),section);
+        pm_box(20,68,600,32,9,pm_light?0xffdfbd:0x523522,255,0,0);
+        pm_arrow(48,84,5,0,PM_ACCENT);pm_arrow(592,84,5,1,PM_ACCENT);
+        pm_row_text(320,84,1,15,1,PM_ACCENT,caption);
     }
     for (int i=0;i<v->n;++i) {
         double y=card_row_y(v->page,v->n,i), h=card_row_h(v->page,v->n,i);
@@ -102,6 +105,9 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
             pm_fit(value,valueSize,0,160);
             pm_arrow(411,y+22,6,0,dim);
             pm_row_text(504,y+22,1,valueSize,0,ink,value);
+            pm_arrow(591,y+22,6,1,dim);
+        } else if(card_action(v->page,i)) {
+            pm_row_text(504,y+22,1,17,0,on?ink:PM_ACCENT,v->value[i]);
             pm_arrow(591,y+22,6,1,dim);
         } else if (!v->page && i==0) {
             if (v->scale_mode) {
@@ -129,19 +135,21 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     }
     int gfx=card_gfx_row(v->page,v->sel);
     int global_gfx=gfx>=0 && gfx<5;
+    int action=card_action(v->page,v->sel);
+    int opens=action==DISPLAY_ADVICE || action==DISPLAY_MORE;
     if (v->page>0 && v->page<PAGE_GRAPHICS) {
         const int live=(v->page==PAGE_QUICK && (card_key(v->page,v->sel)==1 || card_key(v->page,v->sel)==4)) ||
                        (v->page==PAGE_INPUT && card_key(PAGE_INPUT,v->sel)!=CONTROL_FF_AUDIO &&
                         card_key(PAGE_INPUT,v->sel)>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
         const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
-        pm_text(38,370,15,1,PM_ACCENT,global_gfx?
+        pm_text(38,370,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
             pm_pick(l,"All games  ·  Next launch","전체 게임  ·  다음 실행 시 적용","所有游戏  ·  下次启动","所有遊戲  ·  下次啟動"):menu_volume?
             pm_pick(l,"All games  ·  Applies now","전체 게임  ·  즉시 적용","所有游戏  ·  立即生效","所有遊戲  ·  立即生效"):live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
-        if(section>=0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"L2 / R2  Section","L2 / R2  항목 이동","L2 / R2  切换分组","L2 / R2  切換分組"));
-        else if(!menu_volume && gfx<0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
+        if(section>0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"L2 / R2  Page","L2 / R2  페이지","L2 / R2  翻页","L2 / R2  翻頁"));
+        else if(!opens && !menu_volume && gfx<0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
         const char *detail=v->help[v->sel]?v->help[v->sel]:"";
         if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);
         else if(pm_textw(14,0,detail)<=pm_u(560)) pm_text(38,395,14,0,PM_INK,detail);
@@ -160,12 +168,35 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_chip(328,PM_FOOT_Y,"Y",pm_pick(l,"Default 75%","기본 75%","默认 75%","預設 75%"),0);
     else if(global_gfx || gfx==DISPLAY_MODS-DISPLAY_GL_FIRST)
         card_center(402,441,14,0,PM_DIM,pm_pick(l,"Next launch","다음 실행 시 적용","下次启动","下次啟動"));
-    else if (v->profile && !card_mapping_row(v->page,v->sel)) pm_chip(328,PM_FOOT_Y,"Y",card_key(v->page,v->sel)==QUICK_SCALE?
+    else if (!opens && v->profile && !card_mapping_row(v->page,v->sel)) pm_chip(328,PM_FOOT_Y,"Y",card_key(v->page,v->sel)==QUICK_SCALE?
         pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page>0?
         pm_pick(l,"Use default","전체값 복원","恢复默认","還原預設"):
         pm_pick(l,"Pin scene","장면 기록","记录画面","記錄畫面"),0);
-    pm_chip(620,PM_FOOT_Y,"A",v->stepper[v->sel] && (v->page || v->sel<6)?
+    pm_chip(620,PM_FOOT_Y,"A",opens?pm_pick(l,"Open","열기","打开","開啟"):v->stepper[v->sel] && (v->page || v->sel<6)?
         pm_pick(l,"Change","변경","更改","變更"):pm_pick(l,"OK","확인","确定","確定"),1);
+}
+
+static void card_advice_panel(int lang) {
+    struct card_report r=card_advice(lang);
+    pm_oy=PH;
+    pm_box(0,0,640,480,0,PM_HERO,255,0,0);
+    pm_text(28,24,22,1,PM_ACCENT,display_action_name(DISPLAY_ADVICE,lang));
+    pm_rtext(610,28,15,0,PM_DIM,pm_pick(lang,"Last session","지난 측정","上次测量","上次測量"));
+    pm_box(20,76,600,209,16,PM_PANEL,255,0,0);
+    pm_para(40,r.setting?99:148,554,19,26,3,PM_INK,r.summary);
+    if(r.setting) {
+        char change[128];
+        snprintf(change,sizeof change,"%s   →   %s",r.before,r.after);
+        pm_text(40,190,16,0,PM_DIM,r.setting);
+        pm_text(40,224,21,1,PM_ACCENT,change);
+    }
+    pm_para(30,314,574,17,24,3,PM_INK,pm_pick(lang,
+        "For tests, apply or undo, quit the game and open F → Y in the library.",
+        "시험하거나 적용하려면 게임을 종료한 뒤 게임 목록에서 F → Y를 누르세요. 적용 취소도 가능합니다.",
+        "测试、应用或撤销设置，请退出后在游戏库按 F → Y。",
+        "測試、套用或復原設定，請退出後在遊戲庫按 F → Y。"));
+    pm_chip(20,PM_FOOT_Y,"B",pm_pick(lang,"Back","뒤로","返回","返回"),0);
+    pm_oy=0;
 }
 
 // A small top-screen legend while adjusting the fit. Never part of the pinned frame.

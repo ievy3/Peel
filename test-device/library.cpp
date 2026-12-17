@@ -181,11 +181,11 @@ struct Feedback {
     bool diagnostics,indicator,animations,learningOpen,learningArmed;
     int learningIndex;
     explicit Feedback(const Catalog& m)
-        : tab(m.tab), cursor(m.cursor), row(m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
+        : tab(m.tab), cursor(m.cursor), row(m.settingAction?-m.settingAction:m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
           hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
-          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(row,peel::EN)),
+          favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(m.prefs.row,peel::EN)),
           fontSelection(peel::GameFonts::selected(m.prefs)),dialog(m.session.page),dialogRow(m.session.row),appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
           diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
@@ -234,9 +234,9 @@ struct Feedback {
             || (!searching && !m.searching && query!=m.query)) return Cue::Back;
         if (editing!=m.editing || searching!=m.searching || favorite!=m.star(m.index())
             || (editing && local!=m.prefs.local) || query!=m.query) return Cue::Select;
-        if (cursor!=m.cursor || tab!=m.tab || row!=m.prefs.row || letter!=m.search.cursor) return Cue::Move;
+        if (cursor!=m.cursor || tab!=m.tab || row!=(m.settingAction?-m.settingAction:m.prefs.row) || letter!=m.search.cursor) return Cue::Move;
         if (editing && m.prefs.failed) return Cue::Unavailable;
-        return value!=m.prefs.value(row,peel::EN) ? Cue::Saved : Cue::Silent;
+        return value!=m.prefs.value(m.prefs.row,peel::EN) ? Cue::Saved : Cue::Silent;
     }
 };
 
@@ -330,7 +330,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || peel::gameGraphics(prefs.row)) && prefs.local)) ? "game" : "global",
+                if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || peel::gameGraphics(prefs.row)) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {

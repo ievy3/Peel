@@ -69,6 +69,14 @@ static void card_quick_view(struct pm_view* v) {
     v->n=card_count(v->page);
     struct pm_view graphics={.profile=v->profile};
     for (int i=0;i<v->n;++i) {
+        int action=card_action(v->page,i);
+        if(action==DISPLAY_MORE || action==DISPLAY_ADVICE) {
+            v->label[i]=display_action_name(action,v->lang);
+            v->help[i]=display_action_help(action,v->lang);
+            v->stepper[i]=0;
+            snprintf(v->value[i],sizeof v->value[i],"%s",pm_pick(v->lang,"Open","열기","打开","開啟"));
+            continue;
+        }
         int gfx=card_gfx_row(v->page,i);
         if(gfx>=0) {
             if(!graphics.n)gl_options_view(&graphics,v->lang,1);

@@ -614,7 +614,7 @@ static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{13,14,15,16,17},
         {18,19,20,21,22,23},{3,7,8,10},{24,25,27,28,29,30},{24,25,26,27,28,29,30,31}};
-    static const int count[]={9,4,5,6,7,5,6,GFX_ROWS};
+    static const int count[]={9,6,6,6,7,4,6,GFX_ROWS};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
@@ -622,22 +622,24 @@ static void test_menu_icons(void) {
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
             if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
             else if(p==PAGE_INPUT && i==6)assert(mark==MARK_MAPPING);
-            else if(p && !(p==PAGE_SPEED && i==4) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
+            else if(p==PAGE_QUICK && i>=4)assert(mark==(i==4?MARK_AUTO:MARK_ADVICE));
+            else if(p==PAGE_VIDEO && i==5)assert(mark==MARK_SLIDERS);
+            else if(p && !(p==PAGE_GRAPHICS && i==GFX_BACK))
                 assert(mark==peel_setting_marks[ids[p][i]]);
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
     }
     assert(card_mark(PAGE_PAUSE,M_FIT)==MARK_FIT && card_mark(PAGE_PAUSE,M_FF)==MARK_FAST);
     assert(card_mark(PAGE_PAUSE,M_SAVE)==MARK_SAVE && card_mark(PAGE_PAUSE,M_LOAD)==MARK_LOAD);
-    assert(card_mark(PAGE_SPEED,4)==MARK_AUTO);
-    assert(card_section_hit(PAGE_VIDEO,310,85)==PAGE_SPEED);
+    assert(card_mark(PAGE_QUICK,4)==MARK_AUTO);
+    assert(card_section_hit(PAGE_VIDEO,310,85)==-1);
     assert(card_section_hit(PAGE_SPEED,520,85)==PAGE_ADVANCED);
-    assert(card_section_hit(PAGE_ADVANCED,120,85)==PAGE_VIDEO);
+    assert(card_section_hit(PAGE_ADVANCED,120,85)==PAGE_SPEED);
     assert(card_section_hit(PAGE_QUICK,120,85)==-1);
     assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
-    assert(card_key(PAGE_SPEED,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
+    assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
-    puts("PASS pause icons, five tabs, three renderer sections, settings parity and bounds");
+    puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
     return map_sticks(s,raw,x,y,tilted,0,0);

@@ -33,16 +33,34 @@ static inline int display_renderer_section(int group) {
     for(int i=0;i<3;i++) if(display_pages[i+1].group==group)return i;
     return -1;
 }
-static inline int display_renderer_group(int section) {
-    return display_pages[1+(section+3)%3].group;
+// Actions have no persistent option number. The two advanced screens are
+// consecutive pages of one list, with up/down crossing the page boundary.
+enum { DISPLAY_NONE, DISPLAY_SCALE, DISPLAY_ADVICE, DISPLAY_MORE };
+static inline int display_action_count(int group) {
+    return group==DISPLAY_COMMON?2:group==GLES_IMAGE?1:0;
 }
-static inline const char *display_section_name(int section,int lang) {
+static inline int display_action(int group,int line) {
+    const struct DisplayPage *page=display_page(group);
+    if(!page || line<page->count || line>=page->count+display_action_count(group))return DISPLAY_NONE;
+    return group==GLES_IMAGE?DISPLAY_MORE:line==page->count?DISPLAY_SCALE:DISPLAY_ADVICE;
+}
+static inline const char *display_action_name(int action,int lang) {
     static const char *const names[][4]={
-        {"Quality","화질","画质","畫質"},
-        {"Performance","성능","性能","效能"},
-        {"Advanced","고급","高级","進階"}
+        {"","","",""},
+        {"Auto scale","자동 배율","动态分辨率","動態解析度"},
+        {"Performance advice","실측 기반 추천","性能建议","效能建議"},
+        {"Advanced","고급 설정","高级设置","進階設定"}
     };
-    return names[section][lang];
+    return names[action][lang];
+}
+static inline const char *display_action_help(int action,int lang) {
+    static const char *const hints[][4]={
+        {"","","",""},
+        {"At 1×, lower the bottom screen first when needed.","1배에서 부하가 높아지면 하단 해상도부터 낮춥니다.","1× 时负载较高会先降低下屏分辨率。","1× 時負載較高會先降低下螢幕解析度。"},
+        {"Review this game's last session and suggested changes.","이 게임의 지난 측정 결과와 추천 설정을 확인합니다.","查看本游戏上次的测量结果和设置建议。","查看本遊戲上次的測量結果與設定建議。"},
+        {"Adjust frame pacing, shader cache and GPU options.","프레임 처리, 셰이더 캐시와 GPU 옵션을 조정합니다.","调整帧节奏、着色器缓存和 GPU 选项。","調整幀節奏、著色器快取與 GPU 選項。"}
+    };
+    return hints[action][lang];
 }
 static inline int display_tab_hit(double x,double y) {
     return x>=20 && x<620 && y>=12 && y<56 ? (int)((x-20)/DISPLAY_TAB_WIDTH) : -1;

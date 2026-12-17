@@ -144,15 +144,14 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 
 | Page | What to adjust |
 | --- | --- |
-| General | Internal resolution, top-screen fit, FPS counter and Game Mods |
-| OpenGL ES → Quality | SGSR upscaling and sharpness, texture sampling, accurate multiplication and bottom resolution |
-| OpenGL ES → Performance | Auto frame skip, 30 FPS pacing, shader compilation, shader cache limit and in-game Auto scale |
-| OpenGL ES → Advanced | Vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
+| General | Internal resolution, top-screen fit, FPS counter, Game Mods, Auto scale and Performance advice |
+| OpenGL ES | Upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution and Advanced |
+| OpenGL ES → Advanced | Auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
 | Manage | Installation, save data, device tools and diagnostics |
 
-**0.2.8 layout** · General groups settings that work across renderers. Check each row for its scope. Inside OpenGL ES, tap a section or scroll past the first or last row to switch sections. You can also press **SELECT** in the library or **L2/R2** in a game.
+**0.2.8 layout** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
 
 **Right stick (0.2.5)**
 
@@ -218,7 +217,7 @@ The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel us
 
 Press **X → OpenGL ES → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
 
-Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution and the first four Advanced options apply to all games. **Game Mods** selects one profile per title.
+Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution and the first four options on page 2 of Advanced apply to all games. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.

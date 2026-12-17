@@ -32,7 +32,7 @@ static inline void card_pause(struct play_clock* c,double now) {
     if (c->running && now>c->start) c->elapsed+=now-c->start;
     c->running=0;
 }
-enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=4, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22 };
+enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22 };
 enum { PAGE_PAUSE, PAGE_QUICK, PAGE_VIDEO, PAGE_SYSTEM, PAGE_INPUT, PAGE_SPEED, PAGE_ADVANCED, PAGE_GRAPHICS, PAGE_COUNT };
 // The two contiguous groups keep their legacy key offsets.
 static inline int card_first(int page) {
@@ -55,16 +55,18 @@ static inline int card_group(int page) {
     }
 }
 static inline int card_section(int page) {return display_renderer_section(card_group(page));}
-static inline int card_section_page(int section) {
-    const int pages[]={PAGE_VIDEO,PAGE_SPEED,PAGE_ADVANCED};
-    return pages[(section+3)%3];
+static inline int card_next_advanced(int page) {
+    return page==PAGE_SPEED?PAGE_ADVANCED:PAGE_SPEED;
+}
+static inline int card_action(int page,int row) {
+    return display_action(card_group(page),row);
 }
 static inline int card_tab_id(int page) {
     return card_section(page)>=0 || page==PAGE_GRAPHICS?PAGE_VIDEO:page;
 }
 static inline int card_count(int page) {
     const struct DisplayPage *d=display_page(card_group(page));
-    if(d)return d->count+(page==PAGE_SPEED);
+    if(d)return d->count+display_action_count(d->group);
     if(page==PAGE_INPUT)return CONTROL_TILT-card_first(page)+2; // mapping
     if(page==PAGE_SYSTEM)return card_first(PAGE_INPUT)-card_first(page)+1; // menu volume
     return 0;
@@ -81,7 +83,7 @@ static inline int card_key(int page,int row) {
     if(row<0 || row>=card_count(page) || card_mapping_row(page,row))return -1;
     const struct DisplayPage *d=display_page(card_group(page));
     if(d) {
-        if(row>=d->count)return QUICK_SCALE;
+        if(row>=d->count)return card_action(page,row)==DISPLAY_SCALE?QUICK_SCALE:-1;
         int id=d->ids[row];
         return id>=DISPLAY_GL_FIRST?-1:id<QUICK_SCALE?id:id+1;
     }
@@ -107,6 +109,8 @@ int card_sounds_enabled(void);
 void card_cue(struct _snd_pcm* handle,int cue);
 int card_open(const char* profile);
 void card_close(void);
+struct card_report {const char *summary,*setting,*before,*after;};
+struct card_report card_advice(int lang);
 int card_scale_ready(void);
 int card_half_override(const char* profile);
 int card_graphics_change(int row,int step);

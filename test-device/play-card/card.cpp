@@ -215,6 +215,45 @@ extern "C" int lab_begin(const char* path,const char* ctx) {
         return comparable;
     } catch (...) { return 0; }
 }
+// Read the completed baseline only. Trials, writes and undo stay in the
+// library, where the original profile can be checked before relaunch.
+extern "C" card_report card_advice(int lang) {
+    using namespace peel;
+    using namespace peel::lab;
+    auto l=static_cast<Language>(lang);
+    card_report result{};
+    result.summary=Text{"Play normally at fixed resolution for 60 s, then quit.",
+        "고정 배율로 60초 이상 일반 속도로 플레이한 뒤 종료하세요.",
+        "请用固定倍率正常游玩 60 秒后退出。","請用固定倍率正常遊玩 60 秒後退出。"}.get(l);
+    try {
+        if(!menu || guidedTrial || launchContext.empty() || file(menu->path)!=reportPath)return result;
+        auto p=*menu;
+        if(auto half=getenv("AZAHAR_GL_HALF_SCALE_TARGETS"))
+            p.shared.picks[graphics::Shared::halfScale]=!strcmp(half,"1");
+        if(scaleMode(p)) {
+            result.summary=Text{"Switch to fixed resolution to collect advice.",
+                "추천을 받으려면 고정 배율로 측정하세요.",
+                "请切换到固定倍率以获取建议。","請切換到固定倍率以取得建議。"}.get(l);
+            return result;
+        }
+        auto data=peel::read(reportPath);
+        if(pending(data)>=0 || guideCode(p)!=measuredCode) {
+            result.summary=Text{"Review the test or changed settings in the library.",
+                "게임 목록에서 측정 결과와 변경한 설정을 확인하세요.",
+                "请在游戏库查看测试或设置更改。","請在遊戲庫查看測試或設定變更。"}.get(l);
+            return result;
+        }
+        auto plan=advise(data,launchContext,p);
+        result.summary=adviceHeadline(data,p,plan,l);
+        if(plan.available() && (plan.result==UNTRIED || plan.result==IMPROVED)) {
+            auto& opt=options[plan.row];
+            result.setting=opt.name.get(l);
+            result.before=opt.choices[plan.from].title.get(l);
+            result.after=opt.choices[plan.to].title.get(l);
+        }
+    } catch(...) {}
+    return result;
+}
 // Reject tests when the launcher failed to supply a requested override.
 extern "C" int lab_matches(int position,const char* loaded) {
     using namespace peel::lab;

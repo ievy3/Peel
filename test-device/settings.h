@@ -403,7 +403,7 @@ struct Preferences {
     int systemExtras() const { return local?1:int(AppRows); }
     int pitch() const {
         const int group=section();
-        return SettingsLayout::pitch(visibleCount(group)+(group==3?2:group==2?systemExtras():0));
+        return SettingsLayout::pitch(visibleCount(group)+display_action_count(group)+(group==3?2:group==2?systemExtras():0));
     }
     int rowGap() const { return section()==2 && !local?5:SettingsLayout::rowGap; }
     bool light() const { return index(themeRow,false)==1; }

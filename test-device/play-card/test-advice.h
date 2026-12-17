@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "card.h"
 static void test_advice() {
     using namespace peel::lab;
     vector<Item> items={{"Advice.3dsx","Performance test","SD 1  /  Advice.3dsx"}};
@@ -103,6 +104,20 @@ static void test_advice() {
     assert(diagnose(c.data,ctx,p,a)==F::Slow);
     puts("PASS local diagnosis, audio gaps, missing readings, off switch, keys and touch");
     assert(a.why==RENDER && a.change()=="peel_resolution=1.25" && a.result==UNTRIED);
+    assert(card_open(profile.c_str()));
+    for(auto lang:{peel::EN,peel::KO,peel::CN,peel::TW}) {
+        auto r=card_advice(lang);
+        auto& opt=peel::options[a.row];
+        assert(string(r.summary)==adviceHeadline(c.data,p,a,lang));
+        assert(r.setting && string(r.setting)==opt.name.get(lang));
+        assert(string(r.before)==opt.choices[a.from].title.get(lang));
+        assert(string(r.after)==opt.choices[a.to].title.get(lang));
+    }
+    assert(peel::read(profile)==base && peel::read(file(profile))==c.data);
+    card_close();
+    assert(card_open("data/peel/games/other.conf") && !card_advice(0).setting);
+    card_close();
+    puts("PASS pause advice matches the library, preserves the profile and isolates titles");
     capture("gpu");
     auto normal=c.data;
     countExit(p,false);
