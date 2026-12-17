@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include "stick-wizard.h"
 #include "cheat-entry.h"
+#include "recommend.h"
 namespace banana { uint32_t readRegionMask(const std::string& path); }
 
 inline bool packageFile(const Item& item) {
@@ -13,11 +14,16 @@ inline bool packageFile(const Item& item) {
 struct LibraryTools {
     StickWizard cal;
     CheatEntry entry;
-    bool open=false, package=false, armed=false, restart=false, refresh=false;
+    bool open=false, package=false, armed=false, restart=false, refresh=false, shareView=false;
     int side=0;
-    string qr, finding;
-    bool showingReport() const {return !qr.empty() || !finding.empty();}
-    void closeReport() {qr.clear();finding.clear();}
+    string qr, finding, card, cardLanguage;
+    // Page 6: combos from the settings site, then "share my settings" as the last row.
+    vector<peel::recommend::Combo> combos;
+    bool fetched=false, undoArmed=false, undoable=false;
+    bool community() const {return page==6;}
+    int shareRow() const {return int(combos.size());}
+    bool showingReport() const {return !qr.empty() || !finding.empty() || shareView;}
+    void closeReport() {qr.clear();finding.clear();shareView=false;}
     int page=0, row=0, slot=0, percent=-1, revision=0, fd=-1;
     pid_t child=-1;
     fs::path file;
@@ -128,7 +134,7 @@ struct LibraryTools {
         }
     }
     bool busy() const {return fd>=0;}
-    int count() const {return cheatList()?cheatRows():(page==1 || page==5 || page==2)?4:package?1:canCheat()?3:2;}
+    int count() const {return cheatList()?cheatRows():community()?shareRow()+1:(page==1 || page==5 || page==2)?4:package?1:canCheat()?4:2;}
     bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
     bool stateSave() const {return !package && key.size()==16;}
     static string regions(uint32_t mask) {
@@ -164,6 +170,7 @@ struct LibraryTools {
                 args[7]=entry.label()+":"+entry.code;
             }
         }
+        if(op=="share") {args[5]=cardLanguage;args[7]=card;}
         vector<char*> argv;
         for(auto& s:args) argv.push_back(s.data());
         argv.push_back(nullptr);
@@ -230,6 +237,21 @@ struct LibraryTools {
                    bits.find_first_not_of("01")==string::npos) qr=std::move(bits);
                 in>>finding;
             }
+            return;
+        }
+        if(cmd=="shared" && job=="share" && in>>exported) {
+            notice="shared";
+            string bits;
+            closeReport();
+            shareView=true;
+            if(in>>side>>bits && side>=21 && side<=161 && bits.size()==size_t(side*side) &&
+               bits.find_first_not_of("01")==string::npos) qr=std::move(bits);
+            return;
+        }
+        if(cmd=="recommend" && job=="recommend" && community()) {
+            fetched=true;
+            if(!peel::recommend::parse(in,combos)) {combos.clear();notice="error";reason="invalid";}
+            row=0;
             return;
         }
         if(cmd=="dsp" && job=="opendsp") {
@@ -300,6 +322,41 @@ struct LibraryTools {
         if(peel::read(p.path)!=p.game || !peel::save(p.path,next)) return false;
         p.game=std::move(next); return true;
     }
+    void openCommunity(const peel::Preferences& prefs) {
+        page=6;row=0;armed=undoArmed=fetched=false;combos.clear();notice.clear();reason.clear();
+        undoable=peel::recommend::undoable(prefs);
+        run("recommend");
+    }
+    void startShare(peel::Preferences& prefs) {
+        try {card=peel::share::card(prefs,file);} catch(...) {notice="error";return;}
+        // The form opens in the library's language.
+        cardLanguage=prefs.interfaceLanguage();
+        run("share");
+    }
+    void communityPress(Key k,peel::Preferences& prefs) {
+        if(k==Key::B || k==Key::MENU) {
+            if(armed) {armed=undoArmed=false;return;}
+            page=0;row=3;notice.clear();reason.clear();return;
+        }
+        if(k==Key::UP || k==Key::DOWN) {
+            armed=undoArmed=false;notice.clear();row=(row+count()+(k==Key::UP?-1:1))%count();return;
+        }
+        if(k==Key::X && undoable) {
+            if(armed && undoArmed) {
+                armed=undoArmed=false;
+                notice=peel::recommend::undo(prefs)?"undone":"error";
+                undoable=peel::recommend::undoable(prefs);
+            } else {armed=undoArmed=true;notice.clear();}
+            return;
+        }
+        if(k!=Key::A) return;
+        if(row==shareRow()) {armed=undoArmed=false;startShare(prefs);return;}
+        if(undoArmed) {armed=undoArmed=false;return;}
+        if(!armed) {armed=true;notice.clear();return;}
+        armed=false;
+        notice=peel::recommend::apply(prefs,combos[row])?"applied":"error";
+        undoable=peel::recommend::undoable(prefs);
+    }
     void press(Key k,peel::Preferences& prefs) {
         if(busy()) return;
         if(showingReport()) {
@@ -334,12 +391,14 @@ struct LibraryTools {
             return;
         }
         if(page==4){contentPress(k);return;}
+        if(community()) {communityPress(k,prefs);return;}
         if(cheatList()) {cheatPress(k);return;}
         if(page==0 && row==2 && canCheat() && k==Key::A) {
             page=3;offset=row=cheatTotal=cheatEnabled=0;armed=false;
             cheatHash.clear();cheatPath.clear();entries={};
             run("cheats");return;
         }
+        if(page==0 && row==3 && canCheat() && k==Key::A) {openCommunity(prefs);return;}
         if(k==Key::B || k==Key::MENU) {
             if(armed) armed=false; else open=false;
             return;
@@ -412,7 +471,7 @@ struct LibraryTools {
                 return;
             }
             if(x<203) press(Key::B,p);
-            if((page==1 || page==5 || (page==0 && !package)) && x>=209 && x<369)press(Key::X,p);
+            if((page==1 || page==5 || (page==0 && !package) || (community() && undoable)) && x>=209 && x<369)press(Key::X,p);
             if(x>=375) press(Key::A,p);
         } else if(y>=88 && y<88+count()*62 && (y-88)%62<54) {
             int target=(y-88)/62;

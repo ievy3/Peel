@@ -482,6 +482,103 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("exported",self.text.getvalue())
         self.assertGreater(len(self.text.getvalue()),441)
 
+    def test_share_settings(self):
+        from urllib.parse import urlsplit, parse_qs
+        lines = "\n".join(["s.peel_resolution=1.5", "s.peel_language=Traditional Chinese", "s.mods=on",
+                           "r.play_seconds=600", "r.speed_pct=99.8", "r.fps_avg=29.9"])
+        m.main(["share", "0004000000175E00", "ko", "0", lines, "-"])
+        out = self.text.getvalue().split()
+        self.assertEqual(out[0], "shared")
+        self.assertGreaterEqual(int(out[2]), 21)
+        self.assertLessEqual(int(out[2]), 161)
+        card = next(Path("shared").glob("*.peel.txt")).read_text()
+        self.assertIn("title_id=0004000000175E00\n", card)
+        self.assertIn("[settings]\npeel_resolution=1.5\npeel_language=Traditional Chinese\nmods=on\n", card)
+        self.assertIn("[result]\nplay_seconds=600\nspeed_pct=99.8\nfps_avg=29.9\n", card)
+        self.assertIn("peel=0.1.5-dev\n", card)
+        link = next(Path("shared").glob("*.link.txt")).read_text().strip()
+        self.assertTrue(link.startswith("https://github.com/ievy3/Peel-3DS-Settings/issues/new?"))
+        query = parse_qs(urlsplit(link).query)
+        self.assertEqual(query["template"], ["share-settings-ko.yml"])
+        self.assertEqual(query["title_id"], ["0004000000175E00"])
+        self.assertEqual(query["card"], [card])
+        self.assertEqual(out[2:], m.qr_bits(link).split())
+
+    def test_share_template(self):
+        self.assertEqual(m.share_template("ko"), "share-settings-ko.yml")
+        self.assertEqual(m.share_template("zh-cn"), "share-settings-zh-cn.yml")
+        self.assertEqual(m.share_template("zh-hant"), "share-settings-zh-cn.yml")
+        self.assertEqual(m.share_template("en"), "share-settings.yml")
+        self.assertEqual(m.share_template("-"), "share-settings.yml")
+
+    def test_share_defaults_and_rejects(self):
+        card = m.share_card("0.2.8", "0004000000175E00", "")
+        self.assertIn("# Peel defaults", card)
+        self.assertIn("# No clean run with these settings", card)
+        for title, lines in (("0004000000175e00", ""), ("0000000000000000", ""),
+                             ("0004000000175E00", "s.peel_resolution=/data/roms/x"),
+                             ("0004000000175E00", "s.mods=my profile/../x"),
+                             ("0004000000175E00", "s.language=ko"),
+                             ("0004000000175E00", "r.name=1"),
+                             ("0004000000175E00", "r.speed_pct=abc"),
+                             ("0004000000175E00", "x.peel_fps=on"),
+                             ("0004000000175E00", "s.peel_fps=on\ns.peel_fps=off"),
+                             ("0004000000175E00", "\n".join("s.peel_a%d=on" % i for i in range(65)))):
+            with self.assertRaises(ValueError):
+                m.share_card("0.2.8", title, lines)
+
+    def site_index(self):
+        good = {"settings": {"peel_upscaling": "sgsr1", "peel_render_pace": "auto"}, "cards": 3, "measured": 2,
+                "speed_pct": 99.7, "longest_pause_ms": 820.0}
+        return {"format": 1, "games": [{"id": self.title, "combos": [
+            {"settings": {"peel_resolution": "/data/x"}, "measured": 9},
+            {"settings": {"PEEL_GL_VERTEX_W": "off"}, "measured": 8},
+            {"settings": {"mods": "on"}, "measured": 7},
+            good,
+            {"settings": {}, "cards": 1, "measured": 0, "speed_pct": None},
+            {"settings": {"peel_resolution": "2"}, "cards": 1, "measured": True},
+            {"settings": {"peel_frameskip": "off"}, "cards": 1},
+        ]}, {"id": "0004000000999900", "combos": [good]}]}
+
+    def test_recommendations(self):
+        combos = m.recommendations(self.site_index(), self.title)
+        self.assertEqual(combos[0], (2, 3, 997, 820, [("peel_render_pace", "auto"), ("peel_upscaling", "sgsr1")]))
+        self.assertEqual(combos[1], (0, 1, -1, -1, []))
+        self.assertEqual(combos[2], (0, 1, -1, -1, [("peel_resolution", "2")]))
+        self.assertEqual(len(combos), 3)
+        self.assertEqual(m.recommendations(self.site_index(), "0004000000777700"), [])
+        for bad in ({}, {"format": 2, "games": []}, {"format": 1, "games": {}}):
+            with self.assertRaises(ValueError):
+                m.recommendations(bad, self.title)
+
+    def test_recommend_output(self):
+        index = self.site_index()
+        with patch.object(m, "fetch_index", return_value=index):
+            m.main(["recommend", self.title, "-", "0", "-", "-"])
+        lines = self.text.getvalue().splitlines()
+        self.assertEqual(lines[:4], ["recommend 3", "combo 2 3 997 820 2", "peel_render_pace=auto", "peel_upscaling=sgsr1"])
+        self.assertEqual(lines[4], "combo 0 1 -1 -1 0")
+        with self.assertRaises(ValueError):
+            m.recommend("0000000000000000")
+
+    def test_fetch_index_failures(self):
+        class Done:
+            def __init__(self, code, out): self.returncode, self.stdout = code, out
+        with patch.object(m.subprocess, "run", return_value=Done(22, b"")):
+            with self.assertRaisesRegex(ValueError, "network"):
+                m.fetch_index()
+        with patch.object(m.subprocess, "run", return_value=Done(0, b"<html>")):
+            with self.assertRaisesRegex(ValueError, "invalid"):
+                m.fetch_index()
+        with patch.object(m.subprocess, "run", side_effect=OSError):
+            with self.assertRaisesRegex(ValueError, "network"):
+                m.fetch_index()
+        with patch.object(m.subprocess, "run", return_value=Done(0, b'{"format":1,"games":[]}')) as run:
+            self.assertEqual(m.fetch_index()["games"], [])
+            cmd = run.call_args[0][0]
+            self.assertIn("=https", cmd)
+            self.assertEqual(cmd[-1], m.SITE_INDEX)
+
     def test_memory_report(self):
         from urllib.parse import urlsplit, parse_qs
         report=m.capture_metrics("State load result=0 1.59s RSS=124000 -> 141000 KiB  maxrss 498 MB")

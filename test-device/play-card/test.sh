@@ -22,6 +22,21 @@ cp "$td"/*.h "$td"/library.cpp td/
 cp "$td"/play-card/*.{h,cpp,c} td/play-card/
 cp "$td/vendor/NotoSansKR-600.ttf" .
 sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
+# Shared settings come from site-index.json, written by the test. No file means no internet.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("manage.py")
+s = p.read_text()
+stub = '''def fetch_index(limit=0):
+    if not Path("site-index.json").is_file():
+        raise ValueError("network")
+    return json.loads(Path("site-index.json").read_text())
+
+
+def site_fetch_index('''
+assert s.count("def fetch_index(") == 1
+p.write_text(s.replace("def fetch_index(", stub, 1))
+PY
 mkdir vendor runtime
 cp "$td/vendor/pinyin.bin" "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
 cp "$td/vendor/qrcodegen.py" vendor/

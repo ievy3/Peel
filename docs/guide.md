@@ -190,6 +190,10 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. Pause and Quick preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
+**Shared settings** · Select a game, press **X → Manage** and choose the fourth row. Peel downloads the list from the [Peel 3DS Settings site](https://ievy3.github.io/Peel-3DS-Settings/) and shows up to three combos for this game, measured ones first, with speed, longest pause and how many players verified them. Only the site's public list is downloaded; nothing about your device is sent. Press **A** twice to apply a combo to this game only. Peel first backs up this game's current settings, and **X** twice restores them. Stick, theme, screen fit, FPS counter and fast-forward stay as you set them, and settings shared by every game are never changed. Other settings follow your global settings. Without internet, the list shows an error and sharing still works.
+
+**Share my settings · QR** · The last row on the same screen. Peel saves a settings card in `/data/peel/shared/` and shows a QR code. The card lists the Title ID, Peel and BananaOS versions, settings that differ from Peel's defaults and, if available, the last clean run with these settings (60 s or more at normal speed, closed from the menu). Interface language, theme, screen fit, FPS counter, stick dead zone, fast-forward options, file names, paths and mod profile names are not included. Scan the code to open the form at [Peel-3DS-Settings](https://github.com/ievy3/Peel-3DS-Settings) in the library's language. Add the game name and notes, then review. Nothing is posted until you submit, and submitted settings are public under CC0.
+
 ## Per-game shared fonts
 
 Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.

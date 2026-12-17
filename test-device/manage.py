@@ -508,16 +508,18 @@ def issue_summary(runtime):
     return summary
 
 
+def platform(name, pattern):
+    try:
+        value = (Path("/etc/banana")/name).read_text().strip()
+    except OSError:
+        return "?"
+    return value if re.fullmatch(pattern, value) else "?"
+
+
 def issue_link(version, report):
     # Only values with a fixed format may enter the URL. Never forward raw lines.
     from urllib.parse import urlencode
     runtime = report.get("runtime", {})
-    def platform(name, pattern):
-        try:
-            value = (Path("/etc/banana")/name).read_text().strip()
-        except OSError:
-            return "?"
-        return value if re.fullmatch(pattern, value) else "?"
     board = platform("board", "rgds(?:-plus)?")
     os_version = platform("version", r"\d+(?:\.\d+){1,4}")
     exit_state = ("clean" if runtime.get("clean_exit") else "incomplete") if runtime else "unknown"
@@ -566,6 +568,136 @@ def issue_link(version, report):
         "title":"[Peel "+version+"] ", "body":body
     })
 
+
+SHARE_REPO = "https://github.com/ievy3/Peel-3DS-Settings/issues/new?"
+# The frontend sends choice values from its own option table. Accept only
+# known keys and plain values so a damaged profile cannot reach the link.
+SHARE_SETTING = re.compile(r"(?:peel|PEEL|AZAHAR)_[A-Za-z0-9_]{1,40}|mods")
+SHARE_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:-]{0,39}")
+SHARE_RESULTS = ("play_seconds", "speed_pct", "fps_avg", "longest_pause_ms",
+                 "held_ms_per_min", "shader_wait_pct")
+
+
+def share_card(version, title, lines):
+    """Build a settings card from frontend values. Never read names or paths."""
+    require(re.fullmatch(r"[0-9A-F]{16}", title) and int(title, 16))
+    settings, results = [], []
+    rows = lines.split("\n") if lines else []
+    require(len(rows) <= 64)
+    for row in rows:
+        kind, sep, rest = row.partition(".")
+        key, eq, value = rest.partition("=")
+        require(sep and eq)
+        if kind == "s":
+            require(SHARE_SETTING.fullmatch(key) and SHARE_VALUE.fullmatch(value) and value == value.strip())
+            settings.append(key+"="+value)
+        elif kind == "r":
+            require(key in SHARE_RESULTS and re.fullmatch(r"\d{1,6}(?:\.\d)?", value))
+            results.append(key+"="+value)
+        else:
+            raise ValueError("invalid")
+    require(len(set(k.split("=")[0] for k in settings)) == len(settings))
+    require(len(set(k.split("=")[0] for k in results)) == len(results))
+    board = platform("board", "rgds(?:-plus)?")
+    os_version = platform("version", r"\d+(?:\.\d+){1,4}")
+    device = {"rgds-plus": "RG DS Plus", "rgds": "RG DS"}.get(board, "?")
+    card = ["# Peel settings card v1", "format=1", "", "[game]", "title_id="+title, "",
+            "[env]", "peel="+version, "os=BananaOS "+os_version, "device="+device, "",
+            "[settings]", *(settings or ["# Peel defaults"]), "",
+            "[result]", *(results or ["# No clean run with these settings"])]
+    return "\n".join(card)+"\n"
+
+
+def share_template(language):
+    language = language.lower()
+    if language.startswith("ko"):
+        return "share-settings-ko.yml"
+    if language.startswith("zh"):
+        return "share-settings-zh-cn.yml"
+    return "share-settings.yml"
+
+
+def share_link(version, title, card, language="en"):
+    from urllib.parse import urlencode
+    return SHARE_REPO + urlencode({
+        "template": share_template(language), "title": "[Settings] "+title,
+        "title_id": title, "versions": "Peel "+version+", BananaOS "+platform("version", r"\d+(?:\.\d+){1,4}"),
+        "card": card,
+    })
+
+
+def share_settings(title, lines, language="en"):
+    version = Path("VERSION").read_text().strip()
+    require(re.fullmatch(r"[\w.+-]{1,32}", version))
+    card = share_card(version, title, lines)
+    out = checked(ROOT/"shared")
+    out.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", prefix=time.strftime("%Y%m%d-%H%M%S-")+title+"-",
+                                     suffix=".peel.txt", dir=out, delete=False) as f:
+        f.write(card)
+    bits = ""
+    try:
+        url = share_link(version, title, card, language)
+        Path(f.name[:-len(".peel.txt")]+".link.txt").write_text(url+"\n")
+        bits = qr_bits(url)
+    except (OSError, ImportError, ValueError):
+        pass  # The local card still succeeded.
+    emit("shared", Path(f.name).name, bits or "0 -")
+
+
+SITE_INDEX = "https://ievy3.github.io/Peel-3DS-Settings/data/index.json"
+# Shared by every game in peel-gles.cfg, so a per-game recommendation never sets them.
+SHARE_GLOBAL = ("PEEL_GL_REACHABLE_VS", "PEEL_GL_VERTEX_W", "PEEL_BOTTOM_SCALE",
+                "PEEL_GL_BOTTOM_REUSE", "PEEL_GL_METRICS")
+
+
+def fetch_index(limit=4*1024*1024):
+    """Download the site's index with curl's CA checks. Nothing about the device is sent."""
+    cmd = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3",
+           "--connect-timeout", "6", "--max-time", "20", "--max-filesize", str(limit),
+           "-A", "Peel-3DS", SITE_INDEX]
+    try:
+        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError("network")
+    require(done.returncode == 0 and len(done.stdout) <= limit, "network")
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        raise ValueError("invalid")
+
+
+def recommendations(index, title, most=3):
+    """Measured combos first, as the site sorts them. Bad entries are dropped, not fixed."""
+    require(isinstance(index, dict) and index.get("format") == 1 and isinstance(index.get("games"), list))
+    game = next((g for g in index["games"] if isinstance(g, dict) and g.get("id") == title), None)
+    out = []
+    for combo in (game or {}).get("combos", [])[:32]:
+        if not isinstance(combo, dict) or not isinstance(combo.get("settings"), dict):
+            continue
+        pairs = sorted(combo["settings"].items())
+        if len(pairs) > 24 or not all(isinstance(k, str) and isinstance(v, str) and SHARE_SETTING.fullmatch(k)
+                                      and k != "mods" and k not in SHARE_GLOBAL and SHARE_VALUE.fullmatch(v)
+                                      and v == v.strip() for k, v in pairs):
+            continue
+        def number(key, scale):
+            v = combo.get(key)
+            return int(round(v*scale)) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e6 else -1
+        count = lambda key: combo[key] if type(combo.get(key)) is int and 0 <= combo[key] < 1e6 else 0
+        out.append((count("measured"), count("cards"), number("speed_pct", 10), number("longest_pause_ms", 1), pairs))
+        if len(out) == most:
+            break
+    return out
+
+
+def recommend(title):
+    require(re.fullmatch(r"[0-9A-F]{16}", title) and int(title, 16))
+    combos = recommendations(fetch_index(), title)
+    emit("recommend", len(combos))
+    for measured, cards, speed, pause, pairs in combos:
+        emit("combo", measured, cards, speed, pause, len(pairs))
+        for key, value in pairs:
+            emit(key+"="+value)
 
 def qr_bits(link):
     # The picker runs Python in isolated mode. Load only the packaged MIT module.
@@ -1028,6 +1160,10 @@ def main(args):
         install_dsp()
     elif op == "export":
         diagnostics()
+    elif op == "share":
+        share_settings(title, path, key)
+    elif op == "recommend":
+        recommend(title)
     elif op in ("inspect", "install"):
         describe(Path(path), op=="install", expected)
     elif op == "titles":
@@ -1042,6 +1178,6 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (ValueError, OSError, struct.error, shutil.Error) as e:
         reason = str(e)
-        emit("error", reason if reason in CIA_ERRORS.values() or reason in ("invalid","empty","install","missing","changed","hash","duplicate")
+        emit("error", reason if reason in CIA_ERRORS.values() or reason in ("invalid","empty","install","missing","changed","hash","duplicate","network")
              else "space" if getattr(e,"errno",0)==28 else "storage")
         sys.exit(1)

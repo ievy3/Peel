@@ -1044,6 +1044,47 @@ for i in range(5):
         auto prior=x.tools;
         x.tools.show(&game,x.slots);wait();
         assert(x.tools.id=="0004000000123400" && x.tools.canCheat());
+        // The fourth row opens shared settings: combos from the site, then sharing.
+        // test.sh points manage.py at site-index.json instead of the network.
+        std::ofstream("site-index.json") << R"({"format":1,"games":[{"id":"0004000000123400","combos":[
+            {"settings":{"peel_upscaling":"sgsr1","peel_render_pace":"auto","peel_resolution":"1.25",
+                         "AZAHAR_GL_HALF_SCALE_TARGETS":"on"},"cards":3,"measured":2,"speed_pct":99.7,"longest_pause_ms":820},
+            {"settings":{"peel_resolution":"9"},"cards":1,"measured":0},
+            {"settings":{},"cards":1,"measured":0}]}]})";
+        x.key(Key::UP);assert(x.tools.row==3);
+        x.key(Key::A);wait();
+        assert(x.tools.community() && x.tools.fetched && x.tools.combos.size()==2 && x.tools.shareRow()==2);
+        assert(x.tools.combos[0].speed==997 && x.tools.combos[0].values.size()==4 && x.tools.combos[1].values.empty());
+        capture(x,"community");
+        auto before=x.prefs.game;
+        x.prefs.game["peel_fps"]="detail";x.prefs.game["peel_resolution"]="2";
+        assert(peel::save(x.prefs.path,x.prefs.game));
+        auto mine=x.prefs.game;
+        x.key(Key::A);assert(x.tools.armed);capture(x,"community-confirm");
+        x.key(Key::A);
+        assert(x.tools.notice=="applied" && x.tools.undoable);
+        assert(x.prefs.game.at("peel_upscaling")=="sgsr1" && x.prefs.game.at("peel_resolution")=="1.25");
+        assert(x.prefs.game.at("peel_fps")=="detail" && peel::read(x.prefs.path)==x.prefs.game);
+        capture(x,"community-applied");
+        x.key(Key::X);assert(x.tools.undoArmed);x.key(Key::X);
+        assert(x.tools.notice=="undone" && !x.tools.undoable && x.prefs.game==mine && peel::read(x.prefs.path)==mine);
+        x.prefs.game=before;assert(peel::save(x.prefs.path,before));
+        puts("PASS shared settings apply and undo");
+        x.key(Key::UP);assert(x.tools.row==2);
+        x.key(Key::A);wait();
+        assert(x.tools.shareView && x.tools.job=="share" && x.tools.exported.find("0004000000123400")!=string::npos);
+        assert(x.tools.qr.size()==size_t(x.tools.side*x.tools.side));
+        capture(x,"share");
+        x.key(Key::B);assert(!x.tools.showingReport() && x.tools.open && x.tools.community());
+        puts("PASS settings card and GitHub QR");
+        x.key(Key::B);assert(x.tools.page==0 && x.tools.row==3);
+        fs::remove("site-index.json");
+        x.key(Key::A);wait();
+        assert(x.tools.community() && x.tools.notice=="error" && x.tools.reason=="network" && x.tools.combos.empty());
+        capture(x,"community-offline");
+        x.key(Key::B);
+        puts("PASS shared settings without internet");
+        x.tools.show(&game,x.slots);wait();
         x.key(Key::DOWN);
         x.key(Key::DOWN); x.key(Key::A);wait();
         assert(x.tools.cheatList() && !x.tools.cheatTotal && !x.tools.cheatPath.empty());
