@@ -10,6 +10,14 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Test controls**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
+### New options in 0.2.4
+
+- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under Graphics & Mods, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
+- **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
+- **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
+- **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them.
+- **Original RG DS** users can open Button mapping, choose D-pad, select Swap with right stick and press START to apply. RG DS Plus has no right stick.
+
 ## In-app updates
 
 **v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos-070) first. Use these steps for later releases.
@@ -106,7 +114,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r29 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r31 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 

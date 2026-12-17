@@ -1,4 +1,4 @@
-# Peel 3DS 0.2.4 development build · r31
+# Peel 3DS 0.2.4 pre-release · r31
 
 Both [pinned cores](SHA256SUMS) include per-game shared fonts, 3GX support, the disabled shadow texture fix and GPU geometry shaders. Use the r29 Mesa driver listed in the same file. The r30 API, shader cache pin, save data and save state formats are unchanged. The built-in key blob remains disabled.
 
@@ -16,4 +16,4 @@ Use the [build instructions](../README.md#build-from-pinned-inputs). The [core s
 
 The final core handoff measured 51.3 FPS with GPU geometry shaders off and 59.6 FPS with them on in the reported slowdown scene. The dynamic build also reached 59.6 FPS with the option on. These measurements used the 0.2.3 frontend on RG DS Plus. Other scenes may see little change.
 
-Host verification covered the 0.2.4-dev menus, settings inheritance, launcher and one-time retry. Both ARM64 cores passed the [shadow regression probe](../r30/README.md#shadow-regression-check) in QEMU. The updater test upgraded from 0.2.3, rolled back and upgraded again with the test saves and preferences intact. The combined frontend and cores still need a hardware check.
+Host verification covered the 0.2.4 menus, settings inheritance, launcher and one-time retry. Both ARM64 cores passed the [shadow regression probe](../r30/README.md#shadow-regression-check) in QEMU. The updater test upgraded from 0.2.3, rolled back and upgraded again with the test saves and preferences intact. The bundled input demo ran for 480 frames in each of two sessions on an RG DS Plus running BananaOS 0.7.0. Both used the 16:10 top-screen mode and exited cleanly.

@@ -1,4 +1,4 @@
-# Peel 3DS · v0.2.4-dev · BananaOS
+# Peel 3DS · v0.2.4 · BananaOS
 
 Both [r31 cores](r31/README.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
@@ -34,7 +34,7 @@ When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Starting with v0.1.9, the incoming app removes the older backup after presenting its first frame. Restoring swaps the two versions. Installing the ZIP manually does not create this backup.
 
-The v0.2.4-dev package includes both r31 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The v0.2.4 package includes both r31 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
@@ -83,7 +83,7 @@ In the game list press **X** for the defaults. Press **Y** there to edit only th
 - The defaults turn accurate multiplication and mods off, set the Mesa shader cache limit to 2 GB, keep automatic frame skipping on and render pacing on Auto. Skipping can improve emulation speed at the cost of fewer distinct images. Frame generation stays off. Existing overrides take priority.
 - Most game settings take effect on launch. The overlay, screen fit and fast-forward limit also work immediately from the pause menu. Press F to pause, F + L3 to cycle screen fit, F + Y to toggle the overlay or F + R2 to toggle fast-forward.
 
-Open **Graphics & mods** with **X → L → L** in the library or **F → X** during play. The six graphics rows share `peel-gles.cfg` in the active save directory. Half-scale targets default to Off in 0.1.7. Older five-field settings keep their values and start with this option off. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. In the library, X resets a row. During play, press Select to see the same help on the top screen. On Half-scale targets press Y to switch to a game override, then X to reset it. During play the row is per game and Y restores inheritance. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
+Open **Graphics & mods** with **X → L → L** in the library or **F → X** during play. The first six graphics rows share `peel-gles.cfg` in the active save directory. Half-scale targets default to Off in 0.1.7. Older five-field settings keep their values and start with this option off. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. In the library, X resets a row. During play, press Select to see the same help on the top screen. On Half-scale targets or GPU geometry shaders press Y to switch to a game override, then X to reset it. During play the row is per game and Y restores inheritance. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
 
 On RG DS Plus with BananaOS 0.7.0, the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
 
@@ -93,7 +93,7 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-For a local build, start with the [v0.2.3 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.3/Peel-3DS-v0.2.3-source.tar.gz). Extract it in a fresh workspace. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+For a local build, start with the [v0.2.4 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.4/Peel-3DS-v0.2.4-source.tar.gz). Extract it in a fresh workspace. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
 On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use a matching v0.2.3 ZIP for the pinned r29 driver. See [r31](r31/README.md) for the prebuilt workflow and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
 

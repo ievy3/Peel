@@ -1,6 +1,6 @@
-# Peel 3DS v0.2.4-dev · Play Card
+# Peel 3DS v0.2.4 · Play Card
 
-Fixed mode uses the state-enabled r30 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
+Fixed mode uses the state-enabled r31 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -28,7 +28,7 @@ After F + R1 (save) or F + L1 (load), Peel discards queued pad events and reads 
 
 ## Game keyboard in 0.1.9
 
-After retro_init the frontend registers a SWKBD handler with the two bundled r30 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
+After retro_init the frontend registers a SWKBD handler with the two bundled r31 cores. Execute queues a request and the main loop presents an interactive keyboard on the lower plane between core frames. Confirm passes through the core's validation and Finalize. A game can request a retry. The keyboard uses touch or D-pad and A, with B to undo a keystroke, X for Shift, Y for the language list, START to submit and SELECT to cancel when offered.
 
 On English and accented layouts, Shift or X capitalizes the next letter. Two presses within 350 ms lock uppercase until the next press. A temporary switch to symbols preserves the lock. Changing languages or opening a new input prompt clears it.
 
@@ -142,17 +142,17 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.2.3 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.2.4 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.2.3 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.3/Peel-3DS-v0.2.3-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r30 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.2.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.4/Peel-3DS-v0.2.4-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r31 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
 ```sh
-bash test-device/play-card/test.sh /path/to/extracted-0.2.3 /path/to/ui/assets /path/to/rendered-panels
+bash test-device/play-card/test.sh /path/to/extracted-0.2.4 /path/to/ui/assets /path/to/rendered-panels
 bash test-device/play-card/test-launch.sh
-bash test-device/play-card/test-loader.sh /path/to/extracted-0.2.3
+bash test-device/play-card/test-loader.sh /path/to/extracted-0.2.4
 ```
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
@@ -160,7 +160,7 @@ The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSa
 ## ARM64 session check
 
 With QEMU user mode and the AArch64 cross toolchain installed, run
-`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.2.3-source /path/to/extracted-app/runtime`.
+`bash test-device/play-card/test-session-arm.sh /path/to/extracted-0.2.4-source /path/to/extracted-app/runtime`.
 This tests the r26 render metrics ABI on both builds, their native Gateway readers and fast-forward queries
 against the actual frontend callback. Each timing loop runs for 22 seconds without a game.
 The test loads inert example data in a temporary directory. It never executes those codes.
