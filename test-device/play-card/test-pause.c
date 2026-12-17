@@ -75,6 +75,7 @@ static void test_hud(void) {
 }
 #include "test-top-panel.h"
 #include "test-display.h"
+#include "test-room.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -725,6 +726,7 @@ int main(int argc,char** argv) {
     test_panel();
     test_hud();
     test_display();
+    test_rooms();
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();
@@ -951,6 +953,7 @@ int main(int argc,char** argv) {
             for(int page=1;page<=tool_pages();page++) {
                 struct tool_view tools={.page=page};
                 tools_draw(&tools,l);
+                assert(image[w*h+pm_u(5)*w+pm_u(5)]==PM_HERO && image[2*w*h-1]==PM_HERO);
                 assert(!memcmp(image,bg,w*h*4));
                 char capture[80];
                 snprintf(capture,sizeof capture,"tools-%d-%d-%d.rgb",page,w,l);

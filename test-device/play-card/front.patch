@@ -943,7 +943,7 @@ diff -ruN original/peel.c edit/peel.c
      uint16_t prev = pad_raw(); int ptouch = t_down;
      int k = FW / 400 > 0 ? FW / 400 : 1;
      int tx, ty, tw, th, bx, by, bw, bh; screen_rect(0, &tx, &ty, &tw, &th); screen_rect(1, &bx, &by, &bw, &bh);
-@@ -1118,82 +1493,209 @@
+@@ -1118,82 +1493,215 @@
          if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
          pv.lang = lang; pv.n = M_N; pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
          const char *g = strrchr(game_path, '/'); g = g ? g + 1 : game_path;
@@ -1031,6 +1031,12 @@ diff -ruN original/peel.c edit/peel.c
      menu_req = 0; pad_hit = 0; t_tap = 0;
      say("메뉴 열림");
      while (!done && !quit_req) {
++        if(tools.page==2 && !lobby.field && now()>=tools.next) {
++            room_refresh();
++            if(tools.row>=tool_count(2)) tools.row=0;
++            tools.next=now()+(scanning?.2:.85);
++            redraw=1;
++        }
 +        const int count=options?GFX_ROWS:quick?card_count(quick):M_N;
 +        const int rh=bh/count, ry0=by+(bh-count*rh)/2;
 +        if (hires && shown_once && pv.details && now()>=info_sensors.next) {
@@ -1171,7 +1177,7 @@ diff -ruN original/peel.c edit/peel.c
                      free(back); free(backdrop); back = backdrop = NULL;
                      if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                      redraw = 1; continue;
-@@ -1221,19 +1723,27 @@
+@@ -1221,19 +1729,27 @@
              m_ctext(tx + tw / 2, ty + th - 44 * k, k, 0xC0C0C0, option_error ? "Save failed" : options ? (korean ? "다음 실행 시 적용" : "Applies on relaunch") : (korean ? "X 그래픽 및 모드" : "X Graphics & mods"));
              m_ctext(tx + tw / 2, ty + th - 22 * k, k, 0x909090, korean ? "위아래 선택  좌우 조절  A 확인  B 닫기" : "Up/Down Select  Left/Right Adjust  A OK  B Back");
              if (options) gl_options_view(&pv,lang,0);
@@ -1202,7 +1208,7 @@ diff -ruN original/peel.c edit/peel.c
              }
              if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
              const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
-@@ -1248,64 +1758,208 @@
+@@ -1248,64 +1764,209 @@
          struct pollfd pf_[6]; int np = 0;
          for (int i = 0; i < n_pad; i++) pf_[np++] = (struct pollfd){pad_fd[i], POLLIN, 0};
          if (touch_fd >= 0) pf_[np++] = (struct pollfd){touch_fd, POLLIN, 0};
@@ -1420,6 +1426,7 @@ diff -ruN original/peel.c edit/peel.c
 +        if (adj && sel == M_FPS) { overlay_toggle(); redraw = 1; }
          if (adj && sel == M_FF) { ff_on = !ff_on; redraw = 1; }
      }
++    room_close();
 +    card_close();
 +    menu_touch_block=t_down;
      free(bg); free(thumb); free(back); free(backdrop);
@@ -1444,7 +1451,7 @@ diff -ruN original/peel.c edit/peel.c
  static long rss_kb(void) {
      long v = 0; char l[128]; FILE *f = fopen("/proc/self/status", "r");
      while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "VmRSS:", 6)) v = atol(l + 6);
-@@ -1349,7 +2003,7 @@
+@@ -1349,7 +2010,7 @@
          else if (!strcmp(c, "MENU_TOGGLE")) menu_req = 1;
          else if (!strcmp(c, "FAST_FORWARD")) ff_on = !ff_on;
          else if (!strcmp(c, "SCREENSHOT")) shot_req = 1;
@@ -1453,7 +1460,7 @@ diff -ruN original/peel.c edit/peel.c
          else if (!strcmp(c, "SCREEN_FIT_TOGGLE")) screen_fit_next();
          else if (!strncmp(c, "SAVE_STATE", 10) || !strncmp(c, "LOAD_STATE", 10)) { printf("%s UNSUPPORTED\n", c); fflush(stdout); }
          else if (*c) say("모르는 명령: %s", c);
-@@ -1376,6 +2030,51 @@
+@@ -1376,6 +2037,51 @@
  }
  #define SYM(T, n) __typeof__(T) n##_p = (T)dlsym(core, #n); if (!n##_p) die("코어에 %s 없음", #n)
  #define NH 2000
@@ -1505,7 +1512,7 @@ diff -ruN original/peel.c edit/peel.c
  int main(int argc, char **argv) {
      t_start = now();
      const char *lp = getenv("PEEL_LOG");
-@@ -1387,47 +2086,95 @@
+@@ -1387,47 +2093,96 @@
      mkdir(savedir, 0777); mkdir(sysdir, 0777);
      have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
      int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -1574,6 +1581,7 @@ diff -ruN original/peel.c edit/peel.c
      }
 -    void *core = dlopen(argv[1], RTLD_NOW);
      if (!core) die("dlopen core: %s", dlerror());
++    rooms_bind(core);
      mod_select=dlsym(core,"peel_mod_select");
      SYM(void (*)(retro_environment_t), retro_set_environment); SYM(void (*)(retro_video_refresh_t), retro_set_video_refresh);
      SYM(void (*)(retro_audio_sample_t), retro_set_audio_sample); SYM(void (*)(retro_audio_sample_batch_t), retro_set_audio_sample_batch);
@@ -1607,7 +1615,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +2182,44 @@
+@@ -1435,6 +2190,44 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1652,7 +1660,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2238,117 @@
+@@ -1453,10 +2246,117 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1772,7 +1780,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2356,63 @@
+@@ -1464,10 +2364,63 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -1836,7 +1844,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2434,7 @@
+@@ -1489,7 +2442,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -1845,7 +1853,7 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2443,51 @@
+@@ -1498,25 +2451,51 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
@@ -1903,7 +1911,7 @@ diff -ruN original/peel.c edit/peel.c
              framegen_destroy(top_fg); top_fg = NULL;
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2515,11 @@
+@@ -1544,6 +2523,11 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -1915,7 +1923,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2530,29 @@
+@@ -1554,10 +2538,29 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -1945,7 +1953,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2563,18 @@
+@@ -1568,7 +2571,18 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

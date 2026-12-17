@@ -50,13 +50,14 @@ sed -i 's/\r$//' ui/src/kms.{h,cpp}
 patch --fuzz=0 -s -d ui/src -p1 < "$td/play-card/panel-reset.patch"
 flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
+g++ -std=c++17 "${flags[@]}" -I"$base/core/externals" -Wall -Wextra -c td/play-card/rooms.cpp -o rooms.o
 g++ -std=c++17 "${flags[@]}" -Wall -Wextra -c td/play-card/card.cpp -o card.o
 g++ -std=c++20 "${flags[@]}" -I"$base/core/src" -I"$base/core/externals/fmt/include" -Wall -Wextra -c td/play-card/test-keyboard-fixture.cpp -o keyboard.o
 gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-common/include" -I"$base/zest" \
     -c td/play-card/test-pause.c -o pause.o
 g++ -std=c++20 -O2 -Wall -Wextra -I"$base/core/src" -I"$base/core/externals/fmt/include" td/play-card/test-ime-memory.cpp -ldl -o memory-test
 ./memory-test
-g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
+g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
