@@ -209,6 +209,55 @@ static void test_stick_pairs(void) {
         game_input_poll();
         assert(!mapped.x && !mapped.y && !mapped.rx);
     }
+    // A Plus can report a full RX/RY range and even nonzero samples.
+    // Simulate initial values, later events, and the state-load snapshot.
+    n_pad=1;
+    board_type=STICK_PLUS;
+    set_pad_layout(0,PEEL_STICK_PAD);
+    map_controls.right_disabled=disable_right_binding();
+    assert(map_controls.right_disabled);
+    struct retro_variable role={"citra_analog_function",NULL};
+    int previous=n_opts;
+    assert(!previous);
+    strcpy(opts[0].k,role.key);strcpy(opts[0].v,"c_stick");n_opts=1;
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && !strcmp(role.value,"touchscreen_pointer"));
+    assert(!strcmp(opts[0].v,"c_stick"));
+    sample_axis(0,2,-1800);sample_axis(0,3,1800);publish_sticks(1);
+    assert(!stick[2] && !stick[3]);
+    inject_axis(fds[0][1],ABS_RX,-1800);
+    inject_axis(fds[0][1],ABS_RY,1800);
+    inject_axis(fds[0][1],ABS_X,1600);
+    tilt_event(fds[0][1],BTN_THUMBR,1);
+    game_input_poll();
+    assert(mapped.x==32767 && !mapped.rx && !mapped.ry && !(mapped.buttons&0x8000));
+    snapshot_keys[0]=BTN_THUMBR;
+    pad_snapshot(0);snapshot_keys[0]=0;
+    assert(!(pad&0x8000) && !stick[2] && !stick[3]);
+    t_down=1;
+    assert(input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+    t_down=0;
+    assert(!input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+    struct map_state swap=map_controls;swap.config.target[1]=MAP_RIGHT;
+    struct mapped_input arrow=map_sticks(&swap,64|0x8000,0,0,0,20000,-20000);
+    assert(arrow.buttons==64 && !arrow.rx && !arrow.ry);
+    n_pad=2;
+    set_pad_layout(1,"External");
+    map_controls.right_disabled=disable_right_binding();
+    assert(!map_controls.right_disabled);
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && !strcmp(role.value,"c_stick"));
+    inject_axis(fds[0][1],ABS_RX,1800);inject_axis(fds[1][1],ABS_RY,900);
+    game_input_poll();
+    assert(!mapped.rx && mapped.ry==16383);
+    board_type=STICK_RGDS;
+    set_pad_layout(1,PEEL_STICK_PAD);
+    assert(!block_right[1] && !disable_right_binding());
+    right_off=1;set_pad_layout(1,"External");
+    assert(block_right[1] && disable_right_binding());
+    sample_axis(1,3,900);publish_sticks(2);game_input_poll();
+    assert(!mapped.rx && !mapped.ry);
+    right_off=0;board_type=STICK_UNKNOWN;block_right[0]=block_right[1]=0;
+    n_opts=previous;
+    puts("PASS Plus phantom axes, R3, touch release, external stick, RG DS and explicit Off");
     onboard_pad=-1;
     for(int k=0;k<2;k++) {
         close(fds[k][0]);close(fds[k][1]);

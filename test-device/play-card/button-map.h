@@ -12,7 +12,7 @@ struct mapped_input { uint16_t buttons; int16_t x,y,rx,ry; };
 struct map_state {
     struct button_map config;
     int8_t dx,dy,rdx,rdy;
-    int wait_neutral;
+    int wait_neutral, right_disabled;
 };
 static inline int map_axis(int v,int held) {
     if(v>=15000)return 1;
@@ -34,17 +34,23 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
     if(dst[0]==MAP_STICK){out.x=x;out.y=y;}
     s->dx=map_axis(x,s->dx); s->dy=map_axis(y,s->dy);
     if(dst[0]==MAP_DPAD)out.buttons=(s->dx<0?64:s->dx>0?128:0)|(s->dy<0?16:s->dy>0?32:0);
-    if(dst[1]==MAP_RIGHT) {
+    int dpad=dst[1];
+    if(s->right_disabled) {
+        out.rx=out.ry=0;
+        raw&=~(1u<<15);
+        if(dpad==MAP_RIGHT)dpad=MAP_DPAD;
+    }
+    if(dpad==MAP_RIGHT) {
         // Exchange physical inputs before the core applies its analog role.
         int mag=dx&&dy?23170:32767;
         out.rx=dx*mag;out.ry=dy*mag;
         s->rdx=map_axis(rx,s->rdx);s->rdy=map_axis(ry,s->rdy);
         out.buttons|=(s->rdx<0?64:s->rdx>0?128:0)|(s->rdy<0?16:s->rdy>0?32:0);
     }else s->rdx=s->rdy=0;
-    if(dst[1]==MAP_STICK && (dx||dy)) {
+    if(dpad==MAP_STICK && (dx||dy)) {
         int mag=dx&&dy?23170:32767;
         out.x=dx*mag; out.y=dy*mag;
-    } else if(dst[1]==MAP_DPAD)out.buttons|=raw&240;
+    } else if(dpad==MAP_DPAD)out.buttons|=raw&240;
     for(int i=2;i<MAP_ROWS;i++)if((raw&(1u<<map_sources[i])) && dst[i]<16)
         out.buttons|=1u<<dst[i];
     out.buttons|=raw&0xc000;

@@ -34,7 +34,8 @@ struct StickWizard {
             if(ioctl(fds[i],EVIOCGNAME(sizeof name-1),name)>0 && !strcmp(name,PEEL_STICK_PAD) &&
                !ioctl(fds[i],EVIOCGABS(ABS_X),pair) && !ioctl(fds[i],EVIOCGABS(ABS_Y),pair+1)) {
                 sample(pair);
-                if(right)for(int a=0;a<2;a++) {
+                static const int board=stick_board();
+                if(right && board!=STICK_PLUS)for(int a=0;a<2;a++) {
                     input_absinfo axis{};
                     if(ioctl(fds[i],EVIOCGABS(a?ABS_RY:ABS_RX),&axis))continue;
                     stick_axis range{axis.minimum,axis.maximum,0,0,0};
