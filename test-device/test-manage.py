@@ -317,6 +317,15 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")
         self.assertNotIn("native_fault",result)
 
+    def test_menu_memory_report(self):
+        record=("[menu-trim] status=unsupported_os\n[menu-trim] status=requested /private\n"
+                "[memory-guard] available_kib=55200 swap_free_kib=0\n")
+        self.assertEqual(m.runtime_samples(record),{"menu_trim":"unsupported_os"})
+        report=m.capture_metrics(record+"[launcher] exit=143 memory_guard=1\n")
+        self.assertEqual(report["memory_at_guard"],{"available_kib":55200,"swap_free_kib":0})
+        self.assertNotIn("private",json.dumps(report))
+        self.assertNotIn("memory_at_guard",m.capture_metrics("[launcher] exit=0 memory_guard=1\n"))
+
     def test_stick_octants(self):
         text=("Stick policy zone=15 right=pointer\n"
               "Stick policy zone=10 right=both /private\n"

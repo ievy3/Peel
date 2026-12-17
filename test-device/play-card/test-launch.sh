@@ -139,9 +139,11 @@ export PATH="$PWD/bin:$PATH"
 unset PEEL_MENU_TRIM
 sh ./run-peel Demo.3dsx
 grep -Fxq 1234 attempts
+grep -Fxq '[menu-trim] status=requested' data/peel/last.log
 echo 'peel_menu_trim = off' >> data/peel/settings.conf
 sh ./run-peel Demo.3dsx
 test "$(wc -l < attempts)" = 1
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
 echo 'peel_menu_trim = on' >> "$PEEL_GAME_SETTINGS"
 sh ./run-peel Demo.3dsx
 PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
@@ -151,6 +153,20 @@ echo rgds-plus > platform/board
 echo 0.8.0 > platform/version
 sh ./run-peel Demo.3dsx
 test "$(wc -l < attempts)" = 2
+grep -Fxq '[menu-trim] status=unsupported_os' data/peel/last.log
+# Use fixture data and a disposable child. Never put the host under pressure.
+sed -e 's|/proc/meminfo|./fake-meminfo|g' -e '/^guard_stop=0/a touch "$PEEL_LOG"' run-peel > guard-test
+printf 'MemAvailable: 55200 kB\nSwapFree: 0 kB\n' > fake-meminfo
+status=0
+PEEL_SUPERVISED=1 sh ./guard-test Demo.3dsx || status=$?
+test "$status" = 77
+grep -Fxq '[memory-guard] available_kib=55200 swap_free_kib=0' data/peel/last.log
+printf 'MemAvailable: 55200 kB\nSwapFree: 20000 kB\n' > fake-meminfo
+sh ./guard-test Demo.3dsx
+grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+: > fake-meminfo
+sh ./guard-test Demo.3dsx
+grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 echo "PASS menu memory default, global, game, environment, model and OS guards"
 echo 'peel_shared_font = fonts/global.bin' >> data/peel/settings.conf
 PEEL_SHARED_FONT=shared_font.bin sh ./run-peel Demo.3dsx
@@ -164,4 +180,5 @@ expected_fit=16:10 expected_font=shared_font.bin sh ./run-peel Demo.3dsx
 echo 'PASS font scope, no inherited or global selection, spaces and legacy filename'
 printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data/peel/settings.conf
 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
+if grep -Eq '^\[(menu-trim|memory-guard)\]' data/peel/last.log;then exit 1; fi
 echo 'PASS optional diagnostics and volume indicator'

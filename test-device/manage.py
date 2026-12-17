@@ -632,6 +632,11 @@ def runtime_samples(text):
                          "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
     info={}
     if health: info["health"]=health[-10:]
+    trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
+    if trim: info["menu_trim"]=trim[-1]
+    guard=re.findall(r"^\[memory-guard\] available_kib=(\d{1,9}) swap_free_kib=(\d{1,9})$",text,re.M)
+    if guard and re.search(r"^\[launcher\] exit=\d{1,3} memory_guard=1$",text,re.M):
+        info["memory_at_guard"]=dict(zip(("available_kib","swap_free_kib"),map(int,guard[-1])))
     if policy:
         info["stick_policy"]=policy
         for key,sample in sticks.items():
