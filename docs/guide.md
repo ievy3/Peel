@@ -104,6 +104,10 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 **Session advice in 0.1.9** uses at least 60 seconds of play at fixed resolution and normal speed. Avoid fast-forward and state loads. Quit from the pause menu, then press **F → Y** in the library. If the A/B results appear, press **X** to switch views.
 
+**Auto diagnosis in 0.2.7.** Select a game and press **F → Y** to see its baseline session. From a trial or A/B summary, press **Y**, then **Left** to reach page 3. Play for at least 60 seconds at normal speed and fixed resolution, then quit from the F menu. Check speed, frame gaps of at least 100 ms, audio recoveries, audio dropped or stretched, and peak CPU and GPU temperatures. A dash means no reading was available.
+
+Two audio recoveries or 100 ms of dropped audio prompt a recheck at normal speed. These counters cannot measure subtitle sync. You choose whether to test and save a suggested setting. Turn off **X → System → Run diagnostics** to hide automatic diagnoses. **Export diagnostics** shows the last game run on the device regardless of your current selection.
+
 From the library, open **Performance data** with **F → Y → START** or **X → Graphics → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
 
 On a clean exit, Peel updates a 128-byte summary and weights recent results more heavily. The file holds up to 32 combinations per game and stays under 10 MB in total. Older, weaker results are replaced first. Select the reset option for one game or all games and press **A → X** to confirm. Saves, settings and A/B results are kept.
