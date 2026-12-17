@@ -154,6 +154,16 @@ static void inject_axis(int fd,int code,int value) {
                             {.type=EV_SYN,.code=SYN_REPORT}};
     assert(write(fd,e,sizeof e)==sizeof e);
 }
+static void test_scripted_stick(void) {
+    assert(!n_akeys && !n_ffkeys);
+    assert(auto_add(frame_no,"FF",10) && auto_add(frame_no,"T150,110",10));
+    assert(auto_on(20,NULL,NULL) && auto_on(21,NULL,NULL));
+    assert(!auto_stick(0) && !auto_stick(1));
+    assert(auto_add(frame_no,"SR",10) && auto_add(frame_no,"SU",10));
+    assert(auto_stick(0)==32767 && auto_stick(1)==-32767);
+    n_akeys=n_ffkeys=0;
+    puts("PASS scripted touch and fast-forward never move the circle pad");
+}
 static void test_stick_pairs(void) {
     int fds[2][2];
     for(int k=0;k<2;k++) {
@@ -558,6 +568,7 @@ int main(int argc,char** argv) {
     assert(map_input(&ms,1,0,0,0).buttons==512 && !ms.wait_neutral);
     puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
+    test_scripted_stick();
     test_stick_pairs();
     test_pad_recovery();
     test_tilt();
