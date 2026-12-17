@@ -69,9 +69,12 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     }
     bool guided=c.guided(m.prefs);
     auto plan=guided?advise(d,c.ctx,m.prefs):Advice{};
-    if(guided && !c.details)adviceSummary(m,words,plan);
+    bool autoReport=m.prefs.diagnostics() && (c.page==0 || c.page==2) &&
+        (c.details?c.diagnosis:guided && !c.confirm && plan.result==UNTRIED);
+    if(autoReport)diagnosisView(m,words,plan);
+    else if(guided && !c.details)adviceSummary(m,words,plan);
     else if ((c.page==0 || c.page==2) && !c.details) performanceSummary(words,m);
-    if ((c.page==0 || c.page==2) && c.details) {
+    if ((c.page==0 || c.page==2) && c.details && !autoReport) {
         bool advice=c.page==2 && !guided;
         textAt(0,m.games[m.index()].title,26,17,22,paper,588,1);
         const char* labels[]={tr({"Display time","표시 시간","显示时长","顯示時間"}),
@@ -213,6 +216,8 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             better?tr({"Trial looks promising · Original settings restored","시험 결과 양호 · 현재는 기존 설정","试用效果良好，已恢复原设置","試用效果良好，已還原原設定"}):
             plan.result==NO_GAIN?tr({"No clear gain · Original settings kept","개선 효과 부족 · 기존 설정 유지","改善不明显，保留原设置","改善不明顯，保留原設定"}):
             done?tr({"Trial inconclusive · Original settings kept","비교 조건 미충족 · 기존 설정 유지","无法对比，保留原设置","無法比較，保留原設定"}):
+            plan.why==STEADY && m.prefs.diagnostics() && checkAudio(d,"run.")?
+                tr({"Check audio before changing settings","설정 변경 전 오디오를 다시 확인하세요","更改设置前请确认音频","變更設定前請確認音訊"}):
             tr(causes[plan.why]),true);
         line(120,applied?tr({"Use Undo to restore only this setting.","적용 취소로 이 항목만 원래대로 복원할 수 있어요.","撤销可单独还原此项。","復原可單獨還原此項。"}):
             better?tr({"Save only if the scene matched and graphics looked right.","같은 구간에서 화면이 정상일 때만 저장하세요.","仅在场景相同且画面正常时保存。","僅在場景相同且畫面正常時儲存。"}):
@@ -284,7 +289,11 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             "비교 저장 완료  ·  게임 설정은 그대로입니다","已保存对比 · 游戏设置未变","已儲存比較 · 遊戲設定未變"});
     }
     if(c.details && !c.confirm && !c.error && !c.saved) {
-        hint=c.sensors?tr({"2 / 2   Input to next flip (est.)   ·   — unavailable","2 / 2   입력 감지부터 다음 표시까지 추정   ·   — 미측정","2 / 2   输入至下帧估计值   ·   — 无数据","2 / 2   輸入至下幀估計值   ·   — 無資料"}):
+        if(m.prefs.diagnostics()) {
+            hint=c.diagnosis?tr({"3 / 3    ← →   Auto diagnosis · Baseline","3 / 3    ← →   자동 진단 · 기준 실행","3 / 3    ← →   自动诊断 · 基准运行","3 / 3    ← →   自動診斷 · 基準執行"}):
+                c.sensors?tr({"2 / 3    ← →   Panels & sensors","2 / 3    ← →   두 화면과 센서","2 / 3    ← →   双屏与传感器","2 / 3    ← →   雙螢幕與感測器"}):
+                    tr({"1 / 3    ← →   Metrics · Sensors · Diagnosis","1 / 3    ← →   수치 · 센서 · 자동 진단","1 / 3    ← →   数据 · 传感器 · 诊断","1 / 3    ← →   資料 · 感測器 · 診斷"});
+        } else hint=c.sensors?tr({"2 / 2   Input to next flip (est.)   ·   — unavailable","2 / 2   입력 감지부터 다음 표시까지 추정   ·   — 미측정","2 / 2   输入至下帧估计值   ·   — 无数据","2 / 2   輸入至下幀估計值   ·   — 無資料"}):
             tr({"1 / 2    ← →   Both screens & temperatures","1 / 2    ← →   두 화면과 온도","1 / 2    ← →   双屏与温度","1 / 2    ← →   雙螢幕與溫度"});
         textAt(1,"‹",20,376,27,gold,47,1);
         textAt(1,"›",571,376,27,gold,47,1);

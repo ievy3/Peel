@@ -251,9 +251,9 @@ inline constexpr Text indicatorHelp{"Show system volume when using the side butt
     "게임 중 옆면 음량 버튼을 누르면 시스템 음량을 표시합니다.",
     "游戏中按侧边音量键时显示系统音量。","遊戲中按側邊音量鍵時顯示系統音量。"};
 inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록","运行诊断","執行診斷"};
-inline constexpr Text diagnosticsHelp{"Keep local speed, heat, memory, stick and crash details.",
-    "속도, 온도, 메모리, 스틱 방향과 충돌 정보를 기기에 기록합니다.",
-    "在本机记录速度、温度、内存、摇杆方向和崩溃信息。","在本機記錄速度、溫度、記憶體、搖桿方向和當機資訊。"};
+inline constexpr Text diagnosticsHelp{"Keep local measurements and show automatic diagnoses.",
+    "측정값을 기기에 기록하고 추천 화면에 자동 진단을 표시합니다.",
+    "在本机记录测量值并显示自动诊断。","在本機記錄測量值並顯示自動診斷。"};
 enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppRows=AppDiagnostics };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},

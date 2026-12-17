@@ -51,6 +51,8 @@ struct display_meter {
     int phase, invalid, external_stop;
     double hz;
     unsigned scale_mode, scale_status;
+    int audio_measured;
+    uint64_t audio_recoveries, audio_drop_ms, audio_stretch_ms;
 };
 
 static inline void meter_bottom(struct display_meter* m,uint64_t ts,long frame) {

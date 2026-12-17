@@ -251,6 +251,11 @@ extern "C" int lab_finish(const display_meter* m,shader_report shader) {
         }
         if (m->startup) put(d,prefix+"load",m->startup);
         put(d,prefix+"skipped",shader.skipped);
+        if(m->audio_measured) {
+            put(d,prefix+"recoveries",m->audio_recoveries);
+            put(d,prefix+"dropped_ms",m->audio_drop_ms);
+            put(d,prefix+"stretched_ms",m->audio_stretch_ms);
+        }
         record(d,prefix,m->run,m->hz);
         panelRecord(d,prefix,m->panels);
         if(shader.blocked>=0)put(d,prefix+"shader",shader.blocked);

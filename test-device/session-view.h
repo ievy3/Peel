@@ -96,7 +96,7 @@ void sessionView(const Labels& words,const Catalog& m) {
         const char* hints[]={
             tr({"Saves separately on Quit. Keep in-game saves.","게임 종료 시 별도 저장합니다. 게임 내 저장도 해 주세요.","退出时单独保存。请保留游戏内存档。","退出時單獨儲存。請保留遊戲內存檔。"}),
             tr({"Inspect sizes before clearing cache files.","캐시 용량을 확인하고 정리합니다.","查看容量并清理缓存。","查看容量並清理快取。"}),
-            tr({"Review measurements from previous runs.","이전 실행에서 측정한 결과를 확인합니다.","查看以前的测量结果。","查看先前的測量結果。"}),
+            tr({"Review this game's measurements and suggestions.","이 게임의 측정 기록과 권장 조치를 확인합니다.","查看该游戏的测量记录和建议。","查看此遊戲的測量記錄和建議。"}),
             tr({"Only the name in Peel changes.","Peel에 표시되는 이름만 바뀝니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"})};
         detail=s.row==4?tr({"Compare with defaults and reset one setting.","기본값과 비교하고 항목별로 초기화합니다.","比较默认值并单独重置。","比較預設值並個別重設。"}):hints[s.row];
     } else if(s.page==S::Cache) {

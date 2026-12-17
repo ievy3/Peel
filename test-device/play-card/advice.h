@@ -36,6 +36,11 @@ inline bool usable(const Values& d,string prefix,const string& ctx,const string&
         n("wait")>=0 && n("wait")<=t*4 && n("shader")>=0 && n("shader")<=t*4 &&
         perMinute(d,prefix,"held")>=0 && perMinute(d,prefix,"bottomheld")>=0;
 }
+// A recovery can occur at startup. Repeated recoveries or a full hold's
+// worth of lost audio are reasons to retest, not proof of A/V drift.
+inline bool checkAudio(const Values& d,const string& prefix) {
+    return number(d,prefix+"recoveries")>=2 || number(d,prefix+"dropped_ms")>=100;
+}
 inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
     Advice a;
     auto n=[&](string key){return number(d,"run."+key);};
@@ -62,7 +67,7 @@ inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
             a.why=THREAD;
             if(code.back()=='0')change(3,6,1);
         } else a.why=UNCLEAR;
-    } else if(n("speed")>=995 && !n("held") && !n("bottomheld") &&
+    } else if(n("speed")>=995 && !(p.diagnostics() && checkAudio(d,"run.")) && !n("held") && !n("bottomheld") &&
               busy<800 && wait*20<duration && shader*200<duration &&
               res+1<int(options[0].choices.size())) {
         a.why=HEADROOM;
@@ -75,6 +80,8 @@ inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
     // A cold shader pass can dominate one short session.
     if(b("time")*5<duration*4 || b("time")*5>duration*6 || b("shader")*100>=b("time"))return a;
     a.result=NO_GAIN;
+    if(p.diagnostics() && checkAudio(d,"try.") && !checkAudio(d,"run.") &&
+       n("recoveries")>=0 && n("dropped_ms")>=0)return a;
     auto holds=perMinute(d,"run.","held"),after=perMinute(d,"try.","held");
     if(b("bottom")+2<n("bottom") || b("fps")+2<n("fps") ||
        perMinute(d,"try.","bottomheld")>perMinute(d,"run.","bottomheld") ||
@@ -82,6 +89,27 @@ inline Advice advise(const Values& d,const string& ctx,const Preferences& p) {
     if(a.why==HEADROOM ? b("speed")>=990 :
        (b("speed")>=n("speed")+20 || (holds>=100 && after*10<=holds*7)))a.result=IMPROVED;
     return a;
+}
+// This view describes the last baseline for this game, never another
+// title's last.log or an unconfirmed trial. Advice still owns the actions.
+enum class Finding { Missing, Failed, Changed, Partial, Slow, Holds, Audio, Both, Stable, Limited };
+inline Finding diagnose(const Values& d,const string& ctx,const Preferences& p,const Advice& plan) {
+    auto n=[&](string k){return number(d,"run."+k);};
+    if(plan.why==UNSTABLE || (!plan.available() && failures(p)>0))return Finding::Failed;
+    if(n("time")<=0)return Finding::Missing;
+    if(ctx.empty() || field(d,"run.context")!=ctx || field(d,"run.code")!=guideCode(p) ||
+       max(0LL,n("auto"))!=scaleMode(p))return Finding::Changed;
+    if(n("clean")!=1 || n("time")<60000000 || n("time")>86400000000LL ||
+       n("speed")<=0 || n("speed")>1050 || n("count")<0 || d.count("defect"))
+        return Finding::Partial;
+    bool audio=p.diagnostics() && checkAudio(d,"run.");
+    if(audio && n("count")>0)return Finding::Both;
+    if(n("speed")<970)return Finding::Slow;
+    if(audio)return Finding::Audio;
+    if(n("count")>0)return Finding::Holds;
+    if(n("recoveries")<0 || n("dropped_ms")<0 || n("stretched_ms")<0 ||
+       !usable(d,"run.",ctx,guideCode(p)))return Finding::Limited;
+    return Finding::Stable;
 }
 // An undo record owns one option only. Never replace later user changes.
 inline int adviceUndoRow(const Preferences& p) {

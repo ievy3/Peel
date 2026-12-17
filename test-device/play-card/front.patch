@@ -1832,7 +1832,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2509,23 @@
+@@ -1554,10 +2509,29 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -1842,6 +1842,12 @@ diff -ruN original/peel.c edit/peel.c
 +        quick_failed=quick_save(peel_state_v1_p);
 +        say("Quick save result=%d mode=%u",quick_failed,meter.scale_mode);
 +        alarm(8);
++    }
++    if (diagnostic_enabled && pcm) {
++        meter.audio_measured=1;
++        meter.audio_recoveries=a_under;
++        meter.audio_drop_ms=a_drop/48;
++        meter.audio_stretch_ms=a_stretch/48;
 +    }
 +    const struct panel_sample* panel=&meter.panels;
 +    say("Panels top=%llu bottom=%llu inputs=%llu poll_us=%lld cpu=%d gpu=%d",
@@ -1856,7 +1862,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2536,13 @@
+@@ -1568,7 +2542,13 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

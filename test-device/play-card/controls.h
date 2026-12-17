@@ -14,7 +14,7 @@ struct Controls {
     Values data;
     string ctx,trialChange;
     fs::path gameFile;
-    bool flipAdvice=false;
+    bool flipAdvice=false, diagnosis=false;
     bool guided(const Preferences& p) const {
         if(page!=2 || scaleMode(p) || pending(data)>=0)return false;
         bool manual=ready() && get("A")!=get("B") && get("context")==ctx;
@@ -34,7 +34,7 @@ struct Controls {
     bool ready() const { return valid(get("A")) && valid(get("B")); }
     int length() const { return page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
     void go(int tab,const Preferences& p) {
-        details=sensors=flipAdvice=false;
+        details=sensors=diagnosis=flipAdvice=false;
         page=tab;
         row=tab==3?scaleMode(p):0;
         confirm=saved=error=false;
@@ -210,15 +210,19 @@ struct Controls {
             if (confirm) confirm=false;
             else open=false;
         } else if(k==Key::X && page==2 && !confirm && !scaleMode(p) && pending(data)<0) {
-            flipAdvice=!flipAdvice;row=0;details=sensors=false;
+            flipAdvice=!flipAdvice;row=0;details=sensors=diagnosis=false;
         } else if (k==Key::L || k==Key::R) go((page+(k==Key::L?3:1))%4,p);
         else if (page==1 && row>=7 && (k==Key::LEFT || k==Key::RIGHT)) {
             row=k==Key::LEFT?7:8; confirm=false;
         } else if (k==Key::UP || k==Key::DOWN) {
             row=(row+(k==Key::UP?-1:1)+length())%length();
             confirm=false;
-        } else if (k==Key::Y && (page==0 || page==2) && !confirm) {details=!details;sensors=false;}
-        else if ((k==Key::LEFT || k==Key::RIGHT) && details && !confirm) sensors=!sensors;
+        } else if (k==Key::Y && (page==0 || page==2) && !confirm) {details=!details;sensors=diagnosis=false;}
+        else if ((k==Key::LEFT || k==Key::RIGHT) && details && !confirm) {
+            int n=p.diagnostics()?3:2;
+            int i=((diagnosis?2:sensors?1:0)+(k==Key::RIGHT?1:n-1))%n;
+            sensors=i==1;diagnosis=i==2;
+        }
         else if (k==Key::Y && page==1 && ready() && !confirm) { previewA=!previewA; confirm=false; }
         else if (k==Key::A || (page==1 && row>0 && row<=6 && (k==Key::LEFT || k==Key::RIGHT))) {
             try { act(p,k==Key::LEFT?-1:1); }
