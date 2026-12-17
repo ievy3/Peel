@@ -28,11 +28,11 @@ def package(base, src, dest, rebuilt=False):
     recent = (manifest["version"], manifest["release"]) in {
         ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"), ("r29", "v0.2.2"),
         ("r29", "v0.2.3"), ("r30", "v0.2.4-dev"), ("r30", "v0.2.4"),
-        ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"), ("r31", "v0.2.5"),
+        ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"), ("r31", "v0.2.5"), ("r31", "v0.2.6"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r31", release="v0.2.5", core_build_date="2026-12-17",
+    manifest.update(version="r31", release="v0.2.6", core_build_date="2026-12-17",
                     core_note="r31 fixed and dynamic cores with GPU geometry shaders, shared fonts, 3GX and the disabled shadow texture fix.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch"):
@@ -167,7 +167,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.5-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.6-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
