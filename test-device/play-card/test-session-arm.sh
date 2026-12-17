@@ -31,6 +31,23 @@ cat > session.c <<'C'
 #include "front/peel.c"
 #undef main
 #include <assert.h>
+void check_sticks(void (*bind_state)(retro_input_state_t),retro_input_state_t read_state) {
+    bind_state(input_state);
+    for(int k=0;k<2;k++)for(int a=0;a<2;a++)
+        st_rng[k][a]=(struct stick_axis){-1800,1800,0,-1600,1600};
+    st_calibrated[0]=1;
+    for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++) {
+        sample_axis(0,0,x*1600);sample_axis(0,1,y*1600);
+        sample_axis(1,0,-x*900);sample_axis(1,1,x*900);
+        publish_sticks(2);
+        mapped=map_sticks(&map_controls,0,stick[0],stick[1],0,0,0);
+        assert(read_state(0,RETRO_DEVICE_ANALOG,0,0)==x*32767);
+        assert(read_state(0,RETRO_DEVICE_ANALOG,0,1)==y*32767);
+        assert(!read_state(0,RETRO_DEVICE_ANALOG,1,0));
+        assert(!read_state(0,RETRO_DEVICE_ANALOG,1,1));
+    }
+    puts("PASS ARM64 calibrated stick through core input callback, 8 directions and neutral");
+}
 void check_motion(bool (*sensors)(struct retro_sensor_interface*)) {
     struct retro_sensor_interface api={0};
     tilt_init(false,15);
@@ -82,6 +99,7 @@ cat > test.cpp <<'CPP'
 #include "peel_api.h"
 #include "core/cheats/gateway_cheat.h"
 extern "C" void check_motion(bool (*)(retro_sensor_interface*));
+extern "C" void check_sticks(void (*)(retro_input_state_t),retro_input_state_t);
 extern "C" void run_session(void (*)(retro_environment_t), bool (*)());
 int main(int argc,char** argv) {
     assert(argc==2);
@@ -90,6 +108,10 @@ int main(int argc,char** argv) {
     auto install=reinterpret_cast<void(*)(retro_environment_t)>(dlsym(core,"retro_set_environment"));
     auto ff=reinterpret_cast<bool(*)()>(dlsym(core,"_ZN8LibRetro16IsFastForwardingEv"));
     assert(install && ff);
+    auto bind_state=reinterpret_cast<decltype(&retro_set_input_state)>(dlsym(core,"retro_set_input_state"));
+    auto read_state=reinterpret_cast<retro_input_state_t>(dlsym(core,"_ZN8LibRetro10CheckInputEjjjj"));
+    assert(bind_state && read_state);
+    check_sticks(bind_state,read_state);
     auto render=reinterpret_cast<decltype(&peel_render_metrics_v1)>(dlsym(core,"peel_render_metrics_v1"));
     assert(render);
     peel_render_metrics metrics{};

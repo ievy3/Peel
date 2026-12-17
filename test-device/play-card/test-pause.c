@@ -149,6 +149,75 @@ static int test_pad_ioctl(int fd,unsigned long req,void *target) {
     else return -1;
     return 0;
 }
+static void inject_axis(int fd,int code,int value) {
+    struct input_event e[]={{.type=EV_ABS,.code=code,.value=value},
+                            {.type=EV_SYN,.code=SYN_REPORT}};
+    assert(write(fd,e,sizeof e)==sizeof e);
+}
+static void test_stick_pairs(void) {
+    int fds[2][2];
+    for(int k=0;k<2;k++) {
+        assert(!pipe2(fds[k],O_NONBLOCK));
+        pad_fd[k]=fds[k][0];
+        for(int a=0;a<4;a++)st_rng[k][a]=(struct stick_axis){-1800,1800,0,-1600,1600};
+    }
+    n_pad=1;
+    for(int calibrated=0;calibrated<=1;calibrated++) {
+        st_calibrated[0]=calibrated;
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++) {
+            inject_axis(fds[0][1],ABS_X,dx*1600);
+            inject_axis(fds[0][1],ABS_Y,dy*1600);
+            game_input_poll();
+            int full=calibrated?32767:29126;
+            assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==dx*full);
+            assert(input_state(0,RETRO_DEVICE_ANALOG,0,1)==dy*full);
+        }
+    }
+    puts("PASS all directions with and without left stick calibration");
+    n_pad=2;
+    // Only the second device changes Y. Keeping the last global X would
+    // fabricate a diagonal that neither physical stick ever reported.
+    inject_axis(fds[0][1],ABS_X,-1600);
+    inject_axis(fds[0][1],ABS_Y,0);
+    inject_axis(fds[1][1],ABS_Y,900);
+    game_input_poll();
+    assert(mapped.x==-32767 && mapped.y==0);
+    assert(before_cal[0]==-29126 && before_cal[1]==0);
+    onboard_pad=1;
+    inject_axis(fds[1][1],ABS_Y,1800);
+    game_input_poll();
+    assert(mapped.x==0 && mapped.y==32767);
+    onboard_pad=0;
+    for(int dx=-1;dx<=1;dx+=2) {
+        inject_axis(fds[0][1],ABS_X,dx*1600);
+        inject_axis(fds[0][1],ABS_Y,0);
+        // A second pad must not overwrite a held stick with another vector.
+        inject_axis(fds[1][1],ABS_X,-dx*900);
+        inject_axis(fds[1][1],ABS_Y,dx*900);
+        inject_axis(fds[1][1],ABS_RX,1800);
+        game_input_poll();
+        assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==dx*32767);
+        assert(!input_state(0,RETRO_DEVICE_ANALOG,0,1));
+        assert(input_state(0,RETRO_DEVICE_ANALOG,1,0)==32767);
+        inject_axis(fds[0][1],ABS_X,0);
+        game_input_poll();
+        assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==-dx*16383);
+        assert(input_state(0,RETRO_DEVICE_ANALOG,0,1)==dx*16383);
+        inject_axis(fds[1][1],ABS_X,0);
+        inject_axis(fds[1][1],ABS_Y,0);
+        inject_axis(fds[1][1],ABS_RX,0);
+        game_input_poll();
+        assert(!mapped.x && !mapped.y && !mapped.rx);
+    }
+    onboard_pad=-1;
+    for(int k=0;k<2;k++) {
+        close(fds[k][0]);close(fds[k][1]);
+        memset(st_rng[k],0,sizeof st_rng[k]);
+        st_calibrated[k]=0;
+    }
+    n_pad=0;
+    puts("PASS independent paired stick samples across controllers and recenter");
+}
 static void test_pad_recovery(void) {
     int fds[2];
     assert(!pipe2(fds,O_NONBLOCK));
@@ -440,6 +509,7 @@ int main(int argc,char** argv) {
     assert(map_input(&ms,1,0,0,0).buttons==512 && !ms.wait_neutral);
     puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
+    test_stick_pairs();
     test_pad_recovery();
     test_tilt();
     test_panel();
