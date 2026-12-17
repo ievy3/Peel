@@ -12,7 +12,7 @@ struct mapped_input { uint16_t buttons; int16_t x,y,rx,ry; };
 struct map_state {
     struct button_map config;
     int8_t dx,dy,rdx,rdy;
-    int wait_neutral, right_disabled;
+    int wait_neutral, right_disabled, deadzone_pct;
 };
 static inline int map_axis(int v,int held) {
     if(v>=15000)return 1;
@@ -20,7 +20,15 @@ static inline int map_axis(int v,int held) {
     if((held>0 && v>10000)||(held<0 && v<-10000))return held;
     return 0;
 }
+// Match the core's pointer threshold. Preserve speed and sign outside the
+// dead zone, and filter physical axes before any digital assignments.
+static inline int map_filter_axis(int value,int percent) {
+    int limit=32767*percent;
+    return value*100>-limit && value*100<limit ? 0 : value;
+}
 static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,int x,int y,int tilted,int rx,int ry) {
+    x=map_filter_axis(x,s->deadzone_pct);y=map_filter_axis(y,s->deadzone_pct);
+    rx=map_filter_axis(rx,s->deadzone_pct);ry=map_filter_axis(ry,s->deadzone_pct);
     struct mapped_input out={0,0,0,(int16_t)rx,(int16_t)ry};
     if(s->wait_neutral) {
         // Only the physical stick needs to recenter after editing its mapping.

@@ -46,7 +46,18 @@ void check_sticks(void (*bind_state)(retro_input_state_t),retro_input_state_t re
         assert(!read_state(0,RETRO_DEVICE_ANALOG,1,0));
         assert(!read_state(0,RETRO_DEVICE_ANALOG,1,1));
     }
-    puts("PASS ARM64 calibrated stick through core input callback, 8 directions and neutral");
+    map_controls.deadzone_pct=15;
+    for(int sign=-1;sign<=1;sign+=2) {
+        mapped=map_sticks(&map_controls,0,sign*32000,sign*3200,0,-sign*2200,-sign*5500);
+        assert(read_state(0,RETRO_DEVICE_ANALOG,0,0)==sign*32000);
+        assert(!read_state(0,RETRO_DEVICE_ANALOG,0,1));
+        assert(!read_state(0,RETRO_DEVICE_ANALOG,1,0));
+        assert(read_state(0,RETRO_DEVICE_ANALOG,1,1)==-sign*5500);
+    }
+    map_controls.deadzone_pct=0;
+    mapped=map_sticks(&map_controls,0,1,-2,0,3,-4);
+    assert(read_state(0,RETRO_DEVICE_ANALOG,0,1)==-2 && read_state(0,RETRO_DEVICE_ANALOG,1,0)==3);
+    puts("PASS ARM64 core callback, 8 directions, neutral, cross-axis drift and 0% bypass");
 }
 void check_motion(bool (*sensors)(struct retro_sensor_interface*)) {
     struct retro_sensor_interface api={0};

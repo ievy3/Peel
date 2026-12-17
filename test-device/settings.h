@@ -89,7 +89,7 @@ inline const array<Setting,31> options{{
      {"On Plus, connect a controller with a right stick before launch. Direct touch always works.","Plus에서는 실행 전에 오른쪽 스틱이 있는 패드를 연결하세요. 꺼도 화면 터치는 됩니다.","Plus 需在启动前连接带右摇杆的手柄。关闭后仍可触屏。","Plus 需在啟動前連接帶右搖桿的控制器。關閉後仍可觸控。"},
      {{"c_stick_and_touchscreen",{"Both","둘 다","两者","兩者"}},{"touchscreen_pointer",{"Touch pointer","터치 포인터","触控指针","觸控游標"}},Choice("c_stick","C-Stick"),off},2},
     {"peel_deadzone", {"Stick dead zone","스틱 데드존","摇杆死区","搖桿死區"},
-     {"Increase if the stick moves on its own near the center.","스틱을 놓아도 움직이면 값을 높이세요.","摇杆漂移时增大此值。","搖桿漂移時增大此值。"},
+     {"Increase to reduce drift on either stick. Set 0% to pass through small movements.","양쪽 스틱의 쏠림을 줄입니다. 0%로 설정하면 작은 움직임도 전달합니다.","增大数值可减少左右摇杆漂移。设为 0% 可保留细微移动。","調高數值可減少左右搖桿漂移。設為 0% 可保留細微移動。"},
      {Choice("0","0%"),Choice("5","5%"),Choice("10","10%"),Choice("15","15%"),Choice("20","20%"),Choice("25","25%"),Choice("30","30%"),Choice("35","35%")},3},
     {"peel_mic", {"Microphone","마이크","麦克风","麥克風"},
      {"Noise simulates blowing into the microphone.","잡음으로 마이크에 바람을 부는 동작을 흉내 냅니다.","使用噪声模拟向麦克风吹气。","使用雜訊模擬向麥克風吹氣。"},

@@ -568,6 +568,21 @@ int main(int argc,char** argv) {
     assert(map_input(&ms,1,0,0,0).buttons==512 && !ms.wait_neutral);
     puts("PASS remapping, eight directions, hysteresis, tilt, duplicate buttons and neutral guard");
     logf_=stderr;
+    struct map_state filtered=map_controls;
+    filtered.deadzone_pct=15;
+    for(int sign=-1;sign<=1;sign+=2) {
+        struct mapped_input m=map_sticks(&filtered,0,sign*32767,-sign*4915,0,sign*4915,-sign*4916);
+        assert(m.x==sign*32767 && !m.y && !m.rx && m.ry==-sign*4916);
+        m=map_sticks(&filtered,0,sign*23000,-sign*23000,0,0,0);
+        assert(m.x==sign*23000 && m.y==-sign*23000);
+    }
+    filtered.deadzone_pct=35;
+    assert(!map_input(&filtered,0,-11468,11468,0).x);
+    filtered.config.target[1]=MAP_STICK;
+    assert(map_input(&filtered,64,0,0,0).x==-32767);
+    filtered.deadzone_pct=0;
+    assert(map_input(&filtered,0,-1,2,0).x==-1);
+    puts("PASS per-axis drift filtering, threshold, sign, diagonals, D-pad and zero bypass");
     test_scripted_stick();
     test_stick_pairs();
     test_pad_recovery();

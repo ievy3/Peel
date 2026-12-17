@@ -40,9 +40,8 @@ test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
 grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
 grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
-if [ "${expected_tilt:-0}" = 1 ]; then
-    test "$PEEL_TILT_DEADZONE" = 20
-fi
+test "$PEEL_TILT_DEADZONE" = "${expected_zone:-15}"
+grep -Fxq "citra_analog_deadzone = \"$PEEL_TILT_DEADZONE\"" "$PEEL_OPTS"
 grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
@@ -113,11 +112,15 @@ expected_gpu=0 sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"
 echo "PASS GPU geometry default, compare mode, global and per-game overrides"
 printf 'peel_r2_tilt = on\npeel_deadzone = 20\n' >> data/peel/settings.conf
+export expected_zone=20
 expected_tilt=1 sh ./run-peel Demo.3dsx
 echo 'peel_r2_tilt = off' >> "$PEEL_GAME_SETTINGS"
 PEEL_R2_TILT=1 sh ./run-peel Demo.3dsx
+echo 'peel_deadzone = 0' >> "$PEEL_GAME_SETTINGS"
+expected_zone=0 sh ./run-peel Demo.3dsx
 echo 'peel_r2_tilt = on' >> "$PEEL_GAME_SETTINGS"
-expected_tilt=1 sh ./run-peel Demo.3dsx
+expected_tilt=1 expected_zone=0 sh ./run-peel Demo.3dsx
+unset expected_zone
 cp defaults.conf data/peel/settings.conf
 cp saved.conf "$PEEL_GAME_SETTINGS"
 echo "PASS R2 tilt off by default, global and per-title precedence, motion options and stick dead zone"
