@@ -413,7 +413,8 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.2.7";
+        // Exercise the preview-to-release transition, even when the notes share a tag.
+        u.current="v0.2.7-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
