@@ -589,8 +589,33 @@ def native_fault(ranges, pid):
                 return
 
 
+# The frontend logs one row per completed segment, plus totals at shutdown.
+# Only under and adrop in a segment carry over from earlier segments.
+_PLAYBACK_SEGMENT = re.compile(
+    r"seg +(?P<end_frame>[0-9]{1,10}) +emu +(?P<fps>[0-9]{1,5}\.[0-9]) fps"
+    r" +shown +(?P<shown>[0-9]{1,10}) drop +(?P<dropped>[0-9]{1,10})"
+    r" dupe +(?P<dupes>[0-9]{1,10}) missvbl +[0-9]{1,10} flips +[0-9]{1,10}"
+    r" +run avg +[0-9]{1,8}\.[0-9]{2} max +(?P<max_run_ms>[0-9]{1,8}\.[0-9]) ms"
+    r" +over +[0-9]{1,10}/(?P<frames>[0-9]{1,10}) +maincpu +[0-9]{1,6}\.[0-9]%"
+    r" +commit [0-9]{1,8}\.[0-9]{3} ms +rss [0-9]{1,6} MB"
+    r" +under (?P<audio_recoveries_total>[0-9]{1,10}) adrop (?P<audio_dropped_ms_total>[0-9]{1,10})"
+    r" resync [0-9]{1,10} +lat -?[0-9]{1,9}\.[0-9] +botphase -?[0-9]{1,9}\.[0-9]"
+    r" +over33 (?P<slow_frames>[0-9]{1,10}) hitch (?P<hitches>[0-9]{1,10})"
+    r" maxgap [0-9]{1,10} +stretch (?P<audio_stretched_ms>[0-9]{1,10}) ms"
+)
+_PLAYBACK_TOTALS = re.compile(
+    r"종료 요청\. 프레임 (?P<frames>[0-9]{1,10}), 보여 준 것 (?P<shown>[0-9]{1,10}), "
+    r"버린 것 (?P<dropped>[0-9]{1,10}), 코어가 안 낸 것 (?P<dupes>[0-9]{1,10}), "
+    r"놓친 주사 [0-9]{1,10}, 50ms 넘게 멈춘 화면 (?P<hitches>[0-9]{1,10}), "
+    r"33ms 넘긴 프레임 (?P<slow_frames>[0-9]{1,10}), 소리 끊김 (?P<audio_recoveries>[0-9]{1,10}), "
+    r"늘여 붙인 소리 (?P<audio_stretched_ms>[0-9]{1,10}) ms, 버린 소리 (?P<audio_dropped_ms>[0-9]{1,10}) ms"
+)
+
+
 def runtime_samples(text):
     health=[]
+    segments=[]
+    totals=None
     sticks={}
     inputs=None
     priority_used=False
@@ -600,6 +625,17 @@ def runtime_samples(text):
     normal=None
     for line in text.splitlines():
         line=re.sub(r"^\[peel +[\d.]+\] ","",line)
+        if line.startswith("seg "):
+            seg=_PLAYBACK_SEGMENT.fullmatch(line)
+            if seg:
+                segments.append({k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()})
+                if len(segments)>10: segments.pop(0)
+            continue
+        if line.startswith("종료 요청. "):
+            summary=_PLAYBACK_TOTALS.fullmatch(line)
+            if summary:
+                totals={k:int(v) for k,v in summary.groupdict().items()}
+            continue
         h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})",line)
         if h:
             fast=h[1]=="1"
@@ -636,6 +672,8 @@ def runtime_samples(text):
             sticks[key]={"target":("circle_pad","dpad","off","c_stick")[route-16],
                          "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
     info={}
+    if segments: info["playback_segments"]=segments
+    if totals: info["playback_totals"]=totals
     if health: info["health"]=health[-10:]
     trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]

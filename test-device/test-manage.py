@@ -205,6 +205,33 @@ class LibraryTests(unittest.TestCase):
             self.assertNotIn("123456789", link)
             self.assertLessEqual(int(m.qr_bits(link).split()[0]), 110)
 
+    def test_playback_diagnostics(self):
+        seg=("[peel    2.625] seg {end:6d}  emu  41.2 fps  shown  59 drop   1 dupe   0 "
+             "missvbl  15 flips  58  run avg 14.47 max  240.8 ms  over  11/60  maincpu 58.0%  "
+             "commit 0.161 ms  rss 161 MB  under 3 adrop 7 resync 4  lat 39.8  botphase -0.1  "
+             "over33 6 hitch 3 maxgap 6  stretch 56 ms\n")
+        total=("[peel   91.592] 종료 요청. 프레임 780, 보여 준 것 767, 버린 것 13, "
+               "코어가 안 낸 것 0, 놓친 주사 40, 50ms 넘게 멈춘 화면 5, 33ms 넘긴 프레임 9, "
+               "소리 끊김 4, 늘여 붙인 소리 264 ms, 버린 소리 7 ms\n")
+        rows="".join(seg.format(end=i*60) for i in range(1,13))
+        partial=m.capture_metrics(rows)
+        self.assertNotIn("playback_totals",partial)
+        self.assertEqual(partial["termination"],"missing_end")
+        Path("last.log").write_text(rows+total+"clean exit\n[launcher] exit=0 memory_guard=0\n")
+        m.diagnostics()
+        run=json.loads(next(Path("diagnostics").glob("*.json")).read_text())["logs"]["runtime"]
+        self.assertEqual(run["termination"],"clean")
+        self.assertEqual([x["end_frame"] for x in run["playback_segments"]],list(range(180,721,60)))
+        self.assertEqual(run["playback_segments"][-1],dict(end_frame=720,frames=60,fps=41.2,
+            shown=59,dropped=1,dupes=0,max_run_ms=240.8,slow_frames=6,hitches=3,
+            audio_recoveries_total=3,audio_dropped_ms_total=7,audio_stretched_ms=56))
+        self.assertEqual(run["playback_totals"],dict(frames=780,shown=767,dropped=13,dupes=0,
+            hitches=5,slow_frames=9,audio_recoveries=4,audio_stretched_ms=264,audio_dropped_ms=7))
+        for line in (seg.format(end=60),total):
+            self.assertEqual(m.runtime_samples(line.rstrip()+" /private/file.3ds"),{})
+            self.assertEqual(m.runtime_samples(line.replace(" ms","000000000000 ms")),{})
+            self.assertEqual(m.runtime_samples(line[:50]),{})
+
     def test_speed_samples(self):
         r=m.capture_metrics("FF sample cap=2 frames=123 dupes=10 audio=5000 /private/game.3ds")
         self.assertEqual(r["fast_forward"],[dict(cap="2",frames=123,dupes=10,audio=5000)])
