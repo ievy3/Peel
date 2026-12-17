@@ -28,6 +28,7 @@ cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
 test "$PEEL_LAB_CONTEXT" = 18645
+test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
@@ -89,6 +90,17 @@ sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"
 sh ./run-peel Demo.3dsx
 cp data/peel/settings.conf defaults.conf
+PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
+echo "peel_gpu_gs = off" >> data/peel/settings.conf
+expected_gpu=0 sh ./run-peel Demo.3dsx
+echo "peel_gpu_gs = on" >> "$PEEL_GAME_SETTINGS"
+PEEL_GL_GPU_GS=0 sh ./run-peel Demo.3dsx
+cp defaults.conf data/peel/settings.conf
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "peel_gpu_gs = off" >> "$PEEL_GAME_SETTINGS"
+expected_gpu=0 sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "PASS GPU geometry default, compare mode, global and per-game overrides"
 printf 'peel_r2_tilt = on\npeel_deadzone = 20\n' >> data/peel/settings.conf
 expected_tilt=1 sh ./run-peel Demo.3dsx
 echo 'peel_r2_tilt = off' >> "$PEEL_GAME_SETTINGS"

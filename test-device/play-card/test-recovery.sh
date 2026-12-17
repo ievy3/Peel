@@ -39,6 +39,7 @@ case "${PEEL_RETRY:-}" in
         grep -Fxq 'peel_resolution = 1.5' "$PEEL_GAME_SETTINGS"
         echo last > ran ;;
     safe)
+        test "$PEEL_GL_GPU_GS" = 0
         grep -Fxq 'citra_resolution_factor = "1"' "$PEEL_OPTS"
         grep -Fxq 'citra_shaders_accurate_mul = "enabled"' "$PEEL_OPTS"
         test -z "${PEEL_QUICK_SAVE:-}"

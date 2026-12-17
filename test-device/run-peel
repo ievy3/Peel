@@ -252,6 +252,10 @@ case "$async_shaders" in 2|3) ;; *) async_shaders=2 ;; esac
 export AZAHAR_GL_ASYNC_SHADERS=$async_shaders
 # v8.6 (frame-skip rebuild): automatic frame skip (user decision 2026-12-12). When the handheld falls behind the game, every other
 # image is left out (the game itself keeps full speed); screens that keep up are not touched. Off: settings.conf
+# The core reads this once. Keep compare mode available for developer runs.
+gpu_gs=${PEEL_GL_GPU_GS:-1}
+case $(peel_setting peel_gpu_gs '^(on|off)$') in on) gpu_gs=1 ;; off) gpu_gs=0 ;; esac
+case "$gpu_gs" in 0|2) export PEEL_GL_GPU_GS="$gpu_gs" ;; *) unset PEEL_GL_GPU_GS ;; esac
 # peel_frameskip = off, or PEEL_GL_FRAMESKIP=0 from the environment.
 frameskip=${PEEL_GL_FRAMESKIP:-1}
 [ ! -r "$settings" ] || case $(awk -F= '{gsub(/[[:space:]]/,"",$1); gsub(/[[:space:]"]/,"",$2)} $1=="peel_frameskip"{v=$2} END{print v}' "$settings" "$defaults" "$profile") in off) frameskip=0 ;; on) frameskip=1 ;; esac

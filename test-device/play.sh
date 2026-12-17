@@ -56,6 +56,7 @@ peel_shader_freeze = wait
 peel_accurate_mul = on
 peel_texture_sampling = GameControlled
 peel_frameskip = off
+peel_gpu_gs = off
 AZAHAR_GL_HALF_SCALE_TARGETS = off
 SAFE
         sh ./run-peel "$1"
