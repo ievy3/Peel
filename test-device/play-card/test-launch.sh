@@ -152,7 +152,23 @@ sh ./run-peel Demo.3dsx
 echo rgds-plus > platform/board
 echo 0.8.0 > platform/version
 sh ./run-peel Demo.3dsx
-test "$(wc -l < attempts)" = 2
+grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+test "$(wc -l < attempts)" = 3
+cp saved.conf "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
+cp defaults.conf data/peel/settings.conf
+sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
+echo rgds > platform/board
+sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=unsupported_board' data/peel/last.log
+echo rgds-plus > platform/board
+echo 0.8.1 > platform/version
+sh ./run-peel Demo.3dsx
+test "$(wc -l < attempts)" = 4
 grep -Fxq '[menu-trim] status=unsupported_os' data/peel/last.log
 # Use fixture data and a disposable child. Never put the host under pressure.
 sed -e 's|/proc/meminfo|./fake-meminfo|g' -e '/^guard_stop=0/a touch "$PEEL_LOG"' run-peel > guard-test

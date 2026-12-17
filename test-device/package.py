@@ -162,6 +162,7 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:
         raise SystemExit("Unexpected CLI verification override")
+    manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0 or 0.8.0"
     manifest["core_sha256"] = sha(fixed)
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:

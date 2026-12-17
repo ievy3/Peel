@@ -319,11 +319,15 @@ esac
 trim=$(peel_setting peel_menu_trim)
 [ "$trim" = off ] && trim=0 || trim=1
 # Report the effective policy per launch, never the contents of a stale helper log.
+case "$(cat /etc/banana/version 2>/dev/null)" in
+    0.7.0|0.8.0) trim_supported=1 ;;
+    *) trim_supported=0 ;;
+esac
 if [ "${PEEL_MENU_TRIM:-$trim}" != 1 ]; then
     menu_trim_status=off
 elif [ "$(cat /etc/banana/board 2>/dev/null)" != rgds-plus ]; then
     menu_trim_status=unsupported_board
-elif [ "$(cat /etc/banana/version 2>/dev/null)" != 0.7.0 ]; then
+elif [ "$trim_supported" != 1 ]; then
     menu_trim_status=unsupported_os
 elif [ ! -x "$runtime/menutrim" ]; then
     menu_trim_status=missing_helper
