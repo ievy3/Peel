@@ -171,6 +171,8 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel 0.2.6 adds BananaOS 0.8.0 support. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
+With run diagnostics enabled, v0.2.6 records the menu memory request status in `menu_trim`. When the memory guard stops a session, `memory_at_guard` reports the available RAM and free swap in KiB.
+
 The library and pause menu use five cues for movement, selection, saving, unavailable actions and going back. BananaOS controls the sound preference.
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.

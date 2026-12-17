@@ -1,10 +1,10 @@
-# Peel 3DS v0.2.5 · Credits and source guide
+# Peel 3DS v0.2.6 · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.5) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.6) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.2.5 · Peel r31
+## Peel 3DS v0.2.6 · Peel r31
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.5/Peel-3DS-v0.2.5-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.6/Peel-3DS-v0.2.6-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
 - The [r31 core patch](test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering. Both builds use the existing r29 Mesa driver.
 - [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) contributed the original shared font patch. Peel adds [per-game selection and validation](test-device/r29/README.md).
@@ -18,7 +18,7 @@ The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/do
 - The [r29 core patch](test-device/r29/core-r29.patch) adds reuse of compiled vertex shaders. The [Mesa cache patch](test-device/r29/mesa-cache-r29.patch) skips unnecessary file lookups and reduces compression work. Apply each after its r28 counterpart. See the [r29 build instructions and checksums](test-device/r29/README.md).
 - The [r28 core patch](test-device/r28/core-r28.patch) writes shader caches in the background. Apply the [r28 driver patch](test-device/r28/mesa-draw-link-r28.patch) after the r26 pool patch for Panfrost shader variant reuse. See the [build sequence and checksums](test-device/r28/README.md).
 - The keyboard includes a small offline [Pinyin table](test-device/play-card/build-pinyin.py) generated from Unicode Unihan 17.0. See the [Unicode license](test-device/vendor/Unicode-License.txt).
-- The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The v0.2.5 archive includes the Mesa headers, patches and notices. Apply the [r26 pool patch](test-device/r26/mesa-pool-r26.patch) to the Mesa sources in the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). See the [verified extraction script](test-device/r25.2/mesa-source.py). The driver build ID is unchanged from v0.1.2.
+- The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The v0.2.6 archive includes the Mesa headers, patches and notices. Apply the [r26 pool patch](test-device/r26/mesa-pool-r26.patch) to the Mesa sources in the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). See the [verified extraction script](test-device/r25.2/mesa-source.py). The driver build ID is unchanged from v0.1.2.
 - Peel's [Play Card](test-device/play-card) adds local history, manual A/B tests and reversible recommendations. The optional automatic scale variant adds the dynamic patch and controller to the same r31 source. Fixed mode uses the state-enabled r31 core.
 
 ## Historical package · v0.1.0
@@ -92,7 +92,7 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 
 ## Finding the sources for the release
 
-Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.5 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.5/Peel-3DS-v0.2.5-source.tar.gz) and [v0.2.5 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.5/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
+Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.6 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.6/Peel-3DS-v0.2.6-source.tar.gz) and [v0.2.6 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.6/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
 
 The following source chain documents the earlier r20 runtime and the Mesa base used before the r24u patch. Start with the base and apply the incremental updates in order.
 

@@ -1,4 +1,4 @@
-# Library tools · 0.2.5 development
+# Library tools · 0.2.6 development
 
 ## New controls in the development build
 
