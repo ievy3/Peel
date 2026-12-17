@@ -8,6 +8,7 @@ static int ff_choice(const char *s) {
     for (int i=0;i<5;i++) if (s && !strcmp(ff_caps[i],s)) return i;
     return 1;
 }
+#define FF_CATCH_UP 0.1 // seconds of fast-forward debt a light frame may make up
 struct ff_clock { double deadline; int setting; };
 static double ff_deadline(struct ff_clock *clock,int cap,double hz,double start,double end) {
     static const double factor[]={1.5,2,3,4};
@@ -16,13 +17,16 @@ static double ff_deadline(struct ff_clock *clock,int cap,double hz,double start,
         return 0;
     }
     double step=1.0/(hz*factor[cap]);
-    // Keep the fractional deadline across ordinary scheduler jitter. Drop debt
-    // on a slow frame, pause, or setting change, never catch up with a burst.
-    if (!clock->deadline || clock->setting!=cap || start-clock->deadline>=step)
+    // Keep the deadline across scheduler jitter and across the uneven frames of
+    // a game that draws every other frame: a light frame makes up for a heavy one
+    // before it, so the limit is what the game gets on average (#27). Debt older
+    // than FF_CATCH_UP is dropped: after a pause, a load or a setting change the
+    // limit starts afresh and never catches up with a long burst.
+    if (!clock->deadline || clock->setting!=cap || start-clock->deadline>=FF_CATCH_UP)
         clock->deadline=start;
     clock->setting=cap;
     clock->deadline+=step;
-    if (end>=clock->deadline) { clock->deadline=end; return 0; }
+    if (end>=clock->deadline) return 0;
     return clock->deadline;
 }
 static void ff_wait(double target) {

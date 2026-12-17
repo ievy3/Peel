@@ -469,6 +469,19 @@ static void test_session(void) {
         assert(!ff_deadline(&clock,i,60,t,t+0.8));
         assert(ff_deadline(&clock,i,60,t+1,t+1)>t+1);
     }
+    // A game that draws every other frame: heavy frames of 1.6 steps, light ones of 0.2. The
+    // light ones make up the debt, so 120 frames take what the limit allows (#27).
+    for (int i=0;i<4;++i) {
+        static const double factor[]={1.5,2,3,4};
+        double step=1.0/(60*factor[i]),t=500+i*100,start=t;
+        clock.deadline=0;
+        for (int frame=0;frame<120;++frame) {
+            double end=t+(frame%2?0.2:1.6)*step;
+            double deadline=ff_deadline(&clock,i,60,t,end);
+            t=deadline?deadline:end;
+        }
+        assert(t-start<120*step*1.02 && t-start>120*step*0.98);
+    }
     assert(!ff_deadline(&clock,4,60,0,0) && !clock.deadline);
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
@@ -510,7 +523,7 @@ static void test_session(void) {
     assert(temperature_read("temp.test")==65);
     f=fopen("temp.test","w"); assert(f); fputs("9999999",f); fclose(f);
     assert(temperature_read("temp.test")==-1);
-    puts("PASS fast-forward latch, 60 simulated seconds per limit, no catch-up, temperature and FPS glyphs");
+    puts("PASS fast-forward latch, 60 simulated seconds per limit, bounded catch-up, temperature and FPS glyphs");
 }
 
 static void capture_stub(int x,int y,int w,int h,unsigned format,unsigned type,void* data) {
