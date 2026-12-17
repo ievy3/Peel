@@ -608,15 +608,15 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int first[]={0,0,5,13,18,23};
-    static const int count[]={9,6,6,6,6,GFX_ROWS};
+    static const int first[]={0,0,5,13,18,24};
+    static const int count[]={9,6,6,6,7,GFX_ROWS};
     for(int p=0;p<PAGE_COUNT;p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
             assert(mark>=0 && mark<MARK_COUNT);
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
             if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
-            else if(p==PAGE_INPUT && i==5)assert(mark==MARK_MAPPING);
+            else if(p==PAGE_INPUT && i==6)assert(mark==MARK_MAPPING);
             else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
                 assert(mark==peel_setting_marks[first[p]+i]);
         }
@@ -992,7 +992,13 @@ int main(int argc,char** argv) {
             for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
                 v.page=page; v.sel=page==PAGE_INPUT?3:page==PAGE_SYSTEM?5:0;
                 card_quick_view(&v);
-                assert(v.n==6);
+                assert(v.n==(page==PAGE_INPUT?7:6));
+                assert(pm_row_y(v.n,v.n-1)+pm_row_h(v.n,v.n-1)<=360);
+                for (int row=0;row<v.n;++row) {
+                    int side=0,y=pm_row_y(v.n,row),height=pm_row_h(v.n,row);
+                    assert(pm_hit(320,y+height/2,v.n,&side)==row);
+                    assert(pm_hit(320,y+height,v.n,&side)==-1);
+                }
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
                 if(w==640 && (l==0 || l==1)) {
@@ -1000,6 +1006,23 @@ int main(int argc,char** argv) {
                     snprintf(file,sizeof file,"icons-game-%d-%d.rgb",l,page);
                     FILE *shot=fopen(file,"wb");
                     assert(shot && fwrite(image+w*h,4,w*h,shot)==(size_t)w*h && !fclose(shot));
+                }
+                if (page==PAGE_INPUT) {
+                    v.sel=CONTROL_FF_AUDIO-card_first(PAGE_INPUT);
+                    assert(card_adjust(CONTROL_FF_AUDIO,1));
+                    card_quick_view(&v);
+                    assert(v.n==7 && v.stepper[v.sel] && !v.stepper[6] && !card_mapping_row(page,v.sel));
+                    struct card_row audio;
+                    assert(card_get(CONTROL_FF_AUDIO,l,&audio) && audio.index==1);
+                    pm_draw(image,w,w,h,bg,&v);
+                    if (w==640) {
+                        char name[55];snprintf(name,sizeof name,"ff-audio-pause-%d.rgb",l);
+                        FILE* f=fopen(name,"wb");
+                        assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h && !fclose(f));
+                    }
+                    assert(card_adjust(CONTROL_FF_AUDIO,0));
+                    assert(card_get(CONTROL_FF_AUDIO,l,&audio) && audio.index==0);
+                    v.sel=CONTROL_FF_LIMIT-card_first(PAGE_INPUT);
                 }
                 if (w==640 && l==1 && page==PAGE_INPUT) {
                     assert(card_adjust(CONTROL_FF_LIMIT,1) && ff_limit==2);
@@ -1012,7 +1035,7 @@ int main(int argc,char** argv) {
                     v.sel=CONTROL_TILT-card_first(PAGE_INPUT);
                     assert(card_adjust(CONTROL_TILT,1) && tilt.enabled);
                     card_quick_view(&v);
-                    assert(v.n==6 && !strcmp(v.value[v.sel],"* 켜기"));
+                    assert(v.n==7 && !strcmp(v.value[v.sel],"* 켜기"));
                     pm_draw(image,w,w,h,bg,&v);
                     f=fopen("tilt-pause.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);

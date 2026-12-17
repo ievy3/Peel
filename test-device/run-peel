@@ -122,6 +122,11 @@ if [ -r "$settings" ]; then
     ff_cap=$(peel_setting peel_ff_limit)
     case "$ff_cap" in 1.5|2|3|4|unlimited) ;; *) ff_cap=2 ;; esac
     export PEEL_FF_LIMIT="$ff_cap"
+    # The core selects its audio mode at startup. Only explicit opt-in enables it.
+    case $(peel_setting peel_ff_audio '^(game|normal)$') in
+        normal) export PEEL_FF_AUDIO=normal ;;
+        *) unset PEEL_FF_AUDIO ;;
+    esac
     case $(peel_setting peel_shader_freeze) in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
     # Precise multiplication: the Settings value, then this game's own line in peel-per-game-accmul.conf ("<ROM file name> = on|off").
     accurate_mul=$(peel_setting peel_accurate_mul)

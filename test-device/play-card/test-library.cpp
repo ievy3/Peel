@@ -672,6 +672,23 @@ int main() {
                 }
                 if(group==3) {
                     assert(peel::options[p.row].key=="peel_r2_tilt" && !p.index(p.row,local));
+                    layout.key(Key::UP);
+                    assert(peel::options[p.row].key=="peel_ff_audio" && !p.index(p.row,local));
+                    layout.key(Key::RIGHT);
+                    assert(p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.settings(words,games[0],p,false,&layout);
+                        if(w==640 && local)for(int j=0;j<2;j++) {
+                            std::ofstream f("ff-audio-"+string(tag)+std::to_string(j)+".rgb",std::ios::binary);
+                            f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+                        }
+                    }
+                    p.change(0);
+                    assert(!p.index(p.row,local));
+                    layout.key(Key::DOWN);
+                    assert(peel::options[p.row].key=="peel_r2_tilt");
                     layout.key(Key::RIGHT);
                     assert(p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
                     for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {

@@ -30,7 +30,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,31> options{{
+inline const array<Setting,32> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -97,6 +97,11 @@ inline const array<Setting,31> options{{
     {"peel_ff_limit",{"Fast-forward limit","빨리 감기 배속","快进上限","快轉上限"},
      {"F + R2 toggles fast-forward. Actual speed depends on the game.","F + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","F + R2 开关快进，实际速度取决于游戏。","F + R2 開關快轉，實際速度取決於遊戲。"},
      {Choice("1.5","1.5×"),Choice("2","2×"),Choice("3","3×"),Choice("4","4×"),{"unlimited",{"Unlimited","무제한","无限制","無限制"}}},1},
+    {"peel_ff_audio",{"Fast-forward audio","빨리 감기 소리","快进音频","快轉音訊"},
+     {"Experimental. Normal speed may skip or delay dialogue. Restart the game.",
+      "실험 기능입니다. 대사가 늦거나 생략될 수 있어요. 게임을 다시 실행하세요.",
+      "实验功能。正常速度可能延迟或跳过对白。重启游戏后生效。","實驗功能。正常速度可能延遲或略過對話。重啟遊戲後生效。"},
+     {{"game",{"Game speed","게임 속도","游戏速度","遊戲速度"}},{"normal",{"Normal speed","일반 속도","正常速度","正常速度"}}},0},
     {"peel_r2_tilt",{"R2 tilt","R2 기울이기","R2 倾斜","R2 傾斜"},
      {"Hold R2 and move the left stick to tilt. Release R2 to level. Replaces ZR. F + R2 still toggles fast-forward.",
       "R2를 누른 채 왼쪽 스틱으로 기울이고, R2를 놓으면 수평으로 돌아옵니다. 켜면 ZR 대신 사용하며 F + R2 빨리 감기는 유지됩니다.",
@@ -157,7 +162,7 @@ struct SettingsLayout {
     }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
-inline constexpr int sections[]={0,5,11,18,23,31};
+inline constexpr int sections[]={0,5,11,18,24,32};
 inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }

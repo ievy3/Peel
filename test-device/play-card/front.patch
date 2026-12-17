@@ -1284,7 +1284,7 @@ diff -ruN original/peel.c edit/peel.c
 +        }
 +        if (redraw || act || adj) pin_status=option_error=0;
 +        if (quick) {
-+            if(quick==PAGE_INPUT && sel==5){
++            if(card_mapping_row(quick,sel)){
 +                if(act){mapping=1;map_open_game();redraw=1;}
 +                continue;
 +            }
@@ -2203,8 +2203,8 @@ diff -ruN original/pmenu.h edit/pmenu.h
 -#define PM_ROW_H  44.0
 -#define PM_ROW_GAP 6.0
 +// Preserve the larger Resume/test control and the spacing of the other tabs.
-+static int pm_row_y(int n,int i) { return PM_ROW_Y0 + (n==9 && i ? 50+(i-1)*39 : i*(n==8 ? 45 : 50)); }
-+static int pm_row_h(int n,int i) { return n==9 && i ? 35 : n==8 ? 40 : 44; }
++static int pm_row_y(int n,int i) { return PM_ROW_Y0 + (n==9 && i ? 50+(i-1)*39 : i*(n==7 ? 42 : n==8 ? 45 : 50)); }
++static int pm_row_h(int n,int i) { return n==9 && i ? 35 : n==7 ? 38 : n==8 ? 40 : 44; }
  #define PM_ROW_X  20.0
  #define PM_ROW_W  600.0
  #define PM_FOOT_Y 432.0

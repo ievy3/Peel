@@ -22,7 +22,7 @@ static inline int card_mark(int page,int row) {
     }
     if(row>=card_count(page))return -1;
     if(card_key(page,row)==CARD_MENU_VOLUME)return MARK_AUDIO;
-    if(page==PAGE_INPUT && row==5)return MARK_MAPPING;
+    if(card_mapping_row(page,row))return MARK_MAPPING;
     int option=card_option_index(card_first(page)+row);
     return option<0 ? MARK_AUTO : peel_setting_marks[option];
 }
@@ -96,7 +96,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     }
     if (v->page>0 && v->page<PAGE_GRAPHICS) {
         const int live=(v->page==PAGE_QUICK && (v->sel==1 || v->sel==4)) ||
-                       (v->page==PAGE_INPUT && card_first(PAGE_INPUT)+v->sel>=CONTROL_FF_LIMIT);
+                       (v->page==PAGE_INPUT && card_key(PAGE_INPUT,v->sel)!=CONTROL_FF_AUDIO &&
+                        card_key(PAGE_INPUT,v->sel)>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_HERO,245,0,0);
         const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
         pm_text(38,370,15,1,PM_ACCENT,menu_volume?

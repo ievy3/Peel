@@ -31,7 +31,7 @@ static inline void card_pause(struct play_clock* c,double now) {
     if (c->running && now>c->start) c->elapsed+=now-c->start;
     c->running=0;
 }
-enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_TILT=21 };
+enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22 };
 enum { PAGE_PAUSE, PAGE_QUICK, PAGE_VIDEO, PAGE_SYSTEM, PAGE_INPUT, PAGE_GRAPHICS, PAGE_COUNT };
 // The running game has Auto scale on Quick and omits app-wide Interface language.
 static inline int card_first(int page) {
@@ -44,6 +44,9 @@ static inline int card_option_index(int key) {
            key<card_first(PAGE_SYSTEM) ? key-1 : key+1;
 }
 static inline int card_count(int page) { return card_first(page+1)-card_first(page)+(page==PAGE_INPUT || page==PAGE_SYSTEM); }
+static inline int card_mapping_row(int page,int row) {
+    return page==PAGE_INPUT && row==card_count(PAGE_INPUT)-1;
+}
 static inline int card_key(int page,int row) {
     return page==PAGE_SYSTEM && row==5?CARD_MENU_VOLUME:card_first(page)+row;
 }

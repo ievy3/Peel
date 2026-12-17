@@ -37,6 +37,7 @@ test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
+test "${PEEL_FF_AUDIO:-game}" = "${expected_audio:-game}"
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
 grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
 grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
@@ -71,6 +72,14 @@ export expected_theme=dark
 export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+echo 'peel_ff_audio = normal' >> data/peel/settings.conf
+expected_audio=normal sh ./run-peel Demo.3dsx
+echo 'peel_ff_audio = game' >> "$PEEL_GAME_SETTINGS"
+PEEL_FF_AUDIO=normal sh ./run-peel Demo.3dsx
+echo 'peel_ff_audio = normal' >> "$PEEL_GAME_SETTINGS"
+expected_audio=normal sh ./run-peel Demo.3dsx
+echo 'peel_ff_audio = game' >> "$PEEL_GAME_SETTINGS"
+echo "PASS fast-forward audio default and per-title overrides"
 echo 'peel_theme = light' >> data/peel/settings.conf
 export expected_theme=light
 echo "peel_right_stick = c_stick_and_touchscreen" >> "$PEEL_GAME_SETTINGS"
