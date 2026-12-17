@@ -12,7 +12,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 unzip -q "$release" 'store/apps/peel3ds/runtime/mesa/*' -d "$tmp"
 mkdir -p build/runtime
 cp -R "$tmp/store/apps/peel3ds/runtime/mesa" build/runtime/
-(cd build && grep '  runtime/mesa/' ../standalone/r31/SHA256SUMS | sha256sum -c -)
+(cd build && grep '  runtime/mesa/' ../standalone/r34/SHA256SUMS | sha256sum -c -)
 bash standalone/state/build-core.sh "$src" "$tmp/cores"
 mkdir -p build/bin/Release
 cp "$tmp/cores/azahar_libretro.so" build/bin/Release/

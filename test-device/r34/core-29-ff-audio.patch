@@ -1,0 +1,218 @@
+diff -ruN a/src/audio_core/dsp_interface.cpp b/src/audio_core/dsp_interface.cpp
+--- a/src/audio_core/dsp_interface.cpp
++++ b/src/audio_core/dsp_interface.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <string_view>
+ #include <algorithm>
+ #include <cstddef>
+ #include <thread>
+@@ -163,17 +164,162 @@
+ void DspInterface::OutputFrameLocked(StereoFrame16 frame, bool ahead) {
+     std::scoped_lock lock{csnd_mutex};
+     MixCsnd(frame);
++    if (!ahead && QueueInFastForward(frame)) {
++        return;
++    }
+     if (!ahead && !KeepInFastForward(frame)) {
+         return;
+     }
+     PushSamples(frame, ahead);
+ }
+ 
++namespace {
++/// 0: as before r32 (pieces left out), 1: normal-speed sound from a short queue
++int FastForwardAudioMode() {
++    static const int mode = [] {
++        const char* value = std::getenv("PEEL_FF_AUDIO");
++        if (value == nullptr) {
++            return 0;
++        }
++        return std::string_view{value} == "normal" || value[0] == '1' ? 1 : 0;
++    }();
++    return mode;
++}
++/// The longest the queue may grow to, in samples: PEEL_FF_AUDIO_MS, 200 to 3000, 1500 if unset
++std::size_t FastForwardQueueLimit() {
++    static const std::size_t limit = [] {
++        const char* value = std::getenv("PEEL_FF_AUDIO_MS");
++        const long ms = value != nullptr ? std::clamp(std::atol(value), 200L, 3000L) : 1500L;
++        return static_cast<std::size_t>(ms * native_sample_rate / 1000);
++    }();
++    return limit;
++}
++bool FastForwardDiag() {
++    static const bool diag = std::getenv("PEEL_FF_DIAG") != nullptr;
++    return diag;
++}
++bool IsQuiet(const std::array<s16, 2>& s) {
++    // About -48 dB of full scale: what is left out here is not missed
++    constexpr int QUIET = 128;
++    return std::abs(s[0]) < QUIET && std::abs(s[1]) < QUIET;
++}
++} // namespace
++
++bool DspInterface::QueueInFastForward(std::span<const std::array<s16, 2>> samples) {
++    const bool fast = FastForwardAudioMode() == 1 && system.frame_limiter.IsFastForward() &&
++                      sink && sink->ImmediateSubmission();
++    if (!fast) {
++        if (ff_queue_active) {
++            EndFastForwardQueue();
++        }
++        return false;
++    }
++    const auto now = std::chrono::steady_clock::now();
++    if (!ff_queue_active) {
++        ff_queue_active = true;
++        ff_due = 0.0;
++        ff_time = now;
++        ff_count = {};
++    }
++    ff_queue.insert(ff_queue.end(), samples.begin(), samples.end());
++    ff_count.produced += samples.size();
++
++    // Too long a queue: first quiet stretches of 10 ms or more, kept to 2 ms of quiet each,
++    // then the oldest sound down to half the limit, joined over 5 ms
++    const std::size_t limit = FastForwardQueueLimit();
++    if (ff_queue.size() > limit) {
++        constexpr std::size_t QUIET_RUN = native_sample_rate / 100;
++        constexpr std::size_t QUIET_KEEP = native_sample_rate / 500;
++        std::deque<std::array<s16, 2>> kept;
++        std::size_t run = 0;
++        const auto cut_run = [&] {
++            // The middle of the quiet run that ends here
++            if (run >= QUIET_RUN) {
++                const std::size_t remove = run - 2 * QUIET_KEEP;
++                kept.erase(kept.end() - static_cast<std::ptrdiff_t>(run - QUIET_KEEP),
++                           kept.end() - static_cast<std::ptrdiff_t>(QUIET_KEEP));
++                ff_count.quiet_left_out += remove;
++            }
++            run = 0;
++        };
++        for (const auto& s : ff_queue) {
++            if (IsQuiet(s)) {
++                run++;
++            } else {
++                cut_run();
++            }
++            kept.push_back(s);
++        }
++        cut_run();
++        ff_queue.swap(kept);
++        // Not to be done again with the next frame: what quiet left little room is cut too
++        if (ff_queue.size() > limit * 3 / 4) {
++            const std::size_t drop = ff_queue.size() - limit / 2;
++            constexpr std::size_t JOIN = native_sample_rate / 200;
++            std::array<std::array<s16, 2>, JOIN> before{};
++            for (std::size_t i = 0; i < JOIN; i++) {
++                before[i] = ff_queue[i];
++            }
++            ff_queue.erase(ff_queue.begin(), ff_queue.begin() + static_cast<std::ptrdiff_t>(drop));
++            for (std::size_t i = 0; i < JOIN && i < ff_queue.size(); i++) {
++                const float in = static_cast<float>(i + 1) / static_cast<float>(JOIN);
++                for (std::size_t side = 0; side < 2; side++) {
++                    ff_queue[i][side] = static_cast<s16>(
++                        static_cast<float>(ff_queue[i][side]) * in +
++                        static_cast<float>(before[i][side]) * (1.0f - in));
++                }
++            }
++            ff_count.sound_left_out += drop;
++            ff_count.cuts++;
++        }
++    }
++    ff_count.longest_queue = std::max(ff_count.longest_queue, ff_queue.size());
++
++    // What real time takes of it: as much as has passed since the last time. Not more than a
++    // tenth of a second at once (a pause, a load), and what the queue cannot give is not owed.
++    constexpr double MOST_AT_ONCE = native_sample_rate / 10.0;
++    ff_due += std::min(std::chrono::duration<double>(now - ff_time).count() * native_sample_rate,
++                       MOST_AT_ONCE);
++    ff_time = now;
++    const std::size_t due = std::min(ff_queue.size(), static_cast<std::size_t>(ff_due));
++    ff_due -= static_cast<double>(due);
++    if (ff_queue.size() == due) {
++        ff_due = std::min(ff_due, static_cast<double>(samples_per_frame));
++    }
++    if (due != 0) {
++        std::vector<std::array<s16, 2>> out(ff_queue.begin(),
++                                            ff_queue.begin() + static_cast<std::ptrdiff_t>(due));
++        ff_queue.erase(ff_queue.begin(), ff_queue.begin() + static_cast<std::ptrdiff_t>(due));
++        ff_count.played += due;
++        PushSamples(out);
++    }
++    return true;
++}
++
++void DspInterface::EndFastForwardQueue() {
++    // What is still queued is not played after fast-forward ends: the sound would lag the game
++    if (FastForwardDiag()) {
++        LOG_WARNING(Audio, "FF audio: produced {} played {} quiet left out {} sound left out {} "
++                    "in {} cuts, longest queue {} ms, {} ms dropped at the end",
++                    ff_count.produced, ff_count.played, ff_count.quiet_left_out,
++                    ff_count.sound_left_out, ff_count.cuts,
++                    ff_count.longest_queue * 1000 / native_sample_rate,
++                    ff_queue.size() * 1000 / native_sample_rate);
++    }
++    ff_queue.clear();
++    ff_queue_active = false;
++    ff_due = 0.0;
++    // The pieces of the other way start afresh
++    fast_forward_surplus = 0.0;
++    fast_forward_skipping = false;
++}
++
+ bool DspInterface::KeepInFastForward(StereoFrame16& frame) {
+     // Pieces of at least this many samples are left out at a time: a seam is heard less than
+     // many of them are
+     constexpr double PIECE = 4.0 * samples_per_frame;
+-    const bool fast = system.frame_limiter.IsFastForward() && sink && sink->ImmediateSubmission();
++    const bool fast = system.frame_limiter.IsFastForward() && sink && sink->ImmediateSubmission() &&
++                      FastForwardAudioMode() == 0;
+     if (!fast) {
+         fast_forward_surplus = 0.0;
+         if (!fast_forward_skipping) {
+@@ -269,7 +415,7 @@
+         }
+         samples.insert(samples.end(), csnd_pending.begin(), csnd_pending.end());
+         csnd_pending.clear();
+-        if (!samples.empty()) {
++        if (!samples.empty() && !QueueInFastForward(samples)) {
+             PushSamples(samples);
+         }
+         return;
+diff -ruN a/src/audio_core/dsp_interface.h b/src/audio_core/dsp_interface.h
+--- a/src/audio_core/dsp_interface.h
++++ b/src/audio_core/dsp_interface.h
+@@ -4,6 +4,8 @@
+ 
+ #pragma once
+ 
++#include <chrono>
++#include <deque>
+ #include <array>
+ #include <limits>
+ #include <memory>
+@@ -192,6 +194,21 @@
+     /// to be left out: in fast-forward, so that what is left takes as long as real time does
+     bool KeepInFastForward(StereoFrame16& frame);
+     double fast_forward_surplus = 0.0; ///< samples handed over too many
++
++    /// PEEL_FF_AUDIO=normal (r32, #29): in fast-forward the sound is not cut into short pieces
++    /// but played at its own speed from a queue that is kept short: where it grows too long
++    /// quiet stretches are left out first, then the oldest sound. Returns true where it took the
++    /// samples (the caller then hands nothing over itself).
++    bool QueueInFastForward(std::span<const std::array<s16, 2>> samples);
++    void EndFastForwardQueue();
++    std::deque<std::array<s16, 2>> ff_queue;
++    double ff_due = 0.0; ///< samples real time has asked for that were not handed over yet
++    std::chrono::steady_clock::time_point ff_time{}; ///< when samples were last handed over
++    bool ff_queue_active = false;
++    struct FastForwardAudioCount {
++        u64 produced = 0, played = 0, quiet_left_out = 0, sound_left_out = 0, cuts = 0;
++        std::size_t longest_queue = 0;
++    } ff_count;
+     bool fast_forward_skipping = false;
+     StereoFrame16 fast_forward_tail{}; ///< what would have followed the sound handed over last
+     /// Frames the output stage has too many of, for the source to leave out
