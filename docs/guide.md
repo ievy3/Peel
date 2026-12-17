@@ -96,6 +96,10 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 
 **Fast-forward.** Press **F + R2** to switch between normal speed and fast-forward. Version 0.1.7 updates audio timing during fast-forward to prevent freezes during video playback. If a scene still stalls, try normal speed and include the selected speed limit when reporting it.
 
+**Fast-forward audio in 0.2.7.** Open **X → Controls → Fast-forward audio**. Press **Y** to change just the selected game. **Game speed** is the default. **Normal speed** keeps sound at its usual speed during fast-forward. Dialogue may lag or skip. Restart the game after changing this setting.
+
+**Export & GitHub QR** adds a compact JSON summary to the issue draft. Check the draft before submitting it. The full report stays in `peel/diagnostics/`.
+
 Choose **Quick settings → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
 
 ## Play Card and performance
@@ -118,7 +122,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r31 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r34 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 

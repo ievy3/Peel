@@ -211,9 +211,9 @@ class LibraryTests(unittest.TestCase):
         run = dict(termination="clean", diagnosis=dict(finding="audio", holds_100ms=0),
                    playback_totals=dict(stats, hitches=7, raw="/private/secret.3ds"))
         report = {"runtime":run, "previous":{"diagnosis":{"finding":"both","holds_100ms":88}}}
-        link = m.issue_link("0.2.7-dev", report)
+        link = m.issue_link("0.2.7", report)
         query = parse_qs(urlsplit(link).query)
-        self.assertEqual(query["title"], ["[Peel 0.2.7-dev] "])
+        self.assertEqual(query["title"], ["[Peel 0.2.7] "])
         body = query["body"][0]
         self.assertTrue(body.startswith("Game:\nWhat happened:\nSteps:\n"))
         self.assertEqual(json.loads(body.split("```json\n")[1].split("\n```")[0]),

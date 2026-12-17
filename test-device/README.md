@@ -1,4 +1,4 @@
-# Peel 3DS · v0.2.7-dev · BananaOS
+# Peel 3DS · v0.2.7 · BananaOS
 
 Both [r34 cores](r34/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
@@ -34,7 +34,7 @@ When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Starting with v0.1.9, the incoming app removes the older backup after presenting its first frame. Restoring swaps the two versions. Installing the ZIP manually does not create this backup.
 
-The v0.2.7-dev package includes both r34 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The v0.2.7 package includes both r34 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
@@ -94,7 +94,7 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-For a local build, start with the [v0.2.6 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.6/Peel-3DS-v0.2.6-source.tar.gz). Extract it in a fresh workspace and replace its standalone directory with this checkout of test-device before building. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+For a local build, start with the [v0.2.7 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz). Extract it in a fresh workspace and replace its standalone directory with this checkout of test-device before building. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
 On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use a matching v0.2.3 ZIP for the pinned r29 driver. See [r34](r34/BUILD.md) for the prebuilt workflow and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
 
