@@ -590,6 +590,7 @@ def runtime_samples(text):
     health=[]
     sticks={}
     inputs=None
+    policy=None
     # Collapse repeated directions, discarding ordering and timestamps of inputs.
     fast_compare=[]
     normal=None
@@ -610,6 +611,10 @@ def runtime_samples(text):
         if line.startswith("FF start "):
             fast_compare.append({"before_pct":normal,"during_pct":None})
             normal=None
+        if line.startswith("Stick policy "):
+            match=re.fullmatch(r"Stick policy zone=(\d{1,2}) right=(off|unavailable|pointer|c_stick|both)",line)
+            if match and int(match[1]) in range(0,36,5):
+                policy={"deadzone_pct":int(match[1]),"right_mode":match[2]}
         if line.startswith("Stick inputs "):
             match=re.fullmatch(r"Stick inputs left=([0-4]) calibrated=([01])",line)
             if match:
@@ -619,13 +624,19 @@ def runtime_samples(text):
             if len(parts)!=10 or not all(re.fullmatch(r"-?\d{1,5}",x) for x in parts[1:]):
                 continue
             side,direction,route,*v=map(int,parts[1:])
-            if side not in (0,1) or direction not in range(4) or route not in range(16,20) or max(map(abs,v))>32767:
+            if side not in (0,1) or direction not in range(8) or route not in range(16,20) or max(map(abs,v))>32767:
                 continue
-            key=("left","right")[side]+"."+("left","right","up","down")[direction]
+            directions=("left","right","up","down","up_left","up_right","down_left","down_right")
+            key=("left","right")[side]+"."+directions[direction]
             sticks[key]={"target":("circle_pad","dpad","off","c_stick")[route-16],
                          "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
     info={}
     if health: info["health"]=health[-10:]
+    if policy:
+        info["stick_policy"]=policy
+        for key,sample in sticks.items():
+            if key.startswith("right.") and sample["target"]=="c_stick":
+                sample["target"]=policy["right_mode"]
     if sticks and inputs: info["stick_inputs"]=inputs
     if sticks: info["stick_axes"]=dict(sorted(sticks.items()))
     if fast_compare and health: info["ff_comparison"]=fast_compare[-12:]

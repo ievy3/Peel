@@ -41,19 +41,25 @@ static void diagnostic_modules(void) {
     fprintf(stderr,"[peel-run] pid=%ld\n",(long)getpid());
 }
 
-// One strongest observation per cardinal direction, no key or touch trace.
+// One strong example per octant. Keep the old cardinal indices for old logs.
+// No key history, touch coordinates or device identifiers.
+enum { AXIS_DIRECTIONS=8 };
 struct axis_example { int score,dirty,raw[2],cal[2],out[2],route; };
-static struct axis_example axes_seen[2][4];
+static struct axis_example axes_seen[2][AXIS_DIRECTIONS];
 static void diagnostic_axes(int tilted) {
     if(!diagnostic_enabled || have_auto || map_controls.wait_neutral)return;
     for(int side=0;side<2;side++) {
         if(!side && tilted)continue;
+        if(side && map_controls.right_disabled)continue;
         int a=2*side,x=before_cal[a],y=before_cal[a+1];
-        int vertical=abs(y)>abs(x), axis=vertical?y:x;
-        int dir=2*vertical+(axis>0);
-        int score=abs(axis)-abs(vertical?x:y);
+        int vertical=abs(y)>abs(x), major=abs(vertical?y:x), minor=abs(vertical?x:y);
+        // A small right-stick deflection can already move the pointer.
+        if(major<(side?4096:12288))continue;
+        int diagonal=1000*minor>=414*major; // tan(22.5 degrees)
+        int dir=diagonal?4+2*(y>0)+(x>0):2*vertical+((vertical?y:x)>0);
+        int score=diagonal?minor:major-minor;
         struct axis_example *s=&axes_seen[side][dir];
-        if(score<16384 || score<=s->score)continue;
+        if(score<=s->score)continue;
         int route=side?(map_controls.config.target[1]==MAP_RIGHT?MAP_DPAD:MAP_RIGHT):map_controls.config.target[0];
         int ox=side?mapped.rx:mapped.x,oy=side?mapped.ry:mapped.y;
         if(route==MAP_DPAD) {
@@ -65,7 +71,7 @@ static void diagnostic_axes(int tilted) {
 }
 static void diagnostic_flush_axes(void) {
     int reported=0;
-    for(int i=0;i<2;i++)for(int k=0;k<4;k++) {
+    for(int i=0;i<2;i++)for(int k=0;k<AXIS_DIRECTIONS;k++) {
         struct axis_example *s=&axes_seen[i][k];
         if(!s->dirty)continue;
         if(!reported) {

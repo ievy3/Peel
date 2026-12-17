@@ -163,6 +163,8 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **R2 tilt** · Select a game, open **X → Controls**, press **Y** to switch to this game and turn on **R2 tilt**. From 0.1.10, changes in the pause menu take effect when you resume. If you held R2 in the menu, release it first. On 0.1.9, exit and relaunch the game. Hold **R2** and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release R2 to return to level. This option replaces ZR and is off by default. For fast-forward, hold **F** first and then press **R2**.
 
+**Stick dead zone (development build)** · In **X → Controls**, the default 15% filters small movements on each axis after calibration. If a game drifts, raise the setting for that game and relaunch. Set 0% for unfiltered analog movement. The calibration screen still shows the unfiltered values.
+
 **Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
@@ -210,7 +212,7 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 
 Paths below are relative to the first card’s data partition.
 
-**Run diagnostics.** Under **X → System**, switch off **Run diagnostics** before starting a game to disable extra sampling and the interruption prompt. Basic launch and exit logs remain. With sampling on, the JSON can include up to ten recent speed, temperature and memory readings per log, speed before and during fast-forward, and up to eight stick direction examples before calibration, after calibration and after mapping. These are measurements at the frontend boundary. They cannot tell how a particular game interprets the input.
+**Run diagnostics.** Under **X → System**, switch off **Run diagnostics** before starting a game to disable extra sampling and the interruption prompt. Basic launch and exit logs remain. With sampling on, the JSON can include up to ten recent speed, temperature and memory readings per log, speed before and during fast-forward, and stick readings before calibration, after calibration and after mapping. The development build records the dead zone and effective right-stick mode, plus up to eight directions per stick, including diagonals. It keeps one example per direction without storing the sequence of button presses or touch coordinates. These are measurements at the frontend boundary. They cannot tell how a particular game interprets the input.
 
 If Peel can match a reported crash address to a known executable module, the report includes its name and relative offset. It omits absolute addresses. An encryption warning means the loader reported encryption. A header flag alone cannot prove that the entire file is encrypted.
 

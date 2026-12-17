@@ -317,6 +317,22 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")
         self.assertNotIn("native_fault",result)
 
+    def test_stick_octants(self):
+        text=("Stick policy zone=15 right=pointer\n"
+              "Stick policy zone=10 right=both /private\n"
+              "Stick policy zone=99 right=both\n"
+              "Axes 0 5 16 21000 -22000 21100 -22100 21100 -22100\n"
+              "Axes 1 6 19 -4500 4500 -4500 4500 0 0\n"
+              "Axes 1 8 19 0 0 0 0 0 0\n")
+        r=m.runtime_samples(text*30)
+        self.assertEqual(r["stick_policy"],{"deadzone_pct":15,"right_mode":"pointer"})
+        self.assertEqual(len(r["stick_axes"]),2)
+        self.assertEqual(r["stick_axes"]["left.up_right"]["mapped"],[21100,-22100])
+        self.assertEqual(r["stick_axes"]["right.down_left"]["target"],"pointer")
+        self.assertEqual(r["stick_axes"]["right.down_left"]["mapped"],[0,0])
+        self.assertNotIn("private",json.dumps(r))
+        self.assertEqual(m.runtime_samples("Stick policy zone=0 right=unavailable")["stick_policy"]["deadzone_pct"],0)
+
     def test_relative_fault_only(self):
         ranges=Path("temp")
         ranges.write_text("42\ncore 7f001000 7f00b000 7f000000\n")

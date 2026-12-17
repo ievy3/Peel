@@ -1423,7 +1423,7 @@ diff -ruN original/peel.c edit/peel.c
  int main(int argc, char **argv) {
      t_start = now();
      const char *lp = getenv("PEEL_LOG");
-@@ -1387,47 +2065,85 @@
+@@ -1387,47 +2065,95 @@
      mkdir(savedir, 0777); mkdir(sysdir, 0777);
      have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
      int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -1468,6 +1468,16 @@ diff -ruN original/peel.c edit/peel.c
 +        if (fd>=0) { if (dup2(fd,STDERR_FILENO)>=0) metrics_fd=STDERR_FILENO; if (fd!=STDERR_FILENO) close(fd); }
 +    }
 +    diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
++    if(diagnostic_enabled && !have_auto) {
++        struct retro_variable role={"citra_analog_function",NULL};
++        const char *mode="both";
++        if(map_controls.right_disabled)mode=right_off?"off":"unavailable";
++        else if(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && role.value) {
++            if(!strcmp(role.value,"touchscreen_pointer"))mode="pointer";
++            else if(!strcmp(role.value,"c_stick"))mode="c_stick";
++        }
++        say("Stick policy zone=%d right=%s",map_controls.deadzone_pct,mode);
++    }
 +    struct run_window window={0};
 +    meter.scale_mode=card_scale_mode(card_profile);
 +    setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
@@ -1514,7 +1524,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +2151,44 @@
+@@ -1435,6 +2161,44 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1559,7 +1569,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2207,117 @@
+@@ -1453,10 +2217,117 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1679,7 +1689,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2325,63 @@
+@@ -1464,10 +2335,63 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -1743,7 +1753,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2403,7 @@
+@@ -1489,7 +2413,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -1752,7 +1762,7 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2412,51 @@
+@@ -1498,25 +2422,51 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
@@ -1810,7 +1820,7 @@ diff -ruN original/peel.c edit/peel.c
              framegen_destroy(top_fg); top_fg = NULL;
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2484,11 @@
+@@ -1544,6 +2494,11 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -1822,7 +1832,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2499,23 @@
+@@ -1554,10 +2509,23 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -1846,7 +1856,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2526,13 @@
+@@ -1568,7 +2536,13 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

@@ -585,6 +585,25 @@ int main(int argc,char** argv) {
     puts("PASS per-axis drift filtering, threshold, sign, diagonals, D-pad and zero bypass");
     test_scripted_stick();
     test_stick_pairs();
+    diagnostic_enabled=1;
+    map_controls.deadzone_pct=15;
+    for(int dx=-1;dx<=1;dx+=2)for(int dy=-1;dy<=1;dy+=2) {
+        for(int i=0;i<4;i++)stick[i]=before_cal[i]=(i%2?dy:dx)*(i<2?23000:4700);
+        mapped=map_sticks(&map_controls,0,stick[0],stick[1],0,stick[2],stick[3]);
+        diagnostic_axes(0);
+        int dir=4+2*(dy>0)+(dx>0);
+        assert(axes_seen[0][dir].out[0]==dx*23000 && axes_seen[0][dir].out[1]==dy*23000);
+        assert(axes_seen[1][dir].raw[0]==dx*4700 && axes_seen[1][dir].dirty);
+        assert(!axes_seen[1][dir].out[0] && !axes_seen[1][dir].out[1]);
+    }
+    diagnostic_flush_axes();
+    memset(axes_seen,0,sizeof axes_seen);
+    diagnostic_enabled=0;
+    diagnostic_axes(0);
+    assert(!axes_seen[0][7].dirty);
+    memset(stick,0,sizeof stick);memset(before_cal,0,sizeof before_cal);
+    map_controls.deadzone_pct=0;
+    puts("PASS diagonal examples, small right-stick drift, post-filter output and opt-out");
     test_pad_recovery();
     test_tilt();
     test_panel();
