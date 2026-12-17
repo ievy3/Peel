@@ -388,15 +388,15 @@ int main() {
     {
         Catalog first(games);
         auto& u=first.updates;
-        u.current="v0.2.4-dev";
+        u.current="v0.2.5-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.4");
+        assert(std::getline(notesFile,row) && row=="v0.2.5");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.5").items.size());
-        assert(!ReleaseNotes::parse("v0.2.4\nnew\tshort","v0.2.4").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.6").items.size());
+        assert(!ReleaseNotes::parse("v0.2.5\nnew\tshort","v0.2.5").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -412,7 +412,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.4"; again.showNewVersion();
+        a.current="v0.2.5"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);

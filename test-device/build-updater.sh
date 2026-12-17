@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build v0.2.4 with the verified r31 cores and r29 driver.
+# Build v0.2.5 with the verified r31 cores and r29 driver.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")

@@ -28,11 +28,11 @@ def package(base, src, dest, rebuilt=False):
     recent = (manifest["version"], manifest["release"]) in {
         ("r27", "v0.1.8"), ("r28", "v0.1.9"), ("r28", "v0.1.10"), ("r29", "v0.2.0"), ("r29", "v0.2.1"), ("r29", "v0.2.2"),
         ("r29", "v0.2.3"), ("r30", "v0.2.4-dev"), ("r30", "v0.2.4"),
-        ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"),
+        ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"), ("r31", "v0.2.5"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r31", release="v0.2.4", core_build_date="2026-12-17",
+    manifest.update(version="r31", release="v0.2.5", core_build_date="2026-12-17",
                     core_note="r31 fixed and dynamic cores with GPU geometry shaders, shared fonts, 3GX and the disabled shadow texture fix.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch"):
@@ -69,6 +69,8 @@ def package(base, src, dest, rebuilt=False):
     )
     manifest["menu_settings"].update({
         "peel_gpu_gs": ["on","off"],
+        "peel_right_stick": ["c_stick_and_touchscreen","touchscreen_pointer","c_stick","off"],
+        "peel_deadzone": [str(n) for n in range(0,36,5)],
         "peel_menu_volume": [str(n) for n in range(0,101,5)],
         "peel_menu_animations": ["on","off"],
         "peel_library_order": ["name","recent","time"],
@@ -79,6 +81,7 @@ def package(base, src, dest, rebuilt=False):
     })
     manifest["launcher_environment"].update({
         "PEEL_GL_GPU_GS": "Unset enables GPU geometry shaders. 0 uses the CPU. 2 compares paths for development.",
+        "PEEL_RIGHT_STICK_OFF": "1 suppresses the right stick and R3 without disabling direct touch",
         "PEEL_3GX": "Absolute path of one selected per-game plugin, otherwise unset",
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
@@ -163,7 +166,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.4-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.5-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
