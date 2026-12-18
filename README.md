@@ -47,6 +47,14 @@
 - Set resolution, screen fit and mods per game. Use the on-screen keyboard for text and **R2** with the left stick for optional tilt controls.
 - Each game has five save slots. Quick Resume saves separately when you quit. Save in-game regularly, especially before quitting.
 
+## Community settings
+
+<p align="center"><a href="https://ievy3.github.io/Peel-3DS-Settings/?lang=en"><img src="assets/screenshots/settings/site-en.png" width="720" alt="Peel 3DS Settings with a game and title ID search box, a device filter and a measured results filter"></a></p>
+
+Search by game name or title ID, filter by device and compare performance reports. Enter the values you want to try in the game’s settings. In-app downloads and sharing are planned for **v0.2.9**.
+
+[Peel 3DS Settings](https://ievy3.github.io/Peel-3DS-Settings/?lang=en) · [Share your settings](https://github.com/ievy3/Peel-3DS-Settings/issues/new?template=share-settings.yml)
+
 <a id="install-on-bananaos-070"></a>
 
 ## Install on BananaOS
