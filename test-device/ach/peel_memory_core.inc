@@ -28,6 +28,23 @@ Kernel::Process* PeelGameProcess(Core::System& system, u64& title) {
     return nullptr;
 }
 
+// The memory behind a page the renderer watches (linear heap or VRAM), or null. These pages
+// have no pointer in the page table; their memory is found by where they are.
+const u8* PeelRendererPage(Memory::MemorySystem& memory, VAddr base) {
+    PAddr physical;
+    if (base >= Memory::LINEAR_HEAP_VADDR && base < Memory::LINEAR_HEAP_VADDR_END) {
+        physical = base - Memory::LINEAR_HEAP_VADDR + Memory::FCRAM_PADDR;
+    } else if (base >= Memory::NEW_LINEAR_HEAP_VADDR && base < Memory::NEW_LINEAR_HEAP_VADDR_END) {
+        physical = base - Memory::NEW_LINEAR_HEAP_VADDR + Memory::FCRAM_PADDR;
+    } else if (base >= Memory::VRAM_VADDR && base < Memory::VRAM_VADDR_END) {
+        physical = base - Memory::VRAM_VADDR + Memory::VRAM_PADDR;
+    } else {
+        return nullptr;
+    }
+    if (memory.PhysicalBytesFrom(physical) < Memory::CITRA_PAGE_SIZE) return nullptr;
+    return memory.GetPhysicalRef(physical).GetPtr();
+}
+
 } // namespace
 
 // The title ID of the running game, or 0 while there is none (also during its first frames).
@@ -72,7 +89,7 @@ extern "C" int peel_memory_read_v1(uint32_t address, void* out, uint32_t size) n
             case Memory::PageType::Memory:
                 source = table.GetPointerArray()[page];
                 // Null for a moment while the GPU thread marks the page for the renderer.
-                if (!source) source = memory.GetPointerForRasterizerCache(base).GetPtr();
+                if (!source) source = PeelRendererPage(memory, base);
                 break;
             case Memory::PageType::MemoryWatchpoint: {
                 const auto it = table.watchpoint_pages_map.find(page);
@@ -81,7 +98,7 @@ extern "C" int peel_memory_read_v1(uint32_t address, void* out, uint32_t size) n
             }
             case Memory::PageType::RasterizerCachedMemory:
             case Memory::PageType::RasterizerCachedMemoryWatchpoint:
-                source = memory.GetPointerForRasterizerCache(base).GetPtr();
+                source = PeelRendererPage(memory, base);
                 break;
             }
             if (source) {
