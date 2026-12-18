@@ -125,11 +125,42 @@ int main() {
         for(bool local:{false,true}){
             p.local=local;p.row=0;p.change(1);assert(p.failed);
         }
+        // Fallback values must never become the known-good checkpoint.
+        auto good=SessionTools::checkpoint(p);
+        auto bytes=[&]{std::ifstream in(good,std::ios::binary);return std::string(std::istreambuf_iterator<char>(in),{});};
+        const bool hadGood=fs::exists(good);
+        const auto before=bytes();
+        assert(!SessionTools::remember(p) && fs::exists(good)==hadGood && bytes()==before);
+        // The same holds for the shared graphics file.
+        auto& shared=p.shared;
+        const auto dir=shared.saveDir.empty()?fs::path("data/peel/save"):shared.saveDir;
+        const auto picks=shared.picks;
+        const bool hadFile=fs::exists(dir/"peel-gles.cfg");
+        if(hadFile)fs::rename(dir/"peel-gles.cfg",dir/"peel-gles.cfg.kept");
+        fs::create_directories(dir/"peel-gles.cfg");
+        shared.load(dir,0);
+        assert(!shared.readable && !shared.change(0,!shared.picks[0],0) && fs::is_directory(dir/"peel-gles.cfg"));
+        fs::remove(dir/"peel-gles.cfg");
+        if(hadFile)fs::rename(dir/"peel-gles.cfg.kept",dir/"peel-gles.cfg");
+        shared.load(dir,0);
+        assert(shared.readable && shared.picks==picks);
+        // A regular file that failed to read can still be replaced. Only the flag protects it.
+        {std::ofstream(dir/"peel-gles.cfg")<<"v1 0 0 3 0 1 1\n";}
+        shared.load(dir,0);
+        shared.readable=false;
+        assert(!shared.change(0,1,0));
+        {std::ifstream in(dir/"peel-gles.cfg");std::string line;std::getline(in,line);assert(line=="v1 0 0 3 0 1 1");}
+        int strays=0;
+        for(auto& e:fs::directory_iterator(dir))strays+=e.path().filename().string().rfind("peel-gles.cfg.",0)==0;
+        assert(!strays);
+        fs::remove(dir/"peel-gles.cfg");
+        shared.load(dir,0);
+        assert(shared.readable && shared.picks==picks);
         for(auto f:{conf,state,game}){
             assert(fs::is_directory(f));fs::remove(f);
             if(fs::exists(f.string()+".good"))fs::rename(f.string()+".good",f);
         }
-        puts("PASS unreadable settings and history allow startup without overwriting data");
+        puts("PASS unreadable settings, history and graphics file allow startup without overwriting data or the known-good checkpoint");
     }
     Catalog m(games);
     {

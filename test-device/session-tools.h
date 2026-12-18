@@ -105,6 +105,8 @@ struct SessionTools {
         return data;
     }
     static bool remember(const peel::Preferences& p) {
+        // Values built from an unreadable file are fallbacks. Never record them as known good.
+        if(!p.gameReadable || !p.globalReadable) return false;
         auto data=effective(p);
         return peel::unchanged(checkpoint(p),data) || peel::save(checkpoint(p),data);
     }

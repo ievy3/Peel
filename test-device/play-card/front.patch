@@ -2086,7 +2086,7 @@ diff -ruN original/peel.c edit/peel.c
 diff -ruN original/peel_options.h edit/peel_options.h
 --- original/peel_options.h	2026-12-13 09:00:00.000000000 +0900
 +++ edit/peel_options.h	2026-12-15 10:55:20.051096270 +0900
-@@ -5,41 +5,48 @@
+@@ -5,41 +5,51 @@
  static int mod_count = -1, option_error;
  static char mod_name[100], mod_info[280];
  static const char *const gl_names[] = {"PEEL_GL_REACHABLE_VS", "PEEL_GL_VERTEX_W",
@@ -2102,11 +2102,13 @@ diff -ruN original/peel_options.h edit/peel_options.h
 +_Static_assert(sizeof gl_names / sizeof gl_names[0] == GFX_GPU, "Graphics options");
 +static int picks[GFX_GPU] = {1,1,0,1,0,0};
  static char settings_file[384];
++static int gfx_unreadable; // The file exists but could not be read. Leave it alone.
  
  static void gl_options_load(const char *dir) {
      snprintf(settings_file, sizeof settings_file, "%s/peel-gles.cfg", dir);
 +    picks[GFX_HALF]=0; // The sixth field is optional in v1 files.
      FILE *f = fopen(settings_file, "r");
++    gfx_unreadable = !f && errno != ENOENT && errno != ENOTDIR;
      if (f) {
 -        int tmp[5];
 -        if (fscanf(f, "v1 %1d %1d %1d %1d %1d", tmp,tmp+1,tmp+2,tmp+3,tmp+4) == 5) {
@@ -2117,6 +2119,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
 +            for (int i=0; i<n; ++i)
                  if (tmp[i] >= 0 && tmp[i] <= (i==2 ? SCALE_COUNT-1 : 1)) picks[i]=tmp[i];
          }
++        if (ferror(f)) gfx_unreadable = 1;
          fclose(f);
      }
 -    for (int i=0; i<5; ++i) {
@@ -2140,11 +2143,11 @@ diff -ruN original/peel_options.h edit/peel_options.h
          return mod_count<0 ? -1 : 0;
      }
 -    if (i<0 || i>=5) return -1;
-+    if (i<0 || i>=GFX_GPU) return -1;
++    if (i<0 || i>=GFX_GPU || gfx_unreadable) return -1;
      char tmp[400];
      snprintf(tmp,sizeof tmp,"%s.XXXXXX",settings_file);
      int fd=mkstemp(tmp);
-@@ -52,7 +59,7 @@
+@@ -52,7 +62,7 @@
      } else {
          picks[i]=(before+2+delta)%2;
      }
@@ -2153,7 +2156,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
      if (close(fd) || !ok || rename(tmp,settings_file)) {
          unlink(tmp);
          picks[i]=before;
-@@ -61,23 +68,33 @@
+@@ -61,23 +71,33 @@
      return 0;
  }
  static void gl_options_view(struct pm_view *v, int lang, int hires) {
@@ -2199,7 +2202,7 @@ diff -ruN original/peel_options.h edit/peel_options.h
      }
      if (picks[2]) snprintf(v->value[2],48,"%sx",scales[picks[2]]);
      else snprintf(v->value[2],48,"%s",def);
-@@ -93,10 +110,13 @@
+@@ -93,10 +113,13 @@
          while (len && ((unsigned char)short_name[len]&0xc0)==0x80) --len;
          strcpy(short_name+len,"…");
      }

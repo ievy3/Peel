@@ -2,6 +2,7 @@
 // Profile validation, ordering and .active format from Peel r22.1 core/file_sys/peel_mods.h.
 #pragma once
 #include <algorithm>
+#include <cerrno>
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -110,16 +111,23 @@ struct Shared {
     static constexpr int scales[] = {0,5,1,2,3,4};
     static constexpr int halfScale=5, mods=6;
     std::array<int,mods> picks{1,1,0,1,0,0};
+    // False when the file exists but could not be read. It is then left alone.
+    bool readable=true;
 
     void load(const fs::path& dir, uint64_t id) {
         saveDir = dir;
         picks = {1,1,0,1,0,0};
-        if (FILE* f = fopen((dir/"peel-gles.cfg").c_str(), "r")) {
+        readable=true;
+        errno=0;
+        FILE* f = fopen((dir/"peel-gles.cfg").c_str(), "r");
+        if (!f) readable=errno==ENOENT || errno==ENOTDIR;
+        if (f) {
             // Older v1 files omit the optional half-scale flag.
             int a[mods];
             int n=fscanf(f,"v1 %1d %1d %1d %1d %1d %1d",a,a+1,a+2,a+3,a+4,a+5);
             if (n>=5)
                 for (int i=0;i<n;++i) if (a[i]>=0 && a[i]<=(i==2 ? 5 : 1)) picks[i]=a[i];
+            if (ferror(f)) readable=false;
             fclose(f);
         }
         root.clear();
@@ -154,6 +162,7 @@ struct Shared {
             checkHeaders();
             return true;
         }
+        if (!readable) return false;
         std::error_code ec;
         fs::create_directories(saveDir,ec);
         if (ec) return false;
