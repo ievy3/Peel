@@ -57,7 +57,8 @@ inline bool Save(const std::string& root, const std::string& name) {
     const int fd = mkstemp(tmp.data());
     if (fd < 0) return false;
     const auto line = name + "\n";
-    bool ok = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size());
+    bool ok = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size()) &&
+              fsync(fd) == 0;
     ok = close(fd) == 0 && ok;
     if (ok && std::rename(tmp.c_str(), (dir + ".active").c_str()) == 0) return true;
     std::remove(tmp.c_str());
@@ -68,7 +69,11 @@ inline bool Profiles(const std::string& root, std::vector<std::string>& choices)
     if(root.empty())return false;
     const auto dir = root + "peel/";
     std::error_code ec;
-    if (Folder(dir)) {
+    const auto status=fs::symlink_status(dir,ec);
+    if(ec && ec!=std::errc::no_such_file_or_directory)return false;
+    if(!fs::exists(status))return true;
+    if(!fs::is_directory(status))return false;
+    {
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             const auto name = it->path().filename().string();
             if (SafeName(name) && Valid(it->path())) choices.push_back(name);
@@ -158,6 +163,7 @@ struct Shared {
         auto a=picks;
         a[i]=i==2 ? scales[choice] : choice;
         bool ok=dprintf(fd,"v1 %d %d %d %d %d %d\n",a[0],a[1],a[2],a[3],a[4],a[5])>0;
+        if (ok) ok=fsync(fd)==0;
         if (close(fd) || !ok || rename(tmp.c_str(),(saveDir/"peel-gles.cfg").c_str())) {
             unlink(tmp.c_str());
             return false;
