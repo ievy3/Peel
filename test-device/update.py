@@ -241,12 +241,28 @@ def download(asset, work):
     return candidate
 
 
+def is_installation(path):
+    return (not path.is_symlink() and path.is_dir() and
+            (path / "library").is_file() and (path / MANIFEST).is_file())
+
+
+def recover_backup(work):
+    previous, retired = work / "previous", work / "retired"
+    if (not previous.exists() and not previous.is_symlink() and
+            not (work / "pending").exists() and is_installation(retired)):
+        retired.rename(previous)
+        os.sync()
+
+
 def switch(app, work, candidate):
     # All directories live on one filesystem. Never merge into the active installation.
     previous, retired, pending = work / "previous", work / "retired", work / "pending"
+    recover_backup(work)
     if pending.exists() or app.stat().st_dev != candidate.stat().st_dev:
         raise Failure("busy")
-    if retired.exists():
+    if retired.exists() or retired.is_symlink():
+        if not is_installation(previous) or not is_installation(retired):
+            raise Failure("busy")
         shutil.rmtree(retired)
     restoring = candidate == previous
     legacy = restoring and version(previous) == "v0.1.3"
@@ -259,6 +275,7 @@ def switch(app, work, candidate):
         os.sync()
         app.rename(previous)
         try:
+            os.sync()
             candidate.rename(app)
         except BaseException:
             previous.rename(app)
@@ -268,10 +285,12 @@ def switch(app, work, candidate):
             pending.unlink(missing_ok=True)
             if retired.exists() and not previous.exists():
                 retired.rename(previous)
+            os.sync()
         raise
     os.sync()
     if legacy:
         pending.unlink()  # The pre-updater library has no first-frame handshake.
+        os.sync()
     # The tile will recover previous if the new frontend fails before its first frame.
 
 
@@ -326,6 +345,7 @@ def run(args):
         tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
+        recover_backup(WORK)
         if action == "artwork":
             sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
             (WORK / "artwork-retry").unlink(missing_ok=True)

@@ -255,6 +255,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(left, ["failed-1700000009-12", "failed-user-backup", "previous", "stage-file", "stage-keep", "stage-link"])
         self.assertEqual((u.version(self.app), u.version(self.previous)), ("v0.1.4", "v0.1.3"))
 
+    def test_interrupted_restore_preserves_only_backup(self):
+        retired = self.work/"retired"
+        self.previous.rename(retired)
+        self.first_frame(updated=False)
+        self.assertEqual(u.version(self.previous), "v0.1.3")
+        self.previous.rename(retired)
+        with patch.object(Path, "write_text", side_effect=OSError("full")), self.assertRaises(OSError):
+            u.switch(self.app, self.work, self.new)
+        self.assertEqual(u.version(self.previous), "v0.1.3")
+        self.assertEqual(u.version(self.app), "v0.1.4")
+
+    def test_interrupted_restore_pending(self):
+        retired = self.work/"retired"
+        self.previous.rename(retired)
+        pending = self.work/"pending"
+        pending.touch()
+        self.first_frame(updated=False)
+        self.assertTrue(retired.is_dir())
+        pending.unlink()
+        u.switch(self.app,self.work,self.previous)
+        self.assertEqual(u.version(self.app),"v0.1.3")
+        self.assertEqual(u.version(self.previous),"v0.1.4")
+
     def test_boot_recovery(self):
         u.switch(self.app, self.work, self.new)
         self.assertEqual(u.version(self.app), "v0.1.5")

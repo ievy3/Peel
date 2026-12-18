@@ -345,7 +345,11 @@ static Launch choose(int argc, char** argv) {
             const uint32_t* screens[] = {view.panels[0].data(),view.lowerFrame(stamp,damage[1])};
             if (!display.present(screens, damage)) throw std::runtime_error("Display update failed");
             if (firstFrame) {
-                if (updated || argc==1) peel::finishUpdate("/data/peel/updates",updated);
+                if (updated || argc==1) {
+                    peel::finishUpdate("/data/peel/updates",updated);
+                    if (updates.previous.empty())
+                        updates.previous=Updates::release("/data/peel/updates/previous");
+                }
                 firstFrame=false;
             }
             redraw = false;

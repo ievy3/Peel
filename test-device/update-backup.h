@@ -10,6 +10,11 @@
 #include <unistd.h>
 
 namespace peel {
+inline void syncUpdateDirectory(const std::filesystem::path& work) {
+    const int fd=::open(work.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+    if(fd<0 || ::fsync(fd)!=0) ::sync(); // Some SD filesystems reject directory fsync.
+    if(fd>=0) ::close(fd);
+}
 // An incoming picker must handle this even if the outgoing installer skipped
 // store/tiles entirely. A failed display/loader test must never change the tile.
 inline void finishArtwork(const std::filesystem::path& work, bool updated) {
@@ -41,6 +46,7 @@ inline void finishUpdate(const std::filesystem::path& work, bool updated) {
         return;
     }
 
+    if (updated) syncUpdateDirectory(work);
     if (updated || ::access(pending.c_str(),F_OK)!=0) finishArtwork(work,updated);
 
     // A normal launch can retry a missed cleanup. Never touch an in-flight
@@ -55,7 +61,13 @@ inline void finishUpdate(const std::filesystem::path& work, bool updated) {
                    fs::is_regular_file(fs::symlink_status(dir/"library",ec)) &&
                    fs::is_regular_file(fs::symlink_status(dir/"runtime/peel-runtime.json",ec));
         };
-        if (installation(work/"previous") && installation(retired)) {
+        // After interruption between the two renames, retired may be the
+        // only rollback copy. Never delete it until previous is a real app.
+        if (!fs::exists(work/"previous",ec) && !ec && installation(retired)) {
+            fs::rename(retired,work/"previous",ec);
+            if (!ec) syncUpdateDirectory(work);
+            else std::fprintf(stderr,"Peel backup recovery: %s\n",ec.message().c_str());
+        } else if (installation(work/"previous") && installation(retired)) {
             fs::remove_all(retired,ec);
             if (ec) std::fprintf(stderr,"Peel old backup cleanup: %s\n",ec.message().c_str());
         }
