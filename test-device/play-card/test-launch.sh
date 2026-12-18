@@ -197,10 +197,14 @@ echo "PASS menu memory default, global, game, environment, model and OS guards"
 cp runtime/peel peel.ok
 printf '%s\n' '#!/bin/sh' "trap '' TERM" 'touch "$PEEL_LOG"' 'exec sleep 30' > runtime/peel
 printf 'MemAvailable: 55200 kB\nSwapFree: 0 kB\n' > fake-meminfo
-sed -e 's/stop_limit=40/stop_limit=4/' -e 's/stop_limit=150/stop_limit=12/' \
-    -e 's/stop_limit" = 40/stop_limit" = 4/' -e 's/sleep 0.5/sleep 0.1/' \
+sed -e 's/stop_base=40/stop_base=4/' -e 's/stop_base=130/stop_base=40/' -e 's/stop_base + 146/stop_base + 10/' \
+    -e 's/stop_ticks + 17/stop_ticks + 3/' \
+    -e 's/sleep 0.5/sleep 0.1/' \
     -e '/^guard_stop=0/a sleep 0.1' guard-test > hang-test
-grep -Fxq 'stop_limit=4' hang-test
+grep -Fxq 'stop_base=4' hang-test
+grep -Fq 'stop_base=40' hang-test
+grep -Fq 'stop_base + 10' hang-test
+grep -Fq 'stop_ticks + 3' hang-test
 status=0
 sh ./hang-test Demo.3dsx || status=$?
 test "$status" = 137
@@ -214,6 +218,21 @@ status=0
 sh ./hang-test Demo.3dsx || status=$?
 test "$status" = 137
 echo 'PASS recorder has extra time to close, with a bounded wait'
+# A quick save at exit outlasts the short limit. It must finish, and a hang is still ended.
+printf '%s\n' '#!/bin/sh' "trap '' TERM" 'touch "$PEEL_LOG"' 'sleep 2' 'echo saved > quick-state' > runtime/peel
+rm -f quick-state
+PEEL_QUICK_SAVE=1 sh ./hang-test Demo.3dsx
+grep -Fxq saved quick-state
+rm -f quick-state
+status=0
+sh ./hang-test Demo.3dsx || status=$?
+test "$status" = 137
+test ! -e quick-state
+printf '%s\n' '#!/bin/sh' "trap '' TERM" 'touch "$PEEL_LOG"' 'exec sleep 30' > runtime/peel
+status=0
+PEEL_QUICK_SAVE=1 sh ./hang-test Demo.3dsx || status=$?
+test "$status" = 137
+echo 'PASS quick save at exit has time to finish, with a bounded wait'
 cp peel.ok runtime/peel
 : > fake-meminfo
 echo 'PASS unresponsive frontend is ended after a memory stop'

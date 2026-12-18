@@ -386,16 +386,20 @@ trap 'stop_asked=1; kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
 guard_stop=0
 stop_ticks=0
-stop_limit=40
+# Shutdown takes two 8 s steps in the frontend. A quick save at exit may add 45 s.
+stop_base=40
+[ "${PEEL_QUICK_SAVE:-0}" != 1 ] || stop_base=130
+stop_limit=$stop_base
+# An open recording moves the limit: up to 65 s to close the AVI, then 8 s for the core to unload.
+stop_cap=$((stop_base + 146))
 while kill -0 "$game_pid" 2>/dev/null; do
     if [ "$stop_asked" = 1 ]; then
         # Only a recorder still writing an AVI needs the longer grace period.
-        # 150 half-second ticks cover REC_CLOSE_LIMIT (60s) plus core shutdown.
         stop_ticks=$((stop_ticks + 1))
-        if [ "$stop_ticks" -eq "$stop_limit" ] && [ "$stop_limit" = 40 ]; then
+        if [ "$stop_ticks" -ge "$stop_base" ] && [ "$stop_ticks" -lt "$stop_cap" ]; then
             for fd in /proc/"$game_pid"/fd/*; do
                 case "$(readlink "$fd" 2>/dev/null)" in
-                    */Peel-*.avi) stop_limit=150; break ;;
+                    */Peel-*.avi) stop_limit=$((stop_ticks + 17)); break ;;
                 esac
             done
         fi
