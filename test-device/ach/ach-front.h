@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Achievements in the game frontend: after every frame the set of the running title is checked
+// against the game's memory, and each unlock gets a top-screen notice. The engine and the set
+// format come from Peel-3DS-Achievements (see README.md here). Off without a core that has
+// peel_memory_read_v1, without a set file for the title, or with PEEL_ACHIEVEMENTS=0.
+#pragma once
+#include "engine/include/peel/achievements_c.h"
+#include "peel_memory.h"
+
+// Weak, so that a test which builds peel.c without the engine still links. The feature is
+// then off (see ach_init).
+#pragma weak peel_ach_open
+#pragma weak peel_ach_frame
+#pragma weak peel_ach_next_unlock
+#pragma weak peel_ach_reset
+#pragma weak peel_ach_close
+#pragma weak peel_ach_last_error
+
+static struct {
+    uint64_t (*title)(void);
+    int (*read)(uint32_t, void *, uint32_t);
+    int tried, open;
+} ach;
+
+static int ach_read(uint32_t address, void *out, uint32_t size) { return ach.read(address, out, size); }
+
+static void ach_init(void *core) {
+    if (!peel_ach_open || !strcmp(envs("PEEL_ACHIEVEMENTS", "1"), "0")) return;
+    ach.title = dlsym(core, "peel_game_title_v1");
+    ach.read = dlsym(core, "peel_memory_read_v1");
+    if (!ach.title || !ach.read) ach.title = NULL;
+}
+
+// Right after retro_run. The title ID is not known during the first frames.
+static void ach_frame(void) {
+    if (!ach.title) return;
+    if (ach.open) { peel_ach_frame(); return; }
+    if (ach.tried) return;
+    uint64_t id = ach.title();
+    if (!id) return;
+    ach.tried = 1;
+    const char *root = envs("PEEL_ACH_DIR", "/data/peel/achievements");
+    char set[400], dir[400], progress[400];
+    if (snprintf(set, sizeof set, "%s/sets/%016llX.json", root, (unsigned long long)id) >= (int)sizeof set ||
+        snprintf(dir, sizeof dir, "%s/progress", root) >= (int)sizeof dir ||
+        snprintf(progress, sizeof progress, "%s/%016llX.json", dir, (unsigned long long)id) >= (int)sizeof progress) return;
+    mkdir(root, 0755);
+    mkdir(dir, 0755);
+    int rc = peel_ach_open(set, progress, ach_read);
+    ach.open = rc == PEEL_ACH_OK;
+    say("Achievements title=%016llX result=%d %s", (unsigned long long)id, rc, peel_ach_last_error());
+}
+
+// Where the other notices are made, and only while none is showing: the rest wait their turn.
+static void ach_notice(void) {
+    if (!ach.open || note.until) return;
+    struct peel_ach_unlock unlock;
+    memset(&unlock, 0, sizeof unlock);
+    unlock.size = sizeof unlock;
+    if (!peel_ach_next_unlock(&unlock)) return;
+    // notice_render keeps 127 bytes. Cut the title at a character, not inside one.
+    size_t n = strlen(unlock.title);
+    if (n > 84) { n = 84; while (n && ((unsigned char)unlock.title[n] & 0xC0) == 0x80) n--; unlock.title[n] = 0; }
+    char text[128];
+    snprintf(text, sizeof text, "%s  /  %.84s", pm_pick(notice_language(), "Achievement", "업적 달성", "成就达成", "成就達成"), unlock.title);
+    notice_render(0, 0, 0, 0, text);
+    if (note.until) note.until = now() + 3.0;
+    say("Achievement id=%u points=%u unlocked=%u/%u", unlock.id, unlock.points, unlock.unlocked_count, unlock.total_count);
+}
+
+static void ach_reset(void) { if (ach.open) peel_ach_reset(); }
+static void ach_close(void) { if (ach.open) peel_ach_close(); ach.open = 0; }
