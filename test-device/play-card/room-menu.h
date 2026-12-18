@@ -56,19 +56,19 @@ static void room_keyboard(int lang) {
         char c[2]={keys[i],0};
         pm_row_text(x+296/cols-2,y+23,1,21,1,i==lobby.key?PM_ACCENT:PM_INK,*c==' '?"_ _":c);
     }
-    pm_row_text(110,396,1,18,1,PM_DIM,"X  DEL");
-    if(cols==10) pm_row_text(310,396,1,18,1,PM_DIM,"Y  Aa");
-    pm_row_text(520,396,1,18,1,PM_ACCENT,"START  OK");
+    pm_chip(38,379,"X",TXT("Delete","지우기","删除","刪除"),0);
+    if(cols==10) pm_chip(265,379,"Y","Aa",0);
+    pm_chip(600,379,"START",TXT("Done","완료","完成","完成"),1);
 }
 static void room_draw(struct tool_view *t,int lang) {
     if(lobby.field) { room_keyboard(lang);return; }
     if(lobby.state<0 && rooms_supported()) {
-        tool_row(68,1,tool_title(lang,2),room_off?TXT("Off","끔","关","關"):TXT("On","켬","开","開"));
+        tool_row(68,1,MARK_POWER,tool_title(lang,2),room_off?TXT("Off","끔","关","關"):TXT("On","켬","开","開"),0,0);
     } else if(lobby.state>=0 && !room_active()) {
         char found[60]="";
         if(lobby.found>0) {
             struct room_peer *peer=&lobby.peers[lobby.pick];
-            snprintf(found,sizeof found,"< %d/%d  %s  (%d)%s >",lobby.pick+1,lobby.found,
+            snprintf(found,sizeof found,"%d/%d  %s  (%d)%s",lobby.pick+1,lobby.found,
                      peer->address,peer->players,peer->locked?" *":"");
         }
         const char *labels[]={room_label(1,lang),room_label(2,lang),
@@ -77,26 +77,47 @@ static void room_draw(struct tool_view *t,int lang) {
             room_label(3,lang),TXT("Join room","방 참가","加入房间","加入房間")};
         const char *values[]={*lobby.name?lobby.name:TXT("Auto","자동","自动","自動"),
             *lobby.password?"********":TXT("Optional","선택 사항","可选","選填"),
-            "24872",found,*lobby.address?lobby.address:"IPv4",">"};
-        for(int i=0;i<6;i++) tool_row(68+55*i,t->row==i,labels[i],values[i]);
+            "24872",*found?found:TXT("Scan","검색","搜索","搜尋"),*lobby.address?lobby.address:"IPv4",
+            TXT("Join","참가","加入","加入")};
+        const int icons[]={MARK_MEMBER,MARK_LOCK,MARK_HOST,MARK_FIND,MARK_RECONNECT,MARK_JOIN};
+        for(int i=0;i<6;i++) tool_row(68+55*i,t->row==i,icons[i],labels[i],values[i],
+                                     i==3 && lobby.found>0?2:0,scanning);
     } else if(room_active()) {
-        tool_row(68,1,TXT("Leave room","방 나가기","离开房间","離開房間"),">");
-        if(lobby.state==2) pm_para(38,158,564,19,30,2,PM_INK,lobby.info.address);
-        pm_para(38,230,564,18,28,4,PM_DIM,lobby.info.members);
-        pm_row_text(320,368,1,16,1,PM_DIM,
+        tool_row(68,1,MARK_QUIT,TXT("Leave room","방 나가기","离开房间","離開房間"),
+                 TXT("Leave","나가기","离开","離開"),0,0);
+        int ready=lobby.state==2 && *lobby.info.address;
+        uint32_t status=ready?(pm_light?0x12614D:0x79DFC2):PM_ACCENT;
+        pm_box(20,126,600,77,12,PM_PANEL,255,0,0);
+        tool_icon(38,148,ready?MARK_CHECK:MARK_RECONNECT,status);
+        tool_text(70,148,0,520,17,1,status,room_message(lang));
+        tool_text(39,181,0,370,19,1,PM_INK,lobby.info.address);
+        if(lobby.state==2)tool_text(600,181,2,180,16,1,PM_DIM,lobby.info.hosting?
+            TXT("Hosting","방장","房主","房主"):TXT("Guest","참가자","成员","成員"));
+        char group[96];
+        snprintf(group,sizeof group,"%s  %d",TXT("Players","참가 인원","玩家","玩家"),lobby.info.count);
+        tool_text(23,226,0,540,17,1,PM_DIM,group);
+        for(int i=0;i<lobby.info.count;i++) {
+            int x=20+305*(i%2),y=245+52*(i/2);
+            pm_box(x,y,295,45,10,PM_PANEL,255,0,0);
+            tool_icon(x+14,y+22,MARK_MEMBER,PM_ACCENT);
+            tool_text(x+47,y+22,0,233,17,1,PM_INK,lobby.info.names[i]);
+        }
+        pm_box(20,356,600,65,12,PM_PANEL,255,0,0);
+        pm_para(38,366,562,17,23,2,PM_INK,
             TXT("Keep pauses short. Leave the room before loading a state.",
                 "일시정지는 짧게 하세요. 상태를 불러오려면 방을 나가세요.",
                 "请勿长时间暂停。读取即时存档前请先离开房间。","請勿長時間暫停。讀取即時存檔前請先離開房間。"));
+        return;
     }
-    pm_row_text(320,410,1,16,1,PM_ACCENT,room_message(lang));
+    tool_text(320,410,1,590,17,1,PM_ACCENT,room_message(lang));
 }
 static void room_type(unsigned down,int x,int y) {
     int cols=lobby.field==3?6:10;
     const char *keys=room_keys();
     int n=strlen(keys);
     size_t len=strlen(lobby.edit);
-    if(down&1 || (y>=430 && x<165)) { room_reset_edit();return; }
-    if(y>=375 && y<420) down|=x<208?512:x<410?2:8;
+    if(down&1) { room_reset_edit();return; }
+    if(y>=375 && y<420) down|=x<208?512:x>=410?8:cols==10?2:0;
     if(x>=24 && x<24+cols*(592/cols) && y>=155 && y<155+52*(n/cols)) {
         lobby.key=(x-24)/(592/cols)+(y-155)/52*cols;
         down|=256;

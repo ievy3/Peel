@@ -51,7 +51,8 @@ static void test_rooms(void) {
     assert(!room_off && mock_state==1);
     mock_state=2; room_refresh();
     assert(!strcmp(lobby.info.address,"192.0.2.45:24872"));
-    assert(!strcmp(lobby.info.members,"Player1 / Player2"));
+    assert(lobby.info.hosting && lobby.info.count==2);
+    assert(!strcmp(lobby.info.names[0],"Player1") && !strcmp(lobby.info.names[1],"Player2"));
     tools_event(&t,256,-1,-1);
     assert(!room_active() && room_load_warning()==STATE_ROOM_CLOSING);
     room_closing_until=now()-1;
@@ -96,6 +97,8 @@ static void test_rooms(void) {
     mock_enabled=1;
     room_refresh();
     assert(rooms_ready() && lobby.state==0);
+    assert(tool_footer(&t,0,71)==1 && tool_footer(&t,0,209)==2);
+    assert(tool_footer(&t,0,300)==512 && tool_footer(&t,0,414)==2048 && tool_footer(&t,0,590)==256);
     tools_event(&t,0,209,449);
     assert(room_off && !rooms_ready());
     tools_event(&t,256,-1,-1);

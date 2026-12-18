@@ -92,6 +92,8 @@ enum PeelMark {
     MARK_DUAL_AUTO,
     MARK_ANIMATIONS, MARK_FONT, MARK_GEOMETRY,
     MARK_FF_AUDIO,
+    MARK_TOP_LIGHT, MARK_BOTTOM_LIGHT, MARK_ALIGN_TOP, MARK_WALLPAPER,
+    MARK_MEMBER, MARK_HOST, MARK_JOIN, MARK_RECORD, MARK_VIDEO, MARK_CAMERA, MARK_TAG,
     MARK_COUNT
 };
 
@@ -657,6 +659,39 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         PEEL_PATH(7,10,7,6,9,3,12,2,15,3,17,6,17,10);
         PEEL_PATH(12,15,12,17);
         break;
+    case MARK_TOP_LIGHT:
+    case MARK_BOTTOM_LIGHT:
+        PEEL_BOX(3,2,21,11,2); PEEL_BOX(3,13,21,22,2);
+        if(kind==MARK_TOP_LIGHT) {
+            PEEL_RING(12,6.5,2); PEEL_DOT(6,6.5); PEEL_DOT(18,6.5);
+        } else {
+            PEEL_RING(12,17.5,2); PEEL_DOT(6,17.5); PEEL_DOT(18,17.5);
+        }
+        break;
+    case MARK_ALIGN_TOP:
+        PEEL_PATH(3,3,21,3); PEEL_BOX(5,7,19,20,2);
+        PEEL_PATH(9,14,12,11,15,14); PEEL_PATH(12,11,12,17); break;
+    case MARK_WALLPAPER:
+        PEEL_BOX(2,4,22,20,3); PEEL_RING(8,10,2);
+        PEEL_PATH(3,17,8,14,11,17,16,11,22,17); break;
+    case MARK_MEMBER:
+        PEEL_RING(12,7,4); PEEL_PATH(4,21,4,18,7,15,12,14,17,15,20,18,20,21); break;
+    case MARK_HOST:
+        PEEL_PATH(2,11,12,3,22,11); PEEL_PATH(5,10,5,21,19,21,19,10);
+        PEEL_PATH(9,14,15,14); PEEL_PATH(12,11,12,17); break;
+    case MARK_JOIN:
+        PEEL_PATH(11,3,20,3,20,21,11,21); PEEL_PATH(3,12,15,12);
+        PEEL_PATH(10,7,15,12,10,17); break;
+    case MARK_RECORD:
+        PEEL_RING(12,12,9); PEEL_RING(12,12,4); PEEL_RING(12,12,2); break;
+    case MARK_VIDEO:
+        PEEL_BOX(2,6,15,18,2); PEEL_PATH(15,10,22,6,22,18,15,14); break;
+    case MARK_CAMERA:
+        PEEL_PATH(2,7,7,7,9,4,15,4,17,7,22,7,22,20,2,20,2,7);
+        PEEL_RING(12,13,4); PEEL_DOT(19,10); break;
+    case MARK_TAG:
+        PEEL_PATH(3,3,12,3,22,13,13,22,3,12,3,3);
+        PEEL_RING(8,8,2); break;
     case MARK_LOWER_AUTO:
         PEEL_BOX(3,2,21,10,2);
         PEEL_PATH(7,14,3,18,7,22);

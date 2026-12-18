@@ -8,6 +8,10 @@ static int test_pad_ioctl(int,unsigned long,void*);
 #undef main
 #include <assert.h>
 
+static int fake_file(const char *path) { return 1; }
+static int fake_reader(void) { return 1; }
+static int idle_reader(void) { return 0; }
+static void fake_remove_tag(void) {}
 static void fake_bind(unsigned target,unsigned name) {}
 static void fake_flag(unsigned value) {}
 static void fake_color(float r,float g,float b,float a) {}
@@ -746,6 +750,17 @@ int main(int argc,char** argv) {
     rec_req=0;
     assert(!media_action(0,256) && !media_enabled());
     assert(!media_action(2,256) && !media_action(3,256) && !dev_req);
+    assert(media_reason_for(1)==MEDIA_PERMISSION && media_reason_for(2)==MEDIA_CORE);
+    setenv("PEEL_CAMERA_DIR","data/peel/empty-camera",1);
+    setenv("PEEL_AMIIBO_DIR","data/peel/empty-tags",1);
+    core_camera_image=core_amiibo_load=fake_file;
+    core_amiibo_remove=fake_remove_tag;core_amiibo_waiting=idle_reader;
+    assert(media_reason_for(2)==MEDIA_NO_IMAGE && media_reason_for(3)==MEDIA_WAIT);
+    core_amiibo_waiting=fake_reader;
+    assert(media_reason_for(3)==MEDIA_NO_TAG && !media_action(3,256) && !dev_req);
+    core_camera_image=core_amiibo_load=NULL;
+    core_amiibo_remove=NULL;core_amiibo_waiting=NULL;
+    unsetenv("PEEL_CAMERA_DIR");unsetenv("PEEL_AMIIBO_DIR");
     puts("PASS recording opt-in, menu action, disable and missing device API");
     assert(argc==3);
     test_fit_notice(argv[2]);
@@ -972,7 +987,10 @@ int main(int argc,char** argv) {
             assert(!memcmp(image,bg,w*h*4));
             for(int page=1;page<=tool_pages();page++) {
                 struct tool_view tools={.page=page};
+                if(page==2) {lobby.state=0;lobby.problem=0;lobby.field=0;}
                 tools_draw(&tools,l);
+                assert(image[w*h+pm_u(90)*w+pm_u(28)]==PM_ACCENT);
+                assert(image[w*h+pm_u(90)*w+pm_u(10)]==PM_ACCENT);
                 assert(image[w*h+pm_u(5)*w+pm_u(5)]==PM_HERO && image[2*w*h-1]==PM_HERO);
                 assert(!memcmp(image,bg,w*h*4));
                 char capture[80];
@@ -980,6 +998,24 @@ int main(int argc,char** argv) {
                 FILE *out=fopen(capture,"wb");
                 assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
             }
+            for(int i=0;i<MARK_COUNT;i++){
+                const char* guide=setting_guide(i,l);
+                if(guide)assert(pm_textw(15,1,guide)<=pm_u(253));
+            }
+            for(int light=0;light<=1;light++){
+                pm_light=light;
+                struct tool_view t={.page=2};
+                lobby.state=2;
+                room_status_text("{\"address\":\"192.0.2.1\",\"port\":24872,\"members\":[{\"nick\":\"Player1\"},{\"nick\":\"Player2\"},{\"nick\":\"Player3\"},{\"nick\":\"Player4\"}]}",&lobby.info);
+                assert(lobby.info.count==4);
+                tools_draw(&t,l);
+                assert(!memcmp(image,bg,w*h*4));
+                char file[96];snprintf(file,sizeof file,"room-cards-%d-%d-%d.rgb",w,l,light);
+                FILE* card=fopen(file,"wb");
+                assert(card && fwrite(image+w*h,4,w*h,card)==(size_t)w*h && !fclose(card));
+                lobby.state=0;memset(&lobby.info,0,sizeof lobby.info);
+            }
+            pm_light=0;
             for (int fit=0;fit<FIT_N;fit++) {
                 assert(pm_textw(15,1,fit_help(fit,l))<pm_u(570));
                 v.sel=1;

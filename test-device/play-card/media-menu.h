@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 static int media_enabled(void) { return !strcmp(envs("PEEL_REC","0"),"1"); }
+enum media_reason { MEDIA_OK, MEDIA_PERMISSION, MEDIA_CORE, MEDIA_NO_IMAGE, MEDIA_NO_TAG, MEDIA_WAIT };
+static int media_reason_for(int row) {
+    if(row==1 && !rec.on && !media_enabled())return MEDIA_PERMISSION;
+    if(row<2)return MEDIA_OK;
+    if(row==2 && !core_camera_image)return MEDIA_CORE;
+    if(row==3 && (!core_amiibo_load || !core_amiibo_waiting || !core_amiibo_remove))return MEDIA_CORE;
+    if((row==2 && cam_pick>=0) || (row==3 && amiibo_on))return MEDIA_OK;
+    if(row==3 && !core_amiibo_waiting())return MEDIA_WAIT;
+    char files[DEV_MAX][DEV_NAME];
+    if(row==2)return dev_list(envs("PEEL_CAMERA_DIR","/data/peel/camera"),".png",files)?MEDIA_OK:MEDIA_NO_IMAGE;
+    return dev_list(envs("PEEL_AMIIBO_DIR","/data/peel/amiibo"),".bin",files)?MEDIA_OK:MEDIA_NO_TAG;
+}
 static void media_draw(struct tool_view *t,int lang) {
     const char *off=TXT("Off","끔","关","關"),*on=TXT("On","켬","开","開");
     const char *names[]={TXT("Allow recording","녹화 허용","允许录制","允許錄影"),
@@ -9,9 +21,19 @@ static void media_draw(struct tool_view *t,int lang) {
         TXT("Camera image","카메라 이미지","相机图片","相機圖片"),
         "amiibo"};
     const char *next=TXT("Next","다음","下一项","下一項");
-    const char *values[]={media_enabled()?on:off,rec.on||media_enabled()?"A":"-",
-        core_camera_image?next:"-",core_amiibo_load?next:"-"};
-    for(int i=0;i<4;i++) tool_row(68+55*i,t->row==i,names[i],values[i]);
+    const char *values[]={media_enabled()?on:off,rec.on?TXT("Stop","중지","停止","停止"):TXT("Start","시작","开始","開始"),
+        cam_pick<0?TXT("Choose","선택","选择","選擇"):next,
+        amiibo_on && core_amiibo_waiting && !core_amiibo_waiting()?TXT("Remove","제거","移除","移除"):next};
+    const int icons[]={MARK_VIDEO,MARK_RECORD,MARK_CAMERA,MARK_TAG};
+    const char *status[]={"",TXT("Off","허용 필요","未开启","未開啟"),TXT("Unsupported","미지원","不支持","不支援"),
+        TXT("No PNG","PNG 없음","无 PNG","無 PNG"),TXT("No BIN","BIN 없음","无 BIN","無 BIN"),
+        TXT("Waiting","요청 대기","等待请求","等待請求")};
+    int reason=0;
+    for(int i=0;i<4;i++) {
+        int why=media_reason_for(i);
+        if(t->row==i)reason=why;
+        tool_row(68+55*i,t->row==i,icons[i],names[i],why?status[why]:values[i],!i,why);
+    }
     const char *help=t->row<2?
         TXT("Enable for this session, then start or stop here. AVI files go to /data/recordings.",
             "이번 게임에서 녹화를 허용한 뒤 이곳에서 시작하거나 중지하세요. AVI는 /data/recordings 에 저장됩니다.",
@@ -26,10 +48,18 @@ static void media_draw(struct tool_view *t,int lang) {
             "게임이 태그를 요청하면 F + B로 /data/peel/amiibo 의 .bin 파일을 선택합니다.",
             "游戏请求时按 F + B 选择 /data/peel/amiibo 中的 .bin 文件。",
             "遊戲請求時按 F + B 選擇 /data/peel/amiibo 中的 .bin 檔案。");
-    if((t->row==2 && !core_camera_image) || (t->row==3 && !core_amiibo_load))
-        help=TXT("Requires a newer core.","새 코어가 필요합니다.","需要更新核心。","需要更新核心。");
-    pm_box(22,305,596,114,12,PM_PANEL,255,0,0);
-    pm_para(42,320,556,17,26,3,PM_DIM,help);
+    if(reason==MEDIA_PERMISSION)help=TXT("Turn on Allow recording above to start capturing this session.",
+        "위에서 녹화 허용을 켜면 이번 게임을 녹화할 수 있습니다.","请先开启上方的允许录制。","請先開啟上方的允許錄影。");
+    if(reason==MEDIA_WAIT)help=TXT("Open the amiibo reader in the game first, then press F + B.",
+        "게임에서 amiibo 읽기 화면을 연 다음 F + B를 누르세요.","请先在游戏中打开 amiibo 读取界面，再按 F + B。","請先在遊戲中開啟 amiibo 讀取畫面，再按 F + B。");
+    if(reason==MEDIA_NO_IMAGE || reason==MEDIA_NO_TAG)help=reason==MEDIA_NO_IMAGE?
+        TXT("Add a PNG image to /data/peel/camera and reopen Media.","/data/peel/camera 폴더에 PNG 파일을 넣고 미디어를 다시 여세요.",
+            "请将 PNG 图片放入 /data/peel/camera，再打开媒体。","請將 PNG 圖片放入 /data/peel/camera，再開啟媒體。"):
+        TXT("Add your .bin files to /data/peel/amiibo and reopen Media.","/data/peel/amiibo 폴더에 .bin 파일을 넣고 미디어를 다시 여세요.",
+            "请将 .bin 文件放入 /data/peel/amiibo，再打开媒体。","請將 .bin 檔案放入 /data/peel/amiibo，再開啟媒體。");
+    if(reason==MEDIA_CORE)help=TXT("Requires a newer core.","새 코어가 필요합니다.","需要更新核心。","需要更新核心。");
+    t->blocked=reason!=MEDIA_OK;
+    tool_help(reason?status[reason]:names[t->row],help,t->blocked);
 }
 static int media_action(int row,unsigned down) {
     if(!row) {
@@ -38,7 +68,7 @@ static int media_action(int row,unsigned down) {
         if(!enable && rec.on) { rec_req=1;return 1; }
         return 0;
     }
-    if(!(down&256)) return 0;
+    if(!(down&256) || media_reason_for(row)!=MEDIA_OK) return 0;
     if(row==1 && (rec.on || media_enabled())) rec_req=1;
     else if(row==2 && core_camera_image) dev_req=1;
     else if(row==3 && core_amiibo_load) dev_req=2;
