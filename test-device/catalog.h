@@ -337,7 +337,7 @@ struct Catalog {
                     lastPlayed=buf;
                 }
                 sessions=rec.sessions;
-                auto report=peel::read(peel::lab::file(prefs.path));
+                auto report=peel::loadOptional(peel::lab::file(prefs.path));
                 lastFPS=peel::lab::number(report,"run.fps");
                 if(peel::lab::number(report,"run.clean")==1)
                     lastSpeed=peel::lab::number(report,"run.speed");
