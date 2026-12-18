@@ -13,7 +13,7 @@
 
 <p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10"><strong>v0.2.10 · Pre-release</strong></a> · BananaOS 0.7.0 and 0.8.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 31.4 MiB</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64 · 32.0 MiB</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-en.png"><img src="assets/screenshots/v0.1.8/library-top-en.png" width="48%" alt="Eight fictional games in the Peel 3DS library with Skybound selected"></a>
@@ -38,7 +38,8 @@
 - **Updates** resume an interrupted download and recover on their own after a power cut. Folders left by failed installs are cleaned up.
 - **Saves and Continue** are harder to lose. Restoring a backup keeps a recovery copy, a busy Continue is retried, and quitting waits for the Continue save or a recording to finish.
 - **The library** opens even when a settings file can't be read, and leaves that file untouched.
-- **Built-in cheats** sit next to your own codes in **Cheats**. The list is derived from Sharkive, every entry is off and Unverified until you turn it on, and changes apply on the next launch. [How it works](docs/guide.md#cheats) · [Report a cheat](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **Built-in cheats** sit next to your own codes in **Cheats**. The list is derived from Sharkive, every code starts off and is marked Unverified, and changes apply on the next launch. [How it works](docs/guide.md#cheats) · [Report a cheat](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **Game details** separates release region from region lock. **Button mapping** centers labels, and **Auto diagnosis** distinguishes file errors, forced exits and confirmed out-of-memory kills.
 
 [Full release notes](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [Previous releases](https://github.com/ievy3/Peel-3DS/releases)
 

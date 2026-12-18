@@ -13,7 +13,7 @@
 
 <p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10"><strong>v0.2.10 · 프리릴리즈</strong></a> · BananaOS 0.7.0 및 0.8.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 31.4 MiB</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64 · 32.0 MiB</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-ko.png"><img src="assets/screenshots/v0.1.8/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 3DS 라이브러리에서 선택한 Skybound"></a>
@@ -38,7 +38,8 @@
 - **업데이트**는 중단된 다운로드를 이어받고, 전원이 꺼진 뒤에도 스스로 복구합니다. 설치에 실패하고 남은 폴더도 정리합니다.
 - **세이브와 이어하기**를 더 안전하게 지킵니다. 백업을 복원할 때 복구용 사본을 남기고, 이어하기가 지연되면 다시 시도하며, 종료할 때 이어하기 저장과 녹화가 끝나기를 기다립니다.
 - **게임 목록**은 설정 파일을 읽지 못해도 열리며, 그 파일은 건드리지 않습니다.
-- **내장 치트**가 **치트** 메뉴에서 직접 넣은 코드 옆에 생겼습니다. Sharkive에서 가져온 목록이며, 모든 항목은 직접 켜기 전까지 꺼져 있고 미검증 상태입니다. 바꾼 내용은 다음 실행부터 적용됩니다. [사용법](docs/guide.ko.md#치트) · [치트 제보](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **내장 치트**가 **치트** 메뉴에서 직접 넣은 코드 옆에 생겼습니다. Sharkive에서 가져온 목록이며, 모든 코드는 기본적으로 꺼져 있고 미검증으로 표시됩니다. 바꾼 내용은 다음 실행부터 적용됩니다. [사용법](docs/guide.ko.md#치트) · [치트 제보](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **게임 정보**에 출시 지역과 지역 잠금을 따로 표시합니다. **버튼 배치**의 글자를 가운데로 정렬하고 **자동 진단**에서 파일 오류, 강제 종료, 커널이 확인한 메모리 부족을 구분합니다.
 
 [전체 변경 사항](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [이전 릴리즈](https://github.com/ievy3/Peel-3DS/releases)
 

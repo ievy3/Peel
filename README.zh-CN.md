@@ -13,7 +13,7 @@
 
 <p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10"><strong>v0.2.10 · 预发布版</strong></a> · BananaOS 0.7.0 和 0.8.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 31.4 MiB</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 32.0 MiB</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 3DS 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
@@ -38,7 +38,8 @@
 - **更新**可在下载中断后继续，并在断电后自行恢复，还会清理安装失败留下的文件夹。
 - **存档与继续游戏**更安全。恢复备份时会保留恢复副本，继续游戏繁忙时会重试，退出时会等待继续存档和录像写完。
 - **游戏库**在设置文件无法读取时也能打开，并且不会改动该文件。
-- **内置金手指**出现在**金手指**页面中自己的代码旁边。列表来自 Sharkive，所有条目在你手动开启前都保持关闭且未验证，改动在下次启动时生效。[使用方法](docs/guide.zh-CN.md#金手指) · [反馈金手指](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **内置金手指**出现在**金手指**页面中自己的代码旁边。列表来自 Sharkive，所有条目默认关闭并标为未验证，改动在下次启动时生效。[使用方法](docs/guide.zh-CN.md#金手指) · [反馈金手指](https://github.com/ievy3/Peel-3DS/issues/new/choose)
+- **游戏信息**分别显示发行区域和锁区信息。**按键映射**的文字已居中，**自动诊断**可区分文件错误、强制退出和经内核确认的内存不足。
 
 [完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
 
