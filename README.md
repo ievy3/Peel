@@ -38,6 +38,7 @@
 - **Updates** resume an interrupted download and recover on their own after a power cut. Folders left by failed installs are cleaned up.
 - **Saves and Continue** are harder to lose. Restoring a backup keeps a recovery copy, a busy Continue is retried, and quitting waits for the Continue save or a recording to finish.
 - **The library** opens even when a settings file can't be read, and leaves that file untouched.
+- **Built-in cheats** sit next to your own codes in **Cheats**. The list is derived from Sharkive, every entry is off and Unverified until you turn it on, and changes apply on the next launch. [How it works](docs/guide.md#cheats) · [Report a cheat](https://github.com/ievy3/Peel-3DS/issues/new/choose)
 
 [Full release notes](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [Previous releases](https://github.com/ievy3/Peel-3DS/releases)
 
@@ -46,6 +47,7 @@
 - Browse games on the top screen and use the touchscreen to launch them, mark favorites or adjust the picture.
 - Set resolution, screen fit and mods per game. Use the on-screen keyboard for text and **R2** with the left stick for optional tilt controls.
 - Each game has five save slots. Quick Resume saves separately when you quit. Save in-game regularly, especially before quitting.
+- Turn on cheats from the built-in list or add your own Gateway codes per game. Built-in cheats are off by default and not guaranteed to work. Back up your save first.
 
 ## Community settings
 
@@ -86,4 +88,4 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF and Mesa for the RG DS Plus and built Peel’s dual-screen frontend and standalone app.
 
-[Build and test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[Build and test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)

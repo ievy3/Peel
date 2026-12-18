@@ -235,6 +235,18 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.
 
+## Cheats
+
+Select a game and open **X → Manage → Cheats** or **F → Up → Cheats**. **L/R** switches between **My cheats**, your own Gateway codes, and **Built-in**, a list derived from the community database Sharkive. Changes apply on the next launch.
+
+- Every built-in cheat is **off** and **Unverified** until you turn it on. Press **A** on a row. The first time, Peel shows a notice and asks for a second **A**. Cheats are not guaranteed to work and can affect saves and progress, so back up your save first.
+- The top screen shows the cheat's status, category, version hint and its 8-character **ID**. A red `!` means the cheat needs a game update or was made for another game version. Peel never blocks a cheat for this.
+- **X** searches cheat names, **SELECT** steps through categories, **Y** twice turns off all built-in cheats of the game and **START** turns the whole Built-in list off or on for every game. Your own cheats are never changed by these keys.
+- Peel writes enabled built-in cheats into the game's cheat file as a block marked `*peel-db` and leaves your own codes as they are. After a crash, the launch recovery choices start the game without built-in cheats.
+- If **Cheat file needs attention** appears and a file named `<TITLE_ID>.txt.peel-new` sits next to the cheat file (or `<TITLE_ID>.state.peel-new` in `/data/peel/cheats`), a write was interrupted. With the game stopped, keep the copy you want under the normal name, delete the other and reopen Cheats.
+
+To report a cheat, open a [cheat issue](https://github.com/ievy3/Peel-3DS/issues/new/choose) with the Title ID, the cheat ID, the built-in DB version shown at the bottom of the Built-in tab and the Update value from Game details. Please don't write game names or post game screenshots. Details: [Library tools](../test-device/LIBRARY-TOOLS.md#cheats).
+
 ## Saves, troubleshooting and removal
 
 Paths below are relative to the first card’s data partition.

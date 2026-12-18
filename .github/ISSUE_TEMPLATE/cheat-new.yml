@@ -1,0 +1,87 @@
+name: Suggest a new cheat
+description: Propose a cheat code for the built-in cheat database.
+title: "Cheat: new code for "
+labels: ["cheats"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Maintainers review reports before changing the database. Please do not post game screenshots or game names.
+
+        New cheats are added to the built-in list as Unverified, are off by default and ship under GPL-3.0 with the rest of the database.
+  - type: input
+    id: title_id
+    attributes:
+      label: Title ID
+      description: 16 hex characters, shown on the cheat page (for example 0004000000123400). Do not write the game's name.
+    validations:
+      required: true
+  - type: input
+    id: game_version
+    attributes:
+      label: Game version
+      description: The "Update / DLC" value from Game details (for example v5216 / —).
+    validations:
+      required: true
+  - type: input
+    id: cheat_id
+    attributes:
+      label: Cheat ID
+      description: Optional. Only if this replaces or fixes a built-in cheat. 8 characters, shown in the cheat's detail box.
+    validations:
+      required: false
+  - type: input
+    id: cheat_name
+    attributes:
+      label: Cheat name
+      description: Optional. Only if you have no ID; leave out character, place or game names.
+    validations:
+      required: false
+  - type: input
+    id: db_version
+    attributes:
+      label: Built-in DB version
+      description: Shown at the bottom of the Built-in tab (for example 20261219.1).
+    validations:
+      required: true
+  - type: input
+    id: peel_version
+    attributes:
+      label: Peel version
+      description: For example v0.2.10.
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - RG DS
+        - RG DS Plus
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: Gateway format, one "XXXXXXXX XXXXXXXX" pair per line. Put a short descriptive name in brackets on the first line, without game, character or place names.
+      render: text
+      placeholder: |
+        [Max money]
+        20123456 0000270F
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: Where the code comes from, for example "written by me" or a link to where it was published, and how you tested it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: license
+    attributes:
+      label: Licence
+      options:
+        - label: I wrote this code or have the right to share it, and I agree it is included under GPL-3.0.
+          required: true

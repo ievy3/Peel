@@ -38,6 +38,7 @@
 - **更新**可在下载中断后继续，并在断电后自行恢复，还会清理安装失败留下的文件夹。
 - **存档与继续游戏**更安全。恢复备份时会保留恢复副本，继续游戏繁忙时会重试，退出时会等待继续存档和录像写完。
 - **游戏库**在设置文件无法读取时也能打开，并且不会改动该文件。
+- **内置金手指**出现在**金手指**页面中自己的代码旁边。列表来自 Sharkive，所有条目在你手动开启前都保持关闭且未验证，改动在下次启动时生效。[使用方法](docs/guide.zh-CN.md#金手指) · [反馈金手指](https://github.com/ievy3/Peel-3DS/issues/new/choose)
 
 [完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
 
@@ -46,6 +47,7 @@
 - 在上屏浏览游戏，用下方触摸屏启动游戏、添加收藏或调整画面。
 - 每款游戏都可以单独设置分辨率、上屏显示模式和模组。可用屏幕键盘输入文字。启用倾斜控制后，按住 **R2** 并移动左摇杆即可模拟机身倾斜。
 - 每款游戏有五个即时存档槽。开启快速继续后，可以从上次退出的位置继续游戏。请经常在游戏内保存进度，尤其是在退出前。
+- 每款游戏都可以开启内置列表中的金手指，或添加自己的 Gateway 代码。内置金手指默认关闭且不保证有效，请先备份存档。
 
 ## 游戏设置分享
 
@@ -86,4 +88,4 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为 RG DS Plus 修改了 Azahar RF 核心和 Mesa 驱动，并开发了双屏前端与独立应用。
 
-[构建与测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[构建与测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)

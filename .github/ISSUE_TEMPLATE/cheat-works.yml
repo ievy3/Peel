@@ -1,0 +1,67 @@
+name: Cheat works
+description: Confirm that a built-in cheat works, so it can be marked Verified.
+title: "Cheat: works "
+labels: ["cheats"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Maintainers review reports before changing the database. Please do not post game screenshots or game names.
+  - type: input
+    id: title_id
+    attributes:
+      label: Title ID
+      description: 16 hex characters, shown on the cheat page (for example 0004000000123400). Do not write the game's name.
+    validations:
+      required: true
+  - type: input
+    id: game_version
+    attributes:
+      label: Game version
+      description: The "Update / DLC" value from Game details (for example v5216 / —).
+    validations:
+      required: true
+  - type: input
+    id: cheat_id
+    attributes:
+      label: Cheat ID
+      description: 8 characters, shown in the cheat's detail box (for example 3f9a01c2).
+    validations:
+      required: true
+  - type: input
+    id: cheat_name
+    attributes:
+      label: Cheat name
+      description: Optional. Only if you have no ID; leave out character, place or game names.
+    validations:
+      required: false
+  - type: input
+    id: db_version
+    attributes:
+      label: Built-in DB version
+      description: Shown at the bottom of the Built-in tab (for example 20261219.1).
+    validations:
+      required: true
+  - type: input
+    id: peel_version
+    attributes:
+      label: Peel version
+      description: For example v0.2.10.
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - RG DS
+        - RG DS Plus
+    validations:
+      required: true
+  - type: textarea
+    id: how_tested
+    attributes:
+      label: How you tested it
+      description: What you checked, how long you played with it on, and whether saving and loading still worked.
+    validations:
+      required: true

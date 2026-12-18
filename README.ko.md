@@ -38,6 +38,7 @@
 - **업데이트**는 중단된 다운로드를 이어받고, 전원이 꺼진 뒤에도 스스로 복구합니다. 설치에 실패하고 남은 폴더도 정리합니다.
 - **세이브와 이어하기**를 더 안전하게 지킵니다. 백업을 복원할 때 복구용 사본을 남기고, 이어하기가 지연되면 다시 시도하며, 종료할 때 이어하기 저장과 녹화가 끝나기를 기다립니다.
 - **게임 목록**은 설정 파일을 읽지 못해도 열리며, 그 파일은 건드리지 않습니다.
+- **내장 치트**가 **치트** 메뉴에서 직접 넣은 코드 옆에 생겼습니다. Sharkive에서 가져온 목록이며, 모든 항목은 직접 켜기 전까지 꺼져 있고 미검증 상태입니다. 바꾼 내용은 다음 실행부터 적용됩니다. [사용법](docs/guide.ko.md#치트) · [치트 제보](https://github.com/ievy3/Peel-3DS/issues/new/choose)
 
 [전체 변경 사항](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [이전 릴리즈](https://github.com/ievy3/Peel-3DS/releases)
 
@@ -46,6 +47,7 @@
 - 위 화면에서 게임을 찾고 아래 터치 화면에서 실행하거나 즐겨찾기에 추가하세요.
 - 게임마다 해상도와 화면 맞춤, 모드를 설정할 수 있습니다. 화면 키보드로 글자를 입력하고, 기울기 조작을 켜면 **R2**를 누른 채 왼쪽 스틱으로 기울기를 조절할 수 있습니다.
 - 게임마다 세이브 스테이트 슬롯 5개를 쓸 수 있습니다. 빠른 이어하기를 켜면 종료한 지점부터 이어 할 수 있습니다. 게임 안에서도 수시로 저장하고 종료 전에 한 번 더 저장하세요.
+- 게임마다 내장 목록의 치트를 켜거나 직접 Gateway 코드를 넣을 수 있습니다. 내장 치트는 기본으로 꺼져 있고 작동이 보장되지 않으니 먼저 세이브를 백업하세요.
 
 ## 게임별 설정 공유
 
@@ -86,4 +88,4 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 RG DS Plus에 맞춰 Azahar RF 코어와 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다.
 
-[빌드와 테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[빌드와 테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
