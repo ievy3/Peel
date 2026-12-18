@@ -155,14 +155,20 @@ cleanup:
     pm_fonts_close();m_free();free(pixels);
     resume_mask=pad_raw();menu_touch_block=t_down;
     menu_req=state_shortcut=pad_hit=t_tap=0;
+    // A prompt that never appears would hold the game forever. Give up after about ten seconds
+    // and stop like earlier releases did. The core still writes the game's own saves on exit.
     static int warned;
-    if(retry) {
-        if(!warned) {
-            say("SWKBD: lower screen unavailable, retrying");
+    if(retry && warned>=40) {
+        say("SWKBD: lower screen unavailable");
+        quit_req=1;
+    } else if(retry) {
+        if(warned%16==0) {
+            if(!warned)say("SWKBD: lower screen unavailable, retrying");
+            // Draw the notice again before it times out.
             notice_render(0,0,0,1,pm_pick(lang,"Keyboard unavailable, retrying","키보드 표시 재시도 중",
                                             "正在重试显示键盘","正在重試顯示鍵盤"));
         }
-        warned=1;
+        warned++;
         usleep(250000);
     } else warned=0;
 }
