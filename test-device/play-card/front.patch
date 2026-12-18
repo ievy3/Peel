@@ -1700,7 +1700,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +2260,44 @@
+@@ -1435,6 +2260,45 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1732,6 +1732,7 @@ diff -ruN original/peel.c edit/peel.c
 +    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
 +    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
 +    if(quick_restore)resume_slot=1;
++    int resume_retries=0, preserve_quick=0;
 +    if (resume_slot) {
 +        state_slot=resume_slot-1;
 +        refresh_slots();
@@ -1745,7 +1746,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2316,122 @@
+@@ -1453,10 +2317,136 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1845,7 +1846,21 @@ diff -ruN original/peel.c edit/peel.c
 +                    rc, now() - start, before, rss_kb());
 +                // Never resume a partially deserialized system.
 +                notice_end(notice_src);
-+                if (rc == 5 || (from_picker && rc)) { say("State restore interrupted, stopping core"); _exit(74); }
++                if (rc == SLOT_RESTORE_FAILED || (from_picker && rc && rc!=SLOT_BUSY)) {
++                    say("State restore interrupted, stopping core"); _exit(74);
++                }
++                if (from_picker && rc==SLOT_BUSY) {
++                    // Advance the core between attempts and recheck room state.
++                    if (quick_restore) preserve_quick=1;
++                    if (slot_resume_retry(rc,&resume_retries)) resume_slot=state_slot+1;
++                    else notice_prepare(1,0,0,rc);
++                    state_status=state_action=0;
++                    framegen_reset(top_fg);
++                    audio_pause(0);
++                    pad_after_state(0);
++                    break;
++                }
++                if (from_picker && !rc) preserve_quick=0;
 +                framegen_reset(top_fg);
 +                audio_pause(0);
 +                state_status = load && !rc ? 0 : rc + 1;
@@ -1870,7 +1885,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2439,63 @@
+@@ -1464,10 +2454,63 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -1934,7 +1949,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2517,7 @@
+@@ -1489,7 +2532,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -1943,7 +1958,7 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2526,55 @@
+@@ -1498,25 +2541,55 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
@@ -2005,7 +2020,7 @@ diff -ruN original/peel.c edit/peel.c
              framegen_destroy(top_fg); top_fg = NULL;
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2602,11 @@
+@@ -1544,6 +2617,11 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -2017,12 +2032,12 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2617,30 @@
+@@ -1554,10 +2632,30 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
 +    int quick_failed=0;
-+    if(manual_quit && !keyboard_pending() && first_frame && !strcmp(envs("PEEL_QUICK_SAVE","0"),"1")) {
++    if(manual_quit && !preserve_quick && !keyboard_pending() && first_frame && !strcmp(envs("PEEL_QUICK_SAVE","0"),"1")) {
 +        alarm(45);
 +        quick_failed=quick_save(peel_state_v1_p);
 +        say("Quick save result=%d mode=%u",quick_failed,meter.scale_mode);
@@ -2048,7 +2063,7 @@ diff -ruN original/peel.c edit/peel.c
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2651,18 @@
+@@ -1568,7 +2666,18 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

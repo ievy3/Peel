@@ -115,7 +115,14 @@ static inline int slot_undo_info(struct slot_info *out,const struct slot_set *sl
 static inline int slot_quick_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
     return slot_extra_info(out,slots,mode,1);
 }
-enum { SLOT_BACKUP_FAILED=8 };
+enum { SLOT_BUSY=3, SLOT_RESTORE_FAILED=5, SLOT_BACKUP_FAILED=8 };
+// Busy is returned before deserialization begins. Only that result may be
+// retried by the picker; a partially restored core must never run again.
+static inline int slot_resume_retry(int result, int *attempts) {
+    if (result!=SLOT_BUSY || *attempts>=3) return 0;
+    ++*attempts;
+    return 1;
+}
 typedef int (*slot_io)(const char*,const char*,int);
 static inline int slot_protected_load(slot_io io,const char *rom,const struct slot_info *target,
                                       const struct slot_info *backup,int protect) {

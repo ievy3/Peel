@@ -11,6 +11,12 @@ static char directory[]="/tmp/peel-slots-XXXXXX";
 
 int main() {
     using namespace PeelState;
+    int retries=0;
+    assert(!slot_resume_retry(RestoreFailed,&retries) && retries==0);
+    assert(!slot_resume_retry(Invalid,&retries));
+    for(int i=0;i<3;++i)assert(slot_resume_retry(Busy,&retries));
+    assert(!slot_resume_retry(Busy,&retries));
+    assert(!slot_resume_retry(Ok,&retries));
     assert(mkdtemp(directory));
     std::string rom=std::string(directory)+"/demo.3dsx";
     std::ofstream(rom)<<"slot-test";
