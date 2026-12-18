@@ -132,6 +132,12 @@ The second confirmation replaces the slot or discards unsaved progress. Keep mak
 
 `/data/peel/states/r24u/<key>.ps1`
 
+## Local wireless in the 0.2.8 preview
+
+Open **F → Display & tools → Local wireless**. Use **Host room** or press **X** to find Peel rooms on the same Wi-Fi. Select a room, then choose **Join room**. For a PC host, enter its IPv4 address and optional port. The default port is 24872.
+
+You can save while connected. To load, undo a load or use **F + L1**, leave the room and wait about six seconds. Keep pauses short during an exchange. To disable wireless across games, press **Y** on the wireless tab while offline and restart the game. Press **A** on the disabled row and relaunch to enable it again.
+
 ## CIA
 
 Only your own dumps are supported. Encrypted files cannot be installed. Put the `.cia` in `roms/3ds`, open **Install** and press **A** to review the file. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
