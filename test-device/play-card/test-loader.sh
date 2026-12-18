@@ -16,6 +16,8 @@ cat >check.c <<'C'
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
+// The copied block also starts local wireless, which is not under test here.
+static void rooms_startup(void) {}
 int main(int argc, char **argv) {
     assert(argc == 4);
     unsigned (*scale_status)(void) = NULL;
