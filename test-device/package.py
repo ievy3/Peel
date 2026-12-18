@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r34 cores and Mesa."""
+"""Package an ARM64 build using the v0.1.0 layout and pinned r35net cores and Mesa."""
 import argparse
 import hashlib
 import json
@@ -32,18 +32,19 @@ def package(base, src, dest, rebuilt=False):
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r34", release="v0.2.7", core_build_date="2026-12-17",
-                    core_note="r34 fixed and dynamic cores with GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
+    manifest.update(version="r35net", release="v0.2.8-dev", core_build_date="2026-12-18",
+                    core_note="r35net fixed and dynamic cores with local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch",
-                  "standalone/r34/core-27-ff-govern.patch", "standalone/r34/core-29-ff-audio.patch"):
+                  "standalone/r34/core-27-ff-govern.patch", "standalone/r34/core-29-ff-audio.patch",
+                  "standalone/r35net/core-r35net.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r34", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r35net", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
@@ -62,10 +63,12 @@ def package(base, src, dest, rebuilt=False):
     manifest["opendsp"] = {"version":"1.3.1", "install":"optional"}
     manifest["cia"] = {"helper":"peel-cia", "encrypted":False, "verify_content_hashes":True, "dlc_requires_matching_ticket":True}
     manifest["save_states"]["undo_before_manual_load"] = True
+    manifest["local_wireless"] = {"automatic_join": False, "disable_on_restart": True,
+                                  "frontend_load_guard": True, "port": 24872}
     manifest["save_states"]["slots_per_rom"] = 5
     manifest["save_states"]["quick_resume"] = "per game, opt-in, separate by scale mode"
     manifest["frontend_pause_menu"]["options"] = (
-        "L/R for settings, X for graphics and mods. Save and load use Left/Right "
+        "L/R for settings, X for advanced OpenGL ES settings. Save and load use Left/Right "
         "for slots and two A presses. F + R1 overwrites, F + L1 loads. START previews saved states."
     )
     manifest["menu_settings"].update({
@@ -90,11 +93,11 @@ def package(base, src, dest, rebuilt=False):
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
-    pins = {n:h for h,n in (line.split() for line in (HERE / "r34/SHA256SUMS").read_text().splitlines())}
+    pins = {n:h for h,n in (line.split() for line in (HERE / "r35net/SHA256SUMS").read_text().splitlines())}
     hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
     if set(pins) != {driver_name, "runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
-        raise SystemExit("Incomplete r34 runtime manifest")
+        raise SystemExit("Incomplete r35net runtime manifest")
     hashes[driver_name] = pins[driver_name]
     for name, expected in hashes.items():
         if name.startswith("source/"):
@@ -151,16 +154,21 @@ def package(base, src, dest, rebuilt=False):
         # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
         if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
                    for blob in (fixed, dynamic)):
-            raise SystemExit("Expected both rebuilt r34 cores")
+            raise SystemExit("Expected both rebuilt r35net cores")
     else:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
-                raise SystemExit("Wrong r34 input: " + name)
+                raise SystemExit("Wrong r35net input: " + name)
     if not all(b"peel_plugin_status_v1\0" in blob and b"PEEL_3GX\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
         raise SystemExit("Missing 3GX API in core or frontend")
     for symbol in (b"PEEL_FF_GOVERN\0", b"PEEL_FF_AUDIO\0", b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
-            raise SystemExit("Missing r34 API")
+            raise SystemExit("Missing r35net API")
+    for symbol in ("peel_net_available", "peel_net_host", "peel_net_join", "peel_net_leave",
+                   "peel_net_status", "peel_net_scan", "peel_camera_image", "peel_amiibo_load",
+                   "peel_amiibo_remove", "peel_amiibo_waiting"):
+        if not all(symbol.encode() + b"\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
+            raise SystemExit("Missing device or wireless API: " + symbol)
     if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:
@@ -170,7 +178,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.7-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.8-dev-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
@@ -197,7 +205,7 @@ def package(base, src, dest, rebuilt=False):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 17, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 18, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

@@ -1,0 +1,1655 @@
+diff -ruN '--exclude=*.orig' a/citra_libretro/CMakeLists.txt b/citra_libretro/CMakeLists.txt
+--- a/citra_libretro/CMakeLists.txt	2026-12-14 01:07:25.199651404 +0900
++++ b/citra_libretro/CMakeLists.txt	2026-12-18 02:35:48.578498413 +0900
+@@ -26,6 +26,8 @@
+ 
+ add_library(citra_libretro SHARED
+         citra_libretro.cpp
++        peel_devices.cpp
++        peel_net.cpp
+         citra_libretro.h
+         $<TARGET_OBJECTS:citra_libretro_common>)
+ 
+diff -ruN '--exclude=*.orig' a/citra_libretro/citra_libretro.cpp b/citra_libretro/citra_libretro.cpp
+--- a/citra_libretro/citra_libretro.cpp	2026-12-17 19:36:20.507065561 +0900
++++ b/citra_libretro/citra_libretro.cpp	2026-12-18 02:56:42.287010364 +0900
+@@ -88,6 +88,14 @@
+     struct retro_hw_render_callback hw_render{};
+ };
+ 
++// Peel: link trades over a network room (peel_net.cpp)
++void PeelNetCoreInit();
++void PeelNetCoreBlock(bool block);
++void PeelNetCoreUnload();
++void PeelNetCoreShutdown();
++bool PeelNetConnected();
++void PeelNetCoreFrame();
++
+ CitraLibRetro* emu_instance;
+ 
+ void retro_init() {
+@@ -111,14 +119,17 @@
+         std::make_shared<Frontend::ImageInterface>());
+ 
+     LibRetro::Input::Init();
++    PeelNetCoreInit();
+ }
+ 
+ void retro_deinit() {
+     LOG_DEBUG(Frontend, "Shutting down core...");
++    PeelNetCoreBlock(true);
+     if (Core::System::GetInstance().IsPoweredOn()) {
+         Core::System::GetInstance().Shutdown();
+     }
+ 
++    PeelNetCoreShutdown();
+     LibRetro::Input::Shutdown();
+ 
+     delete emu_instance;
+@@ -328,6 +339,7 @@
+     }
+ 
+     Common::FrameTrace::BeginFrame();
++    PeelNetCoreFrame();
+     // Check to see if we actually have any config updates to process.
+     if (LibRetro::HasUpdatedConfig()) {
+         LibRetro::ParseCoreOptions();
+@@ -745,8 +757,10 @@
+ 
+ void retro_reset() {
+     LOG_DEBUG(Frontend, "retro_reset");
++    PeelNetCoreBlock(true);
+     Core::System::GetInstance().Shutdown();
+     emu_instance->game_loaded = do_load_game();
++    PeelNetCoreBlock(false);
+     emu_instance->first_run_loop = true;
+ }
+ 
+@@ -768,6 +782,7 @@
+         FileSys::PeelMods::status = FileSys::PeelMods::started = {};
+     }
+     LOG_INFO(Frontend, "Starting Azahar RetroArch game...");
++    PeelNetCoreBlock(false);
+     Common::PeelExit::Phase(PEEL_PHASE_LOADING);
+ 
+ #if CITRA_ARCH(x86_64) && CITRA_HAS_SSE42
+@@ -936,6 +951,7 @@
+ 
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
++    PeelNetCoreUnload();
+     Core::System::GetInstance().Shutdown();
+     Common::PeelExit::Phase(PEEL_PHASE_UNLOADED);
+ }
+@@ -1027,6 +1043,10 @@
+     auto& system = Core::System::GetInstance();
+     if (!system.IsPoweredOn())
+         return false;
++    if (PeelNetConnected()) {
++        LOG_WARNING(Frontend, "Unable to load a state while in a link room");
++        return false;
++    }
+ 
+     if (!DrainAsyncOperations(system)) {
+         return false;
+diff -ruN '--exclude=*.orig' a/citra_libretro/peel_devices.cpp b/citra_libretro/peel_devices.cpp
+--- a/citra_libretro/peel_devices.cpp	1970-01-01 09:00:00.000000000 +0900
++++ b/citra_libretro/peel_devices.cpp	2026-12-18 02:35:48.582497944 +0900
+@@ -0,0 +1,97 @@
++// Peel: stand-ins for console parts the handheld does not have (camera, NFC reader).
++// Licensed under GPLv2 or any later version.
++//
++// The frontend calls these between retro_run calls, on the same thread, like the other
++// peel_* entry points. All of them are safe to call before a game is running.
++
++#include <cstring>
++#include <memory>
++#include <string>
++#include "common/logging/log.h"
++#include "common/settings.h"
++#include "core/core.h"
++#include "core/frontend/camera/factory.h"
++#include "core/frontend/camera/peel_image_camera.h"
++#include "core/hle/service/cam/cam.h"
++#include "core/hle/service/nfc/nfc.h"
++#include "core/hle/service/sm/sm.h"
++
++namespace {
++
++constexpr const char* kImageCamera = "peel_image";
++
++void RegisterImageCamera() {
++    static bool done = false;
++    if (!done) {
++        Camera::RegisterFactory(kImageCamera, std::make_unique<Camera::PeelImageCameraFactory>());
++        done = true;
++    }
++}
++
++std::shared_ptr<Service::NFC::Module::Interface> Nfc() {
++    auto& system = Core::System::GetInstance();
++    if (!system.IsPoweredOn()) {
++        return nullptr;
++    }
++    return system.ServiceManager().GetService<Service::NFC::Module::Interface>("nfc:u");
++}
++
++} // namespace
++
++/**
++ * Shows a PNG picture to every camera of the console, or the blank camera again.
++ * path: PNG file, or NULL / "" for no picture.
++ * Returns 0 when applied, -1 when the file is not a readable PNG (nothing changes then).
++ */
++extern "C" int peel_camera_image(const char* path) {
++    const bool clear = path == nullptr || path[0] == '\0';
++    if (!clear) {
++        std::vector<u8> rgba;
++        unsigned w = 0, h = 0;
++        if (!Camera::PeelDecodeImage(path, rgba, w, h)) {
++            return -1;
++        }
++        RegisterImageCamera();
++    }
++    for (std::size_t i = 0; i < Settings::values.camera_name.size(); ++i) {
++        Settings::values.camera_name[i] = clear ? "blank" : kImageCamera;
++        Settings::values.camera_config[i] = clear ? "" : path;
++    }
++    auto& system = Core::System::GetInstance();
++    if (system.IsPoweredOn()) {
++        if (auto cam = Service::CAM::GetModule(system)) {
++            cam->ReloadCameraDevices();
++        }
++    }
++    LOG_INFO(Frontend, "Peel camera picture: {}", clear ? "(none)" : path);
++    return 0;
++}
++
++/// 1 when the running game is waiting for an amiibo to be touched, 0 otherwise.
++extern "C" int peel_amiibo_waiting(void) {
++    auto nfc = Nfc();
++    return nfc && nfc->IsSearchingForAmiibos() ? 1 : 0;
++}
++
++/**
++ * Places an amiibo dump (.bin, 540 bytes or more) on the reader.
++ * Returns 1 when the game accepted it, 0 when the game is not waiting for one,
++ * -1 when the file could not be used.
++ */
++extern "C" int peel_amiibo_load(const char* path) {
++    auto nfc = Nfc();
++    if (!nfc || path == nullptr || path[0] == '\0') {
++        return -1;
++    }
++    if (!nfc->IsSearchingForAmiibos()) {
++        return 0;
++    }
++    return nfc->LoadAmiibo(path) ? 1 : -1;
++}
++
++/// Takes the amiibo off the reader.
++extern "C" void peel_amiibo_remove(void) {
++    if (auto nfc = Nfc()) {
++        nfc->RemoveAmiibo();
++    }
++}
+diff -ruN '--exclude=*.orig' a/citra_libretro/peel_net.cpp b/citra_libretro/peel_net.cpp
+--- a/citra_libretro/peel_net.cpp	1970-01-01 09:00:00.000000000 +0900
++++ b/citra_libretro/peel_net.cpp	2026-12-18 02:56:43.877050705 +0900
+@@ -0,0 +1,1171 @@
++// Peel: local wireless (UDS) over a network room, for link trades and link battles.
++// Licensed under GPLv2 or any later version.
++//
++// The 3DS local wireless service (nwm::UDS) already sends its frames through
++// Network::RoomMember. Azahar's Qt and Android frontends add the menus that create and join
++// rooms; the libretro core had none, and never called Network::Init, so UDS stayed offline.
++//
++// What this file adds:
++//   * Network::Init in retro_init. UDS binds to the room member once, when a game starts its
++//     services, so the member has to exist before any game is loaded.
++//   * C entry points for the frontend: host a room, join one, leave, read the state, and
++//     find Peel rooms on the same Wi-Fi (UDP probe on port 24873).
++//   * Join retries for what two copies of the same setup run into: the room hands out the MAC
++//     address (no preferred MAC), a taken nickname gets "-2", "-3", ..., and a console ID that
++//     is already in the room is replaced by a random one for this session.
++//
++// Rooms are the same protocol (network_version 4) as Azahar's own, so a PC running Azahar can
++// join a Peel room or host one for Peel.
++//
++// Threads. Every entry point may be called from any thread and returns at once, except
++// peel_net_scan (waits for answers). host / join / leave only record the request; one control
++// thread carries the requests out in order: closing the old room or connection, opening the
++// room, resolving the address and joining (RoomMember::Join blocks for up to 5 s). The room
++// member's own network thread reports the member list through a callback, which keeps a copy
++// for peel_net_status, so no other thread reads the member's lists while that thread writes
++// them. While the core shuts a game down (PeelNetCoreBlock / PeelNetCoreUnload), host and join
++// are refused. The game's name, ID and the console's user name and ID are copied on the core
++// thread between frames (PeelNetCoreFrame), so the frontend's threads never read the running
++// system, not even while the game resets itself or a new one loads.
++
++#include <arpa/inet.h>
++#include <ifaddrs.h>
++#include <net/if.h>
++#include <netinet/in.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
++#include <atomic>
++#include <cctype>
++#include <chrono>
++#include <condition_variable>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <random>
++#include <shared_mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include "common/common_types.h"
++#include "network/network.h"
++#include "network/room.h"
++#include "network/room_member.h"
++#include "network/verify_user.h"
++
++#ifdef PEEL_NET_TEST
++#include <fmt/format.h>
++#else
++#include "common/logging/log.h"
++#include "core/core.h"
++#include "core/hle/service/cfg/cfg.h"
++#include "core/loader/loader.h"
++#endif
++
++namespace {
++
++constexpr u16 kDefaultPort = 24872; // Network::DefaultRoomPort, the port Azahar suggests
++constexpr u16 kProbePort = 24873;
++constexpr int kMaxMembers = 4;
++constexpr const char* kProbeAsk = "PEEL-ROOM?1";
++constexpr const char* kProbeTell = "PEEL-ROOM!1";
++
++// ---- what we need from the running system (stubbed by the PC test) ----
++
++struct SystemInfo {
++    std::string username;     // 3DS profile name
++    std::string console_hash; // SHA-256 of the console ID, as Azahar sends it
++    std::string game_name;
++    u64 game_id = 0;
++};
++
++#ifdef PEEL_NET_TEST
++SystemInfo g_test_info{"PeelTest", "0000", "", 0};
++} // namespace
++extern "C" void peel_net_test_set(const char* user, const char* hash, const char* game,
++                                  unsigned long long id) {
++    g_test_info = {user ? user : "", hash ? hash : "", game ? game : "", id};
++}
++namespace {
++#define NET_LOG(f, ...) fmt::print(stderr, "[peel_net] " f "\n" __VA_OPT__(, ) __VA_ARGS__)
++#else
++#define NET_LOG(...) LOG_INFO(Network, __VA_ARGS__)
++#endif
++
++// The running game, as last seen by the core thread (PeelNetCoreFrame).
++struct Snapshot {
++    bool valid = false;
++    SystemInfo info;
++    const void* loader = nullptr; // identifies the loaded game; changes when the game resets
++    u32 frame = 0;
++};
++std::mutex g_snap_mutex;
++Snapshot g_snap;
++
++// Copies the running game for host / join; false when no game runs.
++bool GetGame(SystemInfo& out) {
++#ifdef PEEL_NET_TEST
++    out = g_test_info;
++    return true;
++#else
++    std::lock_guard lock(g_snap_mutex);
++    if (!g_snap.valid)
++        return false;
++    out = g_snap.info;
++    return true;
++#endif
++}
++
++void InvalidateGame() {
++    std::lock_guard lock(g_snap_mutex);
++    g_snap.valid = false;
++    g_snap.loader = nullptr;
++}
++
++// ---- state shared with the frontend ----
++
++enum class Phase { Off, Connecting, Joined, Failed };
++
++struct MemberView {
++    std::string nickname;
++    std::string game;
++    u64 game_id = 0;
++};
++
++struct State {
++    std::mutex mutex;
++    u32 generation = 0;   // bumped by every host / join / leave; stale work stops writing
++    Phase phase = Phase::Off;
++    bool hosting = false;
++    std::string error;    // stable English token, see API.md
++    std::string address;  // what we connect to
++    u16 port = 0;
++    std::string nickname; // the name the room accepted
++    std::string room_name;
++    // Copied on the room member's network thread whenever the room sends its information.
++    std::string seen_room_name;
++    std::vector<MemberView> members;
++    std::string drop_reason; // why the room dropped us after we were in (kicked, banned, ...)
++    bool dropped = false;    // Joined turned into Failed because the member left the room
++};
++
++State g_state;
++std::atomic<bool> g_net_ready{false};
++// Held shared while reading Network's room member from frontend threads, exclusive while
++// Network::Shutdown frees it.
++std::shared_mutex g_life;
++
++// Serializes the entry points that start or stop work, and guards g_blocked.
++std::mutex g_api;
++bool g_blocked = false;
++
++// The control thread and its requests.
++struct Request {
++    enum Kind { Host, Join, Leave, Quit } kind;
++    u32 generation = 0;
++    std::string address;
++    u16 port = 0;
++    std::string nickname;
++    std::string password;
++    std::string room_name;
++    SystemInfo sys;
++};
++std::thread g_control;
++std::mutex g_queue_mutex;
++std::condition_variable g_queue_cv;
++std::deque<Request> g_queue;
++
++// UDP responder for peel_net_scan while we host. Started and stopped on the control thread.
++std::thread g_probe_thread;
++std::atomic<bool> g_probe_run{false};
++int g_probe_fd = -1;
++
++bool Current(u32 gen) {
++    std::lock_guard lock(g_state.mutex);
++    return gen == g_state.generation;
++}
++
++std::string ErrorName(Network::RoomMember::Error e) {
++    using E = Network::RoomMember::Error;
++    switch (e) {
++    case E::LostConnection:
++        return "lost_connection";
++    case E::HostKicked:
++        return "kicked";
++    case E::UnknownError:
++        return "unknown";
++    case E::NameCollision:
++        return "name_taken";
++    case E::MacCollision:
++        return "mac_taken";
++    case E::ConsoleIdCollision:
++        return "console_id_taken";
++    case E::WrongVersion:
++        return "wrong_version";
++    case E::WrongPassword:
++        return "wrong_password";
++    case E::CouldNotConnect:
++        return "could_not_connect";
++    case E::RoomIsFull:
++        return "room_full";
++    case E::HostBanned:
++        return "banned";
++    default:
++        return "unknown";
++    }
++}
++
++// Room nicknames must match ^[ a-zA-Z0-9._-]{4,20}$. Keep what fits, leave room for "-9".
++std::string CleanNickname(const std::string& want, const std::string& fallback_hash) {
++    std::string out;
++    for (unsigned char c : want) {
++        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
++            c == ' ' || c == '.' || c == '_' || c == '-') {
++            out.push_back(static_cast<char>(c));
++        }
++    }
++    while (!out.empty() && out.front() == ' ')
++        out.erase(out.begin());
++    while (!out.empty() && out.back() == ' ')
++        out.pop_back();
++    if (out.size() > 17)
++        out.resize(17);
++    if (out.size() < 4) {
++        // Non-Latin profile names (Korean, Japanese, ...) end up here.
++        out = "Peel" + fallback_hash.substr(0, 4);
++    }
++    return out;
++}
++
++std::string RandomHex(size_t n) {
++    std::random_device rd;
++    std::mt19937_64 gen(rd());
++    static const char* hex = "0123456789abcdef";
++    std::string s;
++    for (size_t i = 0; i < n; ++i)
++        s.push_back(hex[gen() & 15]);
++    return s;
++}
++
++bool IsIn(Network::RoomMember::State s) {
++    return s == Network::RoomMember::State::Joined || s == Network::RoomMember::State::Moderator;
++}
++
++// Turns Joined into Failed once the room has dropped the member (host closed the room, Wi-Fi
++// lost, kicked). Caller holds g_state.mutex and g_life (shared).
++void CheckDropped() {
++    if (g_state.phase != Phase::Joined)
++        return;
++    auto member = Network::GetRoomMember().lock();
++    if (member && IsIn(member->GetState())) // atomic read
++        return;
++    g_state.phase = Phase::Failed;
++    g_state.dropped = true;
++    const auto& why = g_state.drop_reason;
++    g_state.error = (why == "kicked" || why == "banned") ? why : "lost_connection";
++}
++
++void SetFailed(u32 gen, const std::string& error) {
++    std::lock_guard lock(g_state.mutex);
++    if (gen != g_state.generation)
++        return;
++    g_state.phase = Phase::Failed;
++    g_state.error = error;
++}
++
++// ---- probe responder (host side of peel_net_scan) ----
++
++void ProbeLoop() {
++    char buf[256];
++    while (g_probe_run.load()) {
++        pollfd pfd{g_probe_fd, POLLIN, 0};
++        if (poll(&pfd, 1, 250) <= 0)
++            continue;
++        sockaddr_in from{};
++        socklen_t len = sizeof(from);
++        ssize_t n = recvfrom(g_probe_fd, buf, sizeof(buf) - 1, 0,
++                             reinterpret_cast<sockaddr*>(&from), &len);
++        if (n <= 0)
++            continue;
++        buf[n] = 0;
++        if (std::strcmp(buf, kProbeAsk) != 0)
++            continue;
++        std::string name, game;
++        u16 port;
++        bool password = false;
++        int members = 0;
++        {
++            std::lock_guard lock(g_state.mutex);
++            name = g_state.room_name;
++            port = g_state.port;
++        }
++        if (auto room = Network::GetRoom().lock()) {
++            if (room->GetState() != Network::Room::State::Open)
++                continue;
++            auto info = room->GetRoomInformation();
++            members = static_cast<int>(room->GetRoomMemberList().size());
++            game = info.preferred_game;
++            password = room->HasPassword();
++        }
++        // Tab separated: magic, port, members, max, password flag, room name, game name.
++        std::string reply = std::string(kProbeTell) + "\t" + std::to_string(port) + "\t" +
++                            std::to_string(members) + "\t" + std::to_string(kMaxMembers) + "\t" +
++                            (password ? "1" : "0") + "\t" + name + "\t" + game;
++        sendto(g_probe_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&from),
++               len);
++    }
++}
++
++void StartProbe() {
++    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        return;
++    int one = 1;
++    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
++    sockaddr_in addr{};
++    addr.sin_family = AF_INET;
++    addr.sin_port = htons(kProbePort);
++    addr.sin_addr.s_addr = htonl(INADDR_ANY);
++    if (bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
++        close(fd);
++        NET_LOG("probe port {} busy; scan will not find this room", kProbePort);
++        return;
++    }
++    g_probe_fd = fd;
++    g_probe_run = true;
++    g_probe_thread = std::thread(ProbeLoop);
++}
++
++void StopProbe() {
++    if (!g_probe_run.exchange(false))
++        return;
++    if (g_probe_thread.joinable())
++        g_probe_thread.join();
++    close(g_probe_fd);
++    g_probe_fd = -1;
++}
++
++// ---- control thread ----
++
++// Closes whatever the last request opened. Control thread only.
++void Teardown() {
++    StopProbe();
++    if (auto member = Network::GetRoomMember().lock()) {
++        // Leave() joins the member's network thread, which only exists once connected.
++        if (member->IsConnected())
++            member->Leave();
++    }
++    if (auto room = Network::GetRoom().lock()) {
++        if (room->GetState() == Network::Room::State::Open)
++            room->Destroy();
++    }
++    std::lock_guard lock(g_state.mutex);
++    g_state.seen_room_name.clear();
++    g_state.members.clear();
++}
++
++// "192.168.0.5", "192.168.0.5:24872" or a host name, to a numeric IPv4 address.
++// Blocks on DNS for host names; control thread only.
++// "192.168.0.5" or "192.168.0.5:24872" to a numeric IPv4 address and port. Host names are not
++// looked up: a lookup cannot be cancelled and could outlive the core at exit.
++bool Resolve(std::string text, std::string& ip, u16& port) {
++    auto colon = text.rfind(':');
++    if (colon != std::string::npos) {
++        const std::string digits = text.substr(colon + 1);
++        if (digits.empty() || digits.size() > 5 ||
++            digits.find_first_not_of("0123456789") != std::string::npos)
++            return false;
++        long p = std::strtol(digits.c_str(), nullptr, 10);
++        if (p <= 0 || p > 65535)
++            return false;
++        port = static_cast<u16>(p);
++        text.resize(colon);
++    }
++    in_addr numeric{};
++    if (inet_pton(AF_INET, text.c_str(), &numeric) != 1)
++        return false;
++    ip = text;
++    return true;
++}
++
++// Joins with retries. Control thread only. Returns true when in the room.
++bool JoinWithRetries(u32 gen, const std::string& address, u16 port, std::string nickname,
++                     const std::string& password, const SystemInfo& sys) {
++    auto member = Network::GetRoomMember().lock();
++    if (!member) {
++        SetFailed(gen, "network_off");
++        return false;
++    }
++
++    std::mutex err_mutex;
++    std::condition_variable err_cv;
++    bool have_error = false;
++    Network::RoomMember::Error last_error{};
++    auto err_handle = member->BindOnError([&](const Network::RoomMember::Error& e) {
++        std::lock_guard lock(err_mutex);
++        last_error = e;
++        have_error = true;
++        err_cv.notify_all();
++    });
++
++    std::string console_hash = sys.console_hash.empty() ? RandomHex(64) : sys.console_hash;
++    const std::string base = nickname;
++#ifdef PEEL_NET_TEST
++    Network::GameInfo game{sys.game_name, sys.game_id};
++#endif
++    bool ok = false;
++    std::string fail = "could_not_connect";
++
++    for (int attempt = 0; attempt < 8 && Current(gen); ++attempt) {
++        {
++            std::lock_guard lock(err_mutex);
++            have_error = false;
++        }
++#ifdef PEEL_NET_TEST
++        member->SendGameInfo(game); // no game loader in the PC test; the core's loader sets it
++#endif
++        // Blocks up to 5 s while it reaches the room; a failed Join leaves the member Idle.
++        member->Join(nickname, console_hash, address.c_str(), port, 0, Network::NoPreferredMac,
++                     password);
++
++        // The room answers the join request on the member's own thread.
++        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
++        while (std::chrono::steady_clock::now() < deadline && Current(gen)) {
++            auto s = member->GetState();
++            if (IsIn(s) || s == Network::RoomMember::State::Idle)
++                break;
++            std::unique_lock lock(err_mutex);
++            err_cv.wait_for(lock, std::chrono::milliseconds(50));
++        }
++        if (IsIn(member->GetState())) {
++            ok = true;
++            break;
++        }
++        if (!Current(gen))
++            break;
++        {
++            // A refusal sets the state to Idle just before it reports the reason.
++            std::unique_lock lock(err_mutex);
++            err_cv.wait_for(lock, std::chrono::seconds(1), [&] { return have_error; });
++        }
++
++        Network::RoomMember::Error e;
++        bool got;
++        {
++            std::lock_guard lock(err_mutex);
++            e = last_error;
++            got = have_error;
++        }
++        if (member->IsConnected()) {
++            // Still waiting for the room after 6 s: give up on this attempt.
++            member->Leave();
++        }
++        if (!got) {
++            fail = "timeout";
++            break;
++        }
++        fail = ErrorName(e);
++        using E = Network::RoomMember::Error;
++        if (e == E::NameCollision) {
++            nickname = base + "-" + std::to_string(attempt + 2);
++            NET_LOG("name taken, trying {}", nickname);
++            continue;
++        }
++        if (e == E::ConsoleIdCollision) {
++            // Same console setup copied to two devices: keep the session apart.
++            console_hash = RandomHex(64);
++            NET_LOG("console ID already in the room, using a session ID");
++            continue;
++        }
++        if (e == E::MacCollision) {
++            continue; // the room picks a new random MAC next time
++        }
++        break; // wrong password, full, version, banned, no answer: the user has to act
++    }
++    member->Unbind(err_handle);
++
++    // A newer request: the control thread closes this connection before it starts the next.
++    if (!ok) {
++        SetFailed(gen, fail);
++        return false;
++    }
++    std::lock_guard lock(g_state.mutex);
++    if (gen != g_state.generation)
++        return false;
++    g_state.phase = Phase::Joined;
++    g_state.error.clear();
++    g_state.nickname = nickname;
++    NET_LOG("in room {} as {}", g_state.hosting ? g_state.room_name : g_state.seen_room_name,
++            nickname);
++    return true;
++}
++
++void RunHost(const Request& r) {
++    auto room = Network::GetRoom().lock();
++    if (!room) {
++        SetFailed(r.generation, "network_off");
++        return;
++    }
++    if (!room->Create(r.room_name, "", "", r.port, r.password, kMaxMembers, r.nickname,
++                      r.sys.game_name, r.sys.game_id,
++                      std::make_unique<Network::VerifyUser::NullBackend>(), {})) {
++        NET_LOG("cannot open port {}", r.port);
++        SetFailed(r.generation, "port_in_use");
++        return;
++    }
++    StartProbe();
++    if (!JoinWithRetries(r.generation, "127.0.0.1", r.port, r.nickname, r.password, r.sys)) {
++        // We could not even join our own room (or the request was replaced): close it again.
++        Teardown();
++        std::lock_guard lock(g_state.mutex);
++        if (r.generation == g_state.generation)
++            g_state.hosting = false;
++    }
++}
++
++void RunJoin(const Request& r) {
++    std::string ip;
++    u16 port = r.port;
++    if (!Resolve(r.address, ip, port)) {
++        SetFailed(r.generation, "bad_address");
++        return;
++    }
++    {
++        std::lock_guard lock(g_state.mutex);
++        if (r.generation != g_state.generation)
++            return;
++        g_state.port = port;
++    }
++    JoinWithRetries(r.generation, ip, port, r.nickname, r.password, r.sys);
++}
++
++void ControlLoop() {
++    // The member's network thread reports the room's information and member list; keep a
++    // copy for peel_net_status (the member's own lists are only safe to read on that thread).
++    std::weak_ptr<Network::RoomMember> weak = Network::GetRoomMember();
++    Network::RoomMember::CallbackHandle<Network::RoomInformation> info_handle;
++    if (auto member = weak.lock()) {
++        info_handle =
++            member->BindOnRoomInformationChanged([weak](const Network::RoomInformation& info) {
++                auto m = weak.lock();
++                if (!m)
++                    return;
++                std::vector<MemberView> list;
++                for (const auto& x : m->GetMemberInformation())
++                    list.push_back({x.nickname, x.game_info.name, x.game_info.id});
++                std::lock_guard lock(g_state.mutex);
++                g_state.seen_room_name = info.name;
++                g_state.members = std::move(list);
++            });
++    }
++    // Why the room dropped us once we were in (JoinWithRetries handles errors while joining).
++    Network::RoomMember::CallbackHandle<Network::RoomMember::Error> error_handle;
++    if (auto member = weak.lock()) {
++        error_handle = member->BindOnError([](const Network::RoomMember::Error& e) {
++            std::lock_guard lock(g_state.mutex);
++            const std::string why = ErrorName(e);
++            if (g_state.phase == Phase::Joined) {
++                g_state.drop_reason = why;
++            } else if (g_state.phase == Phase::Failed && g_state.dropped &&
++                       (why == "kicked" || why == "banned")) {
++                // The room sets the member Idle before it says why; status may have looked
++                // in between and written lost_connection.
++                g_state.drop_reason = why;
++                g_state.error = why;
++            }
++        });
++    }
++    for (;;) {
++        Request r;
++        {
++            std::unique_lock lock(g_queue_mutex);
++            g_queue_cv.wait(lock, [] { return !g_queue.empty(); });
++            r = std::move(g_queue.front());
++            g_queue.pop_front();
++        }
++        Teardown();
++        if (r.kind == Request::Quit)
++            break;
++        if (r.kind == Request::Leave || !Current(r.generation))
++            continue;
++        if (r.kind == Request::Host)
++            RunHost(r);
++        else
++            RunJoin(r);
++    }
++    if (auto member = weak.lock()) {
++        if (info_handle)
++            member->Unbind(info_handle);
++        if (error_handle)
++            member->Unbind(error_handle);
++    }
++}
++
++// Queues a request. A new request replaces the ones still waiting (they are stale anyway).
++void Post(Request r) {
++    {
++        std::lock_guard lock(g_queue_mutex);
++        if (r.kind != Request::Quit) {
++            std::deque<Request> keep;
++            for (auto& q : g_queue)
++                if (q.kind == Request::Quit)
++                    keep.push_back(std::move(q));
++            g_queue.swap(keep);
++        }
++        g_queue.push_back(std::move(r));
++    }
++    g_queue_cv.notify_one();
++}
++
++// Marks the old session stale and shows "off" at once; the control thread closes it.
++// Caller holds g_api.
++void RequestLeave() {
++    u32 gen;
++    {
++        std::lock_guard lock(g_state.mutex);
++        gen = ++g_state.generation;
++        g_state.phase = Phase::Off;
++        g_state.hosting = false;
++        g_state.error.clear();
++        g_state.room_name.clear();
++        g_state.seen_room_name.clear();
++        g_state.drop_reason.clear();
++        g_state.dropped = false;
++        g_state.address.clear();
++        g_state.port = 0;
++    }
++    Request r{};
++    r.kind = Request::Leave;
++    r.generation = gen;
++    Post(std::move(r));
++}
++
++void JsonString(std::string& out, const std::string& s) {
++    out.push_back('"');
++    for (unsigned char c : s) {
++        if (c == '"' || c == '\\') {
++            out.push_back('\\');
++            out.push_back(static_cast<char>(c));
++        } else if (c < 0x20 || c == 0x7f) {
++            char b[8];
++            std::snprintf(b, sizeof(b), "\\u%04x", c);
++            out += b;
++        } else {
++            out.push_back(static_cast<char>(c));
++        }
++    }
++    out.push_back('"');
++}
++
++std::vector<std::string> LocalAddresses() {
++    std::vector<std::string> out;
++    ifaddrs* list = nullptr;
++    if (getifaddrs(&list) != 0)
++        return out;
++    for (ifaddrs* a = list; a; a = a->ifa_next) {
++        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET)
++            continue;
++        if ((a->ifa_flags & IFF_LOOPBACK) || !(a->ifa_flags & IFF_UP))
++            continue;
++        char ip[INET_ADDRSTRLEN];
++        inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(a->ifa_addr)->sin_addr, ip,
++                  sizeof(ip));
++        out.emplace_back(ip);
++    }
++    freeifaddrs(list);
++    return out;
++}
++
++// Broadcast addresses to probe: every IPv4 interface's own, plus 255.255.255.255.
++std::vector<in_addr> BroadcastAddresses() {
++    std::vector<in_addr> out;
++    in_addr all{};
++    all.s_addr = htonl(INADDR_BROADCAST);
++    out.push_back(all);
++    ifaddrs* list = nullptr;
++    if (getifaddrs(&list) != 0)
++        return out;
++    for (ifaddrs* a = list; a; a = a->ifa_next) {
++        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !a->ifa_broadaddr)
++            continue;
++        if ((a->ifa_flags & IFF_LOOPBACK) || !(a->ifa_flags & IFF_UP) ||
++            !(a->ifa_flags & IFF_BROADCAST))
++            continue;
++        in_addr b = reinterpret_cast<sockaddr_in*>(a->ifa_broadaddr)->sin_addr;
++        bool dup = false;
++        for (const auto& x : out)
++            dup = dup || x.s_addr == b.s_addr;
++        if (!dup)
++            out.push_back(b);
++    }
++    freeifaddrs(list);
++    return out;
++}
++
++void CopyOut(const std::string& s, char* buf, int size) {
++    if (!buf || size <= 0)
++        return;
++    int n = std::min<int>(static_cast<int>(s.size()), size - 1);
++    std::memcpy(buf, s.data(), n);
++    buf[n] = 0;
++}
++
++// ---- test aid: environment-driven host/join and a status file (no frontend needed) ----
++
++std::thread g_auto_thread;
++std::atomic<bool> g_auto_run{false};
++
++} // namespace
++
++extern "C" int peel_net_host(const char* nickname, int port, const char* password);
++extern "C" int peel_net_join(const char* address, int port, const char* nickname,
++                             const char* password);
++extern "C" int peel_net_status(char* buf, int size);
++
++namespace {
++
++// PEEL_NET_HOST=1 or PEEL_NET_JOIN=<address>: once a game has been running for 5 s, host or join
++// (PEEL_NET_NICK, PEEL_NET_PORT, PEEL_NET_PASSWORD). PEEL_NET_STATUS_FILE=<path>: write
++// peel_net_status there every 2 s. For tests on the handheld before the menu has the feature.
++void AutoLoop() {
++    const char* host = std::getenv("PEEL_NET_HOST");
++    const char* join = std::getenv("PEEL_NET_JOIN");
++    const char* nick = std::getenv("PEEL_NET_NICK");
++    const char* port_s = std::getenv("PEEL_NET_PORT");
++    const char* pw = std::getenv("PEEL_NET_PASSWORD");
++    const char* status_file = std::getenv("PEEL_NET_STATUS_FILE");
++    const int port = port_s ? std::atoi(port_s) : 0;
++    const bool want_host = host && host[0] == '1';
++    bool started = !(want_host || (join && *join));
++    int running_ticks = 0;
++    char buf[4096];
++    for (int tick = 0; g_auto_run.load(); ++tick) {
++        std::this_thread::sleep_for(std::chrono::milliseconds(250));
++        SystemInfo unused;
++        running_ticks = GetGame(unused) ? running_ticks + 1 : 0;
++        if (!started && running_ticks >= 20) {
++            int rc = want_host ? peel_net_host(nick, port, pw) : peel_net_join(join, port, nick, pw);
++            started = rc != -2; // -2: the game is stopping; try again once it runs
++            NET_LOG("auto {} -> {}", want_host ? "host" : "join", rc);
++        }
++        if (status_file && tick % 8 == 0) {
++            peel_net_status(buf, sizeof(buf));
++            std::string tmp = std::string(status_file) + ".tmp";
++            if (FILE* f = std::fopen(tmp.c_str(), "w")) {
++                std::fprintf(f, "%s\n", buf);
++                std::fclose(f);
++                std::rename(tmp.c_str(), status_file);
++            }
++        }
++    }
++}
++
++} // namespace
++
++// ---- called from citra_libretro.cpp ----
++
++// retro_init.
++void PeelNetCoreInit() {
++    const char* env = std::getenv("PEEL_NET");
++    if (env && env[0] == '0')
++        return;
++    std::lock_guard api(g_api);
++    if (g_net_ready.load() || !Network::Init())
++        return;
++    g_control = std::thread(ControlLoop);
++    g_net_ready = true;
++    if (std::getenv("PEEL_NET_HOST") || std::getenv("PEEL_NET_JOIN") ||
++        std::getenv("PEEL_NET_STATUS_FILE")) {
++        g_auto_run = true;
++        g_auto_thread = std::thread(AutoLoop);
++    }
++}
++
++#ifndef PEEL_NET_TEST
++// retro_run, on the core thread between frames: copy what host / join need from the running
++// game. Cheap when nothing changed (a pointer compare, and the program ID twice a second).
++void PeelNetCoreFrame() {
++    if (!g_net_ready.load())
++        return;
++    auto& system = Core::System::GetInstance();
++    if (!system.IsPoweredOn()) {
++        InvalidateGame();
++        return;
++    }
++    auto& loader = system.GetAppLoader();
++    {
++        std::lock_guard lock(g_snap_mutex);
++        if (g_snap.valid && g_snap.loader == &loader && (++g_snap.frame % 30) != 0)
++            return;
++    }
++    u64 id = 0;
++    loader.ReadProgramId(id);
++    {
++        std::lock_guard lock(g_snap_mutex);
++        if (g_snap.valid && g_snap.loader == &loader && g_snap.info.game_id == id)
++            return;
++    }
++    SystemInfo info;
++    info.username = Service::CFG::GetUsername(system);
++    info.console_hash = Service::CFG::GetConsoleIdHash(system);
++    info.game_id = id;
++    loader.ReadTitle(info.game_name, false);
++    std::lock_guard lock(g_snap_mutex);
++    g_snap.valid = true;
++    g_snap.info = std::move(info);
++    g_snap.loader = &loader;
++    g_snap.frame = 0;
++}
++#endif
++
++// true: the core is about to stop or restart the game (retro_reset and retro_deinit, before
++// System::Shutdown); host and join are refused until false (retro_load_game, retro_reset).
++void PeelNetCoreBlock(bool block) {
++    std::lock_guard api(g_api);
++    g_blocked = block;
++    if (block)
++        InvalidateGame();
++}
++
++// retro_unload_game, before System::Shutdown: leave the room (in the background).
++void PeelNetCoreUnload() {
++    std::lock_guard api(g_api);
++    g_blocked = true;
++    InvalidateGame();
++    if (g_net_ready.load())
++        RequestLeave();
++}
++
++// retro_deinit, after System::Shutdown. Waits until the room is closed (a join attempt in
++// progress can take up to about 5 s to give up).
++void PeelNetCoreShutdown() {
++    {
++        std::lock_guard api(g_api);
++        g_blocked = true;
++        InvalidateGame();
++        if (!g_net_ready.load())
++            return;
++    }
++    if (g_auto_run.exchange(false) && g_auto_thread.joinable())
++        g_auto_thread.join();
++    {
++        std::lock_guard api(g_api);
++        RequestLeave();
++        g_net_ready = false; // from here on every entry point returns at once
++    }
++    Request q{};
++    q.kind = Request::Quit;
++    Post(std::move(q));
++    if (g_control.joinable())
++        g_control.join();
++    std::unique_lock life(g_life);
++    Network::Shutdown();
++}
++
++// true while in a room or on the way into one: loading a save state then would put the game's
++// local-wireless state out of step with the room (Azahar refuses it too).
++bool PeelNetConnected() {
++    std::shared_lock life(g_life);
++    if (!g_net_ready.load())
++        return false;
++    std::lock_guard lock(g_state.mutex);
++    CheckDropped();
++    if (g_state.phase == Phase::Connecting || g_state.phase == Phase::Joined)
++        return true;
++    auto member = Network::GetRoomMember().lock();
++    return member && member->IsConnected();
++}
++
++// ---- frontend API (see API.md) ----
++
++extern "C" {
++
++/// 1 when the core can host/join (built in and not disabled with PEEL_NET=0).
++int peel_net_available(void) {
++    return g_net_ready.load() ? 1 : 0;
++}
++
++/// Hosts a room on this device (all interfaces, port 0 = 24872) and joins it.
++/// 0 = started (poll peel_net_status), -1 = network off, -2 = no game running.
++int peel_net_host(const char* nickname, int port, const char* password) {
++    std::lock_guard api(g_api);
++    if (!g_net_ready.load())
++        return -1;
++    SystemInfo sys;
++    if (g_blocked || !GetGame(sys))
++        return -2;
++    const u16 p = port > 0 && port < 65536 ? static_cast<u16>(port) : kDefaultPort;
++    std::string nick = CleanNickname(nickname && *nickname ? nickname : sys.username,
++                                     sys.console_hash.empty() ? RandomHex(8) : sys.console_hash);
++    std::string room_name = "Peel " + nick;
++    if (room_name.size() > 20)
++        room_name.resize(20);
++    Request r{};
++    r.kind = Request::Host;
++    r.port = p;
++    r.nickname = nick;
++    r.password = password ? password : "";
++    r.room_name = room_name;
++    r.sys = std::move(sys);
++    {
++        std::lock_guard lock(g_state.mutex);
++        r.generation = ++g_state.generation;
++        g_state.phase = Phase::Connecting;
++        g_state.hosting = true;
++        g_state.error.clear();
++        g_state.nickname = nick;
++        g_state.room_name = room_name;
++        g_state.seen_room_name.clear();
++        g_state.drop_reason.clear();
++        g_state.dropped = false;
++        g_state.address = "127.0.0.1";
++        g_state.port = p;
++    }
++    Post(std::move(r));
++    return 0;
++}
++
++/// Joins a room by address: IPv4 or "IPv4:port". port 0 = 24872.
++/// 0 = started (poll peel_net_status), -1 = network off, -2 = no game running, -4 = bad address.
++int peel_net_join(const char* address, int port, const char* nickname, const char* password) {
++    if (!address)
++        return -4;
++    std::string addr = address;
++    while (!addr.empty() && std::isspace(static_cast<unsigned char>(addr.back())))
++        addr.pop_back();
++    while (!addr.empty() && std::isspace(static_cast<unsigned char>(addr.front())))
++        addr.erase(addr.begin());
++    if (addr.empty() || addr.size() > 253)
++        return -4;
++    for (unsigned char c : addr) {
++        if (!((c >= '0' && c <= '9') || c == '.' || c == ':'))
++            return -4; // numeric IPv4 only, optionally with ":port"
++    }
++    std::lock_guard api(g_api);
++    if (!g_net_ready.load())
++        return -1;
++    SystemInfo sys;
++    if (g_blocked || !GetGame(sys))
++        return -2;
++    const u16 p = port > 0 && port < 65536 ? static_cast<u16>(port) : kDefaultPort;
++    std::string nick = CleanNickname(nickname && *nickname ? nickname : sys.username,
++                                     sys.console_hash.empty() ? RandomHex(8) : sys.console_hash);
++    Request r{};
++    r.kind = Request::Join;
++    r.address = addr;
++    r.port = p;
++    r.nickname = nick;
++    r.password = password ? password : "";
++    r.sys = std::move(sys);
++    {
++        std::lock_guard lock(g_state.mutex);
++        r.generation = ++g_state.generation;
++        g_state.phase = Phase::Connecting;
++        g_state.hosting = false;
++        g_state.error.clear();
++        g_state.nickname = nick;
++        g_state.room_name.clear();
++        g_state.seen_room_name.clear();
++        g_state.drop_reason.clear();
++        g_state.dropped = false;
++        g_state.address = addr;
++        g_state.port = p;
++    }
++    Post(std::move(r));
++    return 0;
++}
++
++/// Leaves the room; closes it too when this device hosts it. Safe to call at any time.
++/// Returns at once; the state shows "off" right away while the room closes in the background.
++void peel_net_leave(void) {
++    std::lock_guard api(g_api);
++    if (g_net_ready.load())
++        RequestLeave();
++}
++
++/// Writes the state as one line of JSON into buf (see API.md) and returns
++/// 0 off, 1 connecting, 2 in a room, 3 failed (error says why), -1 network off.
++/// The member list comes from the room and is updated by it about once a second.
++int peel_net_status(char* buf, int size) {
++    std::shared_lock life(g_life);
++    if (!g_net_ready.load()) {
++        CopyOut("{\"v\":1,\"state\":\"unavailable\"}", buf, size);
++        return -1;
++    }
++    int code;
++    std::string room_name, error, nick, address;
++    bool hosting;
++    u16 port;
++    std::vector<MemberView> members;
++    {
++        std::lock_guard lock(g_state.mutex);
++        // A room that drops us after we were in it (host closed, Wi-Fi lost) reports here.
++        CheckDropped();
++        code = static_cast<int>(g_state.phase);
++        room_name = g_state.hosting ? g_state.room_name : g_state.seen_room_name;
++        error = g_state.error;
++        nick = g_state.nickname;
++        address = g_state.address;
++        hosting = g_state.hosting;
++        port = g_state.port;
++        if (g_state.phase == Phase::Joined)
++            members = g_state.members;
++    }
++    std::string out = "{\"v\":1,\"state\":";
++    static const char* names[] = {"off", "connecting", "joined", "failed"};
++    JsonString(out, names[code]);
++    out += ",\"host\":";
++    out += hosting ? "true" : "false";
++    out += ",\"error\":";
++    JsonString(out, error);
++    out += ",\"room\":";
++    JsonString(out, room_name);
++    out += ",\"nick\":";
++    JsonString(out, nick);
++    out += ",\"address\":";
++    JsonString(out, address);
++    out += ",\"port\":" + std::to_string(port);
++    out += ",\"max\":" + std::to_string(kMaxMembers);
++    out += ",\"my_ips\":[";
++    bool first = true;
++    for (const auto& ip : LocalAddresses()) {
++        if (!first)
++            out.push_back(',');
++        first = false;
++        JsonString(out, ip);
++    }
++    out += "],\"members\":[";
++    first = true;
++    for (const auto& m : members) {
++        if (!first)
++            out.push_back(',');
++        first = false;
++        out += "{\"nick\":";
++        JsonString(out, m.nickname);
++        out += ",\"game\":";
++        JsonString(out, m.game);
++        char id[24];
++        std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(m.game_id));
++        out += ",\"game_id\":";
++        JsonString(out, id);
++        out += "}";
++    }
++    out += "]}";
++    CopyOut(out, buf, size);
++    return code;
++}
++
++/// Asks the local network for Peel rooms and waits wait_ms (100..3000) for answers.
++/// Writes a JSON array [{"address","port","members","max","password","room","game"}] and
++/// returns how many rooms answered (-1 = no network to ask on). Azahar's own PC rooms do not
++/// answer; join those by address. Blocks: call it from the menu, not every frame.
++int peel_net_scan(char* buf, int size, int wait_ms) {
++    if (wait_ms < 100)
++        wait_ms = 100;
++    if (wait_ms > 3000)
++        wait_ms = 3000;
++    int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++    if (fd < 0) {
++        CopyOut("[]", buf, size);
++        return -1;
++    }
++    int one = 1;
++    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
++    const auto targets = BroadcastAddresses();
++    // Every interface's broadcast address: 255.255.255.255 alone leaves only through the
++    // default route, and fails when there is none.
++    auto ask = [&] {
++        int sent = 0;
++        for (const auto& t : targets) {
++            sockaddr_in to{};
++            to.sin_family = AF_INET;
++            to.sin_port = htons(kProbePort);
++            to.sin_addr = t;
++            if (sendto(fd, kProbeAsk, std::strlen(kProbeAsk), 0, reinterpret_cast<sockaddr*>(&to),
++                       sizeof(to)) >= 0)
++                ++sent;
++        }
++        return sent;
++    };
++    if (ask() == 0) {
++        close(fd);
++        CopyOut("[]", buf, size);
++        return -1;
++    }
++
++    std::vector<std::string> seen;
++    std::string out = "[";
++    int found = 0;
++    auto start = std::chrono::steady_clock::now();
++    bool resent = false;
++    char rbuf[512];
++    for (;;) {
++        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
++                           std::chrono::steady_clock::now() - start)
++                           .count();
++        if (elapsed >= wait_ms)
++            break;
++        if (!resent && elapsed >= wait_ms / 3) {
++            ask(); // Wi-Fi drops single broadcast frames now and then
++            resent = true;
++        }
++        pollfd pfd{fd, POLLIN, 0};
++        if (poll(&pfd, 1, 50) <= 0)
++            continue;
++        sockaddr_in from{};
++        socklen_t len = sizeof(from);
++        ssize_t n = recvfrom(fd, rbuf, sizeof(rbuf) - 1, 0, reinterpret_cast<sockaddr*>(&from),
++                             &len);
++        if (n <= 0)
++            continue;
++        rbuf[n] = 0;
++        std::vector<std::string> f;
++        std::string cur;
++        for (ssize_t i = 0; i < n; ++i) {
++            if (rbuf[i] == '\t') {
++                f.push_back(cur);
++                cur.clear();
++            } else {
++                cur.push_back(rbuf[i]);
++            }
++        }
++        f.push_back(cur);
++        if (f.size() < 7 || f[0] != kProbeTell)
++            continue;
++        char ip[INET_ADDRSTRLEN];
++        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
++        std::string key = std::string(ip) + ":" + f[1];
++        bool dup = false;
++        for (const auto& s : seen)
++            dup = dup || s == key;
++        if (dup)
++            continue;
++        seen.push_back(key);
++        if (found)
++            out.push_back(',');
++        ++found;
++        out += "{\"address\":";
++        JsonString(out, ip);
++        out += ",\"port\":" + std::to_string(std::atoi(f[1].c_str()));
++        out += ",\"members\":" + std::to_string(std::atoi(f[2].c_str()));
++        out += ",\"max\":" + std::to_string(std::atoi(f[3].c_str()));
++        out += ",\"password\":";
++        out += f[4] == "1" ? "true" : "false";
++        out += ",\"room\":";
++        JsonString(out, f[5]);
++        out += ",\"game\":";
++        JsonString(out, f[6]);
++        out += "}";
++    }
++    close(fd);
++    out += "]";
++    CopyOut(out, buf, size);
++    return found;
++}
++
++} // extern "C"
+diff -ruN '--exclude=*.orig' a/core/CMakeLists.txt b/core/CMakeLists.txt
+--- a/core/CMakeLists.txt	2026-12-02 07:51:09.000000000 +0900
++++ b/core/CMakeLists.txt	2026-12-18 02:35:48.582497944 +0900
+@@ -113,6 +113,8 @@
+     frontend/applets/swkbd.h
+     frontend/camera/blank_camera.cpp
+     frontend/camera/blank_camera.h
++    frontend/camera/peel_image_camera.cpp
++    frontend/camera/peel_image_camera.h
+     frontend/camera/factory.cpp
+     frontend/camera/factory.h
+     frontend/camera/interface.cpp
+diff -ruN '--exclude=*.orig' a/core/frontend/camera/peel_image_camera.cpp b/core/frontend/camera/peel_image_camera.cpp
+--- a/core/frontend/camera/peel_image_camera.cpp	1970-01-01 09:00:00.000000000 +0900
++++ b/core/frontend/camera/peel_image_camera.cpp	2026-12-18 02:35:48.582497944 +0900
+@@ -0,0 +1,155 @@
++// Peel: a camera that shows one PNG file instead of a real sensor.
++// Licensed under GPLv2 or any later version.
++//
++// The picture is fitted inside the requested resolution with its aspect ratio kept and the
++// rest filled with white, so a QR code keeps a clean quiet zone around it. The converted
++// frame is cached; games poll the camera every frame and the picture never changes.
++
++#include <algorithm>
++#include <lodepng.h>
++#include "common/file_util.h"
++#include "common/logging/log.h"
++#include "core/frontend/camera/peel_image_camera.h"
++#include "core/hle/service/cam/cam.h"
++
++namespace Camera {
++
++bool PeelDecodeImage(const std::string& path, std::vector<u8>& rgba, unsigned& w, unsigned& h) {
++    std::string bytes;
++    w = h = 0;
++    rgba.clear();
++    if (path.empty() || !FileUtil::ReadFileToString(true, path, bytes) || bytes.empty()) {
++        return false;
++    }
++    const unsigned err = lodepng::decode(rgba, w, h, reinterpret_cast<const u8*>(bytes.data()),
++                                         bytes.size());
++    if (err != 0 || w == 0 || h == 0) {
++        LOG_ERROR(Service_CAM, "Peel camera picture not usable: {}", lodepng_error_text(err));
++        rgba.clear();
++        w = h = 0;
++        return false;
++    }
++    return true;
++}
++
++PeelImageCamera::PeelImageCamera(std::string path, Service::CAM::Flip flip) : base_flip(flip) {
++    if (!PeelDecodeImage(path, rgba, src_w, src_h)) {
++        LOG_ERROR(Service_CAM, "Peel camera picture \"{}\" could not be read", path);
++    }
++}
++
++void PeelImageCamera::SetResolution(const Service::CAM::Resolution& resolution) {
++    width = resolution.width;
++    height = resolution.height;
++    frame.clear();
++}
++
++void PeelImageCamera::SetFlip(Service::CAM::Flip flip) {
++    game_flip = flip;
++    frame.clear();
++}
++
++void PeelImageCamera::SetFormat(Service::CAM::OutputFormat format) {
++    output_rgb = format == Service::CAM::OutputFormat::RGB565;
++    frame.clear();
++}
++
++bool PeelImageCamera::IsPreviewAvailable() {
++    return Loaded();
++}
++
++namespace {
++
++struct Rgb {
++    int r, g, b;
++};
++
++// Integer BT.601 studio range, the inverse of what the console's Y2R unit expects.
++int LumaOf(const Rgb& c) {
++    return std::clamp(((66 * c.r + 129 * c.g + 25 * c.b + 128) >> 8) + 16, 0, 255);
++}
++int BlueDiffOf(const Rgb& c) {
++    return std::clamp(((-38 * c.r - 74 * c.g + 112 * c.b + 128) >> 8) + 128, 0, 255);
++}
++int RedDiffOf(const Rgb& c) {
++    return std::clamp(((112 * c.r - 94 * c.g - 18 * c.b + 128) >> 8) + 128, 0, 255);
++}
++
++} // namespace
++
++void PeelImageCamera::Rebuild() {
++    const int w = std::max(width, 0), h = std::max(height, 0);
++    std::vector<Rgb> pixels(static_cast<std::size_t>(w) * h, Rgb{255, 255, 255});
++    if (Loaded() && w > 0 && h > 0) {
++        // Fit inside, keep the aspect ratio. Work in 16.16 fixed point.
++        const u64 sx = (static_cast<u64>(src_w) << 16) / w;
++        const u64 sy = (static_cast<u64>(src_h) << 16) / h;
++        const u64 scale = std::max(sx, sy); // source pixels per output pixel
++        const int out_w = std::clamp(static_cast<int>((static_cast<u64>(src_w) << 16) / scale), 1, w);
++        const int out_h = std::clamp(static_cast<int>((static_cast<u64>(src_h) << 16) / scale), 1, h);
++        const int ox = (w - out_w) / 2, oy = (h - out_h) / 2;
++        const int flip = static_cast<int>(base_flip) ^ static_cast<int>(game_flip);
++        const bool mirror_x = flip & 1, mirror_y = flip & 2;
++        for (int y = 0; y < out_h; ++y) {
++            // Average the source block that maps to this output pixel (box filter).
++            const unsigned y0 = static_cast<unsigned>((static_cast<u64>(y) * scale) >> 16);
++            const unsigned y1 = std::clamp<unsigned>(
++                static_cast<unsigned>((static_cast<u64>(y + 1) * scale) >> 16), y0 + 1, src_h);
++            for (int x = 0; x < out_w; ++x) {
++                const unsigned x0 = static_cast<unsigned>((static_cast<u64>(x) * scale) >> 16);
++                const unsigned x1 = std::clamp<unsigned>(
++                    static_cast<unsigned>((static_cast<u64>(x + 1) * scale) >> 16), x0 + 1, src_w);
++                u32 r = 0, g = 0, b = 0, n = 0;
++                for (unsigned v = y0; v < y1; ++v) {
++                    const u8* row = &rgba[(static_cast<std::size_t>(v) * src_w + x0) * 4];
++                    for (unsigned u = x0; u < x1; ++u, row += 4) {
++                        // Blend transparent pixels onto white, as a printed code would be.
++                        const u32 a = row[3];
++                        r += (row[0] * a + 255 * (255 - a)) / 255;
++                        g += (row[1] * a + 255 * (255 - a)) / 255;
++                        b += (row[2] * a + 255 * (255 - a)) / 255;
++                        ++n;
++                    }
++                }
++                int dx = ox + x, dy = oy + y;
++                if (mirror_x) dx = w - 1 - dx;
++                if (mirror_y) dy = h - 1 - dy;
++                pixels[static_cast<std::size_t>(dy) * w + dx] =
++                    Rgb{static_cast<int>(r / n), static_cast<int>(g / n), static_cast<int>(b / n)};
++            }
++        }
++    }
++
++    frame.assign(static_cast<std::size_t>(w) * h, 0);
++    if (output_rgb) {
++        for (std::size_t i = 0; i < pixels.size(); ++i) {
++            const Rgb& c = pixels[i];
++            frame[i] = static_cast<u16>(((c.r >> 3) << 11) | ((c.g >> 2) << 5) | (c.b >> 3));
++        }
++        return;
++    }
++    // YUV422: each pixel pair is (Y0 | U << 8), (Y1 | V << 8); chroma is the pair's average.
++    for (std::size_t i = 0; i + 1 < pixels.size(); i += 2) {
++        const Rgb& a = pixels[i];
++        const Rgb& b = pixels[i + 1];
++        const int u = (BlueDiffOf(a) + BlueDiffOf(b)) / 2;
++        const int v = (RedDiffOf(a) + RedDiffOf(b)) / 2;
++        frame[i] = static_cast<u16>(LumaOf(a) | (u << 8));
++        frame[i + 1] = static_cast<u16>(LumaOf(b) | (v << 8));
++    }
++}
++
++std::vector<u16> PeelImageCamera::ReceiveFrame() {
++    if (frame.size() != static_cast<std::size_t>(std::max(width, 0)) * std::max(height, 0) ||
++        frame.empty()) {
++        Rebuild();
++    }
++    return frame;
++}
++
++std::unique_ptr<CameraInterface> PeelImageCameraFactory::Create(const std::string& config,
++                                                                const Service::CAM::Flip& flip) {
++    return std::make_unique<PeelImageCamera>(config, flip);
++}
++
++} // namespace Camera
+diff -ruN '--exclude=*.orig' a/core/frontend/camera/peel_image_camera.h b/core/frontend/camera/peel_image_camera.h
+--- a/core/frontend/camera/peel_image_camera.h	1970-01-01 09:00:00.000000000 +0900
++++ b/core/frontend/camera/peel_image_camera.h	2026-12-18 02:35:48.586497477 +0900
+@@ -0,0 +1,52 @@
++// Peel: a camera that shows one PNG file instead of a real sensor.
++// Licensed under GPLv2 or any later version.
++
++#pragma once
++
++#include <memory>
++#include <string>
++#include <vector>
++#include "core/frontend/camera/factory.h"
++#include "core/frontend/camera/interface.h"
++
++namespace Camera {
++
++class PeelImageCamera final : public CameraInterface {
++public:
++    PeelImageCamera(std::string path, Service::CAM::Flip base_flip);
++
++    void StartCapture() override {}
++    void StopCapture() override {}
++    void SetResolution(const Service::CAM::Resolution& resolution) override;
++    void SetFlip(Service::CAM::Flip flip) override;
++    void SetEffect(Service::CAM::Effect) override {}
++    void SetFormat(Service::CAM::OutputFormat format) override;
++    void SetFrameRate(Service::CAM::FrameRate) override {}
++    std::vector<u16> ReceiveFrame() override;
++    bool IsPreviewAvailable() override;
++
++    bool Loaded() const {
++        return src_w != 0;
++    }
++
++private:
++    void Rebuild();
++
++    std::vector<u8> rgba; // decoded source, 4 bytes per pixel
++    unsigned src_w = 0, src_h = 0;
++    int width = 0, height = 0;
++    bool output_rgb = false;
++    Service::CAM::Flip base_flip{}, game_flip{};
++    std::vector<u16> frame; // cached result; the picture does not change between frames
++};
++
++class PeelImageCameraFactory final : public CameraFactory {
++public:
++    std::unique_ptr<CameraInterface> Create(const std::string& config,
++                                            const Service::CAM::Flip& flip) override;
++};
++
++/// Decodes a PNG file into RGBA. Returns false when the file is missing or not a PNG.
++bool PeelDecodeImage(const std::string& path, std::vector<u8>& rgba, unsigned& w, unsigned& h);
++
++} // namespace Camera
+diff -ruN '--exclude=*.orig' a/network/room_member.cpp b/network/room_member.cpp
+--- a/network/room_member.cpp	2026-12-02 07:51:09.000000000 +0900
++++ b/network/room_member.cpp	2026-12-18 02:56:42.287287695 +0900
+@@ -29,6 +29,7 @@
+ 
+     /// The current game name, id and version
+     GameInfo current_game_info;
++    std::mutex game_info_mutex; ///< Peel: guards current_game_info
+ 
+     std::atomic<State> state{State::Idle}; ///< Current state of the RoomMember.
+     void SetState(const State new_state);
+@@ -183,10 +184,16 @@
+                     ASSERT_MSG(member_information.size() > 0,
+                                "We have not yet received member information.");
+                     HandleJoinPacket(&event); // Get the MAC Address for the client
+-                    if (event.packet->data[0] == IdJoinSuccessAsMod) {
+-                        SetState(State::Moderator);
+-                    } else {
+-                        SetState(State::Joined);
++                    {
++                        // Peel: only from Joining, so a Leave() that already stored Idle
++                        // is not undone and the loop can end.
++                        State expected = State::Joining;
++                        const State joined = event.packet->data[0] == IdJoinSuccessAsMod
++                                                 ? State::Moderator
++                                                 : State::Joined;
++                        if (state.compare_exchange_strong(expected, joined)) {
++                            Invoke<State>(joined);
++                        }
+                     }
+                     break;
+                 case IdModBanListResponse:
+@@ -574,7 +581,12 @@
+         room_member_impl->nickname = nick;
+         room_member_impl->StartLoop();
+         room_member_impl->SendJoinRequest(nick, console_id_hash, preferred_mac, password, token);
+-        SendGameInfo(room_member_impl->current_game_info);
++        GameInfo info;
++        {
++            std::lock_guard lock(room_member_impl->game_info_mutex);
++            info = room_member_impl->current_game_info;
++        }
++        SendGameInfo(info);
+     } else {
+         enet_peer_disconnect(room_member_impl->server, 0);
+         room_member_impl->SetState(State::Idle);
+@@ -605,7 +617,10 @@
+ }
+ 
+ void RoomMember::SendGameInfo(const GameInfo& game_info) {
+-    room_member_impl->current_game_info = game_info;
++    {
++        std::lock_guard lock(room_member_impl->game_info_mutex);
++        room_member_impl->current_game_info = game_info;
++    }
+     if (!IsConnected())
+         return;
+ 
