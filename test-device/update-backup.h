@@ -68,7 +68,15 @@ inline void finishUpdate(const std::filesystem::path& work, bool updated) {
             if (!ec) syncUpdateDirectory(work);
             else std::fprintf(stderr,"Peel backup recovery: %s\n",ec.message().c_str());
         } else if (installation(work/"previous") && installation(retired)) {
-            fs::remove_all(retired,ec);
+            // Delete under a name the updater's tidy() owns, so a power cut
+            // cannot leave a partial tree in the swap slot.
+            const auto trash=work/"stage-_retired";
+            fs::remove_all(trash,ec);
+            fs::rename(retired,trash,ec);
+            if (!ec) {
+                syncUpdateDirectory(work);
+                fs::remove_all(trash,ec);
+            }
             if (ec) std::fprintf(stderr,"Peel old backup cleanup: %s\n",ec.message().c_str());
         }
     }

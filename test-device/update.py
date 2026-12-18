@@ -298,6 +298,20 @@ def recover_backup(work):
         os.sync()
 
 
+def discard(path, work):
+    # Move the folder to a name that tidy() owns before deleting it. An
+    # interrupted removal then never leaves a partial tree in the swap slot.
+    trash = work / "stage-_retired"
+    for old in (trash, path):
+        if old.is_symlink() or old.is_file():
+            old.unlink()
+    if trash.exists():
+        shutil.rmtree(trash)
+    if path.exists():
+        path.rename(trash)
+        shutil.rmtree(trash)
+
+
 def switch(app, work, candidate):
     # All directories live on one filesystem. Never merge into the active installation.
     previous, retired, pending = work / "previous", work / "retired", work / "pending"
@@ -305,9 +319,12 @@ def switch(app, work, candidate):
     if pending.exists() or app.stat().st_dev != candidate.stat().st_dev:
         raise Failure("busy")
     if retired.exists() or retired.is_symlink():
-        if not is_installation(previous) or not is_installation(retired):
+        # retired is a swap slot. Refuse only when it is the sole rollback copy.
+        # A folder left half-deleted by a power cut must not block every later
+        # update, so anything else in that slot is discarded as before.
+        if is_installation(retired) and not is_installation(previous):
             raise Failure("busy")
-        shutil.rmtree(retired)
+        discard(retired, work)
     restoring = candidate == previous
     legacy = restoring and version(previous) == "v0.1.3"
     if previous.exists():

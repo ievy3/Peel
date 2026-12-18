@@ -310,6 +310,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(u.version(self.previous), "v0.1.3")
         self.assertEqual(u.version(self.app), "v0.1.4")
 
+    def test_partial_swap_slot_does_not_block_updates(self):
+        # A power cut while the old backup was being deleted leaves a folder
+        # that is no longer an installation. The rollback copy is intact.
+        retired = self.work/"retired"
+        (retired/"runtime").mkdir(parents=True)
+        (retired/"runtime"/"left").write_text("x")
+        (self.work/"stage-_retired").mkdir()
+        u.switch(self.app, self.work, self.new)
+        self.first_frame()
+        self.assertEqual((u.version(self.app), u.version(self.previous)), ("v0.1.5", "v0.1.4"))
+        self.assertFalse(retired.exists() or (self.work/"stage-_retired").exists())
+        # The only rollback copy is still never discarded.
+        self.previous.rename(retired)
+        (self.work/"previous").mkdir()
+        self.new.mkdir()
+        with self.assertRaisesRegex(u.Failure, "busy"):
+            u.switch(self.app, self.work, self.new)
+        self.assertEqual(u.version(retired), "v0.1.4")
+
     def test_interrupted_restore_pending(self):
         retired = self.work/"retired"
         self.previous.rename(retired)
