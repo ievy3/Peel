@@ -1,2 +1,3 @@
 v0.2.9
+fix	Black screen and startup stalls	검은 화면·시작 멈춤	黑屏与启动停顿	黑畫面與啟動停頓	Some games no longer freeze on a black screen or stall at startup while a graphics program is prepared. No settings change is needed.	일부 게임이 그래픽 프로그램을 준비하는 동안 검은 화면에서 굳거나 시작 화면에서 오래 멈추던 문제를 고쳤습니다. 설정은 바꾸지 않아도 됩니다.	部分游戏不再因准备图形程序而黑屏卡死或在启动时长时间停顿。无需更改设置。	部分遊戲不再因準備圖形程式而黑畫面卡住或在啟動時長時間停頓。無須變更設定。
 ui	BananaOS icon	BananaOS 아이콘	BananaOS 图标	BananaOS 圖示	Look for the pixel art Peel 3DS icon in Apps. The original logo stays inside Peel.	앱 목록에 픽셀 아트로 그린 Peel 3DS 아이콘이 표시됩니다. 앱 안에서는 기존 로고를 유지합니다.	应用列表改用像素风格的 Peel 3DS 图标。应用内仍显示原来的标志。	應用程式列表改用像素風格的 Peel 3DS 圖示。程式內仍顯示原來的標誌。

@@ -1,0 +1,424 @@
+--- a/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
++++ b/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
+@@ -12,6 +12,14 @@
+ //      (same inputs, the unit's state uploaded from the CPU) and its triangles are read back and
+ //      compared with the CPU path's (counted: structure = triangle count, values exact / within
+ //      f24 tolerance / beyond, NaN differences).
++// HOTFIX-49 (PEEL_GL_GPU_GS_BACKGROUND, default 1): the compute programs are compiled on a
++//   thread of their own (an OpenGL context of its own, lowest priority) and handed over as
++//   program binaries; until one is there its draws run on the CPU, as with the GPU path off.
++//   The driver can take minutes for one program (register allocation of a long serial one),
++//   and the game stood still for it before. A program still compiling after
++//   PEEL_GL_GPU_GS_SLOW_S seconds (default 20) is counted in peel-gpugs-slow.txt in the shader
++//   folder; after 3 sessions in which it did not finish, later ones leave it on the CPU without
++//   compiling it (once it does finish it is taken off: the driver's cache has it from then on).
+ // PEEL_GL_GPU_GS_SERIAL=1 (test aid): every program runs its invocations in order on one thread.
+ // PEEL_GL_GPU_GS_DUMP=<dir>: every generated compute shader is written there.
+ // MEM-20261211 (device: MemAvailable fell below the guard at the first geometry shader draw):
+@@ -55,14 +63,23 @@
+ #include <cmath>
+ #include <cstdio>
+ #include <cstdlib>
++#include <atomic>
+ #include <cstring>
++#include <condition_variable>
++#include <deque>
+ #include <map>
++#include <memory>
++#include <mutex>
++#include <set>
++#include <thread>
+ #include <optional>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+ #include <fmt/format.h>
+ #include "common/alignment.h"
++#include "common/common_paths.h"
++#include "common/file_util.h"
+ #include "common/hash.h"
+ #include "common/logging/log.h"
+ #include "common/settings.h"
+@@ -70,6 +87,13 @@
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/renderer_opengl/gl_rasterizer.h"
+ #include "video_core/renderer_opengl/gl_vars.h"
++#include "video_core/gl_render_thread.h"
++#if defined(__linux__)
++#include <sched.h>
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++#endif
+ #include "video_core/shader/generator/peel_gpu_gs.h"
+ #include "video_core/shader/generator/shader_gen.h"
+ 
+@@ -127,11 +151,15 @@
+ 
+ } // namespace
+ 
++class GpuGsCompiler;
++static void QuitGpuGsCompiler(GpuGsCompiler& compiler);
++
+ struct PeelGpuGsData {
+     /// A compiled program (one per distinct source text)
+     struct Text {
+         GLuint program = 0; ///< 0: did not compile
+         std::string log;
++        bool pending = false; ///< HOTFIX-49: on the compiler thread
+     };
+     /// A configuration (with its bools) of the draw's programs
+     struct Entry {
+@@ -148,10 +176,14 @@
+         std::size_t source_bytes = 0;
+         std::vector<u32> hoists;
+         u32 counts_key = 0xFFFFFFFFu; ///< loop counts the bound below was found with
++        /// HOTFIX-49: the program whose text is on the compiler thread (its draws on the CPU)
++        std::optional<PG::Program> waiting;
+         std::optional<PG::Bounds> bound;
+     };
+     std::unordered_map<u64, Entry> programs;
+     std::unordered_map<u64, Text> texts;
++    std::shared_ptr<GpuGsCompiler> compiler; ///< HOTFIX-49
++    bool background = EnvInt("PEEL_GL_GPU_GS_BACKGROUND", 1) != 0;
+     std::unordered_map<u64, PG::BoolVariants> variants; ///< by the key without the bools
+     std::unordered_map<u64, u32> tested;                ///< program code hash -> TestedBools
+ 
+@@ -271,6 +303,9 @@
+     }
+ 
+     ~PeelGpuGsData() {
++        if (compiler) {
++            QuitGpuGsCompiler(*compiler); // HOTFIX-49 (its thread ends after the compile at hand)
++        }
+         for (auto& [hash, text] : texts) {
+             if (text.program != 0) {
+                 glDeleteProgram(text.program);
+@@ -381,6 +416,281 @@
+     return program;
+ }
+ 
++
++// HOTFIX-49: the background compiler
++class GpuGsCompiler : public std::enable_shared_from_this<GpuGsCompiler> {
++public:
++    struct Done {
++        u64 text = 0;
++        bool ok = false;
++        GLenum format = 0;
++        std::vector<u8> binary;
++        std::string log;
++        double ms = 0.0;
++    };
++
++    GpuGsCompiler() : slow_path(SlowPath()) {
++        if (FILE* f = std::fopen(slow_path.c_str(), "r")) {
++            char line[64];
++            while (std::fgets(line, sizeof(line), f) != nullptr) {
++                char* end = nullptr;
++                const u64 text = std::strtoull(line, &end, 16);
++                const unsigned long times = std::strtoul(end, nullptr, 10);
++                if (text != 0) {
++                    slow[text] = static_cast<u32>(std::clamp(times, 1ul, 100ul));
++                }
++            }
++            std::fclose(f);
++        }
++    }
++
++    /// Main thread: false if this compiler cannot be used (no context of its own)
++    bool Usable() const {
++        std::scoped_lock lock{mutex};
++        return !no_context;
++    }
++    /// Still compiling after slow_s in SLOW_SESSIONS sessions (none of which saw it finish)
++    bool KnownSlow(u64 text) const {
++        std::scoped_lock lock{mutex};
++        const auto it = slow.find(text);
++        return it != slow.end() && it->second >= SLOW_SESSIONS;
++    }
++    void Queue(u64 text, std::string source) {
++        {
++            std::scoped_lock lock{mutex};
++            jobs.push_back({text, std::move(source)});
++            if (!started) {
++                started = true;
++                // (Detached: a compile may not end before the game does; `self` keeps this)
++                std::thread([self = shared_from_this()] { self->Loop(); }).detach();
++            }
++        }
++        wake.notify_all();
++    }
++    /// Main thread: what is done since the last call; marks a compile that is taking long
++    std::vector<Done> Take() {
++        std::vector<Done> taken;
++        std::scoped_lock lock{mutex};
++        if (has_done) {
++            taken.swap(done);
++            has_done = false;
++            has_done_flag.store(false, std::memory_order_relaxed);
++            for (const Done& d : taken) {
++                if (d.ok && slow.erase(d.text) != 0) {
++                    slow_dirty = true;
++                    LOG_INFO(Render_OpenGL,
++                             "PEEL_GL_GPU_GS: program text {:016x} did finish ({:.1f} s): no "
++                             "longer counted as slow",
++                             d.text, d.ms / 1000.0);
++                }
++            }
++        }
++        if (busy_text != 0 && !busy_marked &&
++            std::chrono::steady_clock::now() - busy_since > std::chrono::seconds(slow_s)) {
++            busy_marked = true;
++            slow[busy_text]++;
++            slow_dirty = true;
++            LOG_WARNING(Render_OpenGL,
++                        "PEEL_GL_GPU_GS: program text {:016x} still compiling after {} s (session "
++                        "{} of {}): its draws stay on the CPU till it is done",
++                        busy_text, slow_s, slow[busy_text], SLOW_SESSIONS);
++        }
++        if (slow_dirty) {
++            slow_dirty = false;
++            SaveSlow();
++        }
++        return taken;
++    }
++    bool HasDone() const {
++        return has_done_flag.load(std::memory_order_relaxed);
++    }
++    void Quit() {
++        {
++            std::scoped_lock lock{mutex};
++            quit = true;
++        }
++        wake.notify_all();
++    }
++
++    const int slow_s = std::clamp(EnvInt("PEEL_GL_GPU_GS_SLOW_S", 20), 1, 3600);
++
++private:
++    struct Job {
++        u64 text;
++        std::string source;
++    };
++
++    static std::string SlowPath() {
++        return FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + DIR_SEP "opengl" DIR_SEP
++                                                                       "peel-gpugs-slow.txt";
++    }
++    void SaveSlow() { // (mutex held)
++        const std::string tmp = slow_path + ".tmp";
++        if (FILE* f = std::fopen(tmp.c_str(), "w")) {
++            for (const auto& [text, times] : slow) {
++                std::fprintf(f, "%016llx %u\n", static_cast<unsigned long long>(text), times);
++            }
++            std::fclose(f);
++            std::rename(tmp.c_str(), slow_path.c_str());
++        }
++    }
++
++    void Loop() {
++#if defined(__linux__)
++        // Lowest priority: the game runs on as before
++        setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19);
++#endif
++        void* const context = VideoCore::GlRenderThread::MakeLoneContextCurrent();
++        if (context == nullptr) {
++            LOG_WARNING(Render_OpenGL, "PEEL_GL_GPU_GS: no context for the compiler thread: "
++                                       "programs are compiled where they are drawn");
++        }
++        for (;;) {
++            Job job;
++            {
++                std::unique_lock lock{mutex};
++                if (context == nullptr) {
++                    no_context = true;
++                }
++                wake.wait(lock, [this] { return quit || !jobs.empty(); });
++                if (quit) {
++                    break;
++                }
++                job = std::move(jobs.front());
++                jobs.pop_front();
++                busy_text = job.text;
++                busy_since = std::chrono::steady_clock::now();
++                busy_marked = false;
++            }
++            Done result{.text = job.text};
++            if (context != nullptr) {
++                const auto t0 = std::chrono::steady_clock::now();
++                const GLuint program = CompileCompute(job.source, job.text, result.log);
++                if (program != 0) {
++                    GLint length = 0;
++                    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
++                    result.binary.resize(static_cast<std::size_t>(std::max(length, 0)));
++                    GLsizei written = 0;
++                    if (length > 0) {
++                        glGetProgramBinary(program, length, &written, &result.format,
++                                           result.binary.data());
++                    }
++                    result.binary.resize(static_cast<std::size_t>(std::max(written, 0)));
++                    result.ok = written > 0;
++                    if (!result.ok) {
++                        result.log = "no program binary";
++                    }
++                    glDeleteProgram(program);
++                }
++                glFlush();
++                result.ms = std::chrono::duration<double, std::milli>(
++                                std::chrono::steady_clock::now() - t0)
++                                .count();
++            } else {
++                result.log = "no context";
++            }
++            {
++                std::scoped_lock lock{mutex};
++                busy_text = 0;
++                done.push_back(std::move(result));
++                has_done = true;
++                has_done_flag.store(true, std::memory_order_relaxed);
++            }
++        }
++        VideoCore::GlRenderThread::DestroyLoneContext(context);
++    }
++
++    mutable std::mutex mutex;
++    std::condition_variable wake;
++    std::deque<Job> jobs;
++    std::vector<Done> done;
++    bool has_done = false;
++    std::atomic<bool> has_done_flag{false};
++    bool started = false;
++    bool quit = false;
++    bool no_context = false;
++    u64 busy_text = 0;
++    std::chrono::steady_clock::time_point busy_since{};
++    bool busy_marked = false;
++    std::map<u64, u32> slow; ///< program text -> sessions it was still compiling after slow_s
++    static constexpr u32 SLOW_SESSIONS = 3;
++    bool slow_dirty = false;
++    std::string slow_path;
++};
++
++static void QuitGpuGsCompiler(GpuGsCompiler& compiler) {
++    compiler.Quit();
++}
++
++/// HOTFIX-49: programs made here of the binaries the compiler thread handed back
++static void TakeCompiledGs(PeelGpuGsData& d) {
++    if (!d.compiler) {
++        return;
++    }
++    for (GpuGsCompiler::Done& done : d.compiler->Take()) {
++        auto it = d.texts.find(done.text);
++        if (it == d.texts.end()) {
++            continue;
++        }
++        auto& text = it->second;
++        text.pending = false;
++        if (!done.ok) {
++            text.log = done.log;
++            LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program text {:016x} did not build: {}",
++                      done.text, done.log.substr(0, 2000));
++            continue;
++        }
++        const auto t0 = std::chrono::steady_clock::now();
++        const GLuint program = glCreateProgram();
++        glProgramBinary(program, done.format, done.binary.data(),
++                        static_cast<GLsizei>(done.binary.size()));
++        GLint linked = GL_FALSE;
++        glGetProgramiv(program, GL_LINK_STATUS, &linked);
++        if (linked != GL_TRUE) {
++            glDeleteProgram(program);
++            text.log = "program binary not taken";
++            LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program text {:016x}: binary not taken",
++                      done.text);
++            continue;
++        }
++        text.program = program;
++        LOG_INFO(Render_OpenGL,
++                 "PEEL_GL_GPU_GS: program text {:016x} compiled on its thread in {:.1f} ms, made "
++                 "here in {:.1f} ms",
++                 done.text, done.ms,
++                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
++                     .count());
++    }
++}
++
++/// HOTFIX-49: an entry whose text was on the compiler thread, once it is back
++static void AdoptWaiting(PeelGpuGsData& d, PeelGpuGsData::Entry& entry) {
++    if (!entry.waiting) {
++        return;
++    }
++    const auto it = d.texts.find(entry.text);
++    if (it == d.texts.end() || it->second.pending) {
++        return;
++    }
++    PG::Program program = std::move(*entry.waiting);
++    entry.waiting.reset();
++    if (it->second.program == 0) {
++        entry.why = "compute shader did not compile";
++        return;
++    }
++    entry.why.clear();
++    entry.ok = true;
++    entry.program = it->second.program;
++    entry.serial = program.serial;
++    entry.two_banks = program.two_banks;
++    entry.wide = program.wide;
++    entry.state_exact = program.state_exact;
++    entry.state_why = program.state_why;
++    entry.why_serial = program.why_serial;
++    entry.hoists = program.hoists;
++    entry.source_bytes = program.source.size();
++}
++
+ void RasterizerOpenGL::PeelGpuGsSyncState() {
+     if (!peel_gpu_gs || !peel_gpu_gs->state_on_gpu) {
+         return;
+@@ -685,10 +995,32 @@
+                          "{} gs {} bytes of translation), MemAvailable {} MB",
+                          key, program->source.size(), program->serial ? "serial" : "parallel",
+                          program->vs_bytes, program->gs_bytes, mem_before);
+-                text_it->second.program = CompileCompute(program->source, key, text_it->second.log);
++                if (d.background && phase == 0 && !d.compiler) {
++                    d.compiler = std::make_shared<GpuGsCompiler>();
++                }
++                if (d.compiler && d.compiler->KnownSlow(entry.text)) {
++                    text_it->second.log = "compiled too slowly in 3 earlier sessions";
++                    LOG_INFO(Render_OpenGL,
++                             "PEEL_GL_GPU_GS: program text {:016x} compiled too slowly in "
++                             "3 earlier sessions: left on the CPU (peel-gpugs-slow.txt)",
++                             entry.text);
++                } else if (d.compiler && d.compiler->Usable()) {
++                    text_it->second.pending = true;
++                    d.compiler->Queue(entry.text, program->source);
++                } else if (d.compiler) {
++                    // (No context for the compiler thread: never compiled here, where a slow
++                    // compile would stop the game; these draws stay on the CPU)
++                    text_it->second.log = "no context for the compiler thread";
++                } else {
++                    text_it->second.program =
++                        CompileCompute(program->source, key, text_it->second.log);
++                }
+                 compiled_now = true;
+             }
+-            if (text_it->second.program == 0) {
++            if (text_it->second.pending) {
++                entry.waiting = std::move(*program);
++                entry.why = "program being compiled";
++            } else if (text_it->second.program == 0) {
+                 entry.why = "compute shader did not compile";
+                 if (compiled_now) {
+                     LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program {:016x} did not build: {}",
+@@ -736,6 +1068,10 @@
+                  compiled_in ? "compiled in" : "tested as it runs", entry.hoists.size(),
+                  mem_before, MemAvailableMB());
+     }
++    if (!entry.ok && entry.waiting) {
++        TakeCompiledGs(d);
++        AdoptWaiting(d, entry);
++    }
+     if (!entry.ok) {
+         d.Refuse(entry.why);
+         return false;
