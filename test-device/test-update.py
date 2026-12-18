@@ -383,6 +383,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(u.version(self.previous), "v0.1.4")
         self.assertFalse((self.work / "pending").exists())
 
+    def test_rebuilt_package_needs_local_name(self):
+        import package as p
+        base = self.root / "base.zip"
+        with zipfile.ZipFile(base, "w") as z:
+            z.writestr("x", b"")
+        src = self.root / "src"
+        src.mkdir()
+        (src / "peel-runtime.json").write_text(json.dumps(
+            {"version": "r29", "release": "v0.2.0", "builtin_keyblob": False}))
+        name = f"Peel-3DS-{p.RELEASE}-BananaOS-aarch64.zip"
+        with patch.object(p, "sha", return_value=p.BASE):
+            with self.assertRaisesRegex(SystemExit, "rebuilt"):
+                p.package(base, src, self.root / name, rebuilt=True)
+            # A release build with the same name gets past the name checks.
+            with self.assertRaises(Exception) as caught:
+                p.package(base, src, self.root / name)
+            self.assertNotIn("name", str(caught.exception))
+        self.assertFalse((self.root / name).exists())
+
 
 if __name__ == "__main__":
     unittest.main()

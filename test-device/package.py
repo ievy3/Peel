@@ -36,6 +36,9 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Invalid base or key blob configuration")
     if dest.name.startswith("Peel-3DS-v") and dest.name != f"Peel-3DS-{RELEASE}-BananaOS-aarch64.zip":
         raise SystemExit("Output name must match the package release")
+    if rebuilt and dest.name.startswith("Peel-3DS-v"):
+        # A "+local" manifest under a release name is rejected by the updater.
+        raise SystemExit("Locally rebuilt packages must not use a release file name")
     manifest.update(version="r35net.1-49", release=RELEASE, core_build_date="2026-12-18",
                     core_note="r35net.1 fixed and dynamic cores with background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
