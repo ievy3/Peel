@@ -40,6 +40,56 @@ class Tests(unittest.TestCase):
         sync.start()
         self.addCleanup(sync.stop)
 
+    def artwork(self):
+        files = {}
+        for name, data in (("tile.png", b"pixel"), ("logo.png", b"smooth")):
+            path = self.new / name
+            path.write_bytes(data)
+            files["../" + name] = u.sha(path)
+        (self.new / u.MANIFEST).write_text(json.dumps({
+            "release": "v0.2.9", "standalone_sha256": files}))
+        return [self.root / "tiles/media" / k / "Peel 3DS.png" for k in ("box", "label")]
+
+    def test_tile_install_and_legacy_restore(self):
+        tiles = self.artwork()
+        u.sync_artwork(self.new, self.root, legacy=True)
+        self.assertTrue(all(t.read_bytes() == b"smooth" for t in tiles))
+        u.sync_artwork(self.new, self.root)
+        self.assertTrue(all(t.read_bytes() == b"pixel" for t in tiles))
+        with patch.object(u.os, "replace") as replace:
+            u.sync_artwork(self.new, self.root)
+            replace.assert_not_called()
+        u.sync_artwork(self.new, self.root, legacy=True)
+        self.assertTrue(all(t.read_bytes() == b"smooth" for t in tiles))
+
+    def test_preserve_custom_tiles_and_links(self):
+        box, label = self.artwork()
+        u.sync_artwork(self.new, self.root, legacy=True)
+        box.write_bytes(b"custom")
+        label.unlink()
+        label.symlink_to(self.new / "logo.png")
+        u.sync_artwork(self.new, self.root)
+        self.assertEqual(box.read_bytes(), b"custom")
+        self.assertTrue(label.is_symlink())
+        self.assertEqual(label.read_bytes(), b"smooth")
+        label.unlink()
+        label.parent.rmdir()
+        label.parent.symlink_to(self.work, target_is_directory=True)
+        u.sync_artwork(self.new, self.root)
+        self.assertFalse((self.work / label.name).exists())
+
+    def test_bad_or_interrupted_artwork(self):
+        tiles = self.artwork()
+        u.sync_artwork(self.new, self.root, legacy=True)
+        with patch.object(u.os, "replace", side_effect=OSError("no space")), self.assertRaises(OSError):
+            u.sync_artwork(self.new, self.root)
+        (self.new / "tile.png").write_bytes(b"invalid")
+        with self.assertRaises(u.Failure):
+            u.sync_artwork(self.new, self.root)
+        for t in tiles:
+            self.assertEqual(t.read_bytes(), b"smooth")
+            self.assertEqual(list(t.parent.iterdir()), [t])
+
     def test_filter(self):
         items = [release("v0.1.9"), release("v0.1.10", True), release("v1.0.0", draft=True),
                  release("v2.0.0-test"), release("v3.0.0")]

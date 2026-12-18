@@ -5,9 +5,30 @@
 #include <filesystem>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace peel {
+// An incoming picker must handle this even if the outgoing installer skipped
+// store/tiles entirely. A failed display/loader test must never change the tile.
+inline void finishArtwork(const std::filesystem::path& work, bool updated) {
+    const auto retry=work/"artwork-retry";
+    if ((!updated && ::access(retry.c_str(),F_OK)!=0) || ::access("tile.png",R_OK)!=0) return;
+    char python[]="/usr/bin/python3", flags[]="-IB", script[]="./update.py", action[]="artwork";
+    char* args[]={python,flags,script,action,nullptr};
+    pid_t pid;
+    int status=0;
+    if (::posix_spawn(&pid,python,nullptr,nullptr,args,environ)==0) {
+        pid_t done;
+        do { done=::waitpid(pid,&status,0); } while (done<0 && errno==EINTR);
+        if (done==pid && WIFEXITED(status) && WEXITSTATUS(status)==0) return;
+    }
+    std::fprintf(stderr,"Peel: retrying BananaOS icon update next launch\n");
+    int marker=::open(retry.c_str(),O_CREAT|O_WRONLY|O_CLOEXEC|O_NOFOLLOW,0600);
+    if (marker>=0) ::close(marker);
+}
+
 // The outgoing updater may be 0.1.8. Commit the switch in the incoming
 // library only after its first successful presentation, never in --update-test.
 inline void finishUpdate(const std::filesystem::path& work, bool updated) {
@@ -19,6 +40,8 @@ inline void finishUpdate(const std::filesystem::path& work, bool updated) {
         std::perror("Peel update acknowledgement");
         return;
     }
+
+    if (updated || ::access(pending.c_str(),F_OK)!=0) finishArtwork(work,updated);
 
     // A normal launch can retry a missed cleanup. Never touch an in-flight
     // switch or a restore, which uses retired as a temporary swap slot.

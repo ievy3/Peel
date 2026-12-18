@@ -30,6 +30,8 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Check on startup** and **Include pre-releases** are on by default. The startup check leaves installation up to you. Turning off pre-releases limits checks to stable builds. If GitHub lists only pre-releases, no update will appear.
 
+**BananaOS icon (0.2.9)** · After the in-app update reopens Peel, return to Apps to see the pixel art icon. Peel keeps its original logo inside the app. The updater leaves custom icons alone. Restoring 0.2.8 brings back the previous stock icon.
+
 ### What's new
 
 Starting with 0.1.7, notes open once per version after an in-app or manual install. Select an item on the lower screen to read the details above. Press **A** or **B** to close.

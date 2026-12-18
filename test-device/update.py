@@ -107,6 +107,46 @@ def sha(path):
     return digest.hexdigest()
 
 
+def sync_artwork(source, store, *, previous=None, legacy=False):
+    """Only replace a stock Peel image. Never copy tile scripts from the ZIP."""
+    hashes = json.loads((source / MANIFEST).read_text())["standalone_sha256"]
+    logo, pixel = hashes["../logo.png"], hashes["../tile.png"]
+    image = source / ("logo.png" if legacy else "tile.png")
+    desired = logo if legacy else pixel
+    if image.is_symlink() or not image.is_file() or sha(image) != desired:
+        raise Failure("invalid")
+    known = {logo, pixel}
+    # Future revisions may bring different pixel artwork.
+    if previous and (previous / MANIFEST).is_file():
+        old = json.loads((previous / MANIFEST).read_text())
+        known.add(old.get("standalone_sha256", {}).get("../tile.png"))
+    for kind in ("box", "label"):
+        folder = store / "tiles/media" / kind
+        if folder.resolve() != folder:
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        tile = folder / "Peel 3DS.png"
+        if tile.is_symlink():
+            continue
+        if tile.exists():
+            if not tile.is_file():
+                continue
+            current = sha(tile)
+            if current == desired or current not in known:
+                continue
+        out = tempfile.NamedTemporaryFile(dir=folder, prefix=".peel-", delete=False)
+        tmp = Path(out.name)
+        try:
+            with out, image.open("rb") as src:
+                shutil.copyfileobj(src, out)
+                out.flush()
+                os.fsync(out.fileno())
+            tmp.chmod(0o644)
+            os.replace(tmp, tile)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
 def validate(app, tag, legacy=False):
     if version(app) != tag:
         raise Failure("invalid")
@@ -120,6 +160,9 @@ def validate(app, tag, legacy=False):
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
     if not legacy:
+        if number(tag) >= number("v0.2.9-dev"):
+            for name in ("tile.png", "logo.png"):
+                files[name] = meta["standalone_sha256"].get("../" + name)
         if "whats-new.tsv" in meta["standalone_sha256"]:
             files["runtime/whats-new.tsv"] = meta["standalone_sha256"]["whats-new.tsv"]
         if number(tag) >= number("v0.1.5-dev"):
@@ -161,7 +204,7 @@ def extract(archive, dst):
             if f.is_dir():
                 continue
             if f.filename.startswith("store/tiles/"):
-                continue  # Keep the installed BananaOS entry point and artwork.
+                continue  # Keep the launcher. The new app handles its own artwork after startup.
             if not f.filename.startswith(PREFIX):
                 raise Failure("invalid")
             name = f.filename[len(PREFIX):]
@@ -257,12 +300,25 @@ def run(args):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if (WORK / "pending").exists():
             raise Failure("busy")
+        if action == "artwork":
+            sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
+            (WORK / "artwork-retry").unlink(missing_ok=True)
+            return
         if action == "restore":
             old = WORK / "previous"
             emit("verify")
             validate(old, args[1], legacy=args[1] == "v0.1.3")
             emit("install")
             switch(APP, WORK, old)
+            if number(args[1]) < number("v0.2.9-dev") and (old / "tile.png").is_file():
+                # Older pickers read the box tile as their internal logo. The
+                # outgoing app is now in previous. Keep a retry flag in case
+                # the launcher needs to recover it after a failed first frame.
+                try:
+                    (WORK / "artwork-retry").touch(exist_ok=True)
+                    sync_artwork(old, APP.parent.parent, legacy=True)
+                except (Failure, OSError, ValueError, KeyError) as exc:
+                    print("Could not restore BananaOS artwork:", exc, file=sys.stderr)
         elif action == "install":
             # Recheck the selected tag, exact size and digest after the user's confirmation.
             asset = latest(args[1] == "1")
@@ -281,6 +337,10 @@ def run(args):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["artwork"]:
+        # The first-frame hook uses the exit status to schedule a retry.
+        run(["artwork"])
+        sys.exit(0)
     try:
         run(sys.argv[1:])
     except Failure as e:
