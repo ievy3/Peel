@@ -275,6 +275,24 @@ def switch(app, work, candidate):
     # The tile will recover previous if the new frontend fails before its first frame.
 
 
+def tidy(work):
+    # Call with the lock held. An interrupted download leaves its stage folder
+    # and every recovery by the tile leaves the installation that failed. Keep
+    # only the newest failed installation for diagnosis.
+    failed = []
+    stages = []
+    for path in work.iterdir():
+        if path.is_symlink() or not path.is_dir():
+            continue
+        match = re.fullmatch(r"failed-([0-9]+)-([0-9]+)", path.name)
+        if match:
+            failed.append((int(match[1]), int(match[2]), path))
+        elif re.fullmatch(r"stage-[a-z0-9_]{8}", path.name):
+            stages.append(path)
+    for path in stages + [item[2] for item in sorted(failed)[:-1]]:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def run(args):
     action = args[0]
     current = version(APP)
@@ -294,10 +312,18 @@ def run(args):
             emit("available", *best)
         else:
             emit("current", best[0] if best else "-")
+        if WORK.is_dir():
+            try:
+                with (WORK / "lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    tidy(WORK)
+            except OSError:
+                pass  # Another updater owns the folder, or it cannot be written.
         return
     WORK.mkdir(parents=True, exist_ok=True)
     with (WORK / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
         if action == "artwork":

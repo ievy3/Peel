@@ -243,6 +243,18 @@ class Tests(unittest.TestCase):
         self.assertTrue(retired.is_symlink())
         self.assertEqual(u.version(self.app), "v0.1.4")
 
+    def test_tidy_removes_leftovers_and_keeps_installations(self):
+        for name in ("stage-abc_1234", "stage-def12345", "failed-1700000000-11", "failed-1700000009-12",
+                     "stage-keep", "failed-user-backup"):
+            (self.work / name / "runtime").mkdir(parents=True)
+            (self.work / name / "runtime" / "big").write_text("x")
+        (self.work / "stage-link").symlink_to(self.app, target_is_directory=True)
+        (self.work / "stage-file").write_text("keep")
+        u.tidy(self.work)
+        left = sorted(p.name for p in self.work.iterdir())
+        self.assertEqual(left, ["failed-1700000009-12", "failed-user-backup", "previous", "stage-file", "stage-keep", "stage-link"])
+        self.assertEqual((u.version(self.app), u.version(self.previous)), ("v0.1.4", "v0.1.3"))
+
     def test_boot_recovery(self):
         u.switch(self.app, self.work, self.new)
         self.assertEqual(u.version(self.app), "v0.1.5")
