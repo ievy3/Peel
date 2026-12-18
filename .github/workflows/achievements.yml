@@ -1,0 +1,67 @@
+# Checks the achievement work (test-device/ach) against the v0.2.7 source archive.
+# It does not link a full build and nothing here runs on the device.
+name: achievements
+on:
+  push:
+    branches: [achievements]
+  pull_request:
+    paths:
+      - test-device/ach/**
+      - test-device/play-card/front.patch
+      - test-device/play-card/build.sh
+      - test-device/state/build-core.sh
+      - .github/workflows/achievements.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-aarch64-linux-gnu ninja-build cmake patch libdrm-dev libasound2-dev libpng-dev libfreetype-dev
+      - name: Peel sources
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/src.tar.gz" https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz
+          echo "06589fcba70d182fdda1c72f8befecc327a0136cb102764265188ff83e623b24  $RUNNER_TEMP/src.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/src" && tar xzf "$RUNNER_TEMP/src.tar.gz" -C "$RUNNER_TEMP/src"
+      - name: Host test
+        run: bash test-device/ach/test.sh "$RUNNER_TEMP/src"
+      - name: Frontend patch applies, engine builds for the device
+        run: |
+          td=$PWD/test-device; base=$RUNNER_TEMP/src; work=$RUNNER_TEMP/work
+          mkdir -p "$work/front" "$work/build/ach" "$work/build/zest" && cp -R "$base/front/." "$work/front"
+          patch -s --fuzz=0 -d "$work/front" -p1 < "$td/play-card/front.patch"
+          cd "$work"; ln -s "$base/core" core; ln -s "$base/zest" zest
+          for src in "$td"/ach/rcheevos/src/rcheevos/*.c "$td"/ach/rcheevos/src/rc_compat.c "$td"/ach/rcheevos/src/rc_util.c "$td"/ach/rcheevos/src/rhash/md5.c; do
+              aarch64-linux-gnu-gcc -Os -mcpu=cortex-a55 -w -I"$td/ach/rcheevos/include" -c "$src" -o "build/ach/$(basename "$src" .c).o"
+          done
+          for file in achievements achievements_c; do
+              aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -Werror -I"$td/ach/engine/include" -I"$td/ach/rcheevos/include" \
+                  -I"$td/ach/shim" -Icore/externals/json -c "$td/ach/engine/src/$file.cpp" -o "build/ach/$file.o"
+          done
+      - name: peel.c compiles for the device (with the runner's headers, not the device's)
+        run: |
+          td=$PWD/test-device; base=$RUNNER_TEMP/src; cd "$RUNNER_TEMP/work"
+          for src in zest/light/*.comp; do
+              python3 -c 'import json,pathlib,sys; print(json.dumps(pathlib.Path(sys.argv[1]).read_text()))' "$src" > "build/zest/$(basename "$src" .comp).inc"
+          done
+          export CPATH="$base/core/externals/xxHash"
+          aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -c -o build/peel.o front/peel.c \
+              -I"$td/play-card" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
+              -isystem "$base/mesa/include" -idirafter /usr/include -idirafter /usr/include/libdrm -idirafter /usr/include/freetype2
+          aarch64-linux-gnu-nm build/peel.o | grep -w ach_frame
+      - name: Pinned core source is unchanged without PEEL_ACH_CORE
+        run: |
+          PEEL_CHECK_ONLY=1 bash test-device/state/build-core.sh "$RUNNER_TEMP/src" "$RUNNER_TEMP/plain"
+          ! grep -q peel_memory "$RUNNER_TEMP/plain/core-src/src/citra_libretro/citra_libretro.cpp"
+      - name: citra_libretro.cpp compiles with the memory functions
+        run: |
+          PEEL_ACH_CORE=1 PEEL_CONFIGURE_ONLY=1 bash test-device/state/build-core.sh "$RUNNER_TEMP/src" "$RUNNER_TEMP/out" > "$RUNNER_TEMP/configure.log" 2>&1 || { tail -40 "$RUNNER_TEMP/configure.log"; exit 1; }
+          obj=$(ninja -C "$RUNNER_TEMP/out/build" -t targets all | grep -o '^[^:]*citra_libretro\.cpp\.o' | head -1)
+          ninja -C "$RUNNER_TEMP/out/build" "$obj" | tail -5
+          aarch64-linux-gnu-nm "$RUNNER_TEMP/out/build/$obj" | grep -w -e peel_memory_read_v1 -e peel_game_title_v1
