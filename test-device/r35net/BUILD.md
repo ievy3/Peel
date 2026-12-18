@@ -1,6 +1,6 @@
-# Peel 0.2.9 cores (r35net.1 with #43 and #49)
+# Peel 0.2.10 cores (r35net.1 with #43, #49 and the 0.2.10 fixes)
 
-Use the fixed and dynamic cores from the same build (c029c) with the r29
+Use the fixed and dynamic cores from the same build (c0210e) with the r29
 Mesa driver. SHA256SUMS pins all three runtime files.
 
 Run state/build-core.sh against the verified base. After the r34 patches,
@@ -24,6 +24,25 @@ build diverges.
    in peel-gpugs-slow.txt in the shader folder. After three sessions without
    finishing it stays on the CPU path. Set PEEL_GL_GPU_GS_BACKGROUND=0
    before launch to compile where the core draws, as before 0.2.9.
+6. core-0210-stability.patch collects the 0.2.10 core fixes. Each has an
+   environment switch that restores the old behaviour.
+   - Waits that could hang are bounded and logged: OpenGL fences
+     (PEEL_GL_FENCE_WAIT_LIMIT), shader cache writes on exit
+     (PEEL_GL_CACHE_EXIT_WAIT_MS) and slow shader links
+     (PEEL_GL_SHADER_WAIT_LOG_MS). A watchdog writes a log line when no
+     frame arrives for 5 seconds (PEEL_STALL_LOG_S).
+   - Serial GPU geometry shader programs, whose invocations depend on each
+     other, stay on the CPU path. Set PEEL_GL_GPU_GS_SERIAL_ON_GPU=1 to run
+     them on the GPU as before (#45).
+   - GPU geometry shader compilation stops cleanly on exit and pauses when
+     free memory is low.
+   - Save data is synced in the background and once more on exit
+     (PEEL_SAVE_SYNC).
+   - Room, local wireless, 3GX, patch, cheat, amiibo, camera and loader
+     inputs are checked before use.
+   - Rooms use the console MAC like desktop Azahar, and fall back to a room
+     assigned MAC on a collision (#53). PEEL_NET_ROOM_MAC=1 restores the old
+     random MAC. PEEL_NET_DIAG=1 adds short local wireless lines to the log.
 
 The state format, shader cache pin and public API remain unchanged from
 r35net. The experimental extra input poll is excluded.
