@@ -910,8 +910,8 @@ int main() {
                 auto l=language(tag); View v(width,width*3/4,l.lang);
                 if(c.editing)v.settings(l,games[0],c.prefs,false,&c);
                 else v.render(l,probe,c);
-                if(width==640)for(int i=0;i<2;i++) {
-                    std::ofstream out("new-"+name+tag+std::to_string(i)+".rgb",std::ios::binary);
+                if(width==640 || name=="mapping" || name.find("cheat")==0)for(int i=0;i<2;i++) {
+                    std::ofstream out(string(width==640?"new-":"wide-")+name+tag+std::to_string(i)+".rgb",std::ios::binary);
                     out.write((char*)v.panels[i].data(),width*width*3);
                 }
             }
@@ -1414,10 +1414,10 @@ for i in range(5):
             shot("version");
             x.tools.release.clear();
             for(int width:{640,1024}) {
-                // Nothing between the info boxes and the detail box on the top screen.
+                // Nothing between the ID, enabled count and detail card on the top screen.
                 View v(width,width*3/4,peel::KO);
                 v.render(language("ko"),probe,x);
-                for(auto band:{std::pair<int,int>{154,162},{211,225}})
+                for(auto band:{std::pair<int,int>{144,150},{192,198}})
                     for(int y=v.px(band.first)+1;y<v.px(band.second)-1;++y)
                         for(int i=0;i<width;++i) assert(v.panels[0][y*width+i]==v.ui(ink));
             }
@@ -1453,7 +1453,8 @@ for i in range(5):
                     if(v.fitLine(s,n,w,false).width>v.px(w)) {fprintf(stderr,"too wide %s %d: %s\n",lang,width,s.c_str());assert(false);}
                 };
                 auto g=[&](peel::Text s){return string(s.get(l.lang));};
-                fits(g(C::builtinTab),18,136);fits(g(C::myTab),18,136);fits(g(C::header),17,585);
+                for(auto tab:{C::builtinTab,C::myTab}) fits(g(tab)+"   1024/1024",18,200);
+                fits(g(C::header),17,585);
                 fits(g(C::notice),16,596);fits(g(C::confirm),20,564);
                 for(auto s:{C::community,C::backup,C::needsUpdate,C::reportedText,C::versionUnknown,C::sameCode,
                             C::keyCombo,C::anyVersion,C::adopted})
@@ -1463,7 +1464,9 @@ for i in range(5):
                 fits(C::fill(g(C::forVersion),{"1.10"})+" · "+g(C::keyCombo),16,564);
                 fits(C::fill(g(C::gone),{"64"}),16,564);fits(C::fill(g(C::changed),{"64"}),16,564);
                 for(auto s:{C::unverified,C::verified,C::reported})
-                    fits(g(s)+" · "+C::categoryName("move",l.lang)+" · ID 3f9a01c2",16,564);
+                    fits(g(s),17,173);
+                for(auto code:C::codes) fits(C::categoryName(code,l.lang),17,198);
+                fits("ID 3f9a01c2",15,184);
                 for(auto s:{C::noEntries,C::noMatches,C::unavailable,C::attention,C::switchName}) fits(g(s),20,564);
                 fits(g(C::switchHelp),16,570);fits(g(C::switchedOff),22,570);
                 for(auto s:{C::limit,C::inMine,C::pressAgain,C::keysBuiltin,C::keysMine,C::adopted}) fits(g(s),17,596);

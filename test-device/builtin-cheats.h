@@ -18,7 +18,7 @@ namespace peel::cheats {
 inline constexpr Text builtinTab{"Built-in","내장","内置","內建"};
 inline constexpr Text myTab{"My cheats","내 치트","我的金手指","我的金手指"};
 inline constexpr Text header{"Built-in cheats","내장 치트","内置金手指","內建金手指"};
-inline constexpr Text notice{"Not guaranteed. May affect saves and progress.","작동 보장 없음. 세이브·진행에 영향 줄 수 있음",
+inline constexpr Text notice{"Cheats may affect saves. Back up first.","세이브에 영향을 줄 수 있어요. 먼저 백업하세요.",
     "不保证有效，可能影响存档和进度","不保證有效，可能影響存檔與進度"};
 inline constexpr Text confirm{"Turn on built-in cheat?","내장 치트를 켤까요?","要开启内置金手指吗？","要開啟內建金手指嗎？"};
 inline constexpr Text community{"From a community list, not tested in Peel.","커뮤니티 목록에서 가져왔고 Peel에서 검증되지 않았습니다.",
@@ -35,7 +35,7 @@ inline constexpr Text noEntries{"No built-in cheats for this game","이 게임�
 inline constexpr Text noMatches{"No matches","검색 결과 없음","无匹配结果","無符合結果"};
 inline constexpr Text search{"Search","검색","搜索","搜尋"};
 inline constexpr Text category{"Category: %s","분류: %s","分类：%s","分類：%s"};
-inline constexpr Text database{"Built-in DB %s · %d cheats","내장 DB %s · %d개","内置库 %s · %d 个","內建庫 %s · %d 個"};
+inline constexpr Text database{"DB %s · Total %d","내장 DB %s · %d개","内置库 %s · %d 个","內建庫 %s · %d 個"};
 inline constexpr Text switchName{"Built-in cheats","내장 치트","内置金手指","內建金手指"};
 inline constexpr Text switchHelp{"Bundled list in the Cheats menu. Your own cheat files stay.","치트 메뉴의 내장 목록. 직접 만든 치트 파일은 그대로",
     "金手指菜单中的内置列表。自己的文件保留不变","金手指選單中的內建清單。自己的檔案保持不變"};
@@ -44,13 +44,13 @@ inline constexpr Text limit{"Up to 64 built-in cheats can be on","내장 치트�
 inline constexpr Text keysBuiltin{"L/R tab  ← → page  SELECT category","L/R 탭  ← → 페이지  SELECT 분류","L/R 切换  ← → 翻页  SELECT 分类","L/R 切換  ← → 翻頁  SELECT 分類"};
 inline constexpr Text keysMine{"L/R tab  ← → page","L/R 탭  ← → 페이지","L/R 切换  ← → 翻页","L/R 切換  ← → 翻頁"};
 inline constexpr Text searching{"Search: %s","검색: %s","搜索：%s","搜尋：%s"};
-inline constexpr Text gone{"%d turned-on cheats left the DB","켜 둔 치트 %d개가 DB에서 빠짐","%d 个已开启的金手指已移除","%d 個已開啟的金手指已移除"};
+inline constexpr Text gone{"Removed from DB (%d)","켜 둔 치트 %d개가 DB에서 빠짐","%d 个已开启的金手指已移除","%d 個已開啟的金手指已移除"};
 inline constexpr Text unavailable{"Built-in list unavailable","내장 목록을 열 수 없음","无法读取内置列表","無法讀取內建清單"};
 inline constexpr Text forVersion{"For v%s","v%s용","适用 v%s","適用 v%s"};
-inline constexpr Text anyVersion{"Any version","모든 버전","任意版本","任意版本"};
+inline constexpr Text anyVersion{"Version unspecified","버전 미표기","未标注版本","未標註版本"};
 inline constexpr Text keyCombo{"Needs a key combo","버튼 조합 필요","需要按键组合","需要按鍵組合"};
 inline constexpr Text reportedText{"Users reported problems with this cheat.","이 치트에 문제 제보가 있습니다.","有用户反馈此金手指有问题。","有使用者回報此金手指有問題。"};
-inline constexpr Text changed{"%d turned-on cheats were updated by the DB","켜 둔 치트 %d개의 코드가 DB에서 바뀜","%d 个已开启的金手指代码已更新","%d 個已開啟的金手指代碼已更新"};
+inline constexpr Text changed{"Enabled codes updated (%d)","켜 둔 치트 %d개의 코드가 DB에서 바뀜","%d 个已开启的金手指代码已更新","%d 個已開啟的金手指代碼已更新"};
 inline constexpr Text adopted{"Cheat file was changed outside Peel; kept your changes","Peel 밖에서 바뀐 치트 파일을 반영했습니다","已保留在 Peel 外部的修改","已保留在 Peel 外部的修改"};
 inline constexpr Text inMine{"Already on in My cheats","내 치트에서 이미 켜져 있음","已在我的金手指中开启","已在我的金手指中開啟"};
 inline constexpr Text sameCode{"Same code is in My cheats","같은 코드가 내 치트에 있음","我的金手指中有相同代码","我的金手指中有相同代碼"};
@@ -60,8 +60,8 @@ inline constexpr Text hubDetail{"Built-in list or your own codes.","내장 목�
 inline constexpr Text detailsHint{"Built-in list and Gateway codes by Title ID.","타이틀 ID별 내장 목록과 Gateway 코드.",
     "按游戏 ID 管理内置列表与 Gateway 代码。","按遊戲 ID 管理內建清單與 Gateway 代碼。"};
 // Path line status of the in-tab master switch (7.7).
-inline constexpr Text switchOn{"Built-in: On","내장: 켜짐","内置：开","內建：開"};
-inline constexpr Text switchOff{"Built-in: Off","내장: 꺼짐","内置：关","內建：關"};
+inline constexpr Text switchOn{"START  Disable built-in","START  내장 끄기","START  关闭内置","START  關閉內建"};
+inline constexpr Text switchOff{"START  Enable built-in","START  내장 켜기","START  开启内置","START  開啟內建"};
 inline constexpr Text update{"Update v%s","업데이트 v%s","更新 v%s","更新 v%s"};
 inline constexpr Text placeholder{"Search cheat names","치트 이름 검색","搜索金手指名称","搜尋金手指名稱"};
 inline constexpr Text nameKeys{"Name characters","이름 글자","名称字符","名稱字元"};

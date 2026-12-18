@@ -31,23 +31,37 @@ void cheatTabs(const Labels& words,const LibraryTools& t,int index,int pages) {
         int x=100+i*220;
         string label=C::myTab.get(words.lang);
         if(i) label=C::builtinTab.get(words.lang);
-        if(!on) {rowText(1,label,x,18,48,18,muted,220,1);continue;}
-        box(1,x+2,18,216,48,12,0x483222);
-        rowText(1,label,x+14,18,48,18,gold,136);
-        rowText(1,std::to_string(index)+"/"+std::to_string(pages),x+150,18,48,15,gold,58,2);
+        if(on) label+="   "+std::to_string(index)+"/"+std::to_string(pages);
+        box(1,x+2,14,216,56,13,on?gold:0x25262e);
+        rowText(1,label,x+10,14,56,18,on?ink:paper,200,1);
     }
+}
+void cheatRow(const Labels& words,const LibraryTools& t,int i,const string& name,bool enabled,
+              const string& mark={},uint32_t tint=0) {
+    bool active=t.row==i;
+    int y=88+i*62;
+    box(1,22,y,596,54,13,active?gold:0x25262e);
+    rowText(1,std::to_string(t.offset+i+1),30,y,54,15,active?ink:muted,46,1);
+    rowText(1,name,84,y,54,18,active?ink:paper,mark.empty()?430:378);
+    if(!mark.empty()) rowText(1,mark,466,y,54,16,active?ink:tint,50,1);
+    box(1,524,y+10,80,34,12,enabled?0x79dfc2:0x393b47);
+    rowText(1,(enabled?peel::Text{"On","켜짐","开","開"}:peel::Text{"Off","꺼짐","关","關"}).get(words.lang),
+            526,y,54,16,enabled?ink:paper,76,1);
+}
+void cheatName(const string& label,int top) {
+    rnds::TextStyle style{font,float(px(19))};
+    char name[2][HELP_BYTES]{};
+    int n=help_wrap(label.c_str(),px(564),name,2,[](const char* s,void* p){
+        auto& st=*static_cast<rnds::TextStyle*>(p);
+        return int(std::ceil(rnds::layoutLine(rnds::utf8to32(s),st).width));
+    },&style);
+    for(int i=0;i<n;++i) rowText(0,name[i],38,top+(2-n)*13+i*26,26,19,paper,564);
 }
 // Built-in tab of the cheat page (#51). Rows, counts and warnings come from manage.py.
 void builtinCheats(const Labels& words,const Catalog& m) {
     namespace C=peel::cheats;
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
-    auto info=[&](int i,string name,string value) {
-        int y=105+i*57;
-        box(0,22,y,596,49,12,0x22232b);
-        textAt(0,name,40,y+12,17,muted,253);
-        textAt(0,value,293,y+11,18,paper,305,2);
-    };
     const bool on=m.prefs.builtinCheats(),failed=t.dbVer=="-";
     const bool refused=t.notice=="error" && t.dbUsable();
     const bool ready=!t.busy() && on && !failed && t.dbUsable() && t.dbRowsShown()>0;
@@ -56,34 +70,30 @@ void builtinCheats(const Labels& words,const Catalog& m) {
     // Top screen: the release region next to the Title ID (3.6), then the installed update.
     string made=t.release.empty()?tr({"Unknown","알 수 없음","未知","未知"}):
         t.release=="ALL"?tr({"All regions","전 지역","全区","全區"}):t.release;
-    info(0,"Title ID",t.id+" · "+made);
-    string update=t.dbUpdate=="-"?string("—"):C::fill(tr(C::update),{t.dbUpdate})+(t.dbInstalled!="-"?" (v"+t.dbInstalled+")":"");
-    info(1,tr({"Enabled","활성화","已启用","已啟用"}),std::to_string(t.dbEnabled)+" / "+std::to_string(t.dbTotal)+"  ·  "+update);
-    box(0,22,225,596,108,14,0x22232b);
+    box(0,22,98,596,46,12,0x22232b);
+    rowText(0,"Title ID   "+t.id,38,98,46,17,paper,329);
+    rowText(0,made,374,98,46,17,muted,228,2);
+    string update=t.dbUpdate=="-"?"":C::fill(tr(C::update),{t.dbUpdate})+(t.dbInstalled!="-"?" (v"+t.dbInstalled+")":"");
+    rowText(0,tr({"Enabled","활성화","已启用","已啟用"})+"   "+std::to_string(t.dbEnabled)+" / "+std::to_string(t.dbTotal),
+            38,148,46,18,on?green:muted,260);
+    if(!update.empty()) rowText(0,update,302,148,46,17,paper,300,2);
+    box(0,22,198,596,174,14,0x22232b);
+    if(sel) cheatName(sel->name,206);
     if(sel && t.armed && t.armedFor==sel->id) {
-        textAt(0,tr(C::confirm),38,234,20,gold,564);
-        // The warnings that caused the question come first. Three lines fit under the title.
+        rowText(0,tr(C::confirm),38,260,30,18,gold,564);
         vector<std::pair<string,uint32_t>> lines;
         if(sel->warn=="2") lines.push_back({tr(C::needsUpdate),red});
         if(sel->status=="R") lines.push_back({tr(C::reportedText),amber});
         if(!m.prefs.cheatNotice()) {
-            string both=tr(C::community)+" "+tr(C::backup);
-            int size=16;
-            if(lines.size()<2) {lines.push_back({tr(C::community),paper});lines.push_back({tr(C::backup),paper});}
-            else lines.push_back({fitLine(both,size,564,false).width<=px(564)?both:tr(C::backup),paper});
+            lines.push_back({tr(C::community),paper});
         }
-        for(size_t i=0;i<lines.size() && i<3;++i) textAt(0,lines[i].first,38,266+int(i)*22,16,lines[i].second,564);
+        // The persistent footer carries the backup reminder even with three warnings.
+        for(size_t i=0;i<lines.size();++i) rowText(0,lines[i].first,38,291+int(i)*24,24,16,lines[i].second,564);
     } else if(sel) {
-        rnds::TextStyle style{font,float(px(18))};
-        char name[2][HELP_BYTES]{};
-        int n=help_wrap(sel->name.c_str(),px(564),name,2,[](const char* s,void* p){
-            auto& st=*static_cast<rnds::TextStyle*>(p);
-            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(s),st).width));
-        },&style);
-        for(int i=0;i<n;++i) textAt(0,name[i],38,233+i*24,18,paper,564);
         string status=tr(sel->status=="V"?C::verified:sel->status=="R"?C::reported:C::unverified);
-        status+=" · "+string(C::categoryName(sel->cat,words.lang));
-        textAt(0,status+" · ID "+sel->id,38,284,16,muted,564);
+        rowText(0,status,38,266,30,17,sel->status=="V"?green:sel->status=="R"?amber:muted,173);
+        rowText(0,C::categoryName(sel->cat,words.lang),215,266,30,17,muted,198,1);
+        rowText(0,"ID "+sel->id,418,266,30,15,muted,184,2);
         string line;
         uint32_t color=muted;
         bool version=false;
@@ -101,16 +111,16 @@ void builtinCheats(const Labels& words,const Catalog& m) {
             if(fitLine(both,size,564,false).width<=px(564)) line=both;
             else if(version) line=tr(C::keyCombo);
         }
-        textAt(0,line,38,307,16,color,564);
+        rowText(0,line,38,308,46,17,color,564);
     } else {
         string msg=!on?tr(C::switchName):failed || t.reason=="db"?tr(C::unavailable):t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
             t.notice=="error"?tr(C::attention):t.dbTotal?tr(C::noMatches):tr(C::noEntries);
-        textAt(0,msg,38,240,20,paper,564);
-        textAt(0,!on?tr(C::switchedOff):failed?"runtime/cheats.db":C::fill(tr(C::database),{t.dbVer,std::to_string(t.dbTotal)}),38,285,17,muted,564);
+        rowText(0,msg,38,222,54,20,paper,564,1);
+        rowText(0,!on?tr(C::switchedOff):failed?"runtime/cheats.db":C::fill(tr(C::database),{t.dbVer,std::to_string(t.dbTotal)}),38,284,42,17,muted,564,1);
     }
-    if(t.errMarker) textAt(0,tr(C::attention),22,359,18,red,590,1);
-    else textAt(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,359,18,gold,590,1);
-    textAt(0,tr(C::notice),22,405,16,paper,596,1);
+    if(t.errMarker) rowText(0,tr(C::attention),22,381,40,18,red,596,1);
+    else if(on && ready) rowText(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,381,40,18,gold,596,1);
+    rowText(0,t.armed?tr(C::backup):tr(C::notice),22,424,36,16,paper,596,1);
     // Bottom screen.
     if(t.dbSearching) {
         keyboard(words,t.dbSearch,t.draft,tr(C::placeholder),tr(C::nameKeys),true);
@@ -125,16 +135,11 @@ void builtinCheats(const Labels& words,const Catalog& m) {
     } else if(ready) {
         for(int i=0;i<t.dbRowsShown();++i) {
             const auto& e=t.dbRows[i];
-            int y=88+i*62,x=40;
-            bool active=t.row==i;
-            box(1,22,y,596,54,13,active?gold:0x25262e);
-            if(e.warn=="1" || e.warn=="2") {textAt(1,"!",x,y+14,18,active?ink:red,12,1);x+=16;}
-            textAt(1,std::to_string(t.offset+i+1)+"   "+e.name,x,y+14,18,active?ink:paper,446-x);
-            if(e.flag('m')) textAt(1,"=",452,y+14,18,active?ink:muted,16,1);
-            if(e.flag('c')) textAt(1,"*",472,y+14,18,active?ink:gold,16,1);
-            if(e.status=="V") box(1,497,y+22,10,10,5,active?ink:green);
-            else if(e.status=="R") textAt(1,"!",494,y+14,18,active?ink:amber,16,1);
-            textAt(1,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}),516,y+14,17,active?ink:muted,86,2);
+            bool warn=e.warn=="1" || e.warn=="2" || e.status=="R";
+            string mark=warn?"!":e.status=="V"?"✓":"";
+            if(e.flag('m')) mark+="=";
+            if(e.flag('c')) mark+="*";
+            cheatRow(words,t,i,e.name,e.enabled,mark,warn?red:e.status=="V"?green:gold);
         }
     } else if(!t.busy()) {
         box(1,22,104,596,190,15,0x24252d);
@@ -149,7 +154,7 @@ void builtinCheats(const Labels& words,const Catalog& m) {
         refused?tr(t.reason=="limit"?C::limit:C::inMine):
         t.armed && t.armedFor=="all-off"?tr({"Press Y again to disable all","Y를 한 번 더 누르면 모두 해제합니다","再按 Y 全部关闭","再按 Y 全部關閉"}):
         t.armed?tr(C::pressAgain):t.adoptedNote?tr(C::adopted):on && !failed?tr(C::keysBuiltin):tr(C::keysMine);
-    textAt(1,help,22,342,17,refused?red:t.armed || t.adoptedNote?gold:paper,596,1);
+    rowText(1,help,22,330,34,17,refused?red:t.armed || t.adoptedNote?gold:paper,596,1);
     if(!failed) {
         string left=C::fill(tr(C::database),{t.dbVer,std::to_string(t.dbTotal)});
         string right=t.dbGone?C::fill(tr(C::gone),{std::to_string(t.dbGone)}):tr(on?C::switchOn:C::switchOff);
@@ -159,8 +164,8 @@ void builtinCheats(const Labels& words,const Catalog& m) {
             right="×";
         }
         bool clear=on && t.filtered();
-        textAt(1,left,22,374,15,muted,clear?500:330);
-        textAt(1,right,clear?540:358,clear?370:374,clear?20:15,clear?paper:muted,clear?78:260,2);
+        rowText(1,left,22,364,40,15,muted,clear?500:330);
+        rowText(1,right,clear?540:358,364,40,clear?20:15,clear?paper:muted,clear?78:260,clear?1:2);
     }
     if(!t.busy()) {
         cardButton(22,416,133,56,"B",tr({"Back","뒤로","返回","返回"}));
@@ -347,7 +352,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     const bool tabs=t.cheatList() && t.dbPresent;
     if(!t.file.empty() && !t.package && !t.dbSearching) {
         box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
-        textAt(1,tabs?"←":"L",22,29,20,paper,74,1);textAt(1,tabs?"→":"R",544,29,20,paper,74,1);
+        rowText(1,tabs?"←":"L",22,14,56,20,paper,74,1);rowText(1,tabs?"→":"R",544,14,56,20,paper,74,1);
     }
     auto numText=[](int n){return std::to_string(n);};
     if(t.dbList()) {builtinCheats(words,m);return;}
@@ -359,7 +364,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         info(0,"Title ID",t.id);
         info(1,tr({"Enabled","활성화","已启用","已啟用"}),numText(t.cheatEnabled)+" / "+numText(t.cheatTotal));
         box(0,22,225,596,108,14,0x22232b);
-        textAt(0,ready?t.entries[t.row].label:tr({"Gateway cheat file","Gateway 치트 파일","Gateway 金手指文件","Gateway 金手指檔案"}),38,240,20,paper,564);
+        cheatName(ready?t.entries[t.row].label:tr({"Gateway cheat file","Gateway 치트 파일","Gateway 金手指文件","Gateway 金手指檔案"}),230);
         textAt(0,ready?tr({"Code lines  ","코드 줄 수  ","代码行数  ","代碼行數  "})+numText(t.entries[t.row].lines):
                tr({"UTF-8 text · One file per title","UTF-8 텍스트 · 타이틀별 파일","UTF-8 文本 · 每游戏一个文件","UTF-8 文字 · 每遊戲一個檔案"}),38,285,17,muted,564);
         if(t.errMarker) textAt(0,tr(C::attention),22,359,18,0xff8270,590,1);
@@ -368,7 +373,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(ready) {
             for(int i=0;i<t.cheatRows();++i) {
                 const auto& e=t.entries[i];
-                option(i,-1,numText(t.offset+i+1)+"   "+e.label,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}));
+                cheatRow(words,t,i,e.label,e.enabled);
             }
         } else if(!t.busy()) {
             box(1,22,104,596,190,15,0x24252d);
@@ -387,7 +392,7 @@ void toolsView(const Labels& words,const Catalog& m) {
               ready && tabs?tr(C::keysMine):
               ready?tr({"L / R   Change page","L / R   페이지 이동","L / R   翻页","L / R   翻頁"}):
               tr({"Reopen Cheats after copying the file.","파일을 넣은 뒤 치트를 다시 여세요.","复制后重新打开。","複製後重新開啟。"});
-        textAt(1,help,22,342,17,t.armed || (t.adoptedNote && !t.busy())?gold:paper,596,1);
+        rowText(1,help,22,330,34,17,t.armed || (t.adoptedNote && !t.busy())?gold:paper,596,1);
         if(ready) textAt(1,t.cheatPath,22,374,15,muted,596,1);
         if(!t.busy()) {
             cardButton(22,416,133,56,"B",tr({"Back","뒤로","返回","返回"}));
