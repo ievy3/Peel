@@ -197,6 +197,22 @@ inline Values read(const fs::path& file) {
     if (in.bad()) throw runtime_error("Read error: "+file.string());
     return values;
 }
+// A damaged file must not keep the picker from opening. Do not let the
+// fallback values become the basis of a write to that file.
+inline Values loadOptional(const fs::path& file, bool* readable=nullptr) {
+    if(readable)*readable=false;
+    try {
+        auto values=read(file);
+        if(readable)*readable=true;
+        return values;
+    } catch(const std::exception& ex) {
+        std::fprintf(stderr,"Peel: settings unavailable: %s\n",ex.what());
+        return {};
+    }
+}
+inline bool unchanged(const fs::path& file,const Values& expected) {
+    try {return read(file)==expected;} catch(const std::exception&) {return false;}
+}
 inline bool save(const fs::path& file, const Values& values) {
     error_code ec;
     fs::create_directories(file.parent_path(),ec);
@@ -278,13 +294,14 @@ struct Preferences {
         for (auto file:{"/data/peel/core-options.cfg","/data/3ds-dev/core-options.cfg"}) {
             error_code ec;
             if (!fs::is_regular_file(file,ec) || access(file,R_OK)) continue;
-            auto cfg=read(file);
+            auto cfg=loadOptional(file);
             return {{"peel_language",cfg["citra_language_value"]},{"peel_region",cfg["citra_region_value"]}};
         }
         return {};
     }
     Values base=baseLocale();
-    Values system=read("/data/banana/settings.conf"), global=read(defaults), game;
+    bool globalReadable=true,gameReadable=true;
+    Values system=loadOptional("/data/banana/settings.conf"), global=loadOptional(defaults,&globalReadable), game;
     fs::path path;
     bool local=false, failed=false;
     int row=0;
@@ -333,7 +350,7 @@ struct Preferences {
             static const char* modes[]={"name","recent","time"};
             next[key]=modes[(int(order())+step+3)%3];
         }else next[key]=to_string(clamp(menuVolume()+step*5,0,100));
-        failed=next!=global && (read(defaults)!=global || !save(defaults,next));
+        failed=next!=global && (!globalReadable || !unchanged(defaults,global) || !save(defaults,next));
         if(!failed)global.swap(next);
         return !failed;
     }
@@ -423,9 +440,10 @@ struct Preferences {
 
     void open(const string& id) {
         path=profile(id);
-        game=read(path);
+        game=loadOptional(path,&gameReadable);
         row=0;
-        local=failed=false;
+        local=false;
+        failed=!gameReadable || !globalReadable;
     }
 
     // The launcher reads the same three layers in this order.
@@ -456,7 +474,7 @@ struct Preferences {
             auto& key=options[row].key;
             if(value==2)next.erase(key);
             else next[key]=value?"on":"off";
-            failed=next!=game && (path.empty() || read(path)!=game || !save(path,next));
+            failed=next!=game && (!gameReadable || path.empty() || !unchanged(path,game) || !save(path,next));
             if(!failed)game.swap(next);
             return;
         }
@@ -478,7 +496,8 @@ struct Preferences {
             else next[o.key]=o.choices[choice].value;
         }
         const auto& target=local ? path : defaults;
-        failed=next!=layer && (target.empty() || (consoleLocale(row) && read(target)!=layer) || !save(target,next));
+        failed=next!=layer && (!(local?gameReadable:globalReadable) || target.empty() ||
+                                 !unchanged(target,layer) || !save(target,next));
         if (!failed) layer.swap(next);
     }
 };

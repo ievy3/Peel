@@ -110,6 +110,27 @@ int main() {
 
     vector<Item> games={{"Demo.3dsx","Peel Demo","SD 1  /  Demo.3dsx"},
                         {"Other.3dsx","Other","SD 2  /  Demo.3dsx"}};
+    // Directories stand in for files whose first read raises an I/O error.
+    {
+        fs::path conf="data/peel/settings.conf",state="data/peel/library.conf";
+        auto game=peel::profile(games[0].source);
+        for(auto f:{conf,state,game}){
+            if(fs::exists(f))fs::rename(f,f.string()+".good");
+            fs::create_directory(f);
+        }
+        Catalog broken(games);
+        auto& p=broken.prefs;
+        assert(!broken.historyReadable && !p.globalReadable && !p.gameReadable);
+        assert(!broken.saveHistory({{"fav.demo","1"}}));
+        for(bool local:{false,true}){
+            p.local=local;p.row=0;p.change(1);assert(p.failed);
+        }
+        for(auto f:{conf,state,game}){
+            assert(fs::is_directory(f));fs::remove(f);
+            if(fs::exists(f.string()+".good"))fs::rename(f.string()+".good",f);
+        }
+        puts("PASS unreadable settings and history allow startup without overwriting data");
+    }
     Catalog m(games);
     {
         for(int side:{17,21,34,40,118,189}) {
@@ -177,6 +198,12 @@ int main() {
         assert(cfg.mods.header && cfg.mods.code && !cfg.mods.rom);
         cfg.key(Key::R);assert(cfg.mods.cursor==5 && cfg.mods.rom);
         cfg.tap(555,36);assert(cfg.mods.cursor==10);
+        // Losing the title while returning from a long plugin list must not
+        // replace the list underneath its current cursor.
+        auto root=g.root;g.root=(profiles/"A"/"code.bps").string()+"/";cfg.mods.plugin=true;
+        cfg.modKey(Key::X);
+        assert(cfg.mods.active && cfg.mods.failed && cfg.mods.plugin && cfg.mods.names.at(cfg.mods.cursor)=="I");
+        g.root=root;cfg.mods.plugin=false;
         cfg.key(Key::RIGHT);assert(cfg.mods.cursor==0);
         cfg.tap(52,234);assert(cfg.mods.cursor==2);
         cfg.tap(52,450);assert(!cfg.mods.active && !fs::exists(profiles/".active"));

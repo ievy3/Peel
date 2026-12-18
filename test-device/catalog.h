@@ -80,7 +80,13 @@ struct Catalog {
     void openMods() {
         auto& g=prefs.shared;
         if(empty() || package() || g.root.empty())return;
-        if(!peel::graphics::Profiles(g.root,mods.names)){prefs.failed=true;return;}
+        vector<string> names;
+        if(!peel::graphics::Profiles(g.root,names)){
+            prefs.failed=true;
+            if(mods.active)mods.failed=true;
+            return;
+        }
+        mods.names.swap(names);
         mods.plugin=false;
         mods.initial=g.profile=peel::graphics::Read(g.root);
         g.checkHeaders();
@@ -245,7 +251,7 @@ struct Catalog {
         tools.show(nullptr,slots);
         tools.interrupted=true;
         history["interruption.seen"]=token;
-        if(!peel::save(state,history))failed=true;
+        if(!saveHistory(history))failed=true;
     }
     void showNewVersion() {
         if (!welcome && updates.canRead() && !history.count(notesKey())) updates.readInstalled();
@@ -255,7 +261,7 @@ struct Catalog {
         if (k==Key::A || k==Key::B || k==Key::MENU || k==Key::START) {
             if (u.notesPage==Updates::Installed && !history.count(notesKey())) {
                 history[notesKey()]="1";
-                if (!peel::save(state,history)) failed=true;
+                if (!saveHistory(history)) failed=true;
             }
             u.notesPage=Updates::Closed;
         } else (u.notesPage==Updates::Installed?u.localNotes:u.remoteNotes).move(k);
@@ -266,7 +272,7 @@ struct Catalog {
         if(credits)return;
         history["welcome.015"]="1";
         showNewVersion();
-        if (!peel::save(state,history)) failed=true;
+        if (!saveHistory(history)) failed=true;
     }
     void resumeKey(Key k) {
         if (k==Key::B || k==Key::MENU) {resume=-1;tiles={};}
@@ -286,12 +292,18 @@ struct Catalog {
     peel::Preferences prefs;
     peel::lab::Controls lab;
     const fs::path state="/data/peel/library.conf";
+    bool historyReadable=true;
     peel::Values history;
+    bool saveHistory(const peel::Values& values) const {
+        return historyReadable && peel::save(state,values);
+    }
     vector<string> keys;
     vector<int> visible;
     int tab=0, cursor=0;
     bool cardOpen=false, editing=false, failed=false, launch=false, back=false;
-    explicit Catalog(const vector<Item>& items) : games(items), search(items), history(peel::read(state)) {
+    explicit Catalog(const vector<Item>& items) : games(items), search(items),
+            history(peel::loadOptional(state,&historyReadable)) {
+        failed=!historyReadable;
         for (auto& game:games) keys.push_back(peel::profile(game.source).stem().string());
         for(const auto& game:games) if(!packageFile(game)) ++playable;
         filter(!playable && !games.empty()?installs:0);
@@ -400,7 +412,7 @@ struct Catalog {
         auto next=history;
         auto key="fav."+keys[index()];
         if (!next.erase(key)) next[key]="1";
-        failed=!peel::save(state,next);
+        failed=!saveHistory(next);
         if (!failed) {
             history.swap(next);
             if (tab==2) { filter(tab); if(empty()) { query.clear(); filter(tab); } }
@@ -411,7 +423,7 @@ struct Catalog {
         auto id=std::to_string(number("counter")+1);
         history["counter"]=id;
         history["run."+keys[index()]]=id;
-        if (!peel::save(state,history)) std::perror("Peel history");
+        if (!saveHistory(history)) failed=true;
     }
     void returnFromTools() {
         if(!tools.open && returnHub){editing=true;returnHub=false;}
