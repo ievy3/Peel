@@ -77,7 +77,7 @@ L/R로 탭을 바꾼다. 고급 설정은 두 페이지다. 목록 끝에서 위
 ## 5. 추가 후보와 배포 조건
 
 - **[후속 검토](https://github.com/ievy3/Peel-3DS/milestone/14)** · [#45 전투 진입 시 속도 저하](https://github.com/ievy3/Peel-3DS/issues/45)는 0.2.9 이후에 다룬다. 0.2.7을 비교 기준으로 삼아 첫 전투와 재진입에서 30 FPS 전환과 실제 진행 속도 저하를 구분한다. 0.2.8 배포 조건에서는 제외한다.
-- **[0.2.9](https://github.com/ievy3/Peel-3DS/milestone/13)** · 오프닝 이후 검은 화면에서 멈추는 문제 [#49](https://github.com/ievy3/Peel-3DS/issues/49)만 수정한다. 설정 공유, Zest 변경, 앱 아이콘 교체는 이후에 진행한다. 0.2.8은 기기 내부 실측 기반 추천과 진단 내보내기 QR을 유지한다.
+- **[0.2.9](https://github.com/ievy3/Peel-3DS/milestone/13)** · 오프닝 이후 검은 화면에서 멈추는 문제 [#49](https://github.com/ievy3/Peel-3DS/issues/49)를 수정하고 [#48 BananaOS 앱 아이콘](https://github.com/ievy3/Peel-3DS/issues/48)을 픽셀 아트로 교체한다. 설정 공유와 Zest 변경은 이후에 진행한다. 0.2.8은 기기 내부 실측 기반 추천과 진단 내보내기 QR을 유지한다.
 - 녹화는 기본 끔과 즉시 중지, 저장 공간 부족 처리를 확인한다. PNG 카메라와 amiibo는 실기 게임에서 실제 입력을 확인한 기능만 포함한다.
 - 새 기능은 사용자가 끌 수 있게 한다. 두 코어의 기존 저장 상태, 0.2.7 업데이트와 복구, 네 언어의 메뉴 표시를 확인한다. 통신이나 성능 개선이 검증되지 않으면 해당 기능을 제외한다.
 
