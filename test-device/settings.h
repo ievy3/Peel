@@ -173,9 +173,9 @@ inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
-static_assert(graphicsRow==DISPLAY_GL_FIRST && modRow==DISPLAY_MODS);
+static_assert(graphicsRow==DISPLAY_GRAPHICS_FIRST && modRow==DISPLAY_MODS);
 inline int settingsTab(int group) {
-    return group==DISPLAY_MANAGE?4:display_renderer_section(group)>=0?1:group;
+    return group==DISPLAY_MANAGE?4:display_renderer_section(group)>=0?DISPLAY_RENDERER:group;
 }
 inline int settingsGroup(int tab) { return tab==4?DISPLAY_MANAGE:tab; }
 using Values = map<string, string>;
@@ -380,9 +380,7 @@ struct Preferences {
     }
     int section() const {
         if(row>=interfaceRow && row<graphicsRow)return row<stickRow?DISPLAY_SYSTEM:DISPLAY_INPUT;
-        for(const auto& page:display_pages)
-            if(display_position(page.group,row)>=0)return page.group;
-        return DISPLAY_COMMON;
+        return display_group_for_row(row);
     }
     int first(int group) const {
         auto page=display_page(group);

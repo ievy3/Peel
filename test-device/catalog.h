@@ -149,7 +149,7 @@ struct Catalog {
         prefs.row=prefs.rowAt(group,settingAction?0:line);
     }
     void openSettingAction() {
-        if(settingAction==DISPLAY_MORE){changePage(GLES_SPEED);return;}
+        if(settingAction==DISPLAY_MORE){changePage(DISPLAY_DETAIL);return;}
         if(empty() || package())return;
         returnSettings=true;returnLocal=prefs.local;
         editing=false;cardOpen=true;
@@ -168,7 +168,7 @@ struct Catalog {
         changePage(peel::settingsGroup((tab+DISPLAY_TABS)%DISPLAY_TABS));
     }
     void changePage(int group) {
-        if(group<0 || group>GLES_SPEED)return;
+        if(!display_page(group) && group!=DISPLAY_MANAGE && group!=DISPLAY_SYSTEM && group!=DISPLAY_INPUT)return;
         settingAction=DISPLAY_NONE;appRow=0;hub=group==DISPLAY_MANAGE;
         mapFocus=false;calFocus=group==3;
         if(!hub)prefs.row=prefs.first(group);
@@ -480,10 +480,10 @@ struct Catalog {
             if(k==Key::L || k==Key::R){changeSettingsTab(peel::settingsTab(settingsPage())+(k==Key::L?-1:1));return;}
             int rendererSection=display_renderer_section(settingsPage());
             if(rendererSection>0 && k==Key::B) {
-                changePage(GLES_IMAGE);settingAction=DISPLAY_MORE;return;
+                changePage(DISPLAY_RENDERER);settingAction=DISPLAY_MORE;return;
             }
-            if(rendererSection>0 && k==Key::SELECT) {
-                changePage(rendererSection==1?GLES_ADVANCED:GLES_SPEED);return;
+            if(display_has_pager(rendererSection) && k==Key::SELECT) {
+                changePage(DISPLAY_DETAIL+display_advanced_step(rendererSection,1)-1);return;
             }
             if(settingAction && k!=Key::UP && k!=Key::DOWN) {
                 if(k==Key::A || k==Key::RIGHT)openSettingAction();
@@ -528,7 +528,7 @@ struct Catalog {
                     int count=prefs.visibleCount(group)+display_action_count(group);
                     int pos=settingsLine()+(k==Key::UP?-1:1);
                     if(rendererSection>0 && (pos<0 || pos==count)) {
-                        group=rendererSection==1?GLES_ADVANCED:GLES_SPEED;
+                        group=DISPLAY_DETAIL+display_advanced_step(rendererSection,pos<0?-1:1)-1;
                         pos=pos<0?prefs.visibleCount(group)-1:0;
                     } else pos=(pos+count)%count;
                     focusLine(group,pos);
@@ -705,7 +705,7 @@ struct Catalog {
             int tabHit=display_tab_hit(x,y);
             int rendererSection=display_renderer_section(settingsPage());
             if(tabHit>=0)changeSettingsTab(tabHit);
-            else if(rendererSection>0 && y>=64 && y<95 && x>=22 && x<337) {
+            else if(display_has_pager(rendererSection) && y>=64 && y<95 && x>=22 && x<337) {
                 key(Key::SELECT);
             }
             else if(hub) {
@@ -728,8 +728,8 @@ struct Catalog {
                     if(prefs.row!=peel::modRow)key(Key::A);
                     else if(!prefs.shared.root.empty())key(Key::SELECT);
                 }
-                else if ((rendererSection>0 || prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
-                else if (S::hit(x,S::center,(rendererSection>0 || prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
+                else if ((display_has_pager(rendererSection) || prefs.section()==2 || prefs.section()==3) && S::hit(x,S::credits,S::half)) key(Key::SELECT);
+                else if (S::hit(x,S::center,(display_has_pager(rendererSection) || prefs.section()==2 || prefs.section()==3)?S::half:S::span)) key(Key::START);
             }
             else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-prefs.rowGap()) {
                 int section=prefs.section();

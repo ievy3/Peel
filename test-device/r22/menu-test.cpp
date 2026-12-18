@@ -19,11 +19,11 @@ int main(int argc,char** argv) {
     assert(p.index(trim,true)==0);
     p.game["peel_menu_trim"]="on";
     assert(p.index(trim,true)==1 && p.index(trim,false)==0);
-    p.row=p.first(GLES_ADVANCED);
-    assert(p.row==peel::graphicsRow && p.section()==GLES_ADVANCED);
+    p.row=p.first(DISPLAY_DETAIL+1);
+    assert(p.row==peel::graphicsRow && p.section()==DISPLAY_DETAIL+1);
     p.toggleScope();
     assert(!p.local);
-    p.row=p.rowAt(GLES_IMAGE,4);
+    p.row=p.rowAt(DISPLAY_RENDERER,4);
     assert(p.row==peel::graphicsRow+2);
     for (int expected : {5,1,2,3,4,0,5}) {
         p.change(1);

@@ -18,6 +18,12 @@ Press F on a game, then Down for Game tools and choose Rename game. The library 
 - **F → X** opens Graphics & mods. The first five settings are global. Half-scale targets follow the global default until a game override is saved. Press Y on this row to inherit again, then relaunch. Mod selection uses the title ID. **Select** switches the upper panel between the scene and the selected item's help. All seven settings use the same descriptions as the library. B returns to Pause, then resumes the game. Start resumes directly.
 - The normal panel-resolution menu uses the app's Korean font when available. The classic fallback retains the older menu if the device cannot prepare the full-size display.
 
+## Renderer menus in 0.2.8
+
+The library and pause menu both read `display_renderer()` in `renderer-ui.h`. Only OpenGL ES is available. Keep shared rows and actions in `display-pages.h`. Each renderer supplies its tab name, a main page, optional advanced pages and localized help. Use each setting ID once. Leave space for the Advanced action on the main page. The original graphics menu for launches without a profile reads GLES settings, so enable it only for compatible backends.
+
+When adding a renderer, resolve the same supported backend at launch and in the library. Give backend-specific settings distinct storage and separate performance samples before enabling recommendations. Preserve existing profile IDs and the GLES v1 file. The layout fixture in `test-renderer.c` checks navigation independently of the graphics driver.
+
 ## Visual and audio feedback
 
 In 0.1.9 the library assigns a distinct icon to each of its 30 settings. The full-size pause menu uses the same symbols for matching settings across all six tabs. For example, a microphone marks microphone input, two arrows mark fast-forward, and a tilted rectangle with arrows marks R2 tilt. The renderer draws the outlines at panel resolution from 24-unit paths in `marks.h`. Tab indicators slide for 140 ms. Row markers follow the selection immediately. Only narrow strips update while the indicators move. No animation timer runs during play. The original movement, selection and back tones are joined by two distinct short tones for successful saves and unavailable actions. Both menus follow the system sounds preference. The pause menu borrows the game audio device until you resume. It sends short blocks, retries unwritten samples and blends adjacent tones for 3 ms. Returning to the game stops the menu worker before game audio restarts.

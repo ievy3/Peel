@@ -1,48 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// The library and pause menu share these *storage* ids. Moving a row must
-// never renumber a profile, the GLES v1 file, icons or performance samples.
+#include "renderer-ui.h"
+
+// Groups are transient navigation IDs. Reordering rows must never change
+// stored profiles, the v1 graphics file, icons or performance samples.
 enum {
-    DISPLAY_COMMON=0, GLES_IMAGE=1, DISPLAY_SYSTEM=2, DISPLAY_INPUT=3,
-    GLES_ADVANCED=4, DISPLAY_MANAGE=5, GLES_SPEED=6,
+    DISPLAY_COMMON=0, DISPLAY_RENDERER=1, DISPLAY_SYSTEM=2, DISPLAY_INPUT=3,
+    DISPLAY_MANAGE=5, DISPLAY_DETAIL=6,
     DISPLAY_TABS=5, DISPLAY_TAB_WIDTH=120,
-    DISPLAY_GL_FIRST=24, DISPLAY_MODS=31
+    DISPLAY_GRAPHICS_FIRST=24, DISPLAY_MODS=31
 };
-struct DisplayPage {
-    int group,count;
-    unsigned char ids[6];
-};
-static const struct DisplayPage display_pages[]={
-    {DISPLAY_COMMON,4,{0,1,4,DISPLAY_MODS}},   // Resolution, fit, FPS, mods
-    {GLES_IMAGE,5,{2,5,6,9,26}},              // SGSR, sharpness, sampling, mul, bottom
-    {GLES_SPEED,4,{3,7,8,10}},                // Skip, pacing, compilation, cache
-    {GLES_ADVANCED,6,{24,25,27,28,29,30}},    // GLES switches, then two overrides
-};
+static inline int display_advanced_count(void) {
+    return display_renderer()->page_count-1;
+}
+static inline int display_renderer_section(int group) {
+    if(group==DISPLAY_RENDERER)return 0;
+    if(group<DISPLAY_DETAIL || group>=DISPLAY_DETAIL+display_advanced_count())return -1;
+    return 1+group-DISPLAY_DETAIL;
+}
+static inline int display_advanced_step(int section,int delta) {
+    int n=display_advanced_count();
+    return n>0 && section>=1 && section<=n ? 1+(section-1+delta+n)%n : 0;
+}
+static inline int display_has_pager(int section) {
+    return section>0 && display_advanced_count()>1;
+}
 static inline const struct DisplayPage *display_page(int group) {
-    for(unsigned i=0;i<sizeof display_pages/sizeof display_pages[0];i++)
-        if(display_pages[i].group==group) return &display_pages[i];
-    return 0;
+    static const struct DisplayPage common={4,{0,1,4,DISPLAY_MODS}};
+    if(group==DISPLAY_COMMON)return &common;
+    int section=display_renderer_section(group);
+    return section<0 ? 0 : &display_renderer()->pages[section];
+}
+static inline int display_group_for_row(int id) {
+    const struct RendererUI *renderer=display_renderer();
+    for(int i=0;i<renderer->page_count;i++) {
+        const struct DisplayPage *page=&renderer->pages[i];
+        for(int j=0;j<page->count;j++)
+            if(page->ids[j]==id)return i ? DISPLAY_DETAIL+i-1 : DISPLAY_RENDERER;
+    }
+    return DISPLAY_COMMON;
 }
 static inline int display_position(int group,int id) {
     const struct DisplayPage *d=display_page(group);
     if(d)for(int i=0;i<d->count;i++) if(d->ids[i]==id) return i;
     return -1;
 }
-static inline int display_renderer_section(int group) {
-    for(int i=0;i<3;i++) if(display_pages[i+1].group==group)return i;
-    return -1;
-}
-// Actions have no persistent option number. The two advanced screens are
-// consecutive pages of one list, with up/down crossing the page boundary.
+// Actions have no persistent option number.
 enum { DISPLAY_NONE, DISPLAY_SCALE, DISPLAY_ADVICE, DISPLAY_MORE };
 static inline int display_action_count(int group) {
-    return group==DISPLAY_COMMON?2:group==GLES_IMAGE?1:0;
+    return group==DISPLAY_COMMON?2:group==DISPLAY_RENDERER && display_advanced_count()>0;
 }
 static inline int display_action(int group,int line) {
     const struct DisplayPage *page=display_page(group);
     if(!page || line<page->count || line>=page->count+display_action_count(group))return DISPLAY_NONE;
-    return group==GLES_IMAGE?DISPLAY_MORE:line==page->count?DISPLAY_SCALE:DISPLAY_ADVICE;
+    return group==DISPLAY_RENDERER?DISPLAY_MORE:line==page->count?DISPLAY_SCALE:DISPLAY_ADVICE;
 }
 static inline const char *display_action_name(int action,int lang) {
     static const char *const names[][4]={
@@ -54,11 +66,11 @@ static inline const char *display_action_name(int action,int lang) {
     return names[action][lang];
 }
 static inline const char *display_action_help(int action,int lang) {
+    if(action==DISPLAY_MORE)return display_renderer()->advanced_help[lang];
     static const char *const hints[][4]={
         {"","","",""},
         {"At 1×, lower the bottom screen first when needed.","1배에서 부하가 높아지면 하단 해상도부터 낮춥니다.","1× 时负载较高会先降低下屏分辨率。","1× 時負載較高會先降低下螢幕解析度。"},
         {"Review this game's last session and suggested changes.","이 게임의 지난 측정 결과와 추천 설정을 확인합니다.","查看本游戏上次的测量结果和设置建议。","查看本遊戲上次的測量結果與設定建議。"},
-        {"Adjust frame pacing, shader cache and GPU options.","프레임 처리, 셰이더 캐시와 GPU 옵션을 조정합니다.","调整帧节奏、着色器缓存和 GPU 选项。","調整幀節奏、著色器快取與 GPU 選項。"}
     };
     return hints[action][lang];
 }

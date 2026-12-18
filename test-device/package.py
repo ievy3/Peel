@@ -68,7 +68,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["save_states"]["slots_per_rom"] = 5
     manifest["save_states"]["quick_resume"] = "per game, opt-in, separate by scale mode"
     manifest["frontend_pause_menu"]["options"] = (
-        "L/R for settings, X for advanced OpenGL ES settings. Save and load use Left/Right "
+        "L/R for settings, X for advanced renderer settings. Save and load use Left/Right "
         "for slots and two A presses. F + R1 overwrites, F + L1 loads. START previews saved states."
     )
     manifest["menu_settings"].update({

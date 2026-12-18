@@ -2,7 +2,7 @@
 // Settings share the pause menu's five tabs and a 640x480 logical canvas.
 void settingTabs(const Labels& words,int active) {
     const peel::Text names[]={
-        {"General","공통","通用","一般"},{"OpenGL ES","OpenGL ES","OpenGL ES","OpenGL ES"},
+        {"General","공통","通用","一般"},{},
         {"System","시스템","系统","系統"},{"Controls","입력","输入","輸入"},
         {"Manage","관리","管理","管理"}};
     active=peel::settingsTab(active);
@@ -10,7 +10,7 @@ void settingTabs(const Labels& words,int active) {
     for(int i=0;i<DISPLAY_TABS;i++) {
         int x=20+DISPLAY_TAB_WIDTH*i;
         if(i==active) box(1,x+2,15,DISPLAY_TAB_WIDTH-4,38,10,0x523522);
-        rowText(1,names[i].get(words.lang),x+1,15,38,15,i==active?gold:paper,DISPLAY_TAB_WIDTH-2,1);
+        rowText(1,i==DISPLAY_RENDERER?display_renderer()->name:names[i].get(words.lang),x+1,15,38,15,i==active?gold:paper,DISPLAY_TAB_WIDTH-2,1);
     }
     auto now=ticks();
     peel_aim(&tabSlide,58+DISPLAY_TAB_WIDTH*active,0,now,animations);

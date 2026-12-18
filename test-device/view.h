@@ -395,12 +395,14 @@ struct View {
         }
         else if(action) {
             bool more=action==DISPLAY_MORE;
-            textAt(0,more?"OpenGL ES":game.title,24,19,20,muted,592,1);
+            textAt(0,more?display_renderer()->name:game.title,24,19,20,muted,592,1);
             box(0,22,66,596,224,20,0x222328);
             mark(0,298,92,44,actionIcon(action),gold);
             titleBlock(display_action_name(action,words.lang),189,554,26);
             textAt(0,display_action_help(action,words.lang),24,313,17,paper,592,1);
-            textAt(0,more?tr({"B returns to OpenGL ES","B로 OpenGL ES로 돌아가기","按 B 返回 OpenGL ES","按 B 返回 OpenGL ES"}):
+            auto back=string(tr({"B returns to ","B로 ","按 B 返回 ","按 B 返回 "}))+display_renderer()->name+
+                (words.lang==peel::KO?"로 돌아가기":"");
+            textAt(0,more?back:
                 !playable?tr({"Select a game first","게임을 먼저 선택하세요","请先选择游戏","請先選擇遊戲"}):
                 action==DISPLAY_SCALE?peel::lab::modeTitles[peel::lab::scaleMode(prefs)].get(words.lang):scope,
                 24,403,18,gold,592,1);
@@ -483,12 +485,12 @@ struct View {
         int rendererSection=display_renderer_section(group);
         if(rendererSection>0) {
             box(1,22,64,311,30,9,0x523522);
-            auto caption=string(display_action_name(DISPLAY_MORE,words.lang))+"    "+std::to_string(rendererSection)+" / 2";
+            auto caption=string(display_action_name(DISPLAY_MORE,words.lang))+"    "+std::to_string(rendererSection)+" / "+std::to_string(display_advanced_count());
             rowText(1,caption,48,64,30,15,gold,258,1);
-            arrow(36,73,12,false,gold);arrow(308,73,12,true,gold);
+            if(display_has_pager(rendererSection)){arrow(36,73,12,false,gold);arrow(308,73,12,true,gold);}
         } else textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
         int scopeX=rendererSection>0?344:S::scope;
-        if(action==DISPLAY_MORE)textAt(1,"OpenGL ES",scopeX,67,15,muted,616-scopeX,2);
+        if(action==DISPLAY_MORE)textAt(1,display_renderer()->name,scopeX,67,15,muted,616-scopeX,2);
         else if(shared || empty || calibration || action)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,scopeX,67,15,muted,616-scopeX,2);
         else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
             tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),scopeX,67,15,paper,616-scopeX,2);
@@ -552,7 +554,7 @@ struct View {
         if(action) {
             if(playable || action==DISPLAY_MORE)cardButton(S::center,S::top,S::span,S::height,"A",openLabel,true);
         }
-        else if(rendererSection==0)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
+        else if(rendererSection>=0 && !display_has_pager(rendererSection))cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
         else if(rendererSection>0) {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Perf data","성능 기록","性能记录","效能紀錄"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Next","다음","下一页","下一頁"}));

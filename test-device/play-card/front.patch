@@ -1330,7 +1330,7 @@ diff -ruN original/peel.c edit/peel.c
 +            double x=(t_x-t_minx)*640.0/(t_maxx-t_minx);
 +            double y=(t_y-t_miny)*480.0/(t_maxy-t_miny);
 +            target=card_tab(x,y);
-+            if(!profile && target==PAGE_VIDEO)target=PAGE_GRAPHICS;
++            if(!profile && target==PAGE_VIDEO)target=card_fallback();
 +            if(target<0)target=card_section_hit(page,x,y);
 +            footer=card_footer(x,y);
 +            touch_row=card_hit(page,x,y,pv.n,&side);
@@ -1354,18 +1354,18 @@ diff -ruN original/peel.c edit/peel.c
 +            target=PAGE_PAUSE;
 +        } else if (down & (1<<9)) {
 +            target=options || card_section(page)>0?PAGE_PAUSE:
-+                   hires && profile?PAGE_SPEED:PAGE_GRAPHICS;
++                   hires && profile?card_advanced_entry():card_fallback();
 +        } else if (hires && (down & (3<<10))) {
 +            int step=(down & (1<<11))?1:DISPLAY_TABS-1;
 +            target=(card_tab_id(page)+step)%DISPLAY_TABS;
-+            if (!profile) target=options?PAGE_PAUSE:PAGE_GRAPHICS;
-+        } else if (card_section(page)>0 && (down & (3<<12))) {
-+            target=card_next_advanced(page);
++            if (!profile) target=options?PAGE_PAUSE:card_fallback();
++        } else if (display_has_pager(card_section(page)) && (down & (3<<12))) {
++            target=card_next_advanced(page,(down&(1<<12))?-1:1);
 +        } else if (card_section(page)>0 && ((sel==0 && (down&16)) || (sel==count-1 && (down&32)))) {
-+            target=card_next_advanced(page);
++            target=card_next_advanced(page,(down&16)?-1:1);
 +        }
 +        if (target>=0) {
-+            if (target>0 && target<PAGE_GRAPHICS && !profile) continue;
++            if (target>0 && target!=PAGE_GRAPHICS && !profile) continue;
 +            armed=-1; report=0;
 +            options=target==PAGE_GRAPHICS;
 +            quick=options?0:target;
@@ -1412,7 +1412,7 @@ diff -ruN original/peel.c edit/peel.c
 +            int action=card_action(quick,sel);
 +            if(action==DISPLAY_MORE || action==DISPLAY_ADVICE) {
 +                if(act || adj>0) {
-+                    if(action==DISPLAY_MORE){quick=PAGE_SPEED;sel=0;}
++                    if(action==DISPLAY_MORE){quick=card_advanced_entry();sel=0;}
 +                    else {advice_open=1;play_card_cue(CARD_SELECT);}
 +                    redraw=1;
 +                }

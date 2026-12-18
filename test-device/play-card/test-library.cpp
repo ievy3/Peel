@@ -203,7 +203,7 @@ int main() {
                     out.write(reinterpret_cast<char*>(v.panels[i].data()),v.w*v.h*4);
                 }
             };
-            cfg.changePage(4);p.row=peel::modRow;cfg.key(Key::SELECT);cfg.key(Key::DOWN);
+            cfg.changePage(DISPLAY_COMMON);p.row=peel::modRow;cfg.key(Key::SELECT);cfg.key(Key::DOWN);
             shot("profiles");cfg.key(Key::B);
             assert(!v.tabSlide.initialized);
             p.row=peel::graphicsRow;
@@ -620,22 +620,25 @@ int main() {
             m.editing=true;
         }
         bool seen[32]={};
-        for(auto page:display_pages) {
+        assert(display_advanced_count()==2);
+        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1}) {
+            const auto& page=*display_page(group);
+            assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
                 int id=page.ids[j];
                 assert(id<32 && !seen[id]);seen[id]=true;
                 p.row=id;
-                assert(p.section()==page.group && p.position()==j && p.rowAt(page.group,j)==id);
+                assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
             }
         }
         for(int i=0;i<32;i++)assert(seen[i]==(i<11 || i>=24));
-        m.editing=true;m.changePage(GLES_IMAGE);
+        m.editing=true;m.changePage(DISPLAY_RENDERER);
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
-        m.key(Key::A); assert(p.section()==GLES_SPEED);
-        m.tap(240,75);assert(p.section()==GLES_ADVANCED);
-        m.key(Key::UP);assert(p.section()==GLES_SPEED && p.row==10);
-        m.key(Key::DOWN);assert(p.section()==GLES_ADVANCED && p.row==24);
-        m.key(Key::B);assert(p.section()==GLES_IMAGE && m.settingAction==DISPLAY_MORE);
+        m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
+        m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
+        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==10);
+        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==24);
+        m.key(Key::B);assert(p.section()==DISPLAY_RENDERER && m.settingAction==DISPLAY_MORE);
         m.key(Key::L);assert(p.section()==DISPLAY_COMMON);
         m.key(Key::L);assert(m.hub);
         m.key(Key::R);assert(!m.hub && p.row==0);
@@ -664,7 +667,7 @@ int main() {
         auto& p=layout.prefs;
         for(bool local:{false,true}) {
             p.local=local;
-            for(int group:{0,1,2,3,4,6}){
+            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
                 int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
                 int end=S::list+count*p.pitch()-p.rowGap();
@@ -695,7 +698,7 @@ int main() {
                     }
                 }
                 if(group==DISPLAY_COMMON)assert(p.row==peel::modRow);
-                if(group==GLES_ADVANCED) {
+                if(group==DISPLAY_DETAIL+1) {
                     assert(p.row==peel::gpuRow);
                     layout.tap(580,end-p.pitch()-16);
                     assert(p.row==peel::halfRow && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
@@ -742,7 +745,7 @@ int main() {
                     assert(!p.index(p.row,local));
                     puts("PASS R2 tilt settings toggle and reset, localized help and controls");
                 }
-                if(group!=GLES_SPEED)continue;
+                if(group!=DISPLAY_DETAIL)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
                 layout.tap(580,end);
