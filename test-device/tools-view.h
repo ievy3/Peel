@@ -11,88 +11,6 @@ static string ciaEncryptionHint(const Labels& words,const string& reason) {
     return string();
 }
 
-// Page 6. The top panel lists the selected combo, the bottom one picks it.
-void communityView(const Labels& words,const Catalog& m) {
-    const auto& t=m.tools;
-    auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
-    auto info=[&](int i,string name,string value) {
-        int y=105+i*57;
-        box(0,22,y,596,49,12,0x22232b);
-        textAt(0,name,40,y+12,17,muted,253);
-        textAt(0,value,293,y+11,18,paper,305,2);
-    };
-    auto option=[&](int i,int symbol,string title,string value="") {
-        int y=88+i*62;
-        bool active=t.row==i;
-        box(1,22,y,596,54,13,active?gold:0x25262e);
-        if(symbol>=0)mark(1,39,y+16,21,symbol,active?ink:muted);
-        int gap=symbol>=0?30:0;
-        textAt(1,title,40+gap,y+14,18,active?ink:paper,(value.empty()?554:346)-gap);
-        textAt(1,value,392,y+14,17,active?ink:muted,206,2);
-    };
-    auto tenths=[](int n,const string& unit){return std::to_string(n/10)+"."+std::to_string(n%10)+unit;};
-    auto seconds=[&](int ms){return tenths((ms+50)/100,tr({" s","초"," 秒"," 秒"}));};
-    auto speed=[&](const peel::recommend::Combo& c){
-        return c.measured && c.speed>=0?tenths(c.speed,"%"):tr({"No measurement","측정 없음","无测量","無測量"});
-    };
-    textAt(0,tr({"Shared settings","공유 세팅","共享设置","共享設定"}),27,18,17,gold,585);
-    textAt(0,m.games[m.index()].title,26,49,25,paper,580);
-    bool shareRow=t.row==t.shareRow();
-    if(!shareRow && !t.busy()) {
-        const auto& c=t.combos[t.row];
-        info(0,tr({"vs. full speed","원래 속도 대비","相对原速","相對原速"}),speed(c));
-        info(1,tr({"Longest pause","가장 긴 멈춤","最长停顿","最長停頓"}),c.measured && c.pause>=0?seconds(c.pause):"—");
-        info(2,tr({"Verified · Cards","검증 · 카드","验证 · 设置卡","驗證 · 設定卡"}),std::to_string(c.measured)+"  ·  "+std::to_string(c.cards));
-        int i=3;
-        if(c.values.empty()) info(i++,tr({"Settings","설정","设置","設定"}),tr({"Peel defaults","Peel 기본값","Peel 默认值","Peel 預設值"}));
-        for(size_t j=0;j<c.values.size() && i<6;++j,++i) {
-            const auto& kv=c.values[j];
-            auto choice=peel::recommend::choice(kv.first,kv.second);
-            string name=kv.first=="peel_dynamic_scale"?peel::recommend::scaleName.get(words.lang):
-                peel::options[peel::recommend::row(kv.first)].name.get(words.lang);
-            string value=choice->title.get(words.lang);
-            if(i==5 && c.values.size()-j>1) {name=tr({"More","그 외","其他","其他"});value="+"+std::to_string(c.values.size()-j);}
-            info(i,name,value);
-        }
-    } else {
-        info(0,tr({"Source","출처","来源","來源"}),"Peel 3DS Settings");
-        info(1,tr({"Applies to","적용 범위","应用范围","套用範圍"}),tr({"This game only","이 게임만","仅此游戏","僅此遊戲"}));
-        info(2,tr({"Kept as is","그대로 두는 것","保持不变","維持不變"}),tr({"Stick, theme, fast-forward","스틱 · 테마 · 빨리 감기","摇杆、主题、快进","搖桿、主題、快轉"}));
-        info(3,tr({"Before applying","적용하기 전","应用前","套用前"}),tr({"Current values backed up","지금 설정 백업","备份当前设置","備份目前設定"}));
-    }
-    textAt(1,tr({"Shared settings","공유 세팅","共享设置","共享設定"}),100,25,22,gold,440,1);
-    for(int i=0;i<t.shareRow();++i) {
-        const auto& c=t.combos[i];
-        option(i,c.measured?MARK_CHECK:-1,peel::recommend::summary(c,words.lang),speed(c));
-    }
-    option(t.shareRow(),MARK_EXPORT,tr({"Share my settings · QR","내 세팅 올리기 · QR","分享我的设置 · 二维码","分享我的設定 · QR 碼"}));
-    string hint, sub="ievy3.github.io / Peel-3DS-Settings";
-    auto color=muted;
-    if(t.busy()) hint=t.job=="share"?tr({"Working…","처리 중…","处理中…","處理中…"}):tr({"Getting shared settings…","공유 세팅 받는 중…","正在获取共享设置…","正在取得共享設定…"});
-    else if(t.armed && t.undoArmed) {color=gold;hint=tr({"Press X again to restore the settings before applying.","X를 한 번 더 누르면 적용 전 설정으로 되돌립니다.","再按 X 恢复应用前的设置。","再按 X 還原套用前的設定。"});}
-    else if(t.armed) {color=gold;hint=tr({"Back up this game's settings and switch to this combo?","이 게임의 지금 설정을 백업하고 이 조합으로 바꿀까요?","备份此游戏当前设置并换成此组合？","備份此遊戲目前設定並換成此組合？"});}
-    else if(t.notice=="applied") {color=0x79dfc2;hint=tr({"Applied · Next launch. X restores the previous settings.","적용 완료 · 다음 실행부터. X로 되돌릴 수 있어요.","已应用 · 下次启动生效。按 X 可恢复。","已套用 · 下次啟動生效。按 X 可還原。"});}
-    else if(t.notice=="undone") {color=0x79dfc2;hint=tr({"Previous settings restored","이전 설정으로 되돌렸어요","已恢复之前的设置","已還原先前的設定"});}
-    else if(t.notice=="error") {
-        color=0xff8270;
-        hint=t.job=="recommend" && t.reason=="network"?tr({"No internet. Check Wi-Fi and reopen.","인터넷에 연결할 수 없어요. Wi-Fi를 확인하고 다시 여세요.","无法联网。请检查 Wi-Fi 后重新打开。","無法連線。請檢查 Wi-Fi 後重新開啟。"}):
-             t.job=="recommend"?tr({"Could not read the settings list.","세팅 목록을 읽지 못했어요.","无法读取设置列表。","無法讀取設定清單。"}):
-             tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
-    }
-    else if(shareRow) hint=t.fetched && t.combos.empty()?tr({"No shared settings for this game yet. Be the first!","이 게임은 아직 공유된 세팅이 없어요. 처음으로 올려 보세요!","此游戏还没有共享设置，来分享第一份吧！","此遊戲還沒有共享設定，來分享第一份吧！"}):
-        tr({"Changed settings and the last clean run. No names or paths.","바꾼 설정과 마지막 정상 플레이 기록만 담습니다. 이름·경로 제외",
-            "仅含修改过的设置和上次正常游玩记录，不含名称和路径。","僅含變更過的設定和上次正常遊玩記錄，不含名稱和路徑。"});
-    else hint=tr({"Other settings follow your global settings.","나머지 설정은 전체 설정을 따릅니다.","其他设置沿用全局设置。","其他設定沿用全域設定。"});
-    textAt(1,hint,22,343,17,color,596,1);
-    textAt(1,sub,22,374,15,muted,596,1);
-    if(t.busy()) return;
-    cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
-    if(t.undoable && !(t.armed && !t.undoArmed))
-        cardButton(209,416,160,56,"X",tr({"Undo","되돌리기","恢复","還原"}),t.undoArmed);
-    if(!t.undoArmed) cardButton(375,416,243,56,"A",t.armed?tr({"Apply","적용","应用","套用"}):
-        shareRow?tr({"Share","올리기","分享","分享"}):tr({"Select","선택","选择","選擇"}),true);
-}
-
 void toolsView(const Labels& words,const Catalog& m) {
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
@@ -122,8 +40,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     if(t.showingReport()) {
         if(t.qr.empty()) {
             mark(0,294,151,52,MARK_CHECK,gold);
-            textAt(0,t.shareView?tr({"Settings card saved locally","기기에 세팅 카드 저장 완료","设置卡已保存到本机","設定卡已儲存至本機"}):
-                   tr({"Report saved locally","기기에 진단 저장 완료","诊断已保存到本机","診斷已儲存至本機"}),24,224,22,paper,592,1);
+            textAt(0,tr({"Report saved locally","기기에 진단 저장 완료","诊断已保存到本机","診斷已儲存至本機"}),24,224,22,paper,592,1);
             textAt(0,tr({"QR code unavailable","QR 코드 생성 불가","无法生成二维码","無法產生 QR 碼"}),24,267,17,muted,592,1);
         } else {
             // Render whole physical pixels, including a four-module white quiet zone.
@@ -134,24 +51,6 @@ void toolsView(const Labels& words,const Catalog& m) {
                 for(int k=0;k<unit;++k)
                     std::fill_n(panels[0].data()+(y0+j*unit+k)*w+x0+i*unit,unit,black?0:0xffffff);
             }
-        }
-        if(t.shareView) {
-            textAt(1,tr({"Share settings on GitHub","GitHub에 세팅 공유","在 GitHub 分享设置","在 GitHub 分享設定"}),22,24,25,gold,596,1);
-            textAt(1,"ievy3 / Peel-3DS-Settings",22,69,17,muted,596,1);
-            box(1,22,118,596,154,18,0x24252d);
-            if(t.qr.empty()) {
-                textAt(1,tr({"The card is on SD1.","세팅 카드 파일은 SD1에 있어요.","设置卡文件在 SD1 上。","設定卡檔案在 SD1 上。"}),35,153,19,paper,570,1);
-                textAt(1,tr({"Paste it into the Share settings form.","세팅 공유 양식에 붙여 넣으세요.","请粘贴到分享设置表单。","請貼到分享設定表單。"}),35,208,17,muted,570,1);
-            } else {
-                textAt(1,tr({"Scan with your phone to open a GitHub draft.","스캔하면 GitHub 세팅 공유 양식이 열립니다.","用手机扫码打开草稿。","用手機掃碼開啟草稿。"}),35,138,18,paper,570,1);
-                textAt(1,tr({"Add the game name and notes, then review.","게임 이름과 메모를 적고 내용을 확인하세요.","填写游戏名称和备注后检查。","填寫遊戲名稱和備註後檢查。"}),35,181,17,paper,570,1);
-                textAt(1,tr({"Submitting makes it public under CC0.","제출하면 CC0으로 공개됩니다.","提交后将以 CC0 公开。","提交後將以 CC0 公開。"}),35,222,17,gold,570,1);
-                textAt(1,tr({"Settings and measurements only · Nothing is sent automatically","설정과 측정값만 포함 · 자동 전송 없음","仅含设置和测量值，不会自动上传","僅含設定和測量值，不會自動上傳"}),22,298,16,muted,596,1);
-            }
-            textAt(1,"/data/peel/shared/",22,339,16,muted,596,1);
-            textAt(1,t.exported,22,366,16,paper,596,1);
-            cardButton(22,416,596,56,"B",tr({"Close","닫기","关闭","關閉"}));
-            return;
         }
         if(m.prefs.diagnostics() && !t.finding.empty()) {
             textAt(1,tr({"Last run · Auto diagnosis","마지막 실행 · 자동 진단","上次运行 · 自动诊断","上次執行 · 自動診斷"}),22,12,16,muted,596,1);
@@ -268,7 +167,6 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!t.busy())cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         return;
     }
-    if(t.community()) {communityView(words,m);return;}
     string head=t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
                 (t.page==1 || t.page==5)?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
                 t.package?tr({"CIA installer","CIA 설치","CIA 安装","CIA 安裝"}):
@@ -449,16 +347,11 @@ void toolsView(const Labels& words,const Catalog& m) {
                     tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
             option(1,MARK_STYLUS,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
             if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
-            if(t.canCheat()) option(3,MARK_EXPORT,tr({"Shared settings","공유 세팅","共享设置","共享設定"}),
-                                   tr({"Get · Share  ›","받기 · 올리기  ›","获取 · 分享  ›","取得 · 分享  ›"}));
-            hint=t.row==3?tr({"Get settings other players shared, or share yours.","다른 사람이 올린 세팅을 받거나 내 세팅을 올립니다.",
-                              "获取其他玩家分享的设置，或分享你的设置。","取得其他玩家分享的設定，或分享你的設定。"}):
-                t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
+            hint=t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
                 t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
                 preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):
                 tr({"1× · No SGSR · Wait for shaders · Default sampling","1배 · SGSR 끔 · 셰이더 대기 · 기본 샘플링","1倍 · 关闭 SGSR · 等待着色器 · 默认采样","1倍 · 關閉 SGSR · 等待著色器 · 預設取樣"});
-            sub=t.row==3?"ievy3.github.io / Peel-3DS-Settings":
-                tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
+            sub=tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
         }
     }
     auto color=muted;
