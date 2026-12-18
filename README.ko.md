@@ -51,7 +51,7 @@
 
 <p align="center"><a href="https://ievy3.github.io/Peel-3DS-Settings/?lang=ko"><img src="assets/screenshots/settings/site-ko.png" width="720" alt="게임 이름이나 타이틀 ID로 검색하고 기기와 실측 기록으로 필터링하는 Peel 3DS Settings 한국어 화면"></a></p>
 
-게임 이름이나 타이틀 ID로 검색하고 기기별로 설정을 비교해 보세요. 잘 맞는 값은 게임별 설정에 직접 입력할 수 있습니다. 앱에서 설정을 바로 내려받고 공유하는 기능은 **v0.2.9**에 추가할 계획입니다.
+게임 이름이나 타이틀 ID로 검색하고 기기별로 설정을 비교해 보세요. 잘 맞는 값은 게임별 설정에 직접 입력할 수 있습니다. 앱에서 설정을 바로 내려받고 공유하는 기능은 [후속 업데이트](https://github.com/ievy3/Peel-3DS/milestone/14)에서 추가할 계획입니다.
 
 [Peel 3DS Settings](https://ievy3.github.io/Peel-3DS-Settings/?lang=ko) · [내 설정 공유하기](https://github.com/ievy3/Peel-3DS-Settings/issues/new?template=share-settings-ko.yml)
 

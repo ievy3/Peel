@@ -51,7 +51,7 @@
 
 <p align="center"><a href="https://ievy3.github.io/Peel-3DS-Settings/?lang=en"><img src="assets/screenshots/settings/site-en.png" width="720" alt="Peel 3DS Settings with a game and title ID search box, a device filter and a measured results filter"></a></p>
 
-Search by game name or title ID, filter by device and compare performance reports. Enter the values you want to try in the game’s settings. In-app downloads and sharing are planned for **v0.2.9**.
+Search by game name or title ID, filter by device and compare performance reports. Enter the values you want to try in the game’s settings. In-app downloads and sharing are [planned for a later release](https://github.com/ievy3/Peel-3DS/milestone/14).
 
 [Peel 3DS Settings](https://ievy3.github.io/Peel-3DS-Settings/?lang=en) · [Share your settings](https://github.com/ievy3/Peel-3DS-Settings/issues/new?template=share-settings.yml)
 

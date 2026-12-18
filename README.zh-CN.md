@@ -51,7 +51,7 @@
 
 <p align="center"><a href="https://ievy3.github.io/Peel-3DS-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/site-zh-cn.png" width="720" alt="Peel 3DS Settings 简体中文页面，可按游戏名或标题 ID 搜索，并按设备和实测记录筛选"></a></p>
 
-按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。 计划在 **v0.2.9** 中加入在应用内下载和分享设置的功能。
+按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。计划在[后续版本](https://github.com/ievy3/Peel-3DS/milestone/14)中加入在应用内下载和分享设置的功能。
 
 [Peel 3DS Settings](https://ievy3.github.io/Peel-3DS-Settings/?lang=zh-CN) · [分享我的设置](https://github.com/ievy3/Peel-3DS-Settings/issues/new?template=share-settings-zh-cn.yml)
 
