@@ -14,7 +14,7 @@ int main() {
     int retries=0;
     assert(!slot_resume_retry(RestoreFailed,&retries) && retries==0);
     assert(!slot_resume_retry(Invalid,&retries));
-    for(int i=0;i<3;++i)assert(slot_resume_retry(Busy,&retries));
+    for(int i=0;i<SLOT_RESUME_TRIES;++i)assert(slot_resume_retry(Busy,&retries));
     assert(!slot_resume_retry(Busy,&retries));
     assert(!slot_resume_retry(Ok,&retries));
     assert(mkdtemp(directory));

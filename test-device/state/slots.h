@@ -115,11 +115,12 @@ static inline int slot_undo_info(struct slot_info *out,const struct slot_set *sl
 static inline int slot_quick_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
     return slot_extra_info(out,slots,mode,1);
 }
-enum { SLOT_BUSY=3, SLOT_RESTORE_FAILED=5, SLOT_BACKUP_FAILED=8 };
+enum { SLOT_BUSY=3, SLOT_RESTORE_FAILED=5, SLOT_BACKUP_FAILED=8, SLOT_RESUME_TRIES=15, SLOT_RESUME_GAP=20 };
 // Busy is returned before deserialization begins. Only that result may be
 // retried by the picker; a partially restored core must never run again.
+// The caller spaces the attempts 20 frames apart, about five seconds in all.
 static inline int slot_resume_retry(int result, int *attempts) {
-    if (result!=SLOT_BUSY || *attempts>=3) return 0;
+    if (result!=SLOT_BUSY || *attempts>=SLOT_RESUME_TRIES) return 0;
     ++*attempts;
     return 1;
 }
