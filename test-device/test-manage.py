@@ -162,6 +162,79 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual((folder/"dspfirm.cdc").read_bytes(),asset.read_bytes())
         self.assertEqual(sorted(p.name for p in folder.iterdir()),["dspfirm.cdc","opendsp.cdc"])
 
+    def test_dsp_repairs_partial_copy(self):
+        asset = Path("runtime/opendsp.cdc")
+        asset.parent.mkdir()
+        data = (Path(m.__file__).parent/"vendor/opendsp.cdc").read_bytes()
+        asset.write_bytes(data)
+        folder = m.ROOT/"save/Azahar/sdmc/3ds"
+        folder.mkdir(parents=True)
+        # Left by an older version that wrote the final name directly.
+        (folder/"dspfirm.cdc").write_bytes(data[:len(data)//2])
+        (folder/"opendsp.cdc").write_bytes(b"")
+        m.install_dsp()
+        self.assertTrue(self.text.getvalue().endswith("dsp new\n"))
+        for name in ("dspfirm.cdc","opendsp.cdc"):
+            self.assertEqual((folder/name).read_bytes(), data)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),["dspfirm.cdc","opendsp.cdc"])
+        # Files that differ from our data, or are longer, stay untouched.
+        user = b"X" + data[1:len(data)//2]
+        (folder/"dspfirm.cdc").write_bytes(user)
+        (folder/"opendsp.cdc").write_bytes(data + b"extra")
+        m.install_dsp()
+        self.assertTrue(self.text.getvalue().endswith("dsp kept\n"))
+        self.assertEqual((folder/"dspfirm.cdc").read_bytes(), user)
+        self.assertEqual((folder/"opendsp.cdc").read_bytes(), data + b"extra")
+        # The repair still uses the no-replace path: a file the user drops in
+        # while the copy is being published wins.
+        (folder/"dspfirm.cdc").write_bytes(data[:10])
+        (folder/"opendsp.cdc").write_bytes(data)
+        real = m.publish_dsp
+        def race(src, dst):
+            if Path(src).name == "dspfirm.cdc":
+                dst.write_bytes(b"user")
+            return real(src, dst)
+        with patch.object(m, "publish_dsp", side_effect=race):
+            m.install_dsp()
+        self.assertEqual((folder/"dspfirm.cdc").read_bytes(), b"user")
+        self.assertTrue(self.text.getvalue().endswith("dsp kept\n"))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),["dspfirm.cdc","opendsp.cdc"])
+        # The user replaces the partial file while it is being moved aside:
+        # it goes back under its name, through link or the no-link path.
+        changed = b"X"*(len(data)+1)
+        real_rename = os.rename
+        def swap(src, dst):
+            real_rename(src, dst)
+            if Path(dst).parent.name.startswith(".opendsp-kept-"):
+                Path(dst).write_bytes(changed)
+        for no_link in (False, True):
+            (folder/"dspfirm.cdc").write_bytes(data[:10])
+            links = patch.object(m.os,"link",side_effect=OSError(m.errno.EOPNOTSUPP,"no links")) \
+                if no_link else contextlib.nullcontext()
+            with patch.object(m.os, "rename", side_effect=swap), links:
+                m.install_dsp()
+            self.assertEqual((folder/"dspfirm.cdc").read_bytes(), changed)
+            self.assertTrue(self.text.getvalue().endswith("dsp kept\n"))
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),["dspfirm.cdc","opendsp.cdc"])
+        # If the name is taken again, or putting it back fails for any reason,
+        # the user's file stays in the kept folder instead of being deleted.
+        for error in (None, OSError(m.errno.EIO, "card error")):
+            (folder/"dspfirm.cdc").write_bytes(data[:10])
+            def swap_and_take(src, dst):
+                swap(src, dst)
+                if Path(dst).parent.name.startswith(".opendsp-kept-"):
+                    (folder/"dspfirm.cdc").write_bytes(b"other")
+            publish = patch.object(m, "publish_dsp", side_effect=error) if error else contextlib.nullcontext()
+            with patch.object(m.os, "rename", side_effect=swap_and_take), publish:
+                m.install_dsp()
+            self.assertEqual((folder/"dspfirm.cdc").read_bytes(), b"other")
+            self.assertTrue(self.text.getvalue().endswith("dsp kept\n"))
+            held = list(folder.glob(".opendsp-kept-*/dspfirm.cdc"))
+            self.assertEqual([p.read_bytes() for p in held], [changed])
+            for p in held:
+                p.unlink()
+                p.parent.rmdir()
+
     def test_add_cheat(self):
         path=m.cheat_file(self.title)
         self.assertFalse(path.exists())

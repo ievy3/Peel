@@ -76,7 +76,12 @@ def install_dsp():
     require(all(not p.exists() or p.is_file() for p in targets))
     added = kept = 0
     for path in targets:
-        if not path.exists():
+        # Older versions wrote the final name directly, so a power cut could
+        # leave a truncated or empty copy of our file. Only a strict prefix of
+        # our data is ours to repair; any other file belongs to the user.
+        partial = path.is_file() and path.stat().st_size < len(data) \
+            and data.startswith(path.read_bytes())
+        if partial or not path.exists():
             with tempfile.TemporaryDirectory(prefix=".opendsp-", dir=folder) as tmp:
                 staged = Path(tmp)/path.name
                 with staged.open("xb") as out:
@@ -84,6 +89,28 @@ def install_dsp():
                     out.flush()
                     os.fsync(out.fileno())
                 require(staged.read_bytes() == data, "hash")
+                if partial:
+                    # Hold the old file outside the temporary folder so no
+                    # error path can delete a file the user swapped in.
+                    hold = Path(tempfile.mkdtemp(prefix=".opendsp-kept-", dir=folder))
+                    old = hold/path.name
+                    os.rename(path, old)
+                    current = old.read_bytes()
+                    if len(current) >= len(data) or not data.startswith(current):
+                        # Replaced by the user meanwhile: put it back untouched,
+                        # or leave it in the kept folder if that fails.
+                        try:
+                            publish_dsp(old, path)
+                            if old.exists() and os.path.samefile(old, path):
+                                old.unlink()
+                            hold.rmdir()
+                        except OSError:
+                            pass
+                        kept += 1
+                        continue
+                    # Still our truncated copy: nothing worth keeping.
+                    old.unlink()
+                    hold.rmdir()
                 try:
                     publish_dsp(staged, path)
                 except FileExistsError:
