@@ -1,10 +1,10 @@
-# Peel 3DS · v0.2.7 · BananaOS
+# Peel 3DS · v0.2.8 · BananaOS
 
-Both [r34 cores](r34/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
+Both [r35net cores](r35net/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
-This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the fixed and dynamic r34 cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the fixed and dynamic r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -34,7 +34,7 @@ When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The worker rechecks the selected release, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf`. On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Starting with v0.1.9, the incoming app removes the older backup after presenting its first frame. Restoring swaps the two versions. Installing the ZIP manually does not create this backup.
 
-The v0.2.7 package includes both r34 cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The v0.2.8 package includes both r35net cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
@@ -48,7 +48,7 @@ To remove this build, delete only `store/tiles/Peel 3DS.sh`, `store/tiles/media/
 
 ## Save states
 
-During play press **F**, highlight **Save state** or **Load state**, choose slot 1–5 with **Left/Right** and press **A** twice. Press B to cancel a pending confirmation. Keep regular game saves. The [state guide](state/README.md) covers compatibility, storage and testing. Both r34 variants and the frontend must be updated together.
+During play press **F**, highlight **Save state** or **Load state**, choose slot 1–5 with **Left/Right** and press **A** twice. Press B to cancel a pending confirmation. Keep regular game saves. The [state guide](state/README.md) covers compatibility, storage and testing. Both r35net variants and the frontend must be updated together.
 
 During play, hold **F** and tap **R1** to save or **L1** to load the selected slot. **Quick save immediately replaces that slot.** A normal launch starts on slot 1. Use Left/Right on the pause menu's Save or Load row to change slots. A small notice at the top shows progress, completion or the reason an action failed.
 
@@ -56,7 +56,7 @@ To undo a manual load, open **F → Load state**, select slot 1, press **Left** 
 
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r34 build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r35net build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 
@@ -94,9 +94,9 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-For a local build, start with the [v0.2.7 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz). Extract it in a fresh workspace and replace its standalone directory with this checkout of test-device before building. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+For a local build, start with the [v0.2.8 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.8/Peel-3DS-v0.2.8-source.tar.gz). Extract it in a fresh workspace and replace its standalone directory with this checkout of test-device before building. Keep the original [v0.1.0 installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) for the test homebrew, artwork, fonts and Store files. The packaging tool checks its SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
 
-On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use a matching v0.2.3 ZIP for the pinned r29 driver. See [r34](r34/BUILD.md) for the prebuilt workflow and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
+On Ubuntu 24.04 use Bash, Python 3, unzip, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. Use a matching v0.2.3 ZIP for the pinned r29 driver. See [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
 
 ```sh
 PEEL_PGO=1 bash standalone/build.sh /path/to/Peel-3DS-v0.1.0-BananaOS-aarch64.zip /path/to/extracted-source /path/to/Peel-3DS-v0.2.3-BananaOS-aarch64.zip ../Peel-3DS-local.zip
@@ -117,4 +117,4 @@ An optional integration test uses a **disposable stock QEMU fixture** with files
 bash standalone/smoke-vm.sh /path/to/qemu-stock ../Peel-3DS-local.zip
 ```
 
-A simulated normal game exit tests return to the picker and checks the active r34 environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.
+A simulated normal game exit tests return to the picker and checks the active r35net environment. The test restores the real runtime and ends at the expected graphics initialization failure on virtio-gpu. Confirm rendering, audio, controls, saves and long sessions on real RG DS Plus hardware before release.

@@ -122,7 +122,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r34 variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r35net variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
 
 ## Save states
 
@@ -132,11 +132,17 @@ The second confirmation replaces the slot or discards unsaved progress. Keep mak
 
 `/data/peel/states/r24u/<key>.ps1`
 
-## Local wireless in the 0.2.8 preview
+## Local wireless
 
 Open **F → Display & tools → Local wireless**. Use **Host room** or press **X** to find Peel rooms on the same Wi-Fi. Select a room, then choose **Join room**. For a PC host, enter its IPv4 address and optional port. The default port is 24872.
 
 You can save while connected. To load, undo a load or use **F + L1**, leave the room and wait about six seconds. Keep pauses short during an exchange. To disable wireless across games, press **Y** on the wireless tab while offline and restart the game. Press **A** on the disabled row and relaunch to enable it again.
+
+## Display and media
+
+Open **F → Display & tools**. Adjust the two brightness levels independently for this session. Exiting the game restores the original levels. Move the top image up if there is space above it. For a border, put a PNG up to 2 megapixels and 8 MiB at `/data/peel/background.png`, turn on **Border image** and restart the game.
+
+In **Media**, enable **Allow recording** for this session and choose **Start recording**. Stop from the same menu. AVI files go to `/data/recordings/`. Press **F + L2** to cycle through PNGs in `/data/peel/camera/`. The next press after the last image turns the camera off. When a game requests a tag, **F + B** cycles through your own BIN files in `/data/peel/amiibo/`.
 
 ## CIA
 
