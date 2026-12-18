@@ -3,16 +3,22 @@
 //
 // One file holds up to REC_AVI_LIMIT bytes (classic AVI with an idx1 index, which every
 // common player reads); the caller opens the next part when avi_full() says so.
-// Headers are written with fixed offsets and patched on close.
+// Headers are written with fixed offsets and patched every few seconds and on close.
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include <stdio_ext.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #ifndef REC_AVI_LIMIT
 #define REC_AVI_LIMIT 1900000000u   // stay well below the 2 GiB limit of a classic AVI
+#endif
+
+#ifndef AVI_CHECKPOINT
+#define AVI_CHECKPOINT 256          // chunks between header updates, a few seconds
 #endif
 
 struct avi_idx { char id[4]; uint32_t flags, off, size; };
@@ -50,7 +56,7 @@ static int avi_open(struct avi *a, const char *path, int w, int h, int fps, int 
     memcpy(hd + 24, "avih", 4); avi_u32(hd + 28, 56);
     uint8_t *m = hd + AVI_AVIH;
     avi_u32(m + 0, 1000000 / fps);                  // microseconds per frame
-    avi_u32(m + 12, 0x10);                          // AVIF_HASINDEX
+    // AVIF_HASINDEX stays clear until the complete index is written.
     avi_u32(m + 24, 2);                             // streams
     avi_u32(m + 32, w); avi_u32(m + 36, h);
     // video stream list
@@ -83,6 +89,8 @@ static int avi_open(struct avi *a, const char *path, int w, int h, int fps, int 
     return 0;
 }
 
+static int avi_checkpoint(struct avi *a);
+
 static int avi_full(const struct avi *a, size_t next) {
     return a->pos + next + 8 + (a->nidx + 2) * 16 + 64 > REC_AVI_LIMIT;
 }
@@ -95,44 +103,85 @@ static int avi_chunk(struct avi *a, const char *id, const void *data, uint32_t s
         if (!n) return -1;
         a->idx = n; a->cap = cap;
     }
-    struct avi_idx *e = &a->idx[a->nidx++];
+    struct avi_idx *e = &a->idx[a->nidx];
     memcpy(e->id, id, 4); e->flags = key ? 0x10 : 0;      // AVIIF_KEYFRAME
     e->off = a->pos - (AVI_MOVI_LIST + 8); e->size = size;
     uint8_t ch[8]; memcpy(ch, id, 4); avi_u32(ch + 4, size);
     static const uint8_t pad = 0;
     if (fwrite(ch, 1, 8, a->f) != 8 || (size && fwrite(data, 1, size, a->f) != size) ||
         ((size & 1) && fwrite(&pad, 1, 1, a->f) != 1)) return -1;
+    a->nidx++;
     a->pos += 8 + size + (size & 1);
     if (size > a->max_chunk) a->max_chunk = size;
     if (id[2] == 'd') a->frames++; else a->audio_bytes += size;
+    if (a->nidx % AVI_CHECKPOINT == 0) return avi_checkpoint(a);
     return 0;
+}
+
+static int avi_put32(int fd, uint32_t at, uint32_t v) {
+    uint8_t b[4]; avi_u32(b, v);
+    return pwrite(fd, b, 4, at) != 4;
+}
+
+// Rewrite the sizes and counts in the header for a file that ends at `end`. Everything up to
+// `end` must already have left the stdio buffer. Overwriting needs no free space.
+static int avi_head(struct avi *a, uint32_t movi_end, uint32_t end, uint32_t frames,
+                    uint32_t audio_bytes, uint32_t max_chunk, int indexed) {
+    int fd = fileno(a->f), bad = 0;
+    bad |= avi_put32(fd, AVI_RIFF_SIZE, end - 8);
+    bad |= avi_put32(fd, AVI_AVIH + 4, (uint32_t)(max_chunk * (uint64_t)a->fps + a->rate * 4));   // max bytes/s
+    bad |= avi_put32(fd, AVI_AVIH + 12, indexed ? 0x10 : 0);                                      // AVIF_HASINDEX
+    bad |= avi_put32(fd, AVI_AVIH + 16, frames);
+    bad |= avi_put32(fd, AVI_AVIH + 28, max_chunk + 8);
+    bad |= avi_put32(fd, AVI_STRH_V + 32, frames);
+    bad |= avi_put32(fd, AVI_STRH_V + 36, max_chunk + 8);
+    bad |= avi_put32(fd, AVI_STRH_A + 32, audio_bytes / 4);
+    bad |= avi_put32(fd, AVI_MOVI_LIST + 4, movi_end - (AVI_MOVI_LIST + 8));
+    return bad;
+}
+
+// A process interruption leaves a recoverable prefix for players that can scan movi.
+// This flushes stdio, not the device's write cache.
+static int avi_checkpoint(struct avi *a) {
+    if (fflush(a->f)) return -1;
+    return avi_head(a, a->pos, a->pos, a->frames, a->audio_bytes, a->max_chunk, 0) ? -1 : 0;
 }
 
 static int avi_close(struct avi *a) {
     if (!a->f) return -1;
-    int bad = 0;
+    int bad = ferror(a->f) != 0, fd = fileno(a->f);
     uint32_t movi_end = a->pos;
     uint8_t ch[8]; memcpy(ch, "idx1", 4); avi_u32(ch + 4, (uint32_t)(a->nidx * 16));
-    bad |= fwrite(ch, 1, 8, a->f) != 8;
-    for (size_t i = 0; i < a->nidx; i++) {
+    if (!bad) bad = fwrite(ch, 1, 8, a->f) != 8;
+    for (size_t i = 0; !bad && i < a->nidx; i++) {
         uint8_t e[16]; memcpy(e, a->idx[i].id, 4);
         avi_u32(e + 4, a->idx[i].flags); avi_u32(e + 8, a->idx[i].off); avi_u32(e + 12, a->idx[i].size);
         bad |= fwrite(e, 1, 16, a->f) != 16;
     }
     uint32_t end = movi_end + 8 + (uint32_t)a->nidx * 16;
-    uint8_t b[4];
-    #define AVI_PATCH(at, val) do { avi_u32(b, (val)); bad |= fseek(a->f, (at), SEEK_SET) != 0 || fwrite(b, 1, 4, a->f) != 4; } while (0)
-    AVI_PATCH(AVI_RIFF_SIZE, end - 8);
-    AVI_PATCH(AVI_AVIH + 4, (uint32_t)(a->max_chunk * (uint64_t)a->fps + a->rate * 4));   // max bytes/s
-    AVI_PATCH(AVI_AVIH + 16, a->frames);
-    AVI_PATCH(AVI_AVIH + 28, a->max_chunk + 8);
-    AVI_PATCH(AVI_STRH_V + 32, a->frames);
-    AVI_PATCH(AVI_STRH_V + 36, a->max_chunk + 8);
-    AVI_PATCH(AVI_STRH_A + 32, a->audio_bytes / 4);
-    AVI_PATCH(AVI_MOVI_LIST + 4, movi_end - (AVI_MOVI_LIST + 8));
-    #undef AVI_PATCH
     bad |= fflush(a->f) != 0;
-    bad |= fsync(fileno(a->f)) != 0;
+    struct stat st;
+    uint64_t have = fstat(fd, &st) ? 0 : (uint64_t)st.st_size;
+    if (!bad && have >= end) {
+        bad |= avi_head(a, movi_end, end, a->frames, a->audio_bytes, a->max_chunk, 1);
+    } else {
+        // Disk full or a write error: the index, and maybe the last chunks, never reached the
+        // file. End the file after the last whole chunk so that what was recorded still plays.
+        bad = 1;
+        __fpurge(a->f);                              // fclose must not retry the lost tail
+        uint32_t keep = AVI_HEADER, frames = 0, audio_bytes = 0, max_chunk = 0;
+        for (size_t i = 0; i < a->nidx; i++) {
+            const struct avi_idx *e = &a->idx[i];
+            uint64_t stop = (uint64_t)e->off + (AVI_MOVI_LIST + 8) + 8 + e->size + (e->size & 1);
+            if (stop > have || stop > movi_end) break;
+            keep = (uint32_t)stop;
+            if (e->size > max_chunk) max_chunk = e->size;
+            if (e->id[2] == 'd') frames++; else audio_bytes += e->size;
+        }
+        if (have >= AVI_HEADER && !ftruncate(fd, keep))
+            avi_head(a, keep, keep, frames, audio_bytes, max_chunk, 0);
+    }
+    bad |= fsync(fd) != 0;
     bad |= fclose(a->f) != 0;
     a->f = NULL;
     free(a->idx); a->idx = NULL; a->nidx = a->cap = 0;

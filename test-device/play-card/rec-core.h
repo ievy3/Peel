@@ -36,6 +36,7 @@
 #define REC_FPS 30
 #define REC_RATE 48000
 #define REC_AUDIO_RING (REC_RATE * 2)   // stereo frames, 2 seconds
+#define REC_CLOSE_LIMIT 60              // seconds to close the files while a watchdog is armed
 
 struct rec_slot {
     int dma_fd;               // -1: plain memory (tests)
@@ -337,7 +338,13 @@ static void *rec_worker(void *arg) {
             struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_nsec += 100 * 1000000; if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
             pthread_cond_timedwait(&rec.cv, &rec.mx, &ts);
-            if (!rec.paused && rec_drain_audio()) rec.stop=2;
+            // Write without the lock: the game thread takes it on every frame, and a slow
+            // card or the end of a part must not hold the game.
+            int paused = rec.paused;
+            pthread_mutex_unlock(&rec.mx);
+            int bad = !paused && rec_drain_audio();
+            pthread_mutex_lock(&rec.mx);
+            if (bad) rec.stop = 2;
             continue;
         }
         struct rec_slot *s = &rec.slot[i];
@@ -409,6 +416,11 @@ static int rec_start(const char *prefix, int w, int h, int quality) {
 // Returns 0 when the files were closed cleanly.
 static int rec_stop(void) {
     if (!rec.on) return 0;
+    // On exit the caller's watchdog (alarm) is short. Writing the index and syncing a
+    // large part can take longer, and ending the process here would lose the index and
+    // skip the core's own cleanup. Give the close its own limit, then restore the rest.
+    unsigned watchdog = alarm(0);
+    if (watchdog) alarm(REC_CLOSE_LIMIT);
     pthread_mutex_lock(&rec.mx); int failed = rec.stop == 2; rec.stop = 1; pthread_cond_signal(&rec.cv); pthread_mutex_unlock(&rec.mx);
     pthread_join(rec.thr, NULL);
     failed |= rec.stop == 2;
@@ -418,6 +430,7 @@ static int rec_stop(void) {
     free(rec.row); rec.row = NULL;
     free(rec.last_jpeg); rec.last_jpeg = NULL; rec.last_len = rec.last_cap = 0;
     rec.on = 0;
+    if (watchdog) alarm(watchdog);
     return bad ? -1 : 0;
 }
 
