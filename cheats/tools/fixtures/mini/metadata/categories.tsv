@@ -1,0 +1,8 @@
+#order	category	regex (Python, applied to the casefolded normalised name)
+10	unlock	\bunlock|\bhave all\b|\ball .*\b(unlocked|available)\b|100%
+20	money	\b(money|gold|coins?|cash|currency|funds|credits?)\b
+30	health	\b(hp|health|life|lives|hearts?|invincib\w*|god ?mode|no damage|stamina|mp|energy)\b
+40	items	\b(items?|inventory|weapons?|equipment|materials?|ammo|99x)\b
+50	stats	\b(stats?|level|lv|exp|experience|attack|defen[cs]e|strength)\b
+60	time	\b(time|timer|clock)\b
+70	move	\b(moon ?jump|jump|teleport|walk through|no ?clip|fly|position|speed ?hack)\b

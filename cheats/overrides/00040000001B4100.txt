@@ -1,0 +1,17 @@
+# Prepared fix for c3a8a1bd (disabled, bad-line). Its first line is one digit short upstream.
+# The guessed fix below stays commented out until someone with the game confirms it (issue #51, Q1).
+# To ship it: uncomment the block, remove the disabled.tsv row, run validate.
+#
+# [Hard difficulty v1.1]
+# *id c3a8a1bd
+# *date 2026-12-19
+# *why Fix truncated B line (issue #51)
+# *base 96a3227a75fd575a/3f6cf0b03866b61f
+# B05C5D00 00000000
+# 2000003D 00000001
+# D2000000 00000000
+# upstream copy:
+# [Hard difficulty v1.1]
+# B05C5D0 00000000
+# 2000003D 00000001
+# D2000000 00000000

@@ -1,0 +1,39 @@
+name: Check cheat database
+on:
+  pull_request:
+    paths:
+      - 'cheats/**'
+      - 'test-device/vendor/cheats.db'
+      - 'test-device/vendor/Sharkive-GPL-3.0.txt'
+      - 'test-device/vendor/THIRD-PARTY-NOTICES.txt'
+      - 'THIRD_PARTY.md'
+      - '.gitattributes'
+      - '.github/workflows/cheats-check.yml'
+  push:
+    paths:
+      - 'cheats/**'
+      - 'test-device/vendor/cheats.db'
+      - 'test-device/vendor/Sharkive-GPL-3.0.txt'
+      - 'test-device/vendor/THIRD-PARTY-NOTICES.txt'
+      - 'THIRD_PARTY.md'
+      - '.gitattributes'
+      - '.github/workflows/cheats-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 -B cheats/tools/test_cheatdb.py
+      - name: Check data and shipped DB
+        run: >-
+          python3 -B cheats/tools/cheatdb.py check -q
+          --device-db test-device/vendor/cheats.db
+          --shipped-license test-device/vendor/Sharkive-GPL-3.0.txt
+          --notices test-device/vendor/THIRD-PARTY-NOTICES.txt
+          --notices THIRD_PARTY.md

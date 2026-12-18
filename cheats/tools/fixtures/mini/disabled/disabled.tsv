@@ -1,0 +1,5 @@
+#tid	id	base	reason	date	note
+0004000000123400	996b0d23	75b936e2cfd12879/87f5fc50232dffa4	unsupported-op	2026-12-19	C2 0004000000123400 #6: opcode F at line 1
+0004000000123400	f71c8758	a6f26992c528e976/a85d67c5e3f06006	noop-write	2026-12-19	C7 0004000000123400 #7: no effective write
+0004000000123400	fd81a9de	feda4cefa49b11da/f2f93cbda8ee4400	loop-budget	2026-12-19	C5 0004000000123400 #5: loop hits the core budget (1048582 lines)
+00040010000AB000	*	-	system-title	2026-12-19	system applet, not launched by Peel

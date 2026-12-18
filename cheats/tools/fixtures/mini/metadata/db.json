@@ -1,0 +1,7 @@
+{
+ "schema": 1,
+ "db_version": "20261219.1",
+ "upstream_commit": "1111111111111111111111111111111111111111",
+ "device_db_sha256": "82be8499dfa814cdaa65004334d03a1ac804da126f6c8d8d298833fb429aa4a0",
+ "content_sha256": "fe91172e510568a90aace5c43616f2c012b63e7bcb01b3e9fcd0d56307eac963"
+}

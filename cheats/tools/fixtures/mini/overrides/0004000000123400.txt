@@ -1,0 +1,9 @@
+[Speed x2 (fixed)]
+*id 44719399
+*date 2026-12-19
+*why Fixture override (issue #1)
+*base c563bb148a90933d/a809e5cd7fc9c0fc
+00500000 40400000
+# upstream copy:
+# [Speed x2]
+# 00500000 40000000

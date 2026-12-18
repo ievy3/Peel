@@ -1,0 +1,9 @@
+cheats/upstream/** -text
+cheats/LICENSE -text
+cheats/tools/fixtures/** -text
+test-device/vendor/Sharkive-GPL-3.0.txt -text
+test-device/vendor/cheats.db binary
+cheats/**/*.tsv text eol=lf
+cheats/overrides/*.txt text eol=lf
+cheats/additions/*.txt text eol=lf
+cheats/metadata/* text eol=lf

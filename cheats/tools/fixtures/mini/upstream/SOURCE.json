@@ -1,0 +1,8 @@
+{
+ "url": "https://example.invalid/fixture",
+ "commit": "1111111111111111111111111111111111111111",
+ "commit_date": "2026-01-01",
+ "imported": "2026-12-19",
+ "path": "3ds/",
+ "license": "GPL-3.0"
+}
