@@ -86,8 +86,7 @@ jobs:
           tail -25 "$RUNNER_TEMP/menu.log"
           # The pause program runs the menu checks; the library comes after it.
           grep -q "PASS supervisor restores only panels still at the Peel level" "$RUNNER_TEMP/menu.log"
-          # Said, not required: the library test may stop earlier for want of BananaOS' own files.
-          grep "achievement set row" "$RUNNER_TEMP/menu.log" || echo "NOTE the library test did not reach the achievement set row"
+          grep -q "PASS achievement set row" "$RUNNER_TEMP/menu.log"
       - name: Pictures of the Achievements tab
         if: always()
         run: |
@@ -97,7 +96,7 @@ jobs:
           from pathlib import Path
           src, out = Path(sys.argv[1]), Path(sys.argv[2])
           for f in sorted([*src.glob("tools-ach*.rgb"), *src.glob("*achset*.rgb")]) if src.is_dir() else []:
-              w = next((int(part) for part in reversed(f.stem.split("-")) if part.isdigit()), 0); h = w * 3 // 4
+              w = next((int(part) for part in reversed(f.stem.split("-")) if part.isdigit()), 640); h = w * 3 // 4
               if not w or len(f.read_bytes()) != 4 * w * h: print("skipped", f.name); continue
               data = f.read_bytes()
               rows = b"".join(b"\0" + b"".join(data[4*(y*w+x)+2:4*(y*w+x)-1 if 4*(y*w+x) else None:-1] for x in range(w)) for y in range(h))
