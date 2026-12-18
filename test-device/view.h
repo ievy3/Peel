@@ -2,6 +2,7 @@
 #include <chrono>
 #include "play-card/card.h"
 #include "play-card/marks.h"
+#include "play-card/setting-guide.h"
 constexpr uint32_t gold = 0xffa334, paper = 0xf9f5ec, muted = 0xb5b4bd, ink = 0x121215;
 
 struct View {
@@ -53,7 +54,7 @@ struct View {
         // TextStyle sizes are already in panel pixels (px), and renderLine uses scale 1.
         // Applying the panel scale again would measure a different CJK pixel size.
         rnds::setFallbackFont(rnds::Font::load(
-            "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), 12, 1.0f);
+            "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), width==640?1:12, 1.0f);
         for (auto& p : panels) p.resize(w * h);
     }
 
@@ -477,7 +478,13 @@ struct View {
                          tr({"Y  Set for this game only","Y  이 게임만 설정","Y  仅设置当前游戏","Y  僅設定目前遊戲"});
         }
         if (prefs.failed) hint = tr({"Save failed. Check the card.","저장 실패. SD 카드를 확인하세요.","保存失败，请检查 SD 卡。","儲存失敗，請檢查 SD 卡。"});
-        label(0, hint, 0, (locale||modPath)?424:402, 18, prefs.failed ? 0xff7268 : muted, 598, true);
+        const char* tip=setting_guide(peel_setting_marks[prefs.row],words.lang);
+        if(tip && !locale && !modPath && !prefs.failed) {
+            box(0,22,380,596,40,10,0x523522);
+            mark(0,39,389,21,MARK_ADVICE,gold);
+            rowText(0,tip,73,380,40,18,gold,525);
+            rowText(0,hint,22,427,38,17,muted,596,1);
+        } else label(0, hint, 0, (locale||modPath)?424:402, 18, prefs.failed ? 0xff7268 : muted, 598, true);
         }
         const int group=prefs.section(), first=prefs.first(group);
         using S=peel::SettingsLayout;

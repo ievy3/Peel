@@ -197,7 +197,7 @@ int main() {
             v.light=width==1024;
             auto shot=[&](string name){
                 v.settings(words,games[0],p,false,&cfg);
-                if(name=="fit" || words.lang==peel::KO || words.lang==peel::EN)for(int i:{0,1}) {
+                if(name=="fit" || name=="resolution" || words.lang==peel::KO || words.lang==peel::EN)for(int i:{0,1}) {
                     auto file=name+"-"+tag+"-"+std::to_string(width)+"-"+std::to_string(i)+".rgb";
                     std::ofstream out(file,std::ios::binary);
                     out.write(reinterpret_cast<char*>(v.panels[i].data()),v.w*v.h*4);
@@ -228,6 +228,7 @@ int main() {
                 checkChineseSpacing(v,peel::options[1].name.get(words.lang),PEEL_HEADING);
                 checkChineseSpacing(v,peel::options[1].choices[0].title.get(words.lang),31);
             }
+            p.row=0;shot("resolution");
             for(int r=0;r<peel::modRow;r++)if(r<peel::interfaceRow || r>=peel::graphicsRow)
                 for(size_t j=0;j<peel::options[r].choices.size();j++)v.graphicDiagram(r,int(j));
         }

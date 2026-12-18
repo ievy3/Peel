@@ -3,6 +3,7 @@
 #pragma once
 #include "card.h"
 #include "marks.h"
+#include "setting-guide.h"
 #include "fit-help.h"
 static void card_center(double x,double y,double size,int bold,uint32_t ink,const char* text) {
     pm_text(x-pm_textw(size,bold,text)/(2*pm_X),y,size,bold,ink,text);
@@ -81,6 +82,10 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_box(20,68,600,32,9,pm_light?0xffdfbd:0x523522,255,0,0);
         if(display_has_pager(section)) {pm_arrow(48,84,5,0,PM_ACCENT);pm_arrow(592,84,5,1,PM_ACCENT);}
         pm_row_text(320,84,1,15,1,PM_ACCENT,caption);
+        if(display_has_pager(section)) {
+            pm_row_text(69,84,0,15,1,PM_ACCENT,"L2");
+            pm_row_text(570,84,2,15,1,PM_ACCENT,"R2");
+        }
     }
     for (int i=0;i<v->n;++i) {
         double y=card_row_y(v->page,v->n,i), h=card_row_h(v->page,v->n,i);
@@ -148,7 +153,8 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
             pm_pick(l,"All games  ·  Applies now","전체 게임  ·  즉시 적용","所有游戏  ·  立即生效","所有遊戲  ·  立即生效"):live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
-        if(display_has_pager(section))pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"L2 / R2  Page","L2 / R2  페이지","L2 / R2  翻页","L2 / R2  翻頁"));
+        const char* guide=setting_guide(card_mark(v->page,v->sel),l);
+        if(guide) pm_row_text(600,379,2,15,1,pm_light?0x00654f:0x79dfc2,guide);
         else if(!opens && !menu_volume && gfx<0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
         const char *detail=v->help[v->sel]?v->help[v->sel]:"";
         if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);

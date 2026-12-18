@@ -2253,14 +2253,17 @@ diff -ruN original/pmenu.h edit/pmenu.h
      if (!hangul) { *gi = pm_ft.idx(l, cp); if (*gi) return l; }
      if (pm_ft.han) { *gi = pm_ft.idx(pm_ft.han, cp); if (*gi) return pm_ft.han; }
      *gi = pm_ft.idx(l, cp); return l;
-@@ -114,6 +118,7 @@
+@@ -114,7 +118,8 @@
  // draws (or only measures when draw == 0) a line; px = pixel size; y = top of the line in units. Returns the width in pixels.
  static int pm_text_px(int x, int ytop, int px, int bold, uint32_t c, int a, const char *s, int draw) {
-     // Pixel font: its 12px grid at a whole multiple stays sharp. Inter: the same pixel size.
+-    // Pixel font: its 12px grid at a whole multiple stays sharp. Inter: the same pixel size.
++    // Keep small-panel CJK labels at the requested size, and use the 12px grid on Plus.
 +    if (pm_ft.ko) pm_ft.size(pm_ft.ko,0,px);
-     int hpx = (px + 6) / 12 * 12; if (hpx < 12) hpx = 12;
+-    int hpx = (px + 6) / 12 * 12; if (hpx < 12) hpx = 12;
++    int hpx = pm_W==640 ? px : (px + 6) / 12 * 12; if (hpx < 12) hpx = 12;
      pm_ft.size(pm_ft.lat, 0, px); if (pm_ft.latb) pm_ft.size(pm_ft.latb, 0, px); if (pm_ft.han) pm_ft.size(pm_ft.han, 0, hpx);
      int base = ytop + (int)(pm_ft.lat->size->metrics.ascender >> 6);
+     int pen = x;
 @@ -138,6 +143,29 @@
  static int pm_textw(double size, int bold, const char *s) { return pm_text_px(0, 0, pm_u(size), bold, 0, 0, s, 0); }
  static void pm_text(double x, double y, double size, int bold, uint32_t c, const char *s) { pm_text_px(pm_u(x), pm_u(y), pm_u(size), bold, c, 255, s, 1); }
