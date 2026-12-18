@@ -159,7 +159,8 @@ cleanup:
     // and stop like earlier releases did. The core still writes the game's own saves on exit.
     static int warned;
     if(retry && warned>=40) {
-        say("SWKBD: lower screen unavailable");
+        // No quick save: the game is waiting for the keyboard result.
+        say("SWKBD: lower screen unavailable, stopping without quick save");
         quit_req=1;
     } else if(retry) {
         if(warned%16==0) {

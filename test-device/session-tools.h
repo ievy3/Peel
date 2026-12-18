@@ -25,6 +25,19 @@ struct TitleCache {
         return s.size()==16 && s.find_first_not_of("0123456789ABCDEF")==string::npos &&
                s!="0000000000000000";
     }
+    // The core names its files "<TITLE><suffix>.bin", "<TITLE><suffix>.use" and
+    // "<TITLE><suffix>.use.new", where the suffix is empty or a list of option tags
+    // such as "-hostdepth-blacktev". Returns the title, or "" for any other name.
+    static string owner(const string& name) {
+        for(string end:{".bin",".use",".use.new"}) {
+            if(name.size()<16+end.size() || name.compare(name.size()-end.size(),end.size(),end))continue;
+            string head=name.substr(0,16),tail=name.substr(16,name.size()-16-end.size());
+            if(title(head) && (tail.empty() || (tail[0]=='-' &&
+               tail.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")==string::npos)))
+                return head;
+        }
+        return "";
+    }
     void scan(const string& game) {
         id=game; files.clear(); valid=false;
         if(!title(id))return;
@@ -37,7 +50,7 @@ struct TitleCache {
             if(ec)return;
             for(;it!=end;it.increment(ec)) {
                 auto p=it->path();
-                if(p.extension()!=".bin" || !title(p.stem().string()))continue;
+                if(owner(p.filename().string()).empty())continue;
                 struct stat st{};
                 if(!lstat(p.c_str(),&st) && S_ISREG(st.st_mode) && st.st_nlink==1)
                     files.push_back({p,st,sub!="transferable"});
@@ -48,7 +61,7 @@ struct TitleCache {
     }
     bool matches(const File& f,int action) const {
         if(action==2)return f.compiled && f.stamp.st_mtime>0 && difftime(time(nullptr),f.stamp.st_mtime)>90*86400;
-        return (action==1 || f.compiled) && f.path.stem()==id;
+        return (action==1 || f.compiled) && owner(f.path.filename().string())==id;
     }
     string size(int action) const {
         if(!valid)return "—";
@@ -167,8 +180,10 @@ struct SessionTools {
         compatible=false;
         for(unsigned i=0;i<3;++i) {
             if(!slot_quick_info(&quick,&slots,(mode+i)%3) || !quick.bytes)continue;
+            // The folder (quick-<mode>) carries the mode. The thumbnail is only a
+            // preview: a missing or stale one must not lock out a good state.
             slot_picture pic{};
-            compatible=i==0 && slot_picture_read(&quick,&pic) && pic.mode==mode;
+            compatible=i==0 && (!slot_picture_read(&quick,&pic) || pic.mode==mode);
             return true;
         }
         return false;

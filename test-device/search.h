@@ -10,12 +10,23 @@ struct TitleSearch {
     U alphabet=U"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     vector<U> titles, initials;
     int cursor=0;
+    static bool valid(char32_t c) { return c<=0x10FFFF && (c<0xD800 || c>0xDFFF); }
+    // Never throws: code points that UTF-8 cannot carry are skipped.
     static string utf8(const U& text) {
-        return std::wstring_convert<std::codecvt_utf8<char32_t>,char32_t>{}.to_bytes(text);
+        string out;
+        for (char32_t c:text) {
+            if (!valid(c)) continue;
+            if (c<0x80) out+=char(c);
+            else if (c<0x800) { out+=char(0xC0|c>>6); out+=char(0x80|(c&0x3F)); }
+            else if (c<0x10000) { out+=char(0xE0|c>>12); out+=char(0x80|(c>>6&0x3F)); out+=char(0x80|(c&0x3F)); }
+            else { out+=char(0xF0|c>>18); out+=char(0x80|(c>>12&0x3F)); out+=char(0x80|(c>>6&0x3F)); out+=char(0x80|(c&0x3F)); }
+        }
+        return out;
     }
     static U normalize(const string& name) {
         U out;
         for (auto c:rnds::utf8to32(name)) {
+            if (!valid(c)) continue;  // lenient decoders can yield these from bad bytes
             if (c>=U'a' && c<=U'z') c-=32;
             if ((c>=U'A' && c<=U'Z') || (c>=U'0' && c<=U'9') || (c>=128 && c!=0x3000))
                 out+=c;

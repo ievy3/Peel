@@ -553,6 +553,24 @@ static void test_quick_save(void) {
         assert(q.bytes==5 && slot_picture_read(&q,&saved_picture) && saved_picture.mode==i);
         assert(slots.latest==-1 && !undo_info.bytes);
     }
+    // Quick resume without a readable preview: the same check as the
+    // PEEL_QUICK_LOAD path in front.patch must accept it (the folder carries
+    // the mode), while a preview for another mode is still rejected.
+    #define QUICK_REJECTED(q) (!slot_quick_info(&(q),&slots,meter.scale_mode) || !(q).bytes || \
+        (slot_picture_read(&(q),&saved_picture) && saved_picture.mode!=meter.scale_mode))
+    for(unsigned i=0;i<3;i++) {
+        meter.scale_mode=i;struct slot_info q;
+        assert(!QUICK_REJECTED(q));
+        char thumb[320];snprintf(thumb,sizeof thumb,"%s.thumb",q.path);
+        struct slot_picture other=saved_picture;other.mode=(i+1)%3;
+        f=fopen(thumb,"r+b");assert(f);
+        fseek(f,(long)offsetof(struct slot_picture,mode),SEEK_SET);
+        assert(fwrite(&other.mode,sizeof other.mode,1,f)==1);fclose(f);
+        assert(slot_picture_read(&q,&saved_picture) && QUICK_REJECTED(q));
+        assert(!unlink(thumb) && !QUICK_REJECTED(q));
+        unlink(q.path);assert(QUICK_REJECTED(q));
+    }
+    #undef QUICK_REJECTED
     b_front=-1;meter.scale_mode=0;game_path=NULL;
     puts("PASS quit-time thumbnail and isolated state writes for all three scale modes with stubbed core");
 }

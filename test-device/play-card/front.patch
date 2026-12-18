@@ -1811,8 +1811,8 @@ diff -ruN original/peel.c edit/peel.c
 +                const struct slot_info *info=undo?&undo_info:&slots.item[state_slot];
 +                struct slot_info quick;
 +                if(from_picker && quick_restore) {
-+                    if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !slot_picture_read(&quick,&saved_picture)
-+                        || saved_picture.mode!=meter.scale_mode) {say("Quick restore rejected");_exit(74);}
++                    if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !quick.bytes || (slot_picture_read(&quick,&saved_picture)
++                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(74);} /* the folder carries the mode; a missing or stale preview is not fatal */
 +                    info=&quick;
 +                }
 +                if (!load) mkdir(PEEL_SLOT_ROOT,0755);

@@ -67,7 +67,17 @@ static void test_session_tools() {
     auto other=compiled/"0004000000123500.bin";
     for(auto path:{compiled/file,raw/file,other,compiled/"a.bin"})std::ofstream(path)<<"cache";
     fs::create_symlink(fs::absolute(raw/file),compiled/"0004000000123600.bin");
-    s.cache.scan(id);assert(s.cache.files.size()==3);
+    // The core appends option tags to the title (DiskCacheFileSuffix) and keeps a .use list.
+    string tagged=id+"-hostdepth-lightbounds-blacktev-directfs3";
+    vector<fs::path> real={compiled/(tagged+".bin"),compiled/(tagged+"-glessso1.bin"),compiled/(tagged+".use"),
+                           compiled/(tagged+".use.new")};
+    vector<fs::path> foreign={compiled/(id+"x.bin"),compiled/(id+"-Tag.bin"),compiled/(id+"1.bin"),
+                              compiled/(id+"-hostdepth.txt"),compiled/("0004000000123401-hostdepth.bin")};
+    for(auto path:real)std::ofstream(path)<<"cache";
+    for(auto path:foreign)std::ofstream(path)<<"keep";
+    std::ofstream(raw/(tagged+".bin"))<<"raw";
+    s.cache.scan(id);assert(s.cache.files.size()==3+4+1+1);
+    assert(TitleCache::owner(tagged+".bin")==id && TitleCache::owner(id+".bin")==id && TitleCache::owner(id+"-a.bin.tmp").empty());
     m.key(Key::A);assert(s.armed);
     m.key(Key::A);assert(s.armed && fs::exists(compiled/file));
     m.key(Key::B);assert(!s.armed && fs::exists(compiled/file));
@@ -75,10 +85,14 @@ static void test_session_tools() {
     m.key(Key::X);assert(s.notice<0 && fs::exists(compiled/file));
     m.key(Key::A);m.key(Key::X);
     assert(!fs::exists(compiled/file) && fs::exists(raw/file) && fs::exists(other));
+    for(auto path:real)assert(!fs::exists(path));
+    for(auto path:foreign)assert(fs::exists(path));
+    assert(fs::exists(raw/(tagged+".bin")));
     fs::last_write_time(other,fs::file_time_type::clock::now()-std::chrono::hours(24*91));
     s.cache.scan(id);m.key(Key::DOWN);m.key(Key::DOWN);m.key(Key::A);
     assert(s.armed);capture("cache",m);m.key(Key::X);
     assert(!fs::exists(other) && fs::exists(raw/file) && fs::exists(compiled/"a.bin"));
+    for(auto path:foreign)assert(fs::exists(path));
     m.key(Key::B);assert(s.row==1 && s.count()==5);
     m.key(Key::DOWN);m.key(Key::A);assert(!s.page && m.lab.open && m.lab.page==2);
     m.key(Key::B);assert(m.cardOpen && !s.page);
@@ -86,10 +100,15 @@ static void test_session_tools() {
     slot_info q{};slot_picture pic{};
     assert(slot_quick_info(&q,&m.slots,0));fs::create_directories(q.dir);
     std::ofstream(q.path)<<"auto";
-    m.key(Key::A);assert(!m.launch && s.page==S::Continue && !s.compatible);
-    m.key(Key::UP);m.key(Key::A);assert(!m.launch);m.key(Key::B);
+    // A missing preview does not lock out the state; the folder carries the mode.
+    m.key(Key::A);assert(!m.launch && s.page==S::Continue && s.compatible && !s.row);m.key(Key::B);
+    pic.mode=0;assert(slot_picture_write(&q,&pic));
+    std::ofstream(q.path)<<"auto-newer";
+    m.key(Key::A);assert(!m.launch && s.page==S::Continue && s.compatible && !s.row);m.key(Key::B);
+    std::ofstream(q.path)<<"auto";
     pic.mode=2;assert(slot_picture_write(&q,&pic));
-    m.key(Key::A);assert(!s.compatible && s.row==1);m.key(Key::B);
+    m.key(Key::A);assert(!m.launch && s.page==S::Continue && !s.compatible && s.row==1);
+    m.key(Key::UP);m.key(Key::A);assert(!m.launch);m.key(Key::B);
     pic.mode=0;assert(slot_picture_write(&q,&pic));
     m.key(Key::A);assert(s.compatible && !s.row);capture("resume",m);
     m.tap(310,433);assert(m.launch && s.load && m.resume==-1);

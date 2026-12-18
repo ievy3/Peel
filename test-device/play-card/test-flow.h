@@ -245,7 +245,20 @@ static void test_keyboard_flow(void) {
     simulate_keyboard();
     assert(!keyboard_pending() && !quit_req && key_restore==1);
     keyboard_fixture(-1);
+    // A prompt that can never be shown gives up after 40 retries and stops,
+    // leaving the request pending so the quit-time quick save is skipped.
+    keyboard_fixture(9);
+    simulate_plane_error=1;
+    int tries=0;
+    while(!quit_req && tries<45){simulate_keyboard();tries++;}
+    assert(quit_req && tries==41 && keyboard_pending() && !m_px && !pm_ft.lib);
+    simulate_plane_error=0;quit_req=0;
+    key_step=key_restore=key_cancel_case=0;
+    simulate_keyboard();
+    assert(!keyboard_pending() && !quit_req && key_restore==1);
+    keyboard_fixture(-1);
     puts("PASS mandatory keyboard survives display failure without quitting");
+    puts("PASS keyboard that never appears stops after 40 retries with the request pending");
     puts("PASS SWKBD modal loop, stale input, touch typing, confirm, cancel and game restore");
 }
 
