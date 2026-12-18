@@ -290,10 +290,15 @@ def is_installation(path):
             (path / "library").is_file() and (path / MANIFEST).is_file())
 
 
-def recover_backup(work):
+def recover_backup(work, purge=True):
     previous, retired = work / "previous", work / "retired"
-    if (not previous.exists() and not previous.is_symlink() and
-            not (work / "pending").exists() and is_installation(retired)):
+    if (work / "pending").exists() or not is_installation(retired):
+        return
+    # A damaged previous beside a complete retired copy would otherwise block
+    # every later update. The complete copy is the rollback to keep.
+    if purge and (previous.exists() or previous.is_symlink()) and not is_installation(previous):
+        discard(previous, work)
+    if not previous.exists() and not previous.is_symlink():
         retired.rename(previous)
         os.sync()
 
@@ -373,6 +378,14 @@ def tidy(work):
         shutil.rmtree(path, ignore_errors=True)
 
 
+def prune_downloads(work, keep=None):
+    # Call with the lock held. A partial ZIP only helps the release on offer.
+    for path in work.glob("download-*.part"):
+        if (re.fullmatch(r"download-[a-f0-9]{64}\.part", path.name) and not path.is_symlink()
+                and path.is_file() and path.name != f"download-{keep}.part"):
+            path.unlink(missing_ok=True)
+
+
 def run(args):
     action = args[0]
     current = version(APP)
@@ -388,7 +401,8 @@ def run(args):
         return
     if action == "check":
         best = latest(args[1] == "1")
-        if best and number(best[0]) > number(current):
+        offered = best if best and number(best[0]) > number(current) else None
+        if offered:
             emit("available", *best)
         else:
             emit("current", best[0] if best else "-")
@@ -397,16 +411,20 @@ def run(args):
                 with (WORK / "lock").open("a") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     tidy(WORK)
+                    prune_downloads(WORK, offered[2] if offered else None)
             except OSError:
                 pass  # Another updater owns the folder, or it cannot be written.
         return
     WORK.mkdir(parents=True, exist_ok=True)
     with (WORK / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        tidy(WORK)
+        # The artwork step runs while the picker draws its first frame. Leave
+        # the slow cleanup to the background check and to the next install.
+        if action != "artwork":
+            tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
-        recover_backup(WORK)
+        recover_backup(WORK, purge=action != "artwork")
         if action == "artwork":
             sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
             (WORK / "artwork-retry").unlink(missing_ok=True)

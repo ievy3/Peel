@@ -321,13 +321,38 @@ class Tests(unittest.TestCase):
         self.first_frame()
         self.assertEqual((u.version(self.app), u.version(self.previous)), ("v0.1.5", "v0.1.4"))
         self.assertFalse(retired.exists() or (self.work/"stage-_retired").exists())
-        # The only rollback copy is still never discarded.
+        # A damaged previous beside a complete retired copy must not block
+        # updates either. The complete copy becomes the rollback again.
+        self.previous.rename(retired)
+        (self.work/"previous"/"runtime").mkdir(parents=True)
+        u.recover_backup(self.work)
+        self.assertEqual(u.version(self.previous), "v0.1.4")
+        self.assertFalse(retired.exists() or (self.work/"stage-_retired").exists())
+        # With an update still waiting for its first frame nothing is touched.
         self.previous.rename(retired)
         (self.work/"previous").mkdir()
-        self.new.mkdir()
-        with self.assertRaisesRegex(u.Failure, "busy"):
-            u.switch(self.app, self.work, self.new)
+        (self.work/"pending").touch()
+        u.recover_backup(self.work)
         self.assertEqual(u.version(retired), "v0.1.4")
+        self.assertTrue((self.work/"previous").is_dir())
+
+    def test_check_prunes_partial_downloads_and_artwork_skips_cleanup(self):
+        keep, stale = self.work/f"download-{'a'*64}.part", self.work/f"download-{'b'*64}.part"
+        other = self.work/"download-notes.part"
+        leftover = self.work/"stage-abcdefgh"
+        for f in (keep, stale, other):
+            f.write_bytes(b"x")
+        leftover.mkdir()
+        with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \
+                patch.object(u, "emit"), patch.object(u, "sync_artwork") as art:
+            u.run(["artwork"])
+            self.assertTrue(art.called and leftover.is_dir())
+            with patch.object(u, "latest", return_value=("v0.1.5", 100, "a"*64)):
+                u.run(["check", "1"])
+            self.assertTrue(keep.exists() and other.exists() and not stale.exists() and not leftover.exists())
+            with patch.object(u, "latest", return_value=("v0.1.4", 100, "a"*64)):
+                u.run(["check", "1"])
+            self.assertTrue(other.exists() and not keep.exists())
 
     def test_interrupted_restore_pending(self):
         retired = self.work/"retired"
