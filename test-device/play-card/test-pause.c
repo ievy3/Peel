@@ -76,6 +76,7 @@ static void test_hud(void) {
 #include "test-top-panel.h"
 #include "test-display.h"
 #include "test-room.h"
+#include "test-ach.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -980,6 +981,7 @@ int main(int argc,char** argv) {
                 FILE *out=fopen(capture,"wb");
                 assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
             }
+            ach_menu_check(image,bg,w,h,l);
             for (int fit=0;fit<FIT_N;fit++) {
                 assert(pm_textw(15,1,fit_help(fit,l))<pm_u(570));
                 v.sel=1;

@@ -20,6 +20,10 @@ mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/
 cp "$td"/play-card/*.{h,cpp,c} td/play-card/
+# peel.c includes ../ach/ach-front.h. The engine itself is not linked into these tests.
+mkdir -p ach/engine/include
+cp "$td"/ach/*.h ach/
+cp -R "$td/ach/engine/include/peel" ach/engine/include/
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
 cp "$td/vendor/NotoSansKR-600.ttf" .

@@ -11,7 +11,7 @@ part compiles for the device (see `.github/workflows/achievements.yml`).
 
 | Path | What it is |
 | --- | --- |
-| `engine/` | The engine and its C interface, copied unchanged from [Peel-3DS-Achievements](https://github.com/ievy3/Peel-3DS-Achievements) at `bdc77736ae8243bfafd7e4fcbe2a74bf0c53ed4d` |
+| `engine/` | The engine and its C interface, copied unchanged from [Peel-3DS-Achievements](https://github.com/ievy3/Peel-3DS-Achievements) at `6072e7323e1d72aee1601f144f642acf3ce9a9af` |
 | `rcheevos/` | The offline runtime of [rcheevos](https://github.com/RetroAchievements/rcheevos) v12.5.0 that evaluates triggers (MIT, see `rcheevos/LICENSE`). Only `include/`, `src/rcheevos/`, `rc_compat`, `rc_util` and `rhash/md5` |
 | `shim/` | Lets the engine include the core's `externals/json/json.hpp` under its usual name |
 | `ach-front.h` | Included by `peel.c`: finds the set of the title, runs the engine, makes the notice |

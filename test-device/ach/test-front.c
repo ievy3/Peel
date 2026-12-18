@@ -77,11 +77,15 @@ int main(int argc, char **argv) {
     assert(!ach.title);
     title = 0x0004000000AAAA00ull;
     ach_frame(); ach_notice(); ach_reset(); ach_close();
+    struct peel_ach_item none;
+    assert(!ach_ready() && !ach_count() && !ach_item(0, &none));
     assert(!ach.open && !notices && !ach.have);
     puts("ok without engine");
     return 0;
 #else
-    assert(ach.title && ach.read);
+    assert(ach.title && ach.read && ach_ready());
+    struct peel_ach_item item;
+    assert(!ach_count() && !ach_item(0, &item)); // nothing open yet
 
     // No title yet: nothing is tried, so the first frames do not decide anything.
     ach_frame();
@@ -126,6 +130,12 @@ int main(int argc, char **argv) {
     note.until = 0;
     ach_notice();
     assert(notices == 3);
+
+    // The list the pause menu shows.
+    assert(ach.id == 0x0004000000AAAA00ull && ach_count() == 2);
+    assert(ach_item(0, &item) && item.id == 1 && item.unlocked && !strcmp(item.title, "First Steps"));
+    assert(ach_item(1, &item) && item.id == 2 && item.unlocked && item.points == 5);
+    assert(!ach_item(2, &item));
 
     snprintf(path, sizeof path, "%s/progress/0004000000AAAA00.json", argv[1]);
     assert(!access(path, R_OK));

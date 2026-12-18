@@ -15,11 +15,14 @@
 #pragma weak peel_ach_reset
 #pragma weak peel_ach_close
 #pragma weak peel_ach_last_error
+#pragma weak peel_ach_count
+#pragma weak peel_ach_item
 
 static struct {
     uint64_t (*title)(void);
     int (*read)(uint32_t, void *, uint32_t);
     int tried, open;
+    uint64_t id; // the running title, once it is known
     // The notice being shown: kept until it has had its time, because any other notice may
     // take the one slot there is.
     int have;
@@ -44,6 +47,7 @@ static void ach_frame(void) {
     uint64_t id = ach.title();
     if (!id) return;
     ach.tried = 1;
+    ach.id = id;
     const char *root = envs("PEEL_ACH_DIR", "/data/peel/achievements");
     char set[400], dir[400], progress[400];
     if (snprintf(set, sizeof set, "%s/sets/%016llX.json", root, (unsigned long long)id) >= (int)sizeof set ||
@@ -83,6 +87,15 @@ static void ach_notice(void) {
     notice_render(0, 0, 0, 0, ach.text);
     if (note.until) ach.until = note.until = now() + 3.0;
     else ach.have = 0;                                   // no fonts: nothing can be shown
+}
+
+// For the list in the pause menu.
+static int ach_ready(void) { return ach.title != NULL; }
+static uint32_t ach_count(void) { return ach.open ? peel_ach_count() : 0; }
+static int ach_item(uint32_t index, struct peel_ach_item *item) {
+    memset(item, 0, sizeof *item);
+    item->size = sizeof *item;
+    return ach.open && peel_ach_item(index, item);
 }
 
 static void ach_reset(void) { if (ach.open) peel_ach_reset(); }
