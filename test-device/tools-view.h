@@ -23,6 +23,152 @@ static string regionText(const Labels& words,const string& release,uint32_t mask
     return made+" · "+lock;
 }
 
+// Both cheat tabs share the header: two halves between the side boxes, the page counter in the active one.
+void cheatTabs(const Labels& words,const LibraryTools& t,int index,int pages) {
+    namespace C=peel::cheats;
+    for(int i=0;i<2;++i) {
+        bool on=(i==1)==t.dbTab;
+        int x=100+i*220;
+        string label=C::myTab.get(words.lang);
+        if(i) label=C::builtinTab.get(words.lang);
+        if(!on) {rowText(1,label,x,18,48,18,muted,220,1);continue;}
+        box(1,x+2,18,216,48,12,0x483222);
+        rowText(1,label,x+14,18,48,18,gold,136);
+        rowText(1,std::to_string(index)+"/"+std::to_string(pages),x+150,18,48,15,gold,58,2);
+    }
+}
+// Built-in tab of the cheat page (#51). Rows, counts and warnings come from manage.py.
+void builtinCheats(const Labels& words,const Catalog& m) {
+    namespace C=peel::cheats;
+    const auto& t=m.tools;
+    auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
+    auto info=[&](int i,string name,string value) {
+        int y=105+i*57;
+        box(0,22,y,596,49,12,0x22232b);
+        textAt(0,name,40,y+12,17,muted,253);
+        textAt(0,value,293,y+11,18,paper,305,2);
+    };
+    const bool on=m.prefs.builtinCheats(),failed=t.dbVer=="-";
+    const bool refused=t.notice=="error" && t.dbUsable();
+    const bool ready=!t.busy() && on && !failed && t.dbUsable() && t.dbRowsShown()>0;
+    const auto* sel=ready?&t.dbRows[t.row]:nullptr;
+    constexpr uint32_t red=0xff8270,green=0x79dfc2,amber=0xffc44d;
+    // Top screen: the release region next to the Title ID (3.6), then the installed update.
+    string made=t.release.empty()?tr({"Unknown","알 수 없음","未知","未知"}):
+        t.release=="ALL"?tr({"All regions","전 지역","全区","全區"}):t.release;
+    info(0,"Title ID",t.id+" · "+made);
+    string update=t.dbUpdate=="-"?string("—"):C::fill(tr(C::update),{t.dbUpdate})+(t.dbInstalled!="-"?" (v"+t.dbInstalled+")":"");
+    info(1,tr({"Enabled","활성화","已启用","已啟用"}),std::to_string(t.dbEnabled)+" / "+std::to_string(t.dbTotal)+"  ·  "+update);
+    box(0,22,225,596,108,14,0x22232b);
+    if(sel && t.armed && t.armedFor==sel->id) {
+        textAt(0,tr(C::confirm),38,234,20,gold,564);
+        // The warnings that caused the question come first. Three lines fit under the title.
+        vector<std::pair<string,uint32_t>> lines;
+        if(sel->warn=="2") lines.push_back({tr(C::needsUpdate),red});
+        if(sel->status=="R") lines.push_back({tr(C::reportedText),amber});
+        if(!m.prefs.cheatNotice()) {
+            string both=tr(C::community)+" "+tr(C::backup);
+            int size=16;
+            if(lines.size()<2) {lines.push_back({tr(C::community),paper});lines.push_back({tr(C::backup),paper});}
+            else lines.push_back({fitLine(both,size,564,false).width<=px(564)?both:tr(C::backup),paper});
+        }
+        for(size_t i=0;i<lines.size() && i<3;++i) textAt(0,lines[i].first,38,266+int(i)*22,16,lines[i].second,564);
+    } else if(sel) {
+        rnds::TextStyle style{font,float(px(18))};
+        char name[2][HELP_BYTES]{};
+        int n=help_wrap(sel->name.c_str(),px(564),name,2,[](const char* s,void* p){
+            auto& st=*static_cast<rnds::TextStyle*>(p);
+            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(s),st).width));
+        },&style);
+        for(int i=0;i<n;++i) textAt(0,name[i],38,233+i*24,18,paper,564);
+        string status=tr(sel->status=="V"?C::verified:sel->status=="R"?C::reported:C::unverified);
+        status+=" · "+string(C::categoryName(sel->cat,words.lang));
+        textAt(0,status+" · ID "+sel->id,38,284,16,muted,564);
+        string line;
+        uint32_t color=muted;
+        bool version=false;
+        if(sel->flag('m')) line=tr(C::sameCode);
+        else if(sel->warn=="1") {line=C::fill(tr(C::madeFor),{sel->ver,t.dbInstalled});color=red;}
+        else if(sel->warn=="1h") line=C::fill(tr(C::madeForUpdate),{sel->ver,t.dbUpdate});
+        else if(sel->warn=="2") {line=tr(C::needsUpdate);color=red;}
+        else if(sel->warn=="3") line=tr(C::versionUnknown);
+        else if(t.dbGone) line=C::fill(tr(C::gone),{std::to_string(t.dbGone)});
+        else if(t.dbChanged) {line=C::fill(tr(C::changed),{std::to_string(t.dbChanged)});color=gold;}
+        else {line=sel->ver=="-"?tr(C::anyVersion):C::fill(tr(C::forVersion),{sel->ver});version=true;}
+        if(sel->flag('b') && !sel->flag('m')) {
+            int size=16;
+            auto both=line+" · "+tr(C::keyCombo);
+            if(fitLine(both,size,564,false).width<=px(564)) line=both;
+            else if(version) line=tr(C::keyCombo);
+        }
+        textAt(0,line,38,307,16,color,564);
+    } else {
+        string msg=!on?tr(C::switchName):failed || t.reason=="db"?tr(C::unavailable):t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
+            t.notice=="error"?tr(C::attention):t.dbTotal?tr(C::noMatches):tr(C::noEntries);
+        textAt(0,msg,38,240,20,paper,564);
+        textAt(0,!on?tr(C::switchedOff):failed?"runtime/cheats.db":C::fill(tr(C::database),{t.dbVer,std::to_string(t.dbTotal)}),38,285,17,muted,564);
+    }
+    if(t.errMarker) textAt(0,tr(C::attention),22,359,18,red,590,1);
+    else textAt(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,359,18,gold,590,1);
+    textAt(0,tr(C::notice),22,405,16,paper,596,1);
+    // Bottom screen.
+    if(t.dbSearching) {
+        keyboard(words,t.dbSearch,t.draft,tr(C::placeholder),tr(C::nameKeys),true);
+        return;
+    }
+    cheatTabs(words,t,ready?t.offset/4+1:1,std::max(1,(t.dbShown+3)/4));
+    if(!on) {
+        box(1,22,104,596,190,15,0x24252d);
+        textAt(1,tr(C::switchName),35,128,20,paper,570,1);
+        textAt(1,tr(C::switchHelp),35,174,16,muted,570,1);
+        textAt(1,tr(C::switchedOff),35,226,22,gold,570,1);
+    } else if(ready) {
+        for(int i=0;i<t.dbRowsShown();++i) {
+            const auto& e=t.dbRows[i];
+            int y=88+i*62,x=40;
+            bool active=t.row==i;
+            box(1,22,y,596,54,13,active?gold:0x25262e);
+            if(e.warn=="1" || e.warn=="2") {textAt(1,"!",x,y+14,18,active?ink:red,12,1);x+=16;}
+            textAt(1,std::to_string(t.offset+i+1)+"   "+e.name,x,y+14,18,active?ink:paper,446-x);
+            if(e.flag('m')) textAt(1,"=",452,y+14,18,active?ink:muted,16,1);
+            if(e.flag('c')) textAt(1,"*",472,y+14,18,active?ink:gold,16,1);
+            if(e.status=="V") box(1,497,y+22,10,10,5,active?ink:green);
+            else if(e.status=="R") textAt(1,"!",494,y+14,18,active?ink:amber,16,1);
+            textAt(1,e.enabled?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"}),516,y+14,17,active?ink:muted,86,2);
+        }
+    } else if(!t.busy()) {
+        box(1,22,104,596,190,15,0x24252d);
+        string msg=failed || t.reason=="db"?tr(C::unavailable):
+            t.notice=="error" && t.reason=="changed"?tr({"File changed. Reopen Cheats.","파일이 변경됐습니다. 치트를 다시 여세요.","文件已更改。请重新打开。","檔案已變更。請重新開啟。"}):
+            t.notice=="error" && t.reason=="managed"?tr(C::attention):
+            t.notice=="error"?tr({"Check file format and storage","파일 형식과 저장 공간을 확인하세요","请检查格式和存储空间","請檢查格式與儲存空間"}):
+            t.dbTotal?tr(C::noMatches):tr(C::noEntries);
+        textAt(1,msg,35,180,20,paper,570,1);
+    }
+    string help=t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
+        refused?tr(t.reason=="limit"?C::limit:C::inMine):
+        t.armed && t.armedFor=="all-off"?tr({"Press Y again to disable all","Y를 한 번 더 누르면 모두 해제합니다","再按 Y 全部关闭","再按 Y 全部關閉"}):
+        t.armed?tr(C::pressAgain):t.adoptedNote?tr(C::adopted):on && !failed?tr(C::keysBuiltin):tr(C::keysMine);
+    textAt(1,help,22,342,17,refused?red:t.armed || t.adoptedNote?gold:paper,596,1);
+    if(!failed) {
+        string left=C::fill(tr(C::database),{t.dbVer,std::to_string(t.dbTotal)});
+        string right=t.dbGone?C::fill(tr(C::gone),{std::to_string(t.dbGone)}):tr(on?C::switchOn:C::switchOff);
+        if(on && t.filtered()) {
+            left=t.dbQuery.empty()?"":C::fill(tr(C::searching),{t.dbQuery});
+            if(t.dbCat!="all") left+=(left.empty()?"":"  ·  ")+C::fill(tr(C::category),{C::categoryName(t.dbCat,words.lang)});
+            right="×";
+        }
+        bool clear=on && t.filtered();
+        textAt(1,left,22,374,15,muted,clear?500:330);
+        textAt(1,right,clear?540:358,clear?370:374,clear?20:15,clear?paper:muted,clear?78:260,2);
+    }
+    if(!t.busy()) {
+        cardButton(22,416,133,56,"B",tr({"Back","뒤로","返回","返回"}));
+        if(on && !failed && t.dbUsable()) cardButton(163,416,131,56,"X",tr(C::search),!ready);
+        if(ready && t.dbEnabled) cardButton(302,416,154,56,"Y",tr({"All off","모두 끄기","全关","全關"}),t.armed && t.armedFor=="all-off");
+        if(ready) cardButton(464,416,154,56,"A",tr({"Toggle","전환","切换","切換"}),t.armedFor!="all-off" || !t.armed);
+    }
+}
 void toolsView(const Labels& words,const Catalog& m) {
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
@@ -179,20 +325,25 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!t.busy())cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         return;
     }
-    string head=t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
+    namespace C=peel::cheats;
+    string head=t.dbList()?tr(C::header):t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
                 (t.page==1 || t.page==5)?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
                 t.package?tr({"CIA installer","CIA 설치","CIA 安装","CIA 安裝"}):
                 tr({"Game details","게임 정보","游戏信息","遊戲資訊"});
     textAt(0,head,27,18,17,gold,585);
     textAt(0,t.page==2?"Peel 3DS  "+m.updates.current:m.games[m.index()].title,26,49,25,paper,580);
-    if(!t.file.empty() && !t.package) {
+    // With two cheat tabs the side boxes page and L/R switch the tab, so they show arrows.
+    const bool tabs=t.cheatList() && t.dbPresent;
+    if(!t.file.empty() && !t.package && !t.dbSearching) {
         box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
-        textAt(1,"L",22,29,20,paper,74,1);textAt(1,"R",544,29,20,paper,74,1);
+        textAt(1,tabs?"←":"L",22,29,20,paper,74,1);textAt(1,tabs?"→":"R",544,29,20,paper,74,1);
     }
+    auto numText=[](int n){return std::to_string(n);};
+    if(t.dbList()) {builtinCheats(words,m);return;}
     if(t.cheatList()) {
         const bool ready=!t.busy() && t.notice!="error" && t.cheatRows()>0;
-        auto numText=[](int n){return std::to_string(n);};
-        textAt(1,tr({"Cheats","치트","金手指","金手指"})+"   "+
+        if(tabs) cheatTabs(words,t,ready?t.offset/4+1:1,std::max(1,(t.cheatTotal+3)/4));
+        else textAt(1,tr({"Cheats","치트","金手指","金手指"})+"   "+
                numText(ready?t.offset/4+1:1)+" / "+numText(std::max(1,(t.cheatTotal+3)/4)),100,26,21,gold,440,1);
         info(0,"Title ID",t.id);
         info(1,tr({"Enabled","활성화","已启用","已啟用"}),numText(t.cheatEnabled)+" / "+numText(t.cheatTotal));
@@ -200,7 +351,8 @@ void toolsView(const Labels& words,const Catalog& m) {
         textAt(0,ready?t.entries[t.row].label:tr({"Gateway cheat file","Gateway 치트 파일","Gateway 金手指文件","Gateway 金手指檔案"}),38,240,20,paper,564);
         textAt(0,ready?tr({"Code lines  ","코드 줄 수  ","代码行数  ","代碼行數  "})+numText(t.entries[t.row].lines):
                tr({"UTF-8 text · One file per title","UTF-8 텍스트 · 타이틀별 파일","UTF-8 文本 · 每游戏一个文件","UTF-8 文字 · 每遊戲一個檔案"}),38,285,17,muted,564);
-        textAt(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,359,18,gold,590,1);
+        if(t.errMarker) textAt(0,tr(C::attention),22,359,18,0xff8270,590,1);
+        else textAt(0,tr({"Active on next launch","다음 실행 시 적용","下次启动时生效","下次啟動時生效"}),22,359,18,gold,590,1);
         textAt(0,tr({"Use codes for your game version. Back up saves first.","게임 버전에 맞는 코드를 쓰고 세이브를 먼저 백업하세요.","请使用匹配版本的代码，先备份存档。","請使用相符版本的代碼，先備份存檔。"}),22,405,16,muted,596,1);
         if(ready) {
             for(int i=0;i<t.cheatRows();++i) {
@@ -211,6 +363,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             box(1,22,104,596,190,15,0x24252d);
             string msg=t.notice!="error"?tr({"Press X to enter a cheat or import a file here","X로 직접 입력하거나 아래에 파일을 넣으세요","按 X 输入或导入文件","按 X 輸入或匯入檔案"}):
                 t.reason=="changed"?tr({"File changed. Reopen Cheats.","파일이 변경됐습니다. 치트를 다시 여세요.","文件已更改。请重新打开。","檔案已變更。請重新開啟。"}):
+                t.reason=="managed"?tr(C::attention):
                 tr({"Check file format and storage","파일 형식과 저장 공간을 확인하세요","请检查格式和存储空间","請檢查格式與儲存空間"});
             textAt(1,msg,35,130,20,paper,570,1);
             textAt(1,t.cheatPath.substr(0,t.cheatPath.find_last_of('/')+1),34,184,16,muted,572,1);
@@ -218,10 +371,12 @@ void toolsView(const Labels& words,const Catalog& m) {
         }
         string help=t.busy()?tr({"Working…","처리 중…","处理中…","處理中…"}):
               t.armed?tr({"Press Y again to disable all","Y를 한 번 더 누르면 모두 해제합니다","再按 Y 全部关闭","再按 Y 全部關閉"}):
+              t.adoptedNote?tr(C::adopted):
               t.notice=="ok" && t.job=="cheat-add"?tr({"Saved · Press A to enable","저장 완료 · A로 활성화","已保存 · 按 A 启用","已儲存 · 按 A 啟用"}):
+              ready && tabs?tr(C::keysMine):
               ready?tr({"L / R   Change page","L / R   페이지 이동","L / R   翻页","L / R   翻頁"}):
               tr({"Reopen Cheats after copying the file.","파일을 넣은 뒤 치트를 다시 여세요.","复制后重新打开。","複製後重新開啟。"});
-        textAt(1,help,22,342,17,t.armed?gold:paper,596,1);
+        textAt(1,help,22,342,17,t.armed || (t.adoptedNote && !t.busy())?gold:paper,596,1);
         if(ready) textAt(1,t.cheatPath,22,374,15,muted,596,1);
         if(!t.busy()) {
             cardButton(22,416,133,56,"B",tr({"Back","뒤로","返回","返回"}));
@@ -358,8 +513,8 @@ void toolsView(const Labels& words,const Catalog& m) {
             option(0,preset?MARK_UNDO:MARK_SHIELD,preset?tr({"Undo compatibility preset","호환성 설정 복구","撤销兼容设置","復原相容設定"}):
                     tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
             option(1,MARK_STYLUS,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
-            if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
-            hint=t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
+            if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),t.errMarker?tr(C::attention):"Gateway   ›");
+            hint=t.row==2?tr(C::detailsHint):
                 t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
                 preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):
                 tr({"1× · No SGSR · Wait for shaders · Default sampling","1배 · SGSR 끔 · 셰이더 대기 · 기본 샘플링","1倍 · 关闭 SGSR · 等待着色器 · 默认采样","1倍 · 關閉 SGSR · 等待著色器 · 預設取樣"});

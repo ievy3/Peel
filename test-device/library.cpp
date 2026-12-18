@@ -510,6 +510,13 @@ static Launch choose(int argc, char** argv) {
     if(model.prefs.shared.titleId.size()==16)
         setenv("PEEL_BACKUP_TITLE",model.prefs.shared.titleId.c_str(),1);
     model.markLaunch();
+    // Rewrite the built-in cheat block for this launch. Errors never block the game.
+    try {
+        uint64_t title=0;
+        banana::readProductCode(chosen.file,&title);
+        char tid[17];snprintf(tid,sizeof tid,"%016llX",(unsigned long long)title);
+        if(title) peel::cheats::syncBeforeLaunch(tid,model.prefs.builtinCheats(),model.session.retry!=0);
+    } catch (...) {fprintf(stderr,"Built-in cheat sync skipped\n");}
     return {chosen.file,std::to_string(model.tab),model.empty()?"":model.keys[model.index()],model.query};
 }
 

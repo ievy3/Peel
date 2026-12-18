@@ -61,7 +61,7 @@ void hubView(const Labels& words,const Catalog& m) {
         {"OpenDSP","홈브루 사운드","自制软件音频","自製軟體音訊"}};
     const peel::Text detail[]={{"Review games, updates and DLC.","본편, 업데이트, DLC를 구분해서 설치합니다.","查看本体、更新和 DLC。","檢視本體、更新與 DLC。"},
         {"Version, region and compatibility","버전과 지역, 호환성 설정을 확인합니다.","版本、区域和兼容设置","版本、區域與相容設定"},
-        {"Enter codes or toggle a Gateway file.","코드를 직접 입력하거나 개별 치트를 켜고 끕니다.","手动添加或切换代码。","手動新增或切換代碼。"},
+        peel::cheats::hubDetail,
         {"Back up or restore this game's saves.","게임 세이브와 상태 저장을 백업하거나 복구합니다.","备份或恢复存档。","備份或還原存檔。"},
         {"Temperature, memory and local reports","온도와 메모리를 확인하고 진단을 내보냅니다.","温度、内存和本地报告","溫度、記憶體與本機報告"},
         {"Install OpenDSP without replacing existing files.","기존 파일을 유지하면서 OpenDSP를 설치합니다.","安装 OpenDSP 并保留原文件。","安裝 OpenDSP 並保留現有檔案。"}};

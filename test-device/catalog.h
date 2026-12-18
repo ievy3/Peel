@@ -54,6 +54,7 @@ struct Catalog {
     LibraryTools tools;
     bool package() const {return !empty() && packageFile(games[index()]);}
     bool hub=false,calFocus=false,returnHub=false,fromCal=false;
+    string cheatTab="-";  // last cheat page tab, "my" or "db". LibraryTools is reset on show().
     int tile=0;
     struct ModList {
         static constexpr int rows=5,top=90,step=63;
@@ -187,11 +188,13 @@ struct Catalog {
         if(empty() && tile>=1 && tile<=3)return;
         editing=false;returnHub=true;
         if(tile>=4) {tools.show(nullptr,slots);tools.row=tile==4?0:2;}
-        else tools.show(&games[index()],slots,tile==2?3:tile==3?1:0);
+        else tools.show(&games[index()],slots,tile==2?3:tile==3?1:0,cheatTab);
+        tools.builtinOn=prefs.builtinCheats();
     }
     void manage() {
         editing=false;
-        tools.show(empty()?nullptr:&games[index()],slots);
+        tools.show(empty()?nullptr:&games[index()],slots,0,cheatTab);
+        tools.builtinOn=prefs.builtinCheats();
     }
     slot_set slots{};
     int resume=-1;
@@ -426,6 +429,8 @@ struct Catalog {
         if (!saveHistory(history)) failed=true;
     }
     void returnFromTools() {
+        // LibraryTools records the tab at page entry and on every switch, even while its list loads.
+        if(tools.dbPresent && tools.tabChoice!="-") cheatTab=tools.tabChoice;
         if(!tools.open && returnHub){editing=true;returnHub=false;}
         if(fromCal && !tools.cal.active && tools.notice.empty()) {
             tools.open=false;editing=true;fromCal=false;

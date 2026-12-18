@@ -27,6 +27,8 @@ sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
 mkdir vendor runtime
 cp "$td/vendor/pinyin.bin" "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
 cp "$td/vendor/qrcodegen.py" vendor/
+# Invented names only. test-library copies it to runtime/cheats.db for the Built-in tab checks.
+if [[ -f $td/../cheats/tools/fixtures/mini.db ]]; then cp "$td/../cheats/tools/fixtures/mini.db" cheats-fixture.db; fi
 # A tag-specific preview fixture. The second response is deliberately malformed.
 cat > update.py <<'PY'
 from pathlib import Path

@@ -33,6 +33,12 @@ struct TitleSearch {
         }
         return out;
     }
+    TitleSearch()=default;
+    // The cheat search holds no names: A-Z, 0-9 and the given characters, without a space key.
+    explicit TitleSearch(const string& extra) {
+        for (auto c:rnds::utf8to32(extra))
+            if (valid(c) && c>=128 && c!=0x3000 && alphabet.find(c)==U::npos) alphabet+=c;
+    }
     explicit TitleSearch(const vector<Item>& games) {
         std::set<char32_t> extra,hangul;
         for (const auto& game:games) {

@@ -336,6 +336,23 @@ struct Preferences {
         auto it=global.find("peel_menu_animations");
         return it==global.end() || it->second!="off";
     }
+    // Built-in cheats (#51): the master switch (absent = on) and the one-time risk notice.
+    bool builtinCheats() const {
+        auto it=global.find("peel_builtin_cheats");
+        return it==global.end() || it->second!="off";
+    }
+    bool cheatNotice() const {
+        auto it=global.find("peel_cheat_notice");
+        return it!=global.end() && it->second=="1";
+    }
+    // An empty value removes the key. Same checked write as changeApp.
+    bool changeGlobal(const string& key,const string& value) {
+        auto next=global;
+        if(value.empty())next.erase(key); else next[key]=value;
+        failed=next!=global && (!globalReadable || !unchanged(defaults,global) || !save(defaults,next));
+        if(!failed)global.swap(next);
+        return !failed;
+    }
     bool changeApp(int appRow,int step) {
         if(appRow<1 || appRow>AppRows)return false;
         auto next=global;

@@ -1252,6 +1252,261 @@ for i in range(5):
         x.key(Key::B);assert(x.tools.page==0);
         x.tools=prior;
         puts("PASS per-title cheat selection, pagination, touch, cancel, all off, stale file guard");
+        if(!fs::exists("cheats-fixture.db")) puts("SKIP built-in cheats: no fixture DB (cheats/tools/fixtures/mini.db)");
+        else {
+            // Built-in tab (#51) with the invented fixture DB. Title 0004000000123400 has 7 entries.
+            namespace C=peel::cheats;
+            fs::copy_file("cheats-fixture.db","runtime/cheats.db",fs::copy_options::overwrite_existing);
+            fs::remove(codeFile);
+            auto& t=x.tools;
+            auto text=[&](const fs::path& f){std::ifstream in(f,std::ios::binary);std::stringstream b;b<<in.rdbuf();return b.str();};
+            auto shot=[&](const string& name){capture(x,"cheat-"+name+"-");};
+            assert(x.prefs.changeGlobal("peel_builtin_cheats","") && x.prefs.changeGlobal("peel_cheat_notice",""));
+            // Hub entry: one child, cheat-open, and the Built-in tab when there are no user cheats.
+            t.show(&game,x.slots,3);
+            assert(t.busy() && t.job=="cheat-open");
+            wait();
+            assert(t.job=="cheat-open" && t.dbPresent && t.dbTab && t.dbCount==7 && !t.myCount && t.notice.empty());
+            assert(t.dbVer=="20261219.1" && t.dbShown==7 && t.dbTotal==7 && t.dbRowsShown()==4 && !t.dbEnabled);
+            assert(t.dbRows[0].id=="1093144d" && t.dbRows[0].status=="V" && t.dbRows[1].ver=="1.1" && t.dbRows[1].flag('b'));
+            assert((t.dbCats==vector<string>{"all","money","health","items","move","keys","other"}));
+            assert(t.dbInstalled=="-" && t.dbUpdate=="-" && t.dbRows[1].warn=="3" && t.dbRows[2].status=="R");
+            shot("db");
+            // Manage -> Cheats also starts exactly one child.
+            t.show(&game,x.slots);wait();
+            x.key(Key::DOWN);x.key(Key::DOWN);x.key(Key::A);
+            assert(t.busy() && t.job=="cheat-open");wait();assert(t.dbTab && t.job=="cheat-open");
+            // The first A arms with the risk notice, B cancels, the second A turns the cheat on.
+            x.key(Key::A);assert(t.armed && t.armedFor=="1093144d" && !t.busy());
+            shot("armed");
+            x.key(Key::B);assert(!t.armed && t.dbList());
+            x.key(Key::A);x.key(Key::A);assert(t.busy());wait();
+            assert(t.dbEnabled==1 && t.dbRows[0].enabled && t.notice=="ok" && x.prefs.cheatNotice());
+            assert(text(codeFile).rfind("*peel-db begin 20261219.1 1\n[Max money]\n*peel-db id=1093144d\n*citra_enabled\n",0)==0);
+            // Acknowledged: warn 3 does not ask. Reported rows ask every time.
+            x.key(Key::DOWN);x.key(Key::A);assert(t.busy());wait();assert(t.dbEnabled==2);
+            x.key(Key::DOWN);x.key(Key::A);assert(t.armed && t.armedFor=="b44100e3" && !t.busy());
+            shot("reported");
+            // Y-armed and A-armed never confirm each other.
+            x.key(Key::Y);assert(!t.armed);
+            x.key(Key::Y);assert(t.armed && t.armedFor=="all-off");
+            shot("alloff");
+            x.key(Key::A);assert(!t.armed && !t.busy() && t.dbEnabled==2);
+            x.key(Key::Y);x.key(Key::Y);wait();
+            assert(!t.dbEnabled && !fs::exists(codeFile) && fs::exists(C::stateDir/"0004000000123400.state"));
+            // Paging, then an update-title cheat without an installed update (warn 2) asks first.
+            x.key(Key::RIGHT);wait();assert(t.offset==4 && t.dbRowsShown()==3 && !t.row);
+            assert(t.dbRows[1].id=="0e608fab" && t.dbRows[1].warn=="2");
+            x.key(Key::DOWN);x.key(Key::A);assert(t.armed && !t.busy());
+            shot("warn");
+            x.key(Key::A);wait();assert(t.dbEnabled==1 && t.dbRows[1].enabled);
+            x.key(Key::A);wait();assert(!t.dbEnabled);
+            x.key(Key::UP);x.key(Key::UP);wait();assert(t.offset==0 && t.row==3);
+            // L/R switch tabs, the header halves pick one, the side boxes page.
+            x.key(Key::L);wait();assert(!t.dbTab && t.job=="cheats" && !t.cheatTotal);
+            x.key(Key::DOWN);assert(x.cheatTab=="my");
+            shot("my");
+            x.key(Key::R);wait();assert(t.dbTab && !t.offset && !t.row);
+            x.key(Key::DOWN);assert(x.cheatTab=="db" && t.row==1);
+            // The tab is remembered at once, also while its list loads and when B follows.
+            x.key(Key::L);assert(t.busy() && x.cheatTab=="my");wait();
+            x.key(Key::B);assert(t.page==0 && x.cheatTab=="my");
+            x.key(Key::A);assert(t.job=="cheat-open");wait();assert(t.cheatList() && !t.dbTab);
+            x.key(Key::R);assert(x.cheatTab=="db");wait();assert(t.dbTab);
+            x.tap(200,40);wait();assert(!t.dbTab);
+            x.tap(430,40);wait();assert(t.dbTab);
+            x.tap(578,38);wait();assert(t.dbTab && t.offset==4);
+            x.tap(40,38);wait();assert(t.dbTab && t.offset==0);
+            // SELECT and the filter line cycle the categories with hits; the x mark clears.
+            x.key(Key::SELECT);wait();assert(t.dbCat=="money" && t.dbShown==1 && t.dbRows[0].id=="1093144d");
+            shot("category");
+            x.tap(300,380);wait();assert(t.dbCat=="health" && t.dbShown==2);
+            for(auto c:{"items","move","keys","other","all"}) {x.key(Key::SELECT);wait();assert(t.dbCat==c);}
+            assert(t.dbShown==7);
+            x.key(Key::SELECT);wait();assert(t.dbCat=="money");
+            x.tap(590,380);wait();assert(t.dbCat=="all" && t.dbShown==7);
+            // Search keyboard: the alphabet comes from dbkeys, there is no space key, START applies.
+            x.key(Key::X);assert(t.busy() && t.job=="dbkeys");wait();
+            assert(t.dbSearching && t.dbSearch.alphabet==U"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+            t.dbSearch.cursor=7;x.key(Key::A);
+            x.tap(25+6*65+10,146+58+10);
+            assert(t.draft=="HP" && t.dbQuery.empty());
+            shot("search");
+            x.key(Key::START);wait();assert(!t.dbSearching && t.dbQuery=="HP" && t.dbShown==2);
+            shot("filtered");
+            x.key(Key::X);assert(t.dbSearching && t.draft=="HP" && !t.busy());
+            x.key(Key::B);assert(!t.dbSearching && t.dbQuery=="HP");
+            x.key(Key::X);x.key(Key::Y);assert(t.draft.empty());
+            x.key(Key::START);wait();assert(t.dbQuery.empty() && t.dbShown==7);
+            {
+                // C++ TitleSearch::normalize equals manage.search_key.
+                const vector<string> samples={"Max money v1.1","\xef\xbc\xa6ull\xe3\x80\x80width","\xec\xb2\xb4\xeb\xa0\xa5 99",
+                    "a-b_c!?","\xe9\x87\x91\xe9\x92\xb1 x2","\xc3\x9c" "ber","(L+R) Moon jump","\t tab\x7f"};
+                {std::ofstream f("normalize.txt",std::ios::binary);for(auto& s:samples)f<<s<<"\n";}
+                std::ofstream("normalize.py")<<"import sys\nsys.path.insert(0,'.')\nimport manage\n"
+                    "for l in open('normalize.txt',encoding='utf-8').read().split('\\n')[:-1]:\n"
+                    "    sys.stdout.buffer.write(manage.search_key(l).encode()+b'\\n')\n";
+                FILE* p=popen("/usr/bin/python3 normalize.py","r");
+                assert(p);
+                for(auto& s:samples) {
+                    char line[256]{};
+                    assert(fgets(line,sizeof line,p));
+                    string py=line;py.pop_back();
+                    assert(py==TitleSearch::utf8(TitleSearch::normalize(s)));
+                }
+                assert(!pclose(p));
+            }
+            // Master switch: START flips peel_builtin_cheats. Off shows no rows and ignores actions.
+            x.key(Key::START);
+            assert(!x.prefs.builtinCheats() && peel::read(x.prefs.defaults).at("peel_builtin_cheats")=="off");
+            shot("off");
+            x.key(Key::A);x.key(Key::SELECT);x.key(Key::X);x.key(Key::Y);
+            assert(!t.busy() && !t.armed && !t.dbSearching);
+            x.key(Key::L);wait();assert(!t.dbTab);
+            x.key(Key::R);wait();assert(t.dbTab);
+            x.tap(300,230);assert(x.prefs.builtinCheats() && !peel::read(x.prefs.defaults).count("peel_builtin_cheats"));
+            // A same-code My cheat: row flag m, refused with inmine, the list stays usable.
+            std::ofstream(codeFile)<<"[Mine]\n*citra_enabled\n00100000 0098967F\n";
+            t.show(&game,x.slots,3);wait();assert(!t.dbTab && t.myCount==1 && t.cheatTotal==1);
+            t.show(&game,x.slots,3,"db");wait();assert(t.dbTab && t.dbRows[0].flag('m'));
+            x.key(Key::A);wait();
+            assert(t.notice=="error" && t.reason=="inmine" && t.dbUsable() && t.dbRowsShown()==4);
+            shot("inmine");
+            x.key(Key::DOWN);assert(t.notice.empty() && t.row==1);
+            fs::remove(codeFile);
+            // A code changed under an enabled ID: row flag c until the row is viewed again.
+            std::ofstream(C::stateDir/"0004000000123400.state")<<"peel-cheat-state 1\ndb 20261219.1\nblock -\non 714b32f6 00000000\n";
+            t.show(&game,x.slots,3,"db");wait();
+            assert(t.dbChanged==1 && t.dbEnabled==1 && t.dbRows[1].flag('c') && t.dbRows[1].enabled);
+            shot("changed");
+            x.key(Key::DOWN);assert(t.busy() && t.job=="dbcheat-ack");wait();
+            assert(!t.dbRows[1].flag('c') && !t.dbChanged && t.dbEnabled==1 && t.notice.empty());
+            x.key(Key::A);wait();assert(!t.dbEnabled);
+            // The row selected when a list loads counts as viewed too.
+            std::ofstream(C::stateDir/"0004000000123400.state")<<"peel-cheat-state 1\ndb 20261219.1\nblock -\non 1093144d 00000000\n";
+            t.show(&game,x.slots,3,"db");wait();
+            assert(t.job=="dbcheat-ack" && !t.dbChanged && !t.dbRows[0].flag('c') && t.dbEnabled==1 && t.notice.empty());
+            x.key(Key::A);wait();assert(!t.dbEnabled);
+            // A change that takes over an edit made outside Peel says so once (S30) and clears the err mark.
+            std::ofstream(codeFile)<<"*peel-db begin 20261219.1 1\n[Odd]\n*peel-db id=0000abcd\n*citra_enabled\n00000001 00000001\n*peel-db end\n";
+            std::ofstream(C::stateDir/"0004000000123400.err")<<"sync-error limit 2026-12-19\n";
+            t.show(&game,x.slots,3,"db");wait();assert(t.errMarker && !t.adoptedNote);
+            x.key(Key::A);wait();assert(t.adoptedNote && !t.errMarker && t.dbEnabled==1);
+            assert(text(codeFile).rfind("[Odd]\n*citra_enabled\n00000001 00000001\n*peel-db begin ",0)==0);
+            shot("adopted");
+            x.key(Key::A);wait();assert(!t.adoptedNote && !t.dbEnabled);
+            fs::remove(codeFile);
+            // Installed update v5216, mapped to 1.5 by the fixture's tmdmap.
+            auto tmdPath=fs::path("data/peel/save/Azahar/sdmc/Nintendo 3DS")/string(32,'0')/string(32,'0')/"title/0004000e/00123400/content/00000000.tmd";
+            fs::create_directories(tmdPath.parent_path());
+            {
+                vector<uint8_t> tmd(0x140+0x9c4+48);
+                tmd[1]=1;tmd[3]=4;
+                const uint8_t tid[]={0,4,0,0x0e,0,0x12,0x34,0};
+                memcpy(tmd.data()+0x18c,tid,8);
+                tmd[0x140+0x9c]=5216>>8;tmd[0x140+0x9d]=5216&255;tmd[0x140+0x9f]=1;
+                std::ofstream(tmdPath,std::ios::binary).write((char*)tmd.data(),tmd.size());
+            }
+            t.show(&game,x.slots,3,"db");wait();
+            assert(t.dbUpdate=="5216" && t.dbInstalled=="1.5" && t.dbRows[1].warn=="1" && t.dbRows[2].warn=="0");
+            x.key(Key::DOWN);
+            x.tools.release="ALL";
+            shot("version");
+            x.tools.release.clear();
+            for(int width:{640,1024}) {
+                // Nothing between the info boxes and the detail box on the top screen.
+                View v(width,width*3/4,peel::KO);
+                v.render(language("ko"),probe,x);
+                for(auto band:{std::pair<int,int>{154,162},{211,225}})
+                    for(int y=v.px(band.first)+1;y<v.px(band.second)-1;++y)
+                        for(int i=0;i<width;++i) assert(v.panels[0][y*width+i]==v.ui(ink));
+            }
+            fs::remove(tmdPath);
+            // .err marker: details row 2 and both tabs, with the switch on and off.
+            std::ofstream(C::stateDir/"0004000000123400.err")<<"sync-error managed 2026-12-19\n";
+            t.show(&game,x.slots,3,"db");wait();assert(t.errMarker && t.cheatErr=="managed" && t.dbTab);
+            shot("err");
+            x.key(Key::START);assert(!x.prefs.builtinCheats());
+            shot("err-off");
+            x.key(Key::START);assert(x.prefs.builtinCheats());
+            x.key(Key::L);wait();assert(!t.dbTab);
+            shot("err-my");
+            x.key(Key::B);assert(t.page==0 && t.errMarker);
+            shot("err-details");
+            fs::remove(C::stateDir/"0004000000123400.err");
+            // A corrupt DB: the Built-in tab shows S25, My cheats still work.
+            std::ofstream("runtime/cheats.db",std::ios::binary)<<"PEELCHT1 broken";
+            t.show(&game,x.slots,3,"db");wait();
+            assert(t.dbPresent && t.dbTab && t.dbVer=="-" && t.notice=="error" && t.reason=="db");
+            shot("dberror");
+            x.key(Key::A);x.key(Key::SELECT);assert(!t.busy());
+            x.key(Key::L);wait();assert(!t.dbTab && t.notice.empty());
+            // No DB: one tab, L/R page as before.
+            fs::remove("runtime/cheats.db");
+            t.show(&game,x.slots,3,"db");wait();assert(!t.dbPresent && !t.dbTab && t.notice.empty());
+            // Every new string fits its place in all four languages at both widths.
+            for(auto lang:{"en","ko","zh-cn","zh-hant"}) for(int width:{640,1024}) {
+                auto l=language(lang);
+                View v(width,width*3/4,l.lang);
+                auto fits=[&](const string& s,int size,int w) {
+                    int n=size;
+                    if(v.fitLine(s,n,w,false).width>v.px(w)) {fprintf(stderr,"too wide %s %d: %s\n",lang,width,s.c_str());assert(false);}
+                };
+                auto g=[&](peel::Text s){return string(s.get(l.lang));};
+                fits(g(C::builtinTab),18,136);fits(g(C::myTab),18,136);fits(g(C::header),17,585);
+                fits(g(C::notice),16,596);fits(g(C::confirm),20,564);
+                for(auto s:{C::community,C::backup,C::needsUpdate,C::reportedText,C::versionUnknown,C::sameCode,
+                            C::keyCombo,C::anyVersion,C::adopted})
+                    fits(g(s),16,564);
+                fits(C::fill(g(C::madeFor),{"1.10","1.10"})+" · "+g(C::keyCombo),16,564);
+                fits(C::fill(g(C::madeForUpdate),{"1.10","65535"}),16,564);
+                fits(C::fill(g(C::forVersion),{"1.10"})+" · "+g(C::keyCombo),16,564);
+                fits(C::fill(g(C::gone),{"64"}),16,564);fits(C::fill(g(C::changed),{"64"}),16,564);
+                for(auto s:{C::unverified,C::verified,C::reported})
+                    fits(g(s)+" · "+C::categoryName("move",l.lang)+" · ID 3f9a01c2",16,564);
+                for(auto s:{C::noEntries,C::noMatches,C::unavailable,C::attention,C::switchName}) fits(g(s),20,564);
+                fits(g(C::switchHelp),16,570);fits(g(C::switchedOff),22,570);
+                for(auto s:{C::limit,C::inMine,C::pressAgain,C::keysBuiltin,C::keysMine,C::adopted}) fits(g(s),17,596);
+                fits(C::fill(g(C::database),{"20261219.10","4096"}),15,330);
+                fits(C::fill(g(C::gone),{"64"}),15,260);fits(g(C::switchOn),15,260);fits(g(C::switchOff),15,260);
+                for(auto code:C::codes)
+                    fits(C::fill(g(C::searching),{"ABCDEFGHIJKLMNOP"})+"  ·  "+C::fill(g(C::category),{C::categoryName(code,l.lang)}),15,500);
+                fits(g(C::attention),17,206);fits(g(C::attention),18,590);
+                fits(g(C::hubDetail),18,596);fits(g(C::detailsHint),17,596);
+                fits(g(C::search),16,76);fits(g(C::placeholder),21,398);fits(g(C::nameKeys)+"     8 / 8",16,420);
+                fits("64 / 4096  ·  "+C::fill(g(C::update),{"65535"})+" (v1.10)",18,305);
+                fits("0004000000123400 · "+string(l.lang==peel::EN?"All regions":"전 지역"),18,305);
+            }
+            assert(x.prefs.changeGlobal("peel_cheat_notice",""));
+            puts("PASS built-in cheat tabs, armed toggles, paging, categories, search, master switch, err marker, DB errors");
+            // Launch hook with a stubbed spawn.
+            vector<vector<string>> calls;
+            auto stub=[&](const vector<string>& a){calls.push_back(a);return 0;};
+            const string tid="0004000000ABCD00";
+            auto own=fs::path("data/peel/save/Azahar/cheats")/(tid+".txt");
+            assert(!C::syncBeforeLaunch(tid,true,false,stub) && calls.empty());
+            std::ofstream(own)<<"[Mine]\n00000000 00000000\n";
+            C::syncBeforeLaunch(tid,true,false,stub);assert(calls.empty());
+            std::ofstream(own,std::ios::app)<<"*peel-db begin 20261219.1 0\n*peel-db end\n";
+            C::syncBeforeLaunch("0004000000abcd00",true,false,stub);
+            assert(calls.size()==1 && (calls[0]==vector<string>{"cheat-sync",tid,"on","0","-","-"}));
+            fs::remove(own);
+            std::ofstream(C::stateDir/(tid+".state"))<<"peel-cheat-state 1\n";
+            C::syncBeforeLaunch(tid,false,false,stub);assert(calls.size()==2 && calls[1][2]=="off");
+            C::syncBeforeLaunch(tid,true,true,stub);assert(calls.size()==3 && calls[2][2]=="off");
+            C::syncBeforeLaunch(tid,true,false,stub);assert(calls.size()==4 && calls[3][2]=="on");
+            C::syncBeforeLaunch("0000000000000000",true,false,stub);C::syncBeforeLaunch("12",true,false,stub);
+            assert(calls.size()==4);
+            // A failing or slow sync returns and the launch goes on.
+            assert(C::syncBeforeLaunch(tid,true,false,[](const vector<string>&){return -2;})==-2);
+            assert(text(C::stateDir/(tid+".err")).rfind("sync-error timeout 20",0)==0);
+            fs::remove(C::stateDir/(tid+".err"));
+            assert(C::runManage({"cheat-sync",tid,"on","0","-","-"},0)==-2);
+            assert(C::syncBeforeLaunch(tid,true,false)==1);  // no DB here: "error db"
+            fs::remove(C::stateDir/(tid+".state"));fs::remove(C::stateDir/(tid+".err"));
+            puts("PASS launch hook: state or marker trigger, retry and switch off, failures never block");
+            x.tools=prior;
+        }
 
         x.key(Key::R);wait();
         assert(x.tools.slot==1 && x.tools.page==1 && !x.tools.present && x.tools.notice.empty());

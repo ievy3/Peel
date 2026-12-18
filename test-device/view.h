@@ -672,22 +672,25 @@ struct View {
         }
     }
     void keyboard(const Labels& words,const Catalog& m) {
+        auto tr=[&](peel::Text t){return string(t.get(words.lang));};
+        keyboard(words,m.search,m.query,tr({"Search titles","제목 또는 초성 검색","搜索游戏名","搜尋遊戲名稱"}),
+                 tr({"Title characters","제목 글자 / 초성","标题字符","標題字元"}),!m.empty() || m.query.empty());
+    }
+    // Shared with the cheat search, which holds no names: its START always shows results.
+    void keyboard(const Labels& words,const TitleSearch& kb,const string& query,const string& hint,const string& more,bool valid) {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
-        auto& kb=m.search;
         auto key=[&](int x,int y,int width,int height,const string& text,bool highlight=false,int size=17) {
             box(1,x,y,width,height,12,highlight?gold:0x292a33);
             textAt(1,text,x+3,y+(height-size)/2-3,size,highlight?ink:paper,width-6,1);
         };
         box(1,22,18,431,57,14,0x202128);
-        textAt(1,m.query.empty()?tr({"Search titles","제목 또는 초성 검색","搜索游戏名","搜尋遊戲名稱"}):m.query,
-               40,32,21,m.query.empty()?muted:paper,398);
+        textAt(1,query.empty()?hint:query,40,32,21,query.empty()?muted:paper,398);
         key(464,18,154,57,tr({"X   Delete","X   지우기","X   退格","X   退格"}));
         int pg=kb.cursor/TitleSearch::page;
         if (kb.pages()>1) {
             key(22,88,82,44,"L"); key(536,88,82,44,"R");
-            auto subtitle=pg==0?tr({"ABC / 123","영문 / 숫자","字母 / 数字","字母 / 數字"}):
-                tr({"Title characters","제목 글자 / 초성","标题字符","標題字元"});
-            textAt(1,string(subtitle)+"     "+std::to_string(pg+1)+" / "+std::to_string(kb.pages()),110,98,16,muted,420,1);
+            auto subtitle=pg==0?string(tr({"ABC / 123","영문 / 숫자","字母 / 数字","字母 / 數字"})):more;
+            textAt(1,subtitle+"     "+std::to_string(pg+1)+" / "+std::to_string(kb.pages()),110,98,16,muted,420,1);
         } else textAt(1,tr({"D-pad to move   A to type","방향키로 이동   A로 입력","方向键移动   A 输入","方向鍵移動   A 輸入"}),24,98,16,muted,592,1);
         for(int i=0;i<TitleSearch::page;++i) {
             int j=pg*TitleSearch::page+i;
@@ -696,7 +699,6 @@ struct View {
         }
         key(22,391,158,65,tr({"B   Cancel","B   취소","B   取消","B   取消"}));
         key(190,391,152,65,tr({"Y   Clear","Y   전체 삭제","Y   清空","Y   清除"}));
-        bool valid=!m.empty() || m.query.empty();
         key(352,391,266,65,valid?tr({"START   Show results","START   결과 보기","START   查看结果","START   查看結果"}):
             tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),valid);
     }
