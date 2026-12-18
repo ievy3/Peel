@@ -14,6 +14,7 @@ import sys
 import tempfile
 import select
 import time
+import zlib
 
 ROOT = Path("/data/peel")
 LEGACY = Path("/data/3ds-dev/save")
@@ -192,6 +193,8 @@ def installed(title):
 # Keep the helper's two encryption checks distinct all the way to the review screen.
 CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
               8: "space", 9: "busy"}
+REASONS = {*CIA_ERRORS.values(), "invalid", "empty", "install", "missing", "changed", "hash", "duplicate",
+           "limit", "managed", "db", "inmine"}
 
 
 def describe(path, install=False, expected=""):
@@ -1011,39 +1014,651 @@ def cheat_sections(data):
     return lines, [section for section in sections if section[3]]
 
 
-def read_cheats(path):
+def read_limited(path, limit):
     require(path.is_file() and not path.is_symlink())
     with path.open("rb") as fp:
-        data = fp.read(CHEAT_LIMIT+1)
-    require(len(data) <= CHEAT_LIMIT)
+        data = fp.read(limit+1)
+    require(len(data) <= limit)
     return data
 
 
-def save_codes(path, original, updated):
-    require(len(updated) <= CHEAT_LIMIT)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        tmp = Path(f.name)
+def read_cheats(path):
+    return read_limited(path, CHEAT_LIMIT)
+
+
+def sync_dir(folder):
+    fd = os.open(folder, os.O_RDONLY)
     try:
-        with tmp.open("wb") as f:
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno != errno.EINVAL:  # some file systems refuse directory fsync
+            raise
+    finally:
+        os.close(fd)
+
+
+def pending(path):
+    return path.with_name(path.name + ".peel-new")
+
+
+def save_file(path, original, updated, limit):
+    # A deterministic sibling, so a kill or power loss leaves at most one
+    # recoverable copy instead of an anonymous temporary file.
+    require(len(updated) <= limit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = checked(pending(path))
+    require(not os.path.lexists(tmp), "managed")
+    created = False
+    try:
+        with tmp.open("xb") as f:
+            created = True
             f.write(updated)
             f.flush()
             os.fsync(f.fileno())
         if original is None:
-            require(not path.exists() and not path.is_symlink(), "changed")
+            require(not os.path.lexists(path), "changed")
         else:
-            require(read_cheats(path) == original, "changed")
+            require(read_limited(path, limit) == original, "changed")
         os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
+    except BaseException:
+        if created:
+            tmp.unlink(missing_ok=True)
+        raise
+    sync_dir(path.parent)
+
+
+def save_codes(path, original, updated):
+    save_file(path, original, updated, CHEAT_LIMIT)
+
+
+def recover(path, limit, valid):
+    """Put back a complete .peel-new left by an interrupted write. Never delete either copy."""
+    new = pending(path)
+    if not os.path.lexists(new):
+        return
+    require(not os.path.lexists(path) and new.is_file() and not new.is_symlink(), "managed")
+    try:
+        valid(read_limited(new, limit))
+    except ValueError:
+        raise ValueError("managed") from None
+    os.replace(new, path)
+    sync_dir(path.parent)
+
+
+# Built-in cheats: runtime/cheats.db, one managed block per cheat file and
+# /data/peel/cheats/<TID>.state. See cheats/README.md for the formats.
+CHEAT_DB = Path("runtime/cheats.db")
+DB_HEAD = struct.Struct("<8sHHII16s40s32sI")
+DB_CATS = ("all", "money", "health", "items", "stats", "unlock", "time", "move", "keys", "other")
+DB_ON_LIMIT = 64
+DB_COST_LIMIT = 0x20000
+STATE_LIMIT = 4096
+CODE_LINE = re.compile(rb"[0-9a-fA-F]{8} [0-9a-fA-F]{8}")
+ID_LINE = re.compile(rb"\*peel-db id=([0-9a-f]{8})")
+
+
+def cheat_aux(title, suffix):
+    cheat_file(title)
+    return checked(ROOT / "cheats" / (title.upper() + suffix))
+
+
+def split_block(lines):
+    """(begin, end) line indexes of the managed block, None without markers."""
+    begins, ends = [], []
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if not line.startswith(b"*peel-db"):
+            continue
+        if line.startswith(b"*peel-db begin "):
+            begins.append(i)
+        elif line == b"*peel-db end":
+            ends.append(i)
+        else:
+            require(ID_LINE.fullmatch(line), "managed")
+    if not begins and not ends:
+        return None
+    require(len(begins) == 1 == len(ends) and begins[0] < ends[0], "managed")
+    return begins[0], ends[0]
+
+
+def outside(rng, i):
+    return rng is None or not rng[0] <= i <= rng[1]
+
+
+def sections(lines, lo, hi):
+    """Sections of lines[lo:hi] (header to next header). The first may have no header."""
+    out = []
+    cur = None
+    for i in range(lo, hi):
+        line = lines[i].strip()
+        if line.startswith(b"[") and line.endswith(b"]"):
+            cur = {"start": i, "name": " ".join(line[1:-1].decode("utf-8", "replace").split()),
+                   "lines": [i], "id": None, "on": False, "code": [], "extra": False}
+            out.append(cur)
+            continue
+        if cur is None:
+            cur = {"start": None, "name": None, "lines": [], "id": None, "on": False, "code": [], "extra": False}
+            out.append(cur)
+        cur["lines"].append(i)
+        found = ID_LINE.fullmatch(line)
+        if line == b"*citra_enabled":
+            cur["on"] = True
+        elif found and not cur["id"]:
+            cur["id"] = found[1].decode()
+        elif CODE_LINE.fullmatch(line):
+            cur["code"].append(line.decode().upper())
+        elif line:
+            cur["extra"] = True
+    return out
+
+
+def user_bodies(lines, rng):
+    """Code of the user's sections, and of the enabled ones."""
+    parts = [(0, len(lines))] if rng is None else [(0, rng[0]), (rng[1]+1, len(lines))]
+    every, enabled = set(), set()
+    for lo, hi in parts:
+        for s in sections(lines, lo, hi):
+            if s["code"]:
+                body = "\n".join(s["code"])
+                every.add(body)
+                if s["on"]:
+                    enabled.add(body)
+    return every, enabled
+
+
+def search_key(text):
+    # Same as TitleSearch::normalize in search.h.
+    out = []
+    for ch in text:
+        o = ord(ch)
+        if 0xD800 <= o <= 0xDFFF:
+            continue
+        if "a" <= ch <= "z":
+            ch = ch.upper()
+        if "A" <= ch <= "Z" or "0" <= ch <= "9" or (o >= 128 and o != 0x3000):
+            out.append(ch)
+    return "".join(out)
+
+
+def db_title(title):
+    """(db version, tmdmap, entries) of one title. Reads the header, the index and one block."""
+    try:
+        with checked(CHEAT_DB).open("rb") as f:
+            magic, schema, _, count, _, ver, _, _, start = DB_HEAD.unpack(f.read(DB_HEAD.size))
+            ver = ver.rstrip(b"\0").decode("ascii")
+            require(magic == b"PEELCHT1" and schema == 1 and start == DB_HEAD.size and
+                    count * 20 <= 65536 and re.fullmatch(r"\d{8}\.\d{1,7}", ver))
+            index = f.read(count * 20)
+            require(len(index) == count * 20)
+            key, lo, hi = int(title, 16), 0, count
+            found = None
+            while lo < hi:
+                mid = (lo + hi) // 2
+                row = struct.unpack_from("<QIII", index, mid * 20)
+                if row[0] == key:
+                    found = row
+                    break
+                if row[0] < key:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            if not found:
+                return ver, {}, []
+            _, offset, size, length = found
+            require(size <= 65536 and length <= 262144)
+            f.seek(offset)
+            packed = f.read(size)
+            require(len(packed) == size)
+        inflate = zlib.decompressobj()
+        block = inflate.decompress(packed, 262144)
+        require(inflate.eof and not inflate.unconsumed_tail and len(block) == length)
+        tmdmap, entries = {}, []
+        for line in block.decode("utf-8").split("\n"):
+            if not line:
+                continue
+            if line.startswith("#tmdmap ") and not entries:
+                for pair in line[8:].split(","):
+                    tmd, sep, mapped = pair.partition("=")
+                    require(sep and re.fullmatch(r"\d{1,5}", tmd) and re.fullmatch(r"\d{1,2}\.\d{1,2}", mapped))
+                    tmdmap[tmd] = mapped
+            elif line.startswith("@"):
+                cid, status, version, cat, flags, cost, name = line[1:].split("\t", 6)
+                require(re.fullmatch("[0-9a-f]{8}", cid) and status in ("U", "V", "R") and
+                        re.fullmatch(r"-|\d{1,2}\.\d{1,2}", version) and cat in DB_CATS[1:] and cat != "keys" and
+                        re.fullmatch(r"-|[bud]{1,3}", flags) and re.fullmatch(r"\d{1,9}", cost) and name)
+                entries.append({"id": cid, "S": status, "ver": version, "cat": cat,
+                                "flags": flags.strip("-"), "cost": int(cost), "name": name, "code": []})
+            else:
+                require(entries and CODE_LINE.fullmatch(line.encode()))
+                entries[-1]["code"].append(line.upper())
+        for e in entries:
+            require(e["code"])
+            e["body"] = "\n".join(e["code"])
+            e["h8"] = hashlib.sha256(e["body"].encode()).hexdigest()[:8]
+        require(len({e["id"] for e in entries}) == len(entries))
+        return ver, tmdmap, entries
+    except (OSError, ValueError, struct.error, zlib.error):
+        raise ValueError("db") from None
+
+
+def parse_state(data):
+    """(db, block sha256 or "-", {id: [body hash, gone]})."""
+    on = {}
+    if data is None:
+        return "-", "-", on
+    lines = data.decode("ascii", "replace").split("\n")
+    require(len(data) <= STATE_LIMIT and lines[0] == "peel-cheat-state 1" and lines[-1] == "", "managed")
+    db = block = "-"
+    for line in lines[1:-1]:
+        p = line.split(" ")
+        if p[0] == "db" and len(p) == 2 and re.fullmatch(r"-|\d{8}\.\d{1,7}", p[1]):
+            db = p[1]
+        elif p[0] == "block" and len(p) == 2 and re.fullmatch(r"-|[0-9a-f]{64}", p[1]):
+            block = p[1]
+        elif (p[0] == "on" and len(p) in (3, 4) and re.fullmatch("[0-9a-f]{8}", p[1]) and
+              re.fullmatch("[0-9a-f]{8}", p[2]) and p[3:] in ([], ["g"]) and p[1] not in on):
+            on[p[1]] = [p[2], len(p) == 4]
+        else:
+            raise ValueError("managed")
+    require(len(on) <= DB_ON_LIMIT, "managed")
+    return db, block, on
+
+
+def state_bytes(db, block, on):
+    require(len(on) <= DB_ON_LIMIT, "limit")
+    rows = ["peel-cheat-state 1", "db " + db, "block " + block]
+    # "g": the ID was missing from the DB at the last sync (2.3).
+    rows += ["on %s %s%s" % (cid, h8, " g" if gone else "") for cid, (h8, gone) in sorted(on.items())]
+    return ("\n".join(rows) + "\n").encode()
+
+
+def valid_cheats(data):
+    lines = data.splitlines(keepends=True)
+    split_block(lines)
+    cheat_sections(data)
+
+
+def cheat_load(title, db=None):
+    """Read the cheat file, the state and the DB, and adopt a block changed outside Peel (in memory)."""
+    path, spath = cheat_file(title), cheat_aux(title, ".state")
+    recover(path, CHEAT_LIMIT, valid_cheats)
+    recover(spath, STATE_LIMIT, parse_state)
+    data = read_cheats(path) if os.path.lexists(path) else None
+    sdata = read_limited(spath, STATE_LIMIT) if os.path.lexists(spath) else None
+    lines = (data or b"").splitlines(keepends=True)
+    rng = split_block(lines)
+    ver, tmdmap, entries = db or db_title(title)
+    _, sblock, on = parse_state(sdata)
+    c = {"title": title, "path": path, "spath": spath, "data": data, "sdata": sdata, "lines": lines,
+         "rng": rng, "dbver": ver, "tmdmap": tmdmap, "entries": entries,
+         "byid": {e["id"]: e for e in entries}, "on": on, "moved": b"", "adopted": None}
+    if rng and (sdata is None or sblock == "-" or
+                hashlib.sha256(b"".join(lines[rng[0]:rng[1]+1])).hexdigest() != sblock):
+        adopt(c)
+    elif rng is None and sblock != "-":
+        adopt(c)  # the block Peel wrote last is gone: removed by hand, or a toggle-off crashed before the state write
+    return c
+
+
+def adopt(c):
+    """Take over changes made to the block outside Peel (6.4 step 2). No user byte is dropped."""
+    lines, on, byid = c["lines"], c["on"], c["byid"]
+    begin, end = c["rng"] or (len(lines), len(lines)-1)
+    turned_on = turned_off = 0
+    moved, kept = [], set()
+    for s in sections(lines, begin+1, end) if c["rng"] else []:
+        cid, entry = s["id"], byid.get(s["id"])
+        same = (entry is not None and s["start"] is not None and s["name"] == entry["name"] and
+                s["code"] == entry["code"] and not s["extra"])
+        if cid and not s["on"] and cid in on:
+            del on[cid]
+            turned_off += 1
+        elif same and s["on"]:
+            kept.add(cid)
+            if cid not in on:
+                on[cid] = [entry["h8"], False]
+                turned_on += 1
+        if not same and any(lines[i].strip() for i in s["lines"]):
+            # Edited or unknown code becomes the user's own cheat.
+            if cid in on:
+                del on[cid]
+            moved.append(b"".join(lines[i] for i in s["lines"] if not ID_LINE.fullmatch(lines[i].strip())))
+    c["moved"] = b"".join(moved)
+    user = lines[:begin] + lines[end+1:] + c["moved"].splitlines(keepends=True)
+    _, mine = user_bodies(user, None)
+    # An ID that would have been written but is missing from the block was
+    # removed there (or its toggle-off was interrupted before the state write).
+    for cid in list(on):
+        entry = byid.get(cid)
+        if (entry and cid not in kept and not (on[cid][1] and on[cid][0] != entry["h8"])
+                and entry["body"] not in mine):
+            del on[cid]
+            turned_off += 1
+    c["adopted"] = (turned_on, turned_off, len(moved))
+
+
+def mark_error(title, reason):
+    try:
+        err = cheat_aux(title, ".err")
+        err.parent.mkdir(parents=True, exist_ok=True)
+        err.write_text("sync-error %s %s\n" % (reason, time.strftime("%Y-%m-%d")))
+    except (OSError, ValueError):
+        pass
+
+
+def error_reason(e):
+    reason = str(e)
+    return reason if reason in REASONS else "space" if getattr(e, "errno", 0) == 28 else "storage"
+
+
+def commit(c, feature_on, create=False):
+    """compose(): rewrite the block from the state, file first and state second (6.4)."""
+    try:
+        return compose(c, feature_on, create)
+    except (ValueError, OSError) as e:
+        mark_error(c["title"], error_reason(e))
+        raise
+
+
+def compose(c, feature_on, create):
+    lines, rng, on, data = c["lines"], c["rng"], c["on"], c["data"]
+    eol = b"\r\n" if data and b"\r\n" in data else b"\n"
+    user = b"".join(lines) if rng is None else b"".join(lines[:rng[0]] + lines[rng[1]+1:])
+    if user and not user.endswith(b"\n"):
+        user += eol
+    user += c["moved"]
+    _, mine_bodies = user_bodies(user.splitlines(keepends=True), None)
+    entries, gone, changed, mine = [], 0, 0, 0
+    for cid, st in on.items():
+        if cid not in c["byid"]:
+            gone += 1
+            st[1] = True
+    for e in c["entries"]:
+        st = on.get(e["id"])
+        if not st:
+            continue
+        if st[0] != e["h8"]:
+            changed += 1
+            if st[1]:
+                continue  # back from "gone" with other code: never turned on silently
+        st[1] = False
+        if e["body"] in mine_bodies:
+            mine += 1
+        elif feature_on:
+            entries.append(e)
+    block = b""
+    if entries:
+        rows = ["*peel-db begin %s %d" % (c["dbver"], len(entries))]
+        for e in entries:
+            rows += ["[" + e["name"] + "]", "*peel-db id=" + e["id"], "*citra_enabled", *e["code"]]
+        rows.append("*peel-db end")
+        block = b"".join(row.encode() + eol for row in rows)
+    new = user + block
+    require(len(new) <= CHEAT_LIMIT, "limit")
+    try:
+        if data is not None:
+            cheat_sections(data)
+        strict = True
+    except ValueError:
+        strict = False  # a lenient user file stays as lenient as it was
+    if strict:
+        try:
+            cheat_sections(new)
+        except ValueError:
+            raise ValueError("limit") from None
+    state = state_bytes(c["dbver"], hashlib.sha256(block).hexdigest() if block else "-", on)
+    keep = (c["sdata"] is not None or create or c["adopted"]) and state != c["sdata"]
+    if keep and not feature_on:
+        # Switch off: drop the block hash first. A crash before the file write then
+        # keeps the choices (the block is adopted as it is) instead of reading the
+        # missing block as "all turned off" at the next run.
+        save_file(c["spath"], c["sdata"], state, STATE_LIMIT)
+        c["sdata"], keep = state, False
+    wrote = int(new != (data or b""))
+    if wrote and not new:
+        # The file held only our block.
+        require(read_cheats(c["path"]) == data, "changed")
+        c["path"].unlink()
+        sync_dir(c["path"].parent)
+    elif wrote:
+        save_codes(c["path"], data, new)
+    if keep:
+        save_file(c["spath"], c["sdata"], state, STATE_LIMIT)
+    cheat_aux(c["title"], ".err").unlink(missing_ok=True)
+    return len(entries), wrote, gone, changed, mine
+
+
+def strip_builtin(title):
+    """Switch off with a broken file: disable only sections carrying a *peel-db id line."""
+    try:
+        path = cheat_file(title)
+        data = read_cheats(path)
+        lines = data.splitlines(keepends=True)
+        # Only inside the block. A section moved out by hand is the user's, id line or not.
+        try:
+            rng = split_block(lines)
+            lo, hi = (rng[0]+1, rng[1]) if rng else (0, 0)
+        except ValueError:
+            marks = [i for i, l in enumerate(lines) if l.strip().startswith(b"*peel-db begin ")]
+            ends = [i for i, l in enumerate(lines) if l.strip() == b"*peel-db end"]
+            lo, hi = (marks[0]+1 if marks else 0), (ends[-1] if ends and (not marks or ends[-1] > marks[0]) else len(lines))
+        drop = {i for s in sections(lines, lo, hi) if s["id"]
+                for i in s["lines"] if lines[i].strip() == b"*citra_enabled"}
+        if drop:
+            save_codes(path, data, b"".join(l for i, l in enumerate(lines) if i not in drop))
+    except (ValueError, OSError):
+        pass
+
+
+def view_hash(c):
+    return hashlib.sha256((c["data"] or b"") + b"\0" + (c["sdata"] or b"")).hexdigest()
+
+
+def title_version(title, tmdmap):
+    """(raw update TMD version or "-", mapped game version or "-") (3.4)."""
+    try:
+        update = installed(title.lower())[1]
+    except Exception:
+        update = "-"
+    return update, tmdmap.get("0" if update == "-" else update, "-")
+
+
+def warn_code(e, update, version):
+    if "u" in e["flags"] and update == "-":
+        return "2"
+    if e["ver"] == "-":
+        return "0"
+    if version != "-":
+        return "1" if e["ver"] != version else "0"
+    return "1h" if update != "-" else "3"
+
+
+def db_filter(spec):
+    if spec in ("-", ""):
+        return "all", ""
+    found = re.fullmatch(r"c=([a-z]*);q=([^;]{0,32})", spec)
+    require(found and (found[1] or "all") in DB_CATS)
+    return found[1] or "all", search_key(found[2])
+
+
+def db_rows(c, spec):
+    cat, query = db_filter(spec)
+    return cat, [e for e in c["entries"]
+                 if (cat == "all" or e["cat"] == cat or (cat == "keys" and "b" in e["flags"]))
+                 and (not query or query in search_key(e["name"]))]
+
+
+def active(c, e):
+    st = c["on"].get(e["id"])
+    return bool(st) and not (st[1] and st[0] != e["h8"])
+
+
+def db_list(c, spec, offset):
+    cat, rows = db_rows(c, spec)
+    require(offset >= 0)
+    offset = min(offset // CHEAT_PAGE * CHEAT_PAGE, max(0, (len(rows)-1) // CHEAT_PAGE * CHEAT_PAGE))
+    update, version = title_version(c["title"], c["tmdmap"])
+    entries, on = c["entries"], c["on"]
+    gone = sum(cid not in c["byid"] for cid in on)
+    changed = sum(e["id"] in on and on[e["id"]][0] != e["h8"] for e in entries)
+    emit("dbcheats", len(rows), sum(active(c, e) for e in entries), offset, view_hash(c), c["dbver"],
+         len(entries), version, gone, cat, changed, update)
+    counts = [len(entries)] + [sum(e["cat"] == k if k != "keys" else "b" in e["flags"] for e in entries)
+                               for k in DB_CATS[1:]]
+    emit("cats", *("%s:%d" % (k, n) for k, n in zip(DB_CATS, counts) if n or k == "all"))
+    every, _ = user_bodies(c["lines"], c["rng"])
+    for e in rows[offset:offset+CHEAT_PAGE]:
+        flags = e["flags"] + ("m" if e["body"] in every else "") + \
+            ("c" if e["id"] in on and on[e["id"]][0] != e["h8"] else "")
+        emit(int(active(c, e)), len(e["code"]), e["S"], e["ver"], flags or "-",
+             warn_code(e, update, version), e["id"], e["cat"], e["name"][:120])
+
+
+def adopted_note(counts):
+    # The UI shows S30 once after a change that took over outside edits.
+    if counts and any(counts):
+        emit("adopted", *counts)
+
+
+def db_action(op, title, key, slot, spec, expected):
+    if op == "dbkeys":
+        from collections import Counter
+        counts = Counter(ch for e in db_title(title)[2] for ch in search_key(e["name"]) if ord(ch) >= 128)
+        emit("keys", "".join(sorted(counts, key=lambda ch: (-counts[ch], ord(ch)))[:256]) or "-")
+        return
+    if op == "cheat-sync":
+        require(key in ("on", "off"))
+        try:
+            c = cheat_load(title)
+            result = commit(c, key == "on")
+        except (ValueError, OSError) as e:
+            if key == "off":
+                strip_builtin(title)
+            mark_error(title, error_reason(e))
+            raise
+        emit("synced", *result, *(("adopted",) + c["adopted"] if c["adopted"] else ()))
+        return
+    c = cheat_load(title) if op == "dbcheats" else load_marked(title)
+    if op == "dbcheats":
+        db_list(c, spec, slot)
+        return
+    note = None
+    require(view_hash(c) == expected, "changed")
+    offset = slot
+    if op == "dbcheat-toggle":
+        _, rows = db_rows(c, spec)
+        require(0 <= slot < len(rows) and rows[slot]["id"] == key, "changed")
+        e = rows[slot]
+        if active(c, e):
+            del c["on"][key]
+        else:
+            _, mine = user_bodies(c["lines"], c["rng"])
+            require(e["body"] not in mine, "inmine")
+            others = [x for x in c["entries"] if x["id"] != key and active(c, x)]
+            require(len(c["on"]) - (key in c["on"]) < DB_ON_LIMIT and
+                    sum(x["cost"] for x in others) + e["cost"] <= DB_COST_LIMIT, "limit")
+            c["on"][key] = [e["h8"], False]
+        commit(c, True, True)
+        note = c["adopted"]
+    elif op == "dbcheat-ack":
+        e, st = c["byid"].get(key), c["on"].get(key)
+        if e and st and not st[1] and st[0] != e["h8"]:
+            st[0] = e["h8"]
+            if c["adopted"]:
+                commit(c, True, True)
+                note = c["adopted"]
+            else:
+                # Only the stored hash changes. The block stays as it is.
+                _, sblock, _ = parse_state(c["sdata"])
+                save_file(c["spath"], c["sdata"], state_bytes(c["dbver"], sblock, c["on"]), STATE_LIMIT)
+    else:
+        require(op == "dbcheats-off")
+        c["on"].clear()
+        commit(c, True, True)
+        note = c["adopted"]
+    db_list(cheat_load(title), spec, offset)
+    adopted_note(note)
+
+
+def load_marked(title):
+    try:
+        return cheat_load(title)
+    except ValueError as e:
+        if str(e) == "managed":
+            mark_error(title, "managed")
+        raise
+
+
+def adopt_first(title, data):
+    """My ops take over a block changed outside Peel before touching the file. (data, adopted counts)"""
+    if split_block(data.splitlines(keepends=True)) is None:
+        return data, None
+    try:
+        c = cheat_load(title)
+    except ValueError as e:
+        # The cheat file was checked above, so "managed" here is an unreadable state file.
+        # My ops never touch block bytes: they keep working without the DB or the state.
+        if str(e) in ("db", "managed"):
+            return data, None
+        raise
+    require(c["data"] == data, "changed")
+    if not c["adopted"]:
+        return data, None
+    commit(c, True, True)
+    return (read_cheats(c["path"]) if os.path.lexists(c["path"]) else b""), c["adopted"]
+
+
+def user_groups(data):
+    rng = split_block(data.splitlines(keepends=True))
+    lines, groups = cheat_sections(data)
+    return lines, rng, [g for g in groups if outside(rng, g[0])]
+
+
+def cheat_open(title, tab):
+    require(tab in ("my", "db", "-"))
+    path = cheat_file(title)
+    try:
+        recover(path, CHEAT_LIMIT, valid_cheats)
+        mine = len(user_groups(read_cheats(path))[2]) if os.path.lexists(path) else 0
+    except ValueError:
+        mine = 0  # the My tab shows its error view
+    try:
+        db = db_title(title)
+    except ValueError:
+        db = None
+    version = title_version(title, db[1])[1] if db else "-"
+    err = "-"
+    try:
+        marker = cheat_aux(title, ".err")
+        if marker.is_file():
+            found = re.match(r"sync-error ([a-z]{1,16}) ", read_limited(marker, 256).decode("ascii", "replace"))
+            err = found[1] if found else "storage"
+    except (ValueError, OSError):
+        pass
+    count = len(db[2]) if db else 0
+    if tab == "-":
+        tab = "my" if mine or not count else "db"
+    emit("open", mine, count, db[0] if db else "-", version, err, tab)
+    try:
+        if tab == "my":
+            cheat_action("cheats", title, 0, "")
+        else:
+            db_list(cheat_load(title, db), "-", 0)
+    except (ValueError, OSError, struct.error) as e:
+        emit("error", error_reason(e))
 
 
 def add_cheat(title, index, payload, expected):
     path = cheat_file(title)
-    original = read_cheats(path) if path.exists() else None
+    recover(path, CHEAT_LIMIT, valid_cheats)
+    original = read_cheats(path) if os.path.lexists(path) else None
     data = original or b""
     require(expected == ("-" if original is None else hashlib.sha256(data).hexdigest()), "changed")
-    _, groups = cheat_sections(data)
+    note = None
+    if original is not None:
+        data, note = adopt_first(title, data)
+        original = data if os.path.lexists(path) else None
+    lines, rng, groups = user_groups(data)
     require(index == len(groups) and index < 4096, "changed")
     name, sep, code = payload.partition(":")
     require(sep and re.fullmatch(r"[A-Za-z0-9 _-]{1,32}", name) and name.strip())
@@ -1054,24 +1669,37 @@ def add_cheat(title, index, payload, expected):
     eol = "\r\n" if b"\r\n" in data else "\n"
     # New codes stay disabled until the user toggles them on.
     tail = eol.join(["["+label+"]", *rows, ""]).encode("ascii")
-    updated = data + (eol.encode() if data and not data.endswith(b"\n") else b"") + tail
-    _, parsed = cheat_sections(updated)
-    require(len(parsed)==index+1 and not parsed[-1][2] and parsed[-1][3]==len(rows))
+    if rng:
+        # Keep the managed block last. The bytes before it end with a line break.
+        head = b"".join(lines[:rng[0]])
+        updated = head + tail + data[len(head):]
+        at = len(head.splitlines())
+    else:
+        updated = data + (eol.encode() if data and not data.endswith(b"\n") else b"") + tail
+        at = len(updated.splitlines()) - len(rows) - 1
+    _, _, parsed = user_groups(updated)
+    added = [g for g in parsed if g[0] == at]
+    require(len(parsed)==index+1 and added and not added[0][2] and added[0][3]==len(rows))
     save_codes(path, original, updated)
     cheat_action("cheats", title, index, "")
+    adopted_note(note)
 
 
 def cheat_action(op, title, index, expected):
     path = cheat_file(title)
-    if op == "cheats" and not path.exists():
+    recover(path, CHEAT_LIMIT, valid_cheats)
+    if op == "cheats" and not os.path.lexists(path):
         path.parent.mkdir(parents=True, exist_ok=True)
         emit("cheats", 0, 0, 0, "-", path)
         return
     data = read_cheats(path)
-    lines, groups = cheat_sections(data)
+    if op != "cheats":
+        require(hashlib.sha256(data).hexdigest() == expected, "changed")
+        data, note = adopt_first(title, data)
+    lines, rng, groups = user_groups(data)
     require(0 <= index < max(1, len(groups)))
     if op != "cheats":
-        require(groups and hashlib.sha256(data).hexdigest() == expected, "changed")
+        require(groups, "changed")
         disabled = set()
         for j, (start, _, marks, _) in enumerate(groups):
             if op == "cheats-off" or j == index:
@@ -1084,12 +1712,14 @@ def cheat_action(op, title, index, expected):
         if updated != data:
             save_codes(path, data, updated)
         data = updated
-        _, groups = cheat_sections(data)
+        _, _, groups = user_groups(data)
     offset = index // CHEAT_PAGE * CHEAT_PAGE
     emit("cheats", len(groups), sum(bool(g[2]) for g in groups), offset,
          hashlib.sha256(data).hexdigest(), path)
     for _, name, marks, count in groups[offset:offset+CHEAT_PAGE]:
         emit(int(bool(marks)), count, name)
+    if op != "cheats":
+        adopted_note(note)
 
 
 def exit_summary(path, pid):
@@ -1127,6 +1757,10 @@ def main(args):
         add_cheat(title, int(slot), path, expected)
     elif op in ("cheats", "cheat-toggle", "cheats-off"):
         cheat_action(op, title, int(slot), expected)
+    elif op == "cheat-open":
+        cheat_open(title, key)
+    elif op in ("dbcheats", "dbcheat-toggle", "dbcheat-ack", "dbcheats-off", "dbkeys", "cheat-sync"):
+        db_action(op, title, key, int(slot), path, expected)
     elif op == "opendsp":
         install_dsp()
     elif op == "export":
@@ -1144,7 +1778,5 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1:])
     except (ValueError, OSError, struct.error, shutil.Error) as e:
-        reason = str(e)
-        emit("error", reason if reason in CIA_ERRORS.values() or reason in ("invalid","empty","install","missing","changed","hash","duplicate")
-             else "space" if getattr(e,"errno",0)==28 else "storage")
+        emit("error", error_reason(e))
         sys.exit(1)

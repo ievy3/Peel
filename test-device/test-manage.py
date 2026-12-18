@@ -712,5 +712,554 @@ class LibraryTests(unittest.TestCase):
             self.assertLess(time.monotonic()-started, 10)
 
 
+
+try:
+    import sys as _sys
+    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent/"cheats/tools"))
+    import cheatdb
+except ImportError:
+    cheatdb = None
+TID = "0004000000123400"
+MONEY = "00100000 0098967F"
+
+
+def entry(cid, name, code=(MONEY,), S="U", ver="-", cat="other", flags="", cost=None):
+    return dict(cid=cid, name=name, code=list(code), S=S, ver=ver, cat=cat, flags=flags,
+                cost=len(code) if cost is None else cost)
+
+
+DEFAULT = [entry("a1000001", "Max money", S="V", cat="money"),
+           entry("a1000002", "Infinite HP v1.1", ("00200000 000003E7",), ver="1.1", cat="health", flags="b"),
+           entry("a1000003", "Infinite HP v1.5", ("00200100 000003E7",), S="R", ver="1.5", cat="health", flags="b"),
+           entry("a1000004", "(L+R) Moon jump", ("DD000000 00000300", "00300000 3F800000", "D2000000 00000000"),
+                 cat="move", flags="b"),
+           entry("a1000005", "All items", ("00600000 00000063",), cat="items", flags="u"),
+           entry("a1000006", "Fast walk", ("00A00000 3FC00000",))]
+
+
+def make_tmd(tid, version):
+    data = bytearray(0x140+0x9c4+48)
+    struct.pack_into(">I", data, 0, 0x10004)
+    data[0x18c:0x194] = bytes.fromhex(tid)
+    struct.pack_into(">HH", data, 0x140+0x9c, version, 1)
+    path = m.titles()/tid[:8]/tid[8:]/"content/00000000.tmd"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+@unittest.skipIf(cheatdb is None, "needs cheats/tools/cheatdb.py")
+class BuiltinTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        cwd = Path.cwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(temp.name)
+        m.ROOT = Path.cwd().resolve()
+        m.LEGACY = m.ROOT/"legacy"
+        self.path = m.cheat_file(TID)
+        self.state = m.ROOT/"cheats"/(TID+".state")
+        self.err = m.ROOT/"cheats"/(TID+".err")
+        self.db()
+
+    def db(self, titles=None, ver="20261219.1", tmdmap=None):
+        """Write runtime/cheats.db with cheatdb.py's own builder."""
+        eff = {}
+        for tid, rows in (titles or {TID: DEFAULT}).items():
+            eff[tid] = []
+            for r in rows:
+                c = cheatdb.Cheat()
+                c.tid, c.cid, c.name, c.code, c.S, c.ver, c.cat = tid, r["cid"], r["name"], r["code"], r["S"], r["ver"], r["cat"]
+                c.flags, c.cost = set(r["flags"]), r["cost"]
+                eff[tid].append(c)
+        model = type("Model", (), {"attrs": {TID: {"tmdmap": tmdmap}} if tmdmap else {}, "diag": cheatdb.Diag()})
+        data, _ = cheatdb.build_db(model, eff, ver, "1"*40)
+        cheatdb.read_db(data)
+        Path("runtime").mkdir(exist_ok=True)
+        Path("runtime/cheats.db").write_bytes(data)
+
+    def run_op(self, op, key="-", slot=0, path="-", expected="-", title=TID):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            m.main([op, title, key, str(slot), path, expected])
+        return out.getvalue().splitlines()
+
+    def fails(self, reason, *args, **kw):
+        with self.assertRaisesRegex(ValueError, "^%s$" % reason):
+            self.run_op(*args, **kw)
+
+    def listing(self, spec="-", offset=0):
+        return self.run_op("dbcheats", slot=offset, path=spec)
+
+    def vh(self):
+        return self.listing()[0].split()[4]
+
+    def toggle(self, cid, row, spec="-"):
+        return self.run_op("dbcheat-toggle", cid, row, spec, self.vh())
+
+    def block(self, ids, eol="\n", ver="20261219.1"):
+        by = {e["cid"]: e for e in DEFAULT}
+        rows = ["*peel-db begin %s %d" % (ver, len(ids))]
+        for cid in ids:
+            rows += ["[%s]" % by[cid]["name"], "*peel-db id="+cid, "*citra_enabled", *by[cid]["code"]]
+        return ("".join(r+eol for r in rows+["*peel-db end"])).encode()
+
+    def h8(self, code):
+        return m.hashlib.sha256("\n".join(code).encode()).hexdigest()[:8]
+
+    def test_db_list(self):
+        mini = Path(cheatdb.__file__).parent/"fixtures/mini.db"
+        Path("runtime/cheats.db").write_bytes(mini.read_bytes())
+        out = self.listing()
+        head = out[0].split()
+        self.assertEqual(head[:4], ["dbcheats", "7", "0", "0"])
+        self.assertEqual(head[5:], ["20261219.1", "7", "-", "0", "all", "0", "-"])
+        self.assertEqual(out[1], "cats all:7 money:1 health:2 items:1 move:2 keys:3 other:1")
+        self.assertEqual(out[2:], ["0 1 V - - 0 1093144d money Max money", "0 3 U 1.1 b 3 714b32f6 health Infinite HP v1.1",
+                                   "0 3 R 1.5 b 3 b44100e3 health Infinite HP v1.5", "0 3 U - b 0 e6b0350d move (L+R) Moon jump"])
+        self.db()
+        for offset in (4, 5, 100):
+            out = self.listing(offset=offset)
+            self.assertEqual(out[0].split()[3], "4")
+            self.assertEqual([r.split()[6] for r in out[2:]], ["a1000005", "a1000006"])
+        self.assertEqual(out[2], "0 1 U - u 2 a1000005 items All items")
+        for spec, ids in (("c=health;q=", ["a1000002", "a1000003"]), ("c=keys;q=", ["a1000002", "a1000003", "a1000004"]),
+                          ("c=;q=moon", ["a1000004"]), ("c=health;q=v15", ["a1000003"]), ("c=time;q=", [])):
+            out = self.listing(spec)
+            self.assertEqual(out[0].split()[1], str(len(ids)))
+            self.assertEqual(out[0].split()[9], spec[2:spec.index(";")] or "all")
+            self.assertEqual([r.split()[6] for r in out[2:]], ids)
+        for spec in ("c=bogus;q=", "c=;q=a;b", "q=x", "c=all;q="+"A"*33):
+            with self.assertRaisesRegex(ValueError, "^invalid$"):
+                self.listing(spec)
+        out = self.run_op("dbcheats", title="0004000000999900")
+        self.assertEqual(out, ["dbcheats 0 0 0 %s 20261219.1 0 - 0 all 0 -" % m.hashlib.sha256(b"\0").hexdigest(),
+                               "cats all:0"])
+        self.assertEqual(self.run_op("dbkeys"), ["keys -"])
+        self.db({TID: [entry("a1000001", "Gold \u91d1\u91d1 \u9280"), entry("a1000002", "\u9280\u9280\u3000x")]})
+        self.assertEqual(self.run_op("dbkeys"), ["keys \u9280\u91d1"])
+        self.assertEqual(self.listing("c=;q=\u91d1")[0].split()[1], "1")
+
+    def test_db_toggle_materialises(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"*notes\r\n[Mine]\r\n00000001 00000002\r\n"
+        self.path.write_bytes(user)
+        out = self.toggle("a1000001", 0)
+        self.assertEqual(out[2].split()[0], "1")
+        block = self.block(["a1000001"], "\r\n")
+        self.assertEqual(self.path.read_bytes(), user + block)
+        self.assertEqual(self.state.read_bytes(), ("peel-cheat-state 1\ndb 20261219.1\nblock %s\non a1000001 %s\n" % (
+            m.hashlib.sha256(block).hexdigest(), self.h8([MONEY]))).encode())
+        out = self.toggle("a1000006", 5)
+        self.assertEqual(out[0].split()[:4], ["dbcheats", "6", "2", "4"])
+        self.assertEqual(self.path.read_bytes(), user + self.block(["a1000001", "a1000006"], "\r\n"))
+        lines, groups = m.cheat_sections(self.path.read_bytes())
+        self.assertEqual([(g[1], bool(g[2])) for g in groups], [("Mine", False), ("Max money", True), ("Fast walk", True)])
+        self.run_op("dbcheats-off", expected=self.vh())
+        self.assertEqual(self.path.read_bytes(), user)
+        # A missing final line break is the only change to user bytes.
+        self.path.write_bytes(b"[Mine]\n00000001 00000002")
+        self.toggle("a1000001", 0)
+        self.assertEqual(self.path.read_bytes(), b"[Mine]\n00000001 00000002\n" + self.block(["a1000001"]))
+        # A file that held only our block is removed again.
+        self.path.unlink()
+        self.state.unlink()
+        self.toggle("a1000004", 3)
+        self.assertEqual(self.path.read_bytes(), self.block(["a1000004"]))
+        out = self.run_op("dbcheats-off", slot=4, expected=self.vh())
+        self.assertFalse(self.path.exists())
+        self.assertEqual(out[0].split()[:4], ["dbcheats", "6", "0", "4"])
+        self.assertTrue(self.state.read_text().endswith("block -\n"))
+
+    def test_db_stale(self):
+        self.toggle("a1000001", 0)
+        before = (self.path.read_bytes(), self.state.read_bytes())
+        view = self.vh()
+        for args in (("a1000002", 1, "-", "0"*64), ("a1000002", 0, "-", view), ("a1000002", 6, "-", view),
+                     ("a1000002", 0, "c=health;q=", view[::-1])):
+            self.fails("changed", "dbcheat-toggle", *args)
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), before)
+        self.run_op("dbcheat-toggle", "a1000002", 0, "c=health;q=", view)
+        self.fails("changed", "dbcheats-off", expected=view)
+
+    def test_db_limit(self):
+        many = [entry("b%07x" % i, "Cheat %d" % i, ("%08X 00000001" % i,)) for i in range(70)]
+        self.db({TID: many})
+        for i in range(64):
+            self.toggle("b%07x" % i, i)
+        before = (self.path.read_bytes(), self.state.read_bytes())
+        self.fails("limit", "dbcheat-toggle", "b0000040", 64, "-", self.vh())
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), before)
+        self.toggle("b0000000", 0)
+        self.toggle("b0000040", 64)
+        self.state.unlink()
+        self.path.unlink()
+        self.db({TID: [entry("c0000001", "Heavy A", cost=0x18000), entry("c0000002", "Heavy B", ("00000004 00000001",), cost=0x8001)]})
+        self.toggle("c0000001", 0)
+        before = (self.path.read_bytes(), self.state.read_bytes())
+        self.fails("limit", "dbcheat-toggle", "c0000002", 1, "-", self.vh())
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), before)
+        # User sections plus the block may not pass the loader's 4096 cap.
+        self.db()
+        self.state.unlink()
+        user = b"".join(b"[c%d]\n00000000 00000001\n" % i for i in range(4095))
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        before = (self.path.read_bytes(), self.state.read_bytes())
+        self.fails("limit", "dbcheat-toggle", "a1000002", 1, "-", self.vh())
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), before)
+        self.assertTrue(self.err.read_text().startswith("sync-error limit "))
+
+    def test_db_toggle_failure_keeps_state(self):
+        self.toggle("a1000001", 0)
+        state = self.state.read_bytes()
+        self.fails("changed", "dbcheat-toggle", "a1000002", 1, "-", "0"*64)
+        self.assertEqual(self.state.read_bytes(), state)
+        data = self.path.read_bytes() + b"*peel-db stray\n"
+        self.path.write_bytes(data)
+        self.fails("managed", "dbcheat-toggle", "a1000002", 1, "-", "0"*64)
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), (data, state))
+        self.assertTrue(self.err.read_text().startswith("sync-error managed "))
+        # A write that fails half way leaves both files as they were.
+        self.path.write_bytes(self.block(["a1000001"]))
+        self.err.unlink()
+        with patch.object(m.os, "replace", side_effect=OSError(5, "card error")), self.assertRaises(OSError):
+            self.toggle("a1000002", 1)
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), (self.block(["a1000001"]), state))
+        self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), [self.path.name])
+        self.assertTrue(self.err.exists())
+
+    def test_crash_recovery(self):
+        self.path.parent.mkdir(parents=True)
+        new = self.path.with_name(self.path.name+".peel-new")
+        new.write_bytes(b"[Mine]\n00000001 00000002\n")
+        self.assertEqual(self.run_op("cheats")[1:], ["0 1 Mine"])
+        self.assertEqual(self.path.read_bytes(), b"[Mine]\n00000001 00000002\n")
+        self.assertFalse(new.exists())
+        new.write_bytes(b"other")
+        for op in ("cheats", "dbcheats"):
+            self.fails("managed", op)
+        self.assertEqual((new.read_bytes(), self.path.read_bytes()), (b"other", b"[Mine]\n00000001 00000002\n"))
+        self.path.unlink()
+        new.write_bytes(b"[x]\ninvalid\n")
+        self.fails("managed", "cheats")
+        self.assertTrue(new.exists() and not self.path.exists())
+        new.unlink()
+        # The state file is recovered the same way.
+        self.toggle("a1000001", 0)
+        state = self.state.read_bytes()
+        self.state.rename(self.state.with_name(self.state.name+".peel-new"))
+        self.assertEqual(self.listing()[2].split()[0], "1")
+        self.assertEqual(self.state.read_bytes(), state)
+        # The delete of a block-only file rechecks the original first.
+        c = m.cheat_load(TID)
+        self.path.write_bytes(b"[Late]\n00000001 00000002\n")
+        c["on"].clear()
+        with self.assertRaisesRegex(ValueError, "changed"):
+            m.commit(c, True, True)
+        self.assertEqual(self.path.read_bytes(), b"[Late]\n00000001 00000002\n")
+        self.assertEqual(self.state.read_bytes(), state)
+
+    def test_duplicate_mine(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(b"[Copy]\n*citra_enabled\n00100000 0098967f\n")
+        self.assertEqual(self.listing()[2], "0 1 V - m 0 a1000001 money Max money")
+        self.fails("inmine", "dbcheat-toggle", "a1000001", 0, "-", self.vh())
+        self.path.write_bytes(b"[Copy]\n00100000 0098967f\n")
+        self.toggle("a1000001", 0)
+        sha = m.hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.run_op("cheat-toggle", slot=0, expected=sha)
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 1 0 0 1"])
+        self.assertEqual(self.path.read_bytes(), b"[Copy]\n*citra_enabled\n00100000 0098967f\n")
+        self.assertEqual(self.listing()[2], "1 1 V - m 0 a1000001 money Max money")
+
+    def test_cheat_open(self):
+        out = self.run_op("cheat-open")
+        self.assertEqual(out[0], "open 0 6 20261219.1 - - db")
+        self.assertTrue(out[1].startswith("dbcheats 6 0 0 "))
+        self.assertEqual(len(out), 7)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_bytes(b"[Mine]\n00000001 00000002\n")
+        self.toggle("a1000001", 0)
+        self.err.write_text("sync-error managed 2026-12-19\n")
+        out = self.run_op("cheat-open")
+        self.assertEqual(out[0], "open 1 6 20261219.1 - managed my")
+        self.assertEqual(out[1].split()[:4], ["cheats", "1", "0", "0"])
+        self.assertEqual(out[2:], ["0 1 Mine"])
+        out = self.run_op("cheat-open", "db")
+        self.assertEqual(out[0], "open 1 6 20261219.1 - managed db")
+        self.assertEqual(out[1].split()[2], "1")
+        make_tmd("0004000e00123400", 5216)
+        self.db(tmdmap=["5216=1.5"])
+        self.assertEqual(self.run_op("cheat-open", "db")[:2][0], "open 1 6 20261219.1 1.5 managed db")
+        Path("runtime/cheats.db").unlink()
+        out = self.run_op("cheat-open")
+        self.assertEqual(out[0], "open 1 0 - - managed my")
+        self.assertEqual(self.run_op("cheat-open", "db")[1:], ["error db"])
+        self.fails("invalid", "cheat-open", "both")
+
+    def test_db_markers(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"[Mine]\n00000001 00000002\n"
+        for bad in (b"*peel-db begin 1 1\n", self.block(["a1000001"])*2, b"*peel-db end\n" + self.block(["a1000001"]),
+                    b"*peel-db\n", b"*peel-db begin\n*peel-db end\n"):
+            self.path.write_bytes(user + bad)
+            for op in ("dbcheats", "dbcheat-toggle", "dbcheats-off", "cheats"):
+                self.fails("managed", op, "a1000001", 0, "-", "0"*64)
+            self.fails("managed", "cheat-sync", "on")
+            self.assertEqual(self.path.read_bytes(), user + bad)
+            self.assertFalse(self.state.exists())
+
+    def test_my_ops_ignore_block(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"[Mine A]\n00000001 00000001\n"
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        block = self.block(["a1000001"])
+        out = self.run_op("cheats")
+        self.assertEqual(out[0].split()[:4], ["cheats", "1", "0", "0"])
+        self.assertEqual(out[1:], ["0 1 Mine A"])
+        sha = lambda: m.hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.run_op("cheat-toggle", slot=0, expected=sha())
+        self.assertEqual(self.path.read_bytes(), b"[Mine A]\n*citra_enabled\n00000001 00000001\n" + block)
+        self.fails("invalid", "cheat-toggle", slot=1, expected=sha())
+        self.run_op("cheats-off", slot=0, expected=sha())
+        self.assertEqual(self.path.read_bytes(), user + block)
+        self.fails("changed", "cheat-add", slot=0, path="Max money:"+"0010000000000001", expected=sha())
+        out = self.run_op("cheat-add", slot=1, path="Max money:"+"0010000000000001", expected=sha())
+        self.assertEqual(self.path.read_bytes(), user + b"[Max money]\n00100000 00000001\n" + block)
+        self.assertEqual(out[1:], ["0 1 Mine A", "0 1 Max money"])
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 0 0 0 0"])
+        # Text after the block stays a user cheat and moves in front of it.
+        self.path.write_bytes(user + block + b"[Tail]\n00000002 00000002")
+        self.assertEqual(self.run_op("cheats")[1:], ["0 1 Mine A", "0 1 Tail"])
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0"])
+        self.assertEqual(self.path.read_bytes(), user + b"[Tail]\n00000002 00000002\n" + block)
+        # An unreadable state file does not block My cheats. The block and the state stay as they are.
+        self.state.write_bytes(b"garbage\n")
+        self.run_op("cheat-toggle", slot=0, expected=sha())
+        self.assertEqual(self.path.read_bytes(), b"[Mine A]\n*citra_enabled\n00000001 00000001\n[Tail]\n00000002 00000002\n" + block)
+        self.assertEqual(self.run_op("cheats-off", slot=0, expected=sha())[1:], ["0 1 Mine A", "0 1 Tail"])
+        self.run_op("cheat-add", slot=2, path="New:0000000300000003", expected=sha())
+        self.assertEqual(self.state.read_bytes(), b"garbage\n")
+        self.assertTrue(self.path.read_bytes().endswith(b"[New]\n00000003 00000003\n" + block))
+        self.fails("managed", "cheat-sync", "on")
+
+    def test_sync(self):
+        self.path.parent.mkdir(parents=True)
+        self.toggle("a1000001", 0)
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 0 0 0 0"])
+        new = ["00100000 0000FFFF"]
+        rows = [dict(DEFAULT[0], code=new)] + DEFAULT[1:]
+        self.db({TID: rows}, "20261220.1")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 1 0"])
+        self.assertIn(b"\n00100000 0000FFFF\n*peel-db end\n", self.path.read_bytes())
+        self.assertTrue(self.path.read_bytes().startswith(b"*peel-db begin 20261220.1 1\n"))
+        out = self.listing()
+        self.assertEqual(out[0].split()[10], "1")
+        self.assertEqual(out[2].split()[:5], ["1", "1", "V", "-", "c"])
+        self.run_op("dbcheat-ack", "a1000001", expected=self.vh())
+        self.assertEqual(self.listing()[2].split()[4], "-")
+        self.assertIn("on a1000001 %s\n" % self.h8(new), self.state.read_text())
+        # Removed from the DB: counted, kept, not written. Back with the same code: active again.
+        self.db({TID: DEFAULT[1:]}, "20261221.1")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 1 1 0 0"])
+        self.assertFalse(self.path.exists())
+        self.assertIn("on a1000001 %s g\n" % self.h8(new), self.state.read_text())
+        self.assertEqual(self.listing()[0].split()[8], "1")
+        self.db({TID: rows}, "20261222.1")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0"])
+        # Back with other code: shown off with the marker until turned on again.
+        self.db({TID: DEFAULT[1:]}, "20261223.1")
+        self.run_op("cheat-sync", "on")
+        self.db(ver="20261224.1")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 0 0 1 0"])
+        self.assertEqual(self.listing()[2].split()[:5], ["0", "1", "V", "-", "c"])
+        self.toggle("a1000001", 0)
+        self.assertEqual(self.path.read_bytes(), self.block(["a1000001"], ver="20261224.1"))
+        self.assertEqual(self.listing()[2].split()[4], "-")
+        # The master switch: off strips, on restores.
+        state = self.state.read_text()
+        self.assertEqual(self.run_op("cheat-sync", "off"), ["synced 0 1 0 0 0"])
+        self.assertFalse(self.path.exists())
+        self.assertIn("on a1000001 ", self.state.read_text())
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0"])
+        self.assertEqual(self.state.read_text(), state)
+
+    def test_sync_adopts_outside_changes(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"[Mine]\n00000001 00000002\n"
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        self.toggle("a1000006", 5)
+        # 0.2.9 turned one off.
+        data = self.path.read_bytes()
+        self.path.write_bytes(data.replace(b"*peel-db id=a1000006\n*citra_enabled\n", b"*peel-db id=a1000006\n"))
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0 adopted 0 1 0"])
+        self.assertEqual(self.path.read_bytes(), user + self.block(["a1000001"]))
+        self.assertNotIn("a1000006", self.state.read_text())
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 0 0 0 0"])
+        # 0.2.9 turned one on again: its marker sits before the id line.
+        self.path.write_bytes(user + self.block(["a1000001", "a1000006"]).replace(
+            b"[Fast walk]\n*peel-db id=a1000006\n*citra_enabled\n", b"[Fast walk]\n*citra_enabled\n*peel-db id=a1000006\n"))
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 2 1 0 0 0 adopted 1 0 0"])
+        self.assertEqual(self.path.read_bytes(), user + self.block(["a1000001", "a1000006"]))
+        # A UI change that takes over an outside edit says so once (S30).
+        self.path.write_bytes(user + self.block(["a1000001", "a1000006"]).replace(b"a1000006\n*citra_enabled\n", b"a1000006\n"))
+        out = self.toggle("a1000002", 1)
+        self.assertEqual(out[-1], "adopted 0 1 0")
+        self.assertEqual(self.path.read_bytes(), user + self.block(["a1000001", "a1000002"]))
+        self.assertNotEqual(self.toggle("a1000002", 1)[-1].split()[0], "adopted")
+        # A My op that adopts a block enabled outside Peel says so too.
+        self.path.write_bytes(user + self.block(["a1000001", "a1000006"]))
+        sha = lambda: m.hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.assertEqual(self.run_op("cheat-toggle", slot=0, expected=sha())[-1], "adopted 1 0 0")
+        self.assertEqual(self.path.read_bytes(), b"[Mine]\n*citra_enabled\n00000001 00000002\n" + self.block(["a1000001", "a1000006"]))
+        self.assertEqual(self.run_op("cheat-toggle", slot=0, expected=sha()), self.run_op("cheats"))
+        self.assertEqual(self.path.read_bytes(), user + self.block(["a1000001", "a1000006"]))
+        # Edited code inside the block becomes a My cheat.
+        self.path.write_bytes(self.path.read_bytes().replace(b"00A00000 3FC00000", b"00A00000 40000000"))
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0 adopted 0 0 1"])
+        self.assertEqual(self.path.read_bytes(),
+                         user + b"[Fast walk]\n*citra_enabled\n00A00000 40000000\n" + self.block(["a1000001"]))
+        self.assertEqual(self.run_op("cheats")[1:], ["0 1 Mine", "1 1 Fast walk"])
+        # A copied save folder without a state file: the enabled block is adopted.
+        self.state.unlink()
+        self.assertEqual(self.listing()[2].split()[0], "1")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 0 0 0 0 adopted 1 0 0"])
+        self.assertIn("on a1000001 ", self.state.read_text())
+        # A toggle-off interrupted before the state write stays off.
+        state = self.state.read_bytes()
+        self.toggle("a1000004", 3)
+        self.path.write_bytes(self.path.read_bytes().replace(b"\n" + self.block(["a1000001", "a1000004"]), b"\n" + self.block(["a1000004"])))
+        self.run_op("cheat-sync", "on")
+        self.assertNotIn("a1000001", self.state.read_text())
+        self.assertNotEqual(self.state.read_bytes(), state)
+
+    def crash(self, suffix):
+        """Power loss while save_file writes a file ending in suffix."""
+        real = m.save_file
+        def save(path, *args):
+            if path.name.endswith(suffix):
+                raise OSError(5, "power loss")
+            return real(path, *args)
+        return patch.object(m, "save_file", save)
+
+    def test_sync_missing_block(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"[Mine]\n00000001 00000002\n"
+        on = lambda: self.listing()[2].split()[0]
+        # Turning off the last one: the file is written, the state write is lost.
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        with self.crash(".state"), self.assertRaises(OSError):
+            self.toggle("a1000001", 0)
+        self.assertEqual(self.path.read_bytes(), user)
+        self.assertEqual(on(), "0")
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 0 0 0 0 adopted 0 1 0"])
+        self.assertEqual(self.path.read_bytes(), user)
+        self.assertNotIn("on a1000001", self.state.read_text())
+        # The block deleted by hand stays deleted.
+        self.toggle("a1000001", 0)
+        self.path.write_bytes(user)
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 0 0 0 0 adopted 0 1 0"])
+        self.assertEqual(self.path.read_bytes(), user)
+        # All off on a block-only file: unlinked, then the state write is lost.
+        self.path.unlink()
+        self.toggle("a1000001", 0)
+        with self.crash(".state"), self.assertRaises(OSError):
+            self.run_op("dbcheats-off", expected=self.vh())
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 0 0 0 0 adopted 0 1 0"])
+        self.assertFalse(self.path.exists())
+        # Switch off interrupted before or after the cheat file write: on restores the choice.
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        full = self.path.read_bytes()
+        with self.crash(".txt"), self.assertRaises(OSError):
+            self.run_op("cheat-sync", "off")
+        self.assertEqual(self.path.read_bytes(), full)
+        self.assertTrue(self.state.read_text().startswith("peel-cheat-state 1\ndb 20261219.1\nblock -\non a1000001 "))
+        self.assertEqual(self.run_op("cheat-sync", "on")[0].split()[:3], ["synced", "1", "0"])
+        self.assertEqual(self.run_op("cheat-sync", "off"), ["synced 0 1 0 0 0"])
+        self.assertEqual(self.path.read_bytes(), user)
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 1 1 0 0 0"])
+        self.assertEqual(self.path.read_bytes(), full)
+
+    def test_strip_keeps_user_part(self):
+        self.path.parent.mkdir(parents=True)
+        moved = b"[Moved]\n*peel-db id=a1000006\n*citra_enabled\n00A00000 3FC00000\n"
+        self.path.write_bytes(moved)
+        self.toggle("a1000001", 0)
+        self.assertEqual(self.path.read_bytes(), moved + self.block(["a1000001"]))
+        self.assertEqual(self.run_op("cheats")[1:], ["1 1 Moved"])
+        Path("runtime/cheats.db").unlink()
+        self.fails("db", "cheat-sync", "off")
+        self.assertEqual(self.path.read_bytes(), moved + self.block(["a1000001"]).replace(b"*citra_enabled\n", b""))
+        # With the end marker deleted only the text after the begin line is touched.
+        self.path.write_bytes(moved + self.block(["a1000001"]).replace(b"*peel-db end\n", b""))
+        self.fails("managed", "cheat-sync", "off")
+        self.assertTrue(self.path.read_bytes().startswith(moved))
+        self.assertNotIn(b"a1000001\n*citra_enabled", self.path.read_bytes())
+
+    def test_sync_malformed(self):
+        self.path.parent.mkdir(parents=True)
+        user = b"[Mine]\n*citra_enabled\n00000001 00000002\n"
+        self.path.write_bytes(user)
+        self.toggle("a1000001", 0)
+        state = self.state.read_bytes()
+        broken = self.path.read_bytes().replace(b"*peel-db end\n", b"")
+        self.path.write_bytes(broken)
+        self.fails("managed", "cheat-sync", "on")
+        self.assertEqual((self.path.read_bytes(), self.state.read_bytes()), (broken, state))
+        self.assertTrue(self.err.read_text().startswith("sync-error managed "))
+        self.err.unlink()
+        self.fails("managed", "cheat-sync", "off")
+        self.assertEqual(self.path.read_bytes(), broken.replace(b"*peel-db id=a1000001\n*citra_enabled\n", b"*peel-db id=a1000001\n"))
+        self.assertTrue(self.path.read_bytes().startswith(user))
+        self.assertEqual(self.state.read_bytes(), state)
+        self.assertTrue(self.err.exists())
+        # The user put back a file without the block: the block removed by hand stays off.
+        self.path.write_bytes(user)
+        self.assertEqual(self.run_op("cheat-sync", "on"), ["synced 0 0 0 0 0 adopted 0 1 0"])
+        self.assertFalse(self.err.exists())
+
+    def test_db_corrupt(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(b"[Mine]\n00000001 00000002\n")
+        self.toggle("a1000001", 0)
+        good = Path("runtime/cheats.db").read_bytes()
+        for bad in (b"PEELCHTX" + good[8:], good[:-7], good[:200] + bytes(len(good)-200), b""):
+            Path("runtime/cheats.db").write_bytes(bad)
+            for op in ("dbcheats", "dbkeys", "dbcheat-toggle"):
+                self.fails("db", op, "a1000001", 0, "-", "0"*64)
+        self.fails("db", "cheat-sync", "on")
+        self.assertTrue(self.err.read_text().startswith("sync-error db "))
+        sha = lambda: m.hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.run_op("cheat-toggle", slot=0, expected=sha())
+        self.run_op("cheat-add", slot=1, path="Other:0000000200000002", expected=sha())
+        self.assertEqual(self.run_op("cheats")[1:], ["1 1 Mine", "0 1 Other"])
+        self.assertIn(self.block(["a1000001"]), self.path.read_bytes())
+
+    def test_installed_version(self):
+        rows = [entry("a1000002", "Infinite HP v1.1", ver="1.1"), entry("a1000003", "Infinite HP v1.5", ver="1.5"),
+                entry("a1000005", "All items", flags="u"), entry("a1000006", "Fast walk")]
+        self.db({TID: rows})
+        warns = lambda: [r.split()[5] for r in self.listing()[2:]]
+        head = lambda: self.listing()[0].split()
+        self.assertEqual((head()[7], head()[11]), ("-", "-"))
+        self.assertEqual(warns(), ["3", "3", "2", "0"])
+        make_tmd("0004000e00123400", 5216)
+        self.assertEqual((head()[7], head()[11]), ("-", "5216"))
+        self.assertEqual(warns(), ["1h", "1h", "0", "0"])
+        self.db({TID: rows}, tmdmap=["5216=1.5"])
+        self.assertEqual((head()[7], head()[11]), ("1.5", "5216"))
+        self.assertEqual(warns(), ["1", "0", "0", "0"])
+
+    def test_search_key(self):
+        self.assertEqual(m.search_key("Max-money x2!"), "MAXMONEYX2")
+        self.assertEqual(m.search_key("\u91d1\u3000\u00e9a\ud800"), "\u91d1\u00e9A")
+
+
 if __name__=="__main__":
     unittest.main()
