@@ -22,9 +22,9 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         tr({"Copy from game","다른 게임 복사","从游戏复制","從遊戲複製"}),tr({"Reset all","전체 초기화","全部重置","全部重設"})};
     auto title=buttonTitle(lang);
     box(0,0,640,480,0,bg);
-    txt(24,17,21,215,accent,title);
+    txt(24,33,21,215,accent,title);
     string scope=local?tr({"This game","이 게임","当前游戏","目前遊戲"}):tr({"All games","전체 게임","全部游戏","全部遊戲"});
-    txt(252,18,18,362,fg,local && !name.empty()?name:scope,2);
+    txt(252,33,18,362,fg,local && !name.empty()?name:scope,2);
     box(20,66,600,267,26,panel);
     const bool dual=dualStick(paint.panel_width);
     const bool rightSwap=dual && rightEnabled() && (page==Choices && row==1?option(cursor):draft.target[1])==MAP_RIGHT;
@@ -41,7 +41,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         if(i==1) {
             box(x+4,y+4,w-8,h-8,32,bg);
             box(x+25,y+6,22,60,4,c);box(x+6,y+25,60,22,4,c);
-        }else txt(x,y+(h-23)/2,15,w,c==chip?fg:bg,inputs[i],1);
+        }else txt(x,y+h/2,15,w,c==chip?fg:bg,inputs[i],1);
     };
     cap(8,46,82,72,33);cap(6,125,82,72,33);
     cap(7,443,82,72,33);cap(9,522,82,72,33);
@@ -62,10 +62,10 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     }
     if(tilt && (live&MAP_R2_BIT))focus=9;
     const bool showRight=rightActive && !live && abs(sx)<=5500 && abs(sy)<=5500 && page==Grid;
-    txt(215,139,17,210,dim,showRight?options[stickRow].name.get(lang):focus<12?inputs[focus]:title,1);
+    txt(215,162,17,210,dim,showRight?options[stickRow].name.get(lang):focus<12?inputs[focus]:title,1);
     int target=focus<12?activeTarget(focus):0;
     if(page==Choices && focus==row)target=option(cursor);
-    txt(215,178,21,210,accent,showRight?(rightSwap?labels[MAP_DPAD]:options[stickRow].choices[rightMode].title.get(lang)):focus==1 && rightSwap?options[stickRow].choices[rightMode].title.get(lang):focus>=12?actions[focus-12]:tilt && focus==9 && page!=Choices?
+    txt(215,205,21,210,accent,showRight?(rightSwap?labels[MAP_DPAD]:options[stickRow].choices[rightMode].title.get(lang)):focus==1 && rightSwap?options[stickRow].choices[rightMode].title.get(lang):focus>=12?actions[focus-12]:tilt && focus==9 && page!=Choices?
         tr({"Tilt","기울이기","倾斜","傾斜"}):labels[target],1);
     box(20,350,600,107,16,panel);
     string info=tr({"Choose an input with A. Green shows held controls.","A로 입력을 고르세요. 누른 버튼은 초록색입니다.","按 A 选择输入，绿色表示正在按下。","按 A 選擇輸入，綠色表示正在按下。"});
@@ -77,7 +77,7 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     if(dual && row==1 && !rightEnabled())info=tr({"Turn on Right stick to swap it with the D-pad.","오른쪽 스틱을 켜면 십자키와 교환할 수 있습니다.","开启右摇杆后可与十字键互换。","開啟右搖桿後可與十字鍵互換。"});
     if(noCopies)info=tr({"No other game has a custom layout.","복사할 다른 게임의 배치가 없습니다.","没有其他自定义布局。","沒有其他自訂配置。"});
     if(failed)info=tr({"Save failed. Reopen and try again.","저장 실패. 다시 열고 시도하세요.","保存失败，请重新打开。","儲存失敗，請重新開啟。"});
-    txt(38,365,17,564,failed?warning:fg,info,1);
+    txt(38,384,17,564,failed?warning:fg,info,1);
     string missing,dupes;
     for(int i=0;i<12;i++) {
         auto n=map_sources[i];int uses=0;
@@ -90,16 +90,16 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     string note;
     if(!dupes.empty())note=tr({"Shared","중복","重复","重複"})+dupes+"   ";
     if(!missing.empty())note+=tr({"Unassigned","미할당","未分配","未指定"})+missing;
-    txt(34,403,16,572,note.empty()?mint:warning,note.empty()?
+    txt(34,423,16,572,note.empty()?mint:warning,note.empty()?
         tr({"F shortcuts and menu buttons stay unchanged.","F 단축키와 메뉴 조작은 바뀌지 않습니다.","F 快捷键和菜单操作保持不变。","F 快捷鍵和選單操作維持不變。"}):note,1);
     screen=1;box(0,0,640,480,0,bg);
     bool grid=page==Grid;
-    txt(22,15,22,395,fg,grid?title:page==Confirm?actions[2]:page==Sources?actions[1]:inputs[row]);
+    txt(22,33,22,395,fg,grid?title:page==Confirm?actions[2]:page==Sources?actions[1]:inputs[row]);
     if(page==Sources || page==Choices)scope=to_string(cursor+1)+" / "+to_string(count());
-    txt(420,20,17,196,mint,scope,2);
+    txt(420,33,17,196,mint,scope,2);
     auto action=[&](int x,int y,int w,bool active,const string& title){
         box(x,y,w,46,11,active?accent:chip);
-        txt(x+6,y+10,16,w-12,active?bg:fg,title,1);
+        txt(x+6,y+23,16,w-12,active?bg:fg,title,1);
     };
     if(grid){
         for(int i=0;i<12;i++){
@@ -107,24 +107,24 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
             bool held=i==0?(abs(sx)>5500 || abs(sy)>5500):i==1?(live&240):(live&(1u<<map_sources[i]));
             box(x,y,294,40,10,row==i?accent:panel);
             if(held)box(x+3,y+7,6,26,3,row==i?bg:mint);
-            txt(x+13,y+7,16,107,row==i?bg:fg,inputs[i]);
+            txt(x+13,y+20,16,99,row==i?bg:fg,inputs[i]);
             bool locked=tilt && i==9;
-            txt(x+113,y+7,16,168,row==i?bg:duplicate(i)?warning:mint,
+            txt(x+119,y+20,16,162,row==i?bg:duplicate(i)?warning:mint,
                 string(local && custom[i]?"* ":"")+(locked?tr({"Tilt","기울이기","倾斜","傾斜"}):labels[activeTarget(i)]),2);
         }
         for(int i=0;i<3;i++)action(20+200*i,354,194,row==12+i,actions[i]);
         if(row<12)action(194,422,216,false,tr({"X  Reset key","X  항목 초기화","X  重置单项","X  重設單項"}));
     }else if(page==Confirm){
         box(20,130,600,173,20,panel);
-        txt(32,166,22,576,fg,local?tr({"Use global controls for this game?","이 게임에 전체 설정을 사용할까요?","此游戏使用全局设置？","此遊戲使用全域設定？"}):
+        txt(32,181,22,576,fg,local?tr({"Use global controls for this game?","이 게임에 전체 설정을 사용할까요?","此游戏使用全局设置？","此遊戲使用全域設定？"}):
             tr({"Reset all button assignments?","기본 버튼 배치로 되돌릴까요?","重置所有按键？","重設所有按鍵？"}),1);
-        txt(32,221,17,576,dim,tr({"Press START on the next screen to save.","다음 화면에서 START를 눌러야 저장됩니다.","在下个画面按 START 保存。","在下個畫面按 START 儲存。"}),1);
+        txt(32,237,17,576,dim,tr({"Press START on the next screen to save.","다음 화면에서 START를 눌러야 저장됩니다.","在下个画面按 START 保存。","在下個畫面按 START 儲存。"}),1);
     }else for(int j=cursor/6*6;j<count() && j<cursor/6*6+6;j++){
         int y=72+54*(j%6);
         box(20,y,600,48,11,cursor==j?accent:panel);
         int other=page==Choices?sharedWith(row,option(j)):-1;
-        txt(38,y+10,18,other<0?560:205,cursor==j?bg:fg,page==Sources?sources[j].label:option(j)==MAP_RIGHT?tr({"Swap with right stick","오른쪽 스틱과 교환","与右摇杆互换","與右搖桿互換"}):labels[option(j)]);
-        if(other>=0)txt(247,y+12,16,354,cursor==j?bg:warning,
+        txt(38,y+24,18,other<0?560:205,cursor==j?bg:fg,page==Sources?sources[j].label:option(j)==MAP_RIGHT?tr({"Swap with right stick","오른쪽 스틱과 교환","与右摇杆互换","與右搖桿互換"}):labels[option(j)]);
+        if(other>=0)txt(247,y+24,16,354,cursor==j?bg:warning,
             string(tr({"Also on ","중복 버튼  ","已分配给 ","已指派給 "}))+inputs[other],2);
     }
     action(20,422,164,false,tr({"B  Cancel","B  취소","B  取消","B  取消"}));

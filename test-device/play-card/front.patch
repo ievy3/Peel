@@ -820,7 +820,7 @@ diff -ruN original/peel.c edit/peel.c
 +    (void)ctx;pm_oy=screen*pm_H/2;
 +    char line[512];snprintf(line,sizeof line,"%s",s);
 +    pm_fit(line,size,1,w);
-+    pm_text(x+(w-pm_textw(size,1,line)/pm_X)*align/2,y,size,1,button_color(c),line);
++    pm_row_text(x+w*align/2.,y,align,size,1,button_color(c),line);
 +}
  static uint32_t *m_px; static uint32_t m_handle, m_fb; static size_t m_size; static int m_pitch;
  static int m_make_wh(int w, int h) {
