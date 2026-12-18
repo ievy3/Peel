@@ -48,14 +48,22 @@ def publish_dsp(staged, path):
     except OSError as exc:
         if exc.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS):
             raise
+        code = errno.ENOSYS
         try:
             import ctypes
             rename = ctypes.CDLL(None, use_errno=True).renameat2
-        except (ImportError, AttributeError):
-            raise exc
-        if rename(-100, os.fsencode(staged), -100, os.fsencode(path), 1):
+            if not rename(-100, os.fsencode(staged), -100, os.fsencode(path), 1):
+                return
             code = ctypes.get_errno()
+        except (ImportError, AttributeError, OSError):
+            pass
+        if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EPERM):
             raise OSError(code, os.strerror(code), path)
+        # Neither primitive exists on this card or runtime. The verified file
+        # must still be installed, so accept a brief window after the check.
+        if os.path.lexists(path):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+        os.rename(staged, path)
 
 
 def install_dsp():

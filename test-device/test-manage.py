@@ -143,6 +143,24 @@ class LibraryTests(unittest.TestCase):
         with patch.object(m.os,"link",side_effect=OSError(m.errno.EOPNOTSUPP,"no links")):
             m.install_dsp()
         self.assertEqual((folder/"opendsp.cdc").read_bytes(),asset.read_bytes())
+        # Cards and runtimes with neither hard links nor RENAME_NOREPLACE.
+        import ctypes
+        class NoRename:
+            def renameat2(self,*args):
+                ctypes.set_errno(m.errno.EINVAL)
+                return -1
+        for name in ("dspfirm.cdc","opendsp.cdc"):
+            (folder/name).unlink()
+        with patch.object(m.os,"link",side_effect=OSError(m.errno.EPERM,"no links")), \
+                patch.object(ctypes,"CDLL",return_value=NoRename()):
+            m.install_dsp()
+            self.assertEqual((folder/"dspfirm.cdc").read_bytes(),asset.read_bytes())
+            (folder/"opendsp.cdc").write_bytes(b"user")
+            (folder/"dspfirm.cdc").unlink()
+            m.install_dsp()
+        self.assertEqual((folder/"opendsp.cdc").read_bytes(),b"user")
+        self.assertEqual((folder/"dspfirm.cdc").read_bytes(),asset.read_bytes())
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),["dspfirm.cdc","opendsp.cdc"])
 
     def test_add_cheat(self):
         path=m.cheat_file(self.title)
