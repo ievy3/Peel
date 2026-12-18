@@ -32,9 +32,9 @@ cat > update.py <<'PY'
 from pathlib import Path
 import sys
 assert sys.argv[1] == "notes"
-if sys.argv[2] == "v0.2.8":
-    data = Path("runtime/whats-new.tsv").read_text()
-    print("v0.2.8", data.split("\n",1)[1], sep="\n", end="")
+data = Path("runtime/whats-new.tsv").read_text()
+if sys.argv[2] == data.splitlines()[0]:
+    print(data, end="")
 else:
     print("restart")
 PY

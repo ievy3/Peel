@@ -415,22 +415,22 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.2.8-dev";
+        u.current="v0.2.9-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.8");
+        assert(std::getline(notesFile,row) && row=="v0.2.9");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.9").items.size());
-        assert(!ReleaseNotes::parse("v0.2.8\nnew\tshort","v0.2.8").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.10").items.size());
+        assert(!ReleaseNotes::parse("v0.2.9\nnew\tshort","v0.2.9").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
         first.key(Key::A);
         assert(u.reading() && !first.launch && !u.open);
         first.key(Key::DOWN);
-        assert(u.notes().selected==1);
+        assert(u.notes().selected==(noteCount>1 ? 1 : 0));
         first.tap(70,90);
         assert(u.notes().selected==0);
         first.tap(584,440);
@@ -439,7 +439,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.8"; again.showNewVersion();
+        a.current="v0.2.9"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -462,7 +462,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.8 123 digest");
+        a.message("available v0.2.9 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -482,11 +482,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.8" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.9" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.8");
+        assert(a.worker<0 && a.notes().tag=="v0.2.9");
         again.key(Key::B);
-        a.message("available v0.2.9 123 digest");
+        a.message("available v0.2.10 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);

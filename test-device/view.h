@@ -47,7 +47,7 @@ struct View {
     }
 
     View(int width, int height, peel::Language lang) : w(width), h(height), scale(width / 640.f),
-        logo(pngFile("../../tiles/media/box/Peel 3DS.png")) {
+        logo(pngFile("logo.png")) {
         setLanguage(lang);
         if (logo.empty()) logo=pngFile("icon.png");
         if (logo.w>160) logo=rnds::resize(logo,160,160);

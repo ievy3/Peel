@@ -33,7 +33,7 @@ def package(base, src, dest, rebuilt=False):
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r35net.1-43.1", release="v0.2.8", core_build_date="2026-12-18",
+    manifest.update(version="r35net.1-43.1", release="v0.2.9-dev", core_build_date="2026-12-18",
                     core_note="r35net.1 fixed and dynamic cores with selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch",
@@ -120,6 +120,15 @@ def package(base, src, dest, rebuilt=False):
     for patch in ("standalone/r26/mesa-pool-r26.patch", "standalone/r28/mesa-draw-link-r28.patch", "standalone/r29/mesa-cache-r29.patch"):
         if patch not in manifest["mesa"]["patches"]:
             manifest["mesa"]["patches"].append(patch)
+    # The BananaOS tile was also the high-resolution logo through v0.2.8.
+    # Keep both inside APP so older updaters transfer them on the first upgrade.
+    tiles = ["store/tiles/media/" + kind + "/Peel 3DS.png" for kind in ("box", "label")]
+    files[APP + "logo.png"] = files[tiles[0]]
+    if files[tiles[1]] != files[APP + "logo.png"]:
+        raise SystemExit("Unexpected base artwork")
+    files[APP + "tile.png"] = (HERE / "tile.png").read_bytes()
+    for tile in tiles:
+        files[tile] = files[APP + "tile.png"]
     inputs = {
         "library": src / "build/library",
         "vendor/qrcodegen.py": src / "standalone/vendor/qrcodegen.py",
@@ -183,13 +192,15 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.8-source.tar.gz"
+    manifest["core_source_path"] = "Peel-3DS-v0.2.9-dev-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),
+        "../logo.png": sha(files[APP + "logo.png"]),
+        "../tile.png": sha(files[APP + "tile.png"]),
         "../vendor/qrcodegen.py": sha(files[APP + "vendor/qrcodegen.py"]),
         "../manage.py": sha(files[APP + "manage.py"]),
         "../update.py": sha(files[APP + "update.py"]),
