@@ -4,7 +4,7 @@ extern "C" void keyboard_fixture(int layout) {
     if(layout<0){board.reset();return;}
     board=std::make_shared<GameKeyboard>();
     board->finish=[](Frontend::SoftwareKeyboard*,const std::string& s,uint8_t b) {
-        return (b==1 && s=="Peelq") || (b==0 && s.empty()) ?
+        return ((b==1 || b==0) && s=="Peelq") || (b==0 && s.empty()) ?
                Frontend::ValidationError::None : Frontend::ValidationError::CallbackFailed;
     };
     KeyboardConfig c{};
@@ -19,7 +19,7 @@ extern "C" void keyboard_fixture(int layout) {
         board->mode=KB_HANGUL;
         for(auto c:std::u32string_view(U"ㄱㅠㄹㅂㅣㅊ"))board->insert(c);
         board->view.focus=32;
-    } else if(!layout) {
+    } else if(!layout || layout==9) {
         for(auto c:std::u32string_view(U"Peel"))board->insert(c);
         board->view.focus=28;
     } else if(layout==8){

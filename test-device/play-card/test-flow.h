@@ -240,6 +240,10 @@ static void test_keyboard_flow(void) {
     simulate_keyboard();
     assert(keyboard_pending() && !quit_req && !m_px && !pm_ft.lib);
     simulate_plane_error=0;
+    key_step=key_restore=key_cancel_case=0;
+    assert(!strcmp(keyboard_display(0)->tail,"Peel"));
+    simulate_keyboard();
+    assert(!keyboard_pending() && !quit_req && key_restore==1);
     keyboard_fixture(-1);
     puts("PASS mandatory keyboard survives display failure without quitting");
     puts("PASS SWKBD modal loop, stale input, touch typing, confirm, cancel and game restore");
