@@ -44,5 +44,8 @@ build diverges.
      assigned MAC on a collision (#53). PEEL_NET_ROOM_MAC=1 restores the old
      random MAC. PEEL_NET_DIAG=1 adds short local wireless lines to the log.
 
+   peel_api.h in this folder is the public API header after this patch. It
+   adds peel_stall_report_v1.
+
 The state format, shader cache pin and public API remain unchanged from
 r35net. The experimental extra input poll is excluded.
