@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run on Linux with python3 -B test-update.py. Requires a C++17 compiler. No network or device required."""
 import fcntl
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -154,6 +155,49 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(u.Failure, "invalid"):
                 u.download(("v0.1.5", 3, "a"*64), self.work)
         self.assertEqual(u.version(self.app), "v0.1.4")
+
+    def test_download_resume(self):
+        data = b"abcdef"
+        asset = ("v0.2.10",len(data),u.hashlib.sha256(data).hexdigest())
+        def interrupted(*args):
+            yield data[:3]
+            raise u.Failure("network")
+        with patch.object(u,"get",interrupted), self.assertRaisesRegex(u.Failure,"network"):
+            u.download(asset, self.work)
+        partial = self.root / f"download-{asset[2]}.part"
+        self.assertEqual(partial.read_bytes(),data[:3])
+        with patch.object(u,"get",return_value=[data[3:]]) as fetch, \
+             patch.object(u,"extract"), patch.object(u,"validate"):
+            u.download(asset,self.work)
+        self.assertEqual(fetch.call_args.args[-1],3)
+        self.assertFalse(partial.exists())
+        self.assertEqual((self.work/"package.zip").read_bytes(),data)
+
+    def test_download_invalid_prefix_and_unsupported_range(self):
+        data = b"newzip"
+        asset = ("v0.2.10",len(data),u.hashlib.sha256(data).hexdigest())
+        partial = self.root / f"download-{asset[2]}.part"
+        for reply in [u.Failure("range"),[data[3:]]]:
+            partial.write_bytes(b"old")
+            with patch.object(u,"get",side_effect=[reply,[data]]) as fetch, \
+                 patch.object(u,"extract"), patch.object(u,"validate"):
+                u.download(asset,self.work)
+            self.assertEqual([call.args[-1] for call in fetch.call_args_list],[3,0])
+            self.assertEqual((self.work/"package.zip").read_bytes(),data)
+
+    def test_download_curl_timeouts(self):
+        with patch.object(u.subprocess,"Popen") as proc:
+            child=proc.return_value.__enter__.return_value
+            child.stdout=io.BytesIO(b"def")
+            child.wait.return_value=0
+            self.assertEqual(b"".join(u.get("https://example.invalid",6,True,3)),b"def")
+            args=proc.call_args.args[0]
+            self.assertNotIn("--max-time",args)
+            self.assertIn("--speed-time",args)
+            self.assertEqual(args[args.index("--continue-at")+1],"3")
+            child.wait.return_value=33
+            with self.assertRaisesRegex(u.Failure,"range"):
+                list(u.get("https://example.invalid",6,True,3))
 
     def test_changed(self):
         with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \

@@ -47,15 +47,26 @@ def number(tag):
     return tuple(map(int, parsed.groups())) + (0 if tag.removesuffix("+local").endswith("-dev") else 1,)
 
 
-def get(url, limit, progress=False):
+def get(url, limit, progress=False, offset=0):
     # curl's default CA verification is mandatory, including on release asset redirects.
     cmd = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-           "--max-redirs", "5", "--connect-timeout", "6", "--max-time",
-           "240" if progress else "15", "-A", "Peel-3DS-Updater", url]
+           "--max-redirs", "5", "--connect-timeout", "6", "-A", "Peel-3DS-Updater"]
+    if progress:
+        # A slow connection can still finish. Stop a stalled one so the picker
+        # can retry. curl rejects servers that ignore the requested byte range.
+        cmd += ["--speed-limit", "1024", "--speed-time", "90"]
+        if offset:
+            cmd += ["--continue-at", str(offset)]
+    else:
+        cmd += ["--max-time", "15"]
+    cmd.append(url)
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
         try:
-            size = 0
+            size = offset
             last = -1
+            if offset:
+                last = offset * 100 // limit
+                emit("progress", last)
             while block := p.stdout.read(128 * 1024):
                 size += len(block)
                 if size > limit:
@@ -65,7 +76,10 @@ def get(url, limit, progress=False):
                 if progress and percent >= last + 2:
                     emit("progress", percent)
                     last = percent
-            if p.wait():
+            code = p.wait()
+            if offset and code == 33:
+                raise Failure("range")
+            if code:
                 raise Failure("network")
         finally:
             if p.poll() is None:
@@ -225,16 +239,46 @@ def extract(archive, dst):
 
 def download(asset, work):
     tag, size, digest = asset
-    if shutil.disk_usage(work).free < size + 24*MIB:
-        raise Failure("space")
-    path = work / "package.zip"
-    url = f"https://github.com/{REPO}/releases/download/{tag}/Peel-3DS-{tag}-BananaOS-aarch64.zip"
-    with path.open("xb") as output:
-        for block in get(url, size, True):
-            output.write(block)
-    emit("verify")
-    if path.stat().st_size != size or sha(path) != digest:
+    # The extraction stage is disposable. Keep at most one partial ZIP outside
+    # it under the updater lock, keyed by the freshly checked release digest.
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or not 0 < size <= LIMIT:
         raise Failure("invalid")
+    path = work.parent / f"download-{digest}.part"
+    for other in work.parent.glob("download-*.part"):
+        if other != path and re.fullmatch(r"download-[a-f0-9]{64}\.part",other.name) and other.is_file():
+            other.unlink()
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise Failure("storage")
+    url = f"https://github.com/{REPO}/releases/download/{tag}/Peel-3DS-{tag}-BananaOS-aarch64.zip"
+    while True:
+        offset = path.stat().st_size if path.exists() else 0
+        if offset > size:
+            path.unlink()
+            continue
+        if shutil.disk_usage(work).free < (size-offset) + 24*MIB:
+            raise Failure("space")
+        if offset < size:
+            try:
+                flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_APPEND
+                with os.fdopen(os.open(path,flags,0o600),"ab") as output:
+                    for block in get(url, size, True, offset):
+                        output.write(block)
+                    output.flush()
+                    os.fsync(output.fileno())
+            except Failure as exc:
+                if str(exc) in ("range","invalid"):
+                    path.unlink(missing_ok=True)
+                    if offset:
+                        continue  # Retry once from zero on an unusable prefix.
+                raise
+        emit("verify")
+        if path.stat().st_size == size and sha(path) == digest:
+            break
+        path.unlink(missing_ok=True)
+        if not offset:
+            raise Failure("invalid")
+    path.rename(work / "package.zip")
+    path = work / "package.zip"
     candidate = work / "app"
     extract(path, candidate)
     validate(candidate, tag)
