@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 static int test_pad_ioctl(int,unsigned long,void*);
 #define PEEL_PAD_IOCTL test_pad_ioctl
+#define PEEL_BL_ROOT "lights"
+#define PEEL_LAYOUT_ROOT "data/peel"
 #define main emulate
 #include "peel.c"
 #undef main
@@ -72,6 +74,8 @@ static void test_hud(void) {
     puts("PASS HUD margin and fallback, all five fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
+#include "test-display.h"
+#include "test-room.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -608,25 +612,37 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int first[]={0,0,5,13,18,24};
-    static const int count[]={9,6,6,6,7,GFX_ROWS};
-    for(int p=0;p<PAGE_COUNT;p++) {
+    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{13,14,15,16,17},
+        {18,19,20,21,22,23},{24,25,26,27,28,29,30,31},{3,7,8,10},{24,25,27,28,29,30}};
+    static const int count[]={9,6,6,6,7,GFX_ROWS,4,6};
+    assert(display_advanced_count()==2 && card_fallback()==PAGE_GRAPHICS);
+    for(int n=1;n<=6;n++)
+        assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
+    for(int p=0;p<PAGE_DETAIL+display_advanced_count();p++) {
         for(int i=0;i<count[p];i++) {
             int mark=card_mark(p,i);
             assert(mark>=0 && mark<MARK_COUNT);
             for(int j=0;j<i;j++)assert(mark!=card_mark(p,j));
             if(p==PAGE_SYSTEM && i==5)assert(mark==MARK_AUDIO);
             else if(p==PAGE_INPUT && i==6)assert(mark==MARK_MAPPING);
-            else if(p && !(p==PAGE_QUICK && i==5) && !(p==PAGE_GRAPHICS && i==GFX_BACK))
-                assert(mark==peel_setting_marks[first[p]+i]);
+            else if(p==PAGE_QUICK && i>=4)assert(mark==(i==4?MARK_AUTO:MARK_ADVICE));
+            else if(p==PAGE_VIDEO && i==5)assert(mark==MARK_SLIDERS);
+            else if(p && !(p==PAGE_GRAPHICS && i==GFX_BACK))
+                assert(mark==peel_setting_marks[ids[p][i]]);
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
     }
     assert(card_mark(PAGE_PAUSE,M_FIT)==MARK_FIT && card_mark(PAGE_PAUSE,M_FF)==MARK_FAST);
     assert(card_mark(PAGE_PAUSE,M_SAVE)==MARK_SAVE && card_mark(PAGE_PAUSE,M_LOAD)==MARK_LOAD);
-    assert(card_mark(PAGE_QUICK,QUICK_SCALE)==MARK_AUTO);
+    assert(card_mark(PAGE_QUICK,4)==MARK_AUTO);
+    assert(card_section_hit(PAGE_VIDEO,310,85)==-1);
+    assert(card_section_hit(PAGE_DETAIL,520,85)==PAGE_DETAIL+1);
+    assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL);
+    assert(card_section_hit(PAGE_QUICK,120,85)==-1);
+    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
+    assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
-    puts("PASS pause icons, six tabs, settings parity and bounds");
+    puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
     return map_sticks(s,raw,x,y,tilted,0,0);
@@ -721,6 +737,16 @@ int main(int argc,char** argv) {
     test_tilt();
     test_panel();
     test_hud();
+    test_display();
+    test_rooms();
+    unsetenv("PEEL_REC");
+    assert(!media_enabled() && !media_action(1,256) && !rec_req);
+    assert(!media_action(0,256) && media_enabled());
+    assert(media_action(1,256) && rec_req);
+    rec_req=0;
+    assert(!media_action(0,256) && !media_enabled());
+    assert(!media_action(2,256) && !media_action(3,256) && !dev_req);
+    puts("PASS recording opt-in, menu action, disable and missing device API");
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();
@@ -877,7 +903,7 @@ int main(int argc,char** argv) {
     assert(c.elapsed==29);
     assert(!card_commit(profile,0));
     assert(card_commit(profile,3600) && card_commit(profile,29));
-    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(225,52)==2 && card_tab(500,30)==4 && card_tab(530,30)==5);
+    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(285,52)==2 && card_tab(450,30)==3 && card_tab(530,30)==4);
     assert(card_tab(621,26)==-1 && card_footer(355,452)==2);
     assert(card_footer(197,444)==1 && card_footer(501,454)==0);
     assert(card_adjust(0,1) && card_adjust(1,1) && fit_pick==FIT_STRETCH);
@@ -944,6 +970,16 @@ int main(int argc,char** argv) {
             pm_draw(image,w,w,h,bg,&v);
             assert(image[w*h+pm_u(88)*w+pm_u(28)]==PM_ACCENT);
             assert(!memcmp(image,bg,w*h*4));
+            for(int page=1;page<=tool_pages();page++) {
+                struct tool_view tools={.page=page};
+                tools_draw(&tools,l);
+                assert(image[w*h+pm_u(5)*w+pm_u(5)]==PM_HERO && image[2*w*h-1]==PM_HERO);
+                assert(!memcmp(image,bg,w*h*4));
+                char capture[80];
+                snprintf(capture,sizeof capture,"tools-%d-%d-%d.rgb",page,w,l);
+                FILE *out=fopen(capture,"wb");
+                assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
+            }
             for (int fit=0;fit<FIT_N;fit++) {
                 assert(pm_textw(15,1,fit_help(fit,l))<pm_u(570));
                 v.sel=1;
@@ -963,7 +999,7 @@ int main(int argc,char** argv) {
             const char *renamed="별빛 정원과 종이별 이야기_2.0 • A garden in the clouds 星空冒險物語";
             pm_title(v.title,renamed,"game.3ds");
             assert(!strcmp(v.title,renamed));
-            snprintf(v.sub,sizeof v.sub,"1×   ·   OpenGL ES");
+            snprintf(v.sub,sizeof v.sub,"1×   ·   %s",display_renderer()->name);
             v.battery=75;
             snprintf(v.clock,sizeof v.clock,"12:34");
             pm_draw(image,w,w,h,bg,&v);
@@ -989,19 +1025,20 @@ int main(int argc,char** argv) {
                 pm_light=0;
                 pm_bg(bg,w,h,w,h,buf,W,H,40,240,320,240);
             }
-            for (int page=PAGE_VIDEO;page<=PAGE_INPUT;page++) {
+            for (int page=PAGE_VIDEO;page<PAGE_DETAIL+display_advanced_count();page++) {
+                if(page==PAGE_GRAPHICS)continue;
                 v.page=page; v.sel=page==PAGE_INPUT?3:page==PAGE_SYSTEM?5:0;
                 card_quick_view(&v);
-                assert(v.n==(page==PAGE_INPUT?7:6));
-                assert(pm_row_y(v.n,v.n-1)+pm_row_h(v.n,v.n-1)<=360);
+                assert(v.n==card_count(page));
+                assert(card_row_y(page,v.n,v.n-1)+card_row_h(page,v.n,v.n-1)<=360);
                 for (int row=0;row<v.n;++row) {
-                    int side=0,y=pm_row_y(v.n,row),height=pm_row_h(v.n,row);
-                    assert(pm_hit(320,y+height/2,v.n,&side)==row);
-                    assert(pm_hit(320,y+height,v.n,&side)==-1);
+                    int side=0,y=card_row_y(page,v.n,row),height=card_row_h(page,v.n,row);
+                    assert(card_hit(page,320,y+height/2,v.n,&side)==row);
+                    assert(card_hit(page,320,y+height,v.n,&side)==-1);
                 }
                 for (int idx=0;idx<v.n;idx++) assert(v.label[idx] && v.value[idx][0]);
                 pm_draw(image,w,w,h,bg,&v);
-                if(w==640 && (l==0 || l==1)) {
+                if(w==640) {
                     char file[64];
                     snprintf(file,sizeof file,"icons-game-%d-%d.rgb",l,page);
                     FILE *shot=fopen(file,"wb");

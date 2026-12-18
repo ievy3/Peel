@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings share the pause menu's 100-unit tabs and a 640x480 logical canvas.
+// Settings share the pause menu's five tabs and a 640x480 logical canvas.
 void settingTabs(const Labels& words,int active) {
     const peel::Text names[]={
-        {"Quick","빠른 설정","快捷设置","快速設定"},{"Graphics","그래픽","图形","圖形"},
+        {"General","공통","通用","一般"},{},
         {"System","시스템","系统","系統"},{"Controls","입력","输入","輸入"},
-        {"GFX + Mods","그래픽·모드","画面与模组","畫面與模組"},{"Manage","관리","管理","管理"}};
+        {"Manage","관리","管理","管理"}};
+    active=peel::settingsTab(active);
     box(1,20,12,600,44,13,0x202128);
-    for(int i=0;i<6;i++) {
-        if(i==active) box(1,22+100*i,15,96,38,10,0x523522);
-        rowText(1,names[i].get(words.lang),21+100*i,15,38,14,i==active?gold:paper,98,1);
+    for(int i=0;i<DISPLAY_TABS;i++) {
+        int x=20+DISPLAY_TAB_WIDTH*i;
+        if(i==active) box(1,x+2,15,DISPLAY_TAB_WIDTH-4,38,10,0x523522);
+        rowText(1,i==DISPLAY_RENDERER?display_renderer()->name:names[i].get(words.lang),x+1,15,38,15,i==active?gold:paper,DISPLAY_TAB_WIDTH-2,1);
     }
     auto now=ticks();
-    peel_aim(&tabSlide,48+100*active,0,now,animations);
+    peel_aim(&tabSlide,58+DISPLAY_TAB_WIDTH*active,0,now,animations);
     paintTabSlide(now);
 }
 void stickPanel(const Labels& words,const StickWizard& c) {

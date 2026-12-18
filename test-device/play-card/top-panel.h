@@ -32,7 +32,11 @@ static void compose_top(int b) {
     if (scissor) glDisable(0x0C11);
     glBindFramebuffer(0x8CA8,bufs[b].fbo);
     glBindFramebuffer(0x8CA9,top_panel[b].fbo);
-    if (w!=PW || h!=PH) {
+    if (top_art && art_fb && (w!=PW || h!=PH)) {
+        glBindFramebuffer(0x8CA8,art_fb);
+        glBlitFramebuffer(0,0,art_width,art_height,0,0,PW,PH,0x4000,0x2601);
+        glBindFramebuffer(0x8CA8,bufs[b].fbo);
+    } else if (w!=PW || h!=PH) {
         const float black[4]={0,0,0,1};
         int mask[4];
         glGetIntegerv(0x0C23,mask); // COLOR_WRITEMASK

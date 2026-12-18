@@ -3,11 +3,24 @@
 static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
-static int fit_check,map_check;
-static int resolution_check;
+static int fit_check,map_check,renderer_check;
+static int resolution_check,tools_check;
 static void simulate_press(void) {
+    if(tools_check) {
+        // Pause > display > align and reset > wireless > media > back twice.
+        static const uint16_t commands[]={0,32,32,256,32,32,256,256,2048,2048,1,1};
+        assert(event_i<sizeof commands/sizeof commands[0]);
+        if(event_i==7) assert(top_edge);
+        if(event_i==8) assert(!top_edge);
+        if(event_i==9 && PW==640) {
+            FILE* f=fopen("wireless-en.rgb","wb");
+            assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+        }
+        pad_hit=commands[event_i++];
+        return;
+    }
     if(resolution_check) {
-        // Quick > Internal resolution > Right. Keep Right down across START.
+        // General > Internal resolution > Right. Keep Right down across START.
         static const uint16_t seq[]={0,2048,128,8};
         assert(event_i<sizeof seq/sizeof seq[0]);
         if(event_i==2)pad=128;
@@ -28,7 +41,7 @@ static void simulate_press(void) {
         event_i++;return;
     }
     if (fit_check) {
-        // Open Pause or Quick, focus Top screen fit, cycle all five choices and resume.
+        // Open Pause or General, focus Top screen fit, cycle all five choices and resume.
         static const int seq[]={0,1<<5,1<<5,1<<5,1<<7,1<<7,1<<7,1<<7,1<<7,1<<3};
         static const int quick_seq[]={0,1<<11,1<<5,1<<7,1<<7,1<<7,1<<7,1<<7,1<<3};
         int start=fit_check==1?4:3;
@@ -36,7 +49,8 @@ static void simulate_press(void) {
         if (event_i>=start) assert(fit_pick==(FIT_STRETCH+event_i-start)%FIT_N);
         if (event_i>=start) {
             int n=fit_check==1?M_N:QUICK_COUNT, sel=fit_check==1?M_FIT:1;
-            int row=PH+pm_u(pm_row_y(n,sel)+pm_row_h(n,sel)/2);
+            int page=fit_check==1?PAGE_PAUSE:PAGE_QUICK;
+            int row=PH+pm_u(card_row_y(page,n,sel)+card_row_h(page,n,sel)/2);
             assert(m_px[row*m_pitch+pm_u(11)]==PM_ACCENT);
         }
         if (event_i==start+2 && PW==640 && fit_check==1) {
@@ -52,7 +66,24 @@ static void simulate_press(void) {
     int ev=events[event_i++];
     if (state_check) {
         if (event_i==1) return;
-        if (state_check==1) {
+        if (state_check==5 || state_check==6) {
+            // Connect between confirmation taps, or try Undo in a joined room.
+            assert(event_i<=5);
+            if (event_i==5) {
+                if (PW==640 && state_check==5) {
+                    char name[64];
+                    snprintf(name,sizeof name,"room-block-%s.rgb",getenv("PEEL_MENU_LANGUAGE"));
+                    FILE* f=fopen(name,"wb");
+                    assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+                }
+                pad_hit=1;
+                return;
+            }
+            if (event_i==4 && state_check==5) mock_state=1;
+            t_x=event_i==2 && state_check==6?410:150;
+            t_y=pm_row_y(M_N,event_i==2 && state_check==5?M_SAVE:M_LOAD)+15;
+            t_tap=1;
+        } else if (state_check==1) {
             // Up wraps to Quit, then Load and Save. Confirm with two presses.
             assert(event_i<=6);
             if (PW==640 && event_i==5) {
@@ -79,25 +110,52 @@ static void simulate_press(void) {
         }
         return;
     }
+    if (renderer_check) {
+        // Quality has a shared bottom scale followed by Advanced. Crossing a page
+        // must not change a neighbouring game override or an advanced switch.
+        switch(event_i) {
+        case 1: return;
+        case 2: t_x=320; t_y=30; t_tap=1; return;
+        case 3: assert(picks[2]==5); t_x=580; t_y=288; t_tap=1; return;
+        case 4: assert(picks[2]==1); pad_hit=32; return;
+        case 5: pad_hit=16; return;
+        case 6: pad_hit=64; return;
+        case 7: assert(picks[2]==5); t_x=520; t_y=335; t_tap=1; return;
+        case 8: t_x=520; t_y=85; t_tap=1; return;
+        case 9: assert(picks[0]); pad_hit=256; return;
+        case 10: assert(!picks[0]); pad_hit=256; return;
+        case 11: assert(picks[0]); pad_hit=1; return;
+        case 12: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
+        default: assert(0);
+        }
+    }
     if (scale_check) {
-        // Jump to the last Quick row, change it by D-pad, touch, A, then reset with Y.
+        // Open General > Advice, return to Auto scale, change it by D-pad, touch, A, then reset with Y.
         switch (event_i) {
         case 1: return;
         case 2: pad_hit=1<<11; return;
-        case 3: pad_hit=1<<4; return;
-        case 4: pad_hit=1<<6; return;
-        case 5:
+        case 3: t_x=100; t_y=332; t_tap=1; return;
+        case 4:
+            if(PW==640) {
+                FILE *f=fopen("advice-pause-ko.rgb","wb");
+                assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+            }
+            pad_hit=1;return;
+        case 5: pad_hit=16; return;
+        case 6: pad_hit=1<<6; return;
+        case 7:
             assert(card_scale_mode(card_profile)==2);
+            assert(m_px[(PH+pm_u(61))*m_pitch+pm_u(200)]==PM_ACCENT);
             if (PW==640) {
                 FILE* f=fopen("quick-auto-ko.rgb","wb");
                 assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
                 fclose(f);
             }
-            t_x=580; t_y=338; t_tap=1; return;
-        case 6: assert(card_scale_mode(card_profile)==0); pad_hit=1<<8; return;
-        case 7: assert(card_scale_mode(card_profile)==1); pad_hit=1<<1; return;
-        case 8: assert(card_scale_mode(card_profile)==0); pad_hit=1; return;
-        case 9: pad_hit=1; return;
+            t_x=580; t_y=288; t_tap=1; return;
+        case 8: assert(card_scale_mode(card_profile)==0); pad_hit=1<<8; return;
+        case 9: assert(card_scale_mode(card_profile)==1); pad_hit=1<<1; return;
+        case 10: assert(card_scale_mode(card_profile)==0); pad_hit=1; return;
+        case 11: pad_hit=1; return;
         default: assert(0);
         }
     }
@@ -108,8 +166,8 @@ static void simulate_press(void) {
         return;
     }
     if (ev>=0) { pad_hit=ev; return; }
-    // Quick tab, set FPS, Back, Resume. The final touch remains down until released.
-    const int positions[][2]={{160,30},{580,288},{50,445},{80,88}};
+    // General tab, set FPS, Back, Resume. The final touch remains down until released.
+    const int positions[][2]={{160,30},{580,188},{50,445},{80,88}};
     t_x=positions[-ev-1][0]; t_y=positions[-ev-1][1];
     t_tap=1; t_down=ev==-4;
 }
@@ -213,7 +271,17 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(!quit_req && fit_pick==FIT_STRETCH && !m_px);
     }
     fit_check=0;
-    puts("PASS Stretch to Crop to Half-way to 16:10 to Aspect to Stretch via Pause and Quick on both panels");
+    tools_check=1;
+    setenv("PEEL_MENU_LANGUAGE","en",1);
+    for(int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==12 && !quit_req && !m_px && !top_edge);
+    }
+    tools_check=0;
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    puts("PASS F menu through display tools, wireless, media and back on both panel sizes");
+    puts("PASS Stretch to Crop to Half-way to 16:10 to Aspect to Stretch via Pause and General on both panels");
     card_profile="./resume-check.conf";
     resolution_check=1;
     event_i=t_down=menu_touch_block=0;
@@ -248,6 +316,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         PW=i==1?640:1024; PH=PW*3/4;
         setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
         setenv("PEEL_THEME",i==2?"light":"dark",1);
+        mock_state=i==1?2:0; // saving stays available while connected
         state_check=i; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
         assert(!quit_req && !m_px && !pm_ft.lib);
@@ -262,6 +331,22 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     assert(mkdir(undo_info.dir,0755)==0);
     FILE *backup=fopen(undo_info.path,"wb");
     assert(backup && fputs("undo",backup)>=0 && !fclose(backup));
+    for (int lang=0;lang<4;++lang) for (int i=5;i<=6;++i) {
+        PW=i==5?640:1024; PH=PW*3/4;
+        setenv("PEEL_MENU_LANGUAGE",languages[lang],1);
+        state_check=i; event_i=0; t_down=menu_touch_block=undo_selected=0;
+        mock_state=i==5?0:2;
+        simulate_menu();
+        assert(event_i==5 && !state_action && !quit_req && undo_selected==(i==6));
+        note.until=0;
+        assert(block_room_restore(M_LOAD) && note.until>0 && note.w>0);
+        note.until=0;
+        mock_leave();
+        assert(!block_room_restore(M_LOAD) && !note.until);
+    }
+    puts("PASS wireless blocks confirmation, Undo and direct restore in four languages, permits save and return after leave");
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    undo_selected=0;
     state_check=4; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
     assert(state_action==M_LOAD && undo_selected && state_slot==0);
@@ -269,14 +354,22 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     puts("PASS left from Load slot 1 selects Undo, double touch confirms");
     assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
     card_close();
+    renderer_check=1;
+    for(int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==12 && !quit_req && card_half_override(profile)==-1);
+    }
+    renderer_check=0;
+    puts("PASS GLES tap, cross-section D-pad navigation and shared option isolation");
     scale_check=1;
     for (int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==9 && !quit_req && card_scale_mode(profile)==0);
+        assert(event_i==11 && !quit_req && card_scale_mode(profile)==0);
     }
     assert(card_open(profile) && card_adjust(0,1));
-    puts("PASS sixth Quick row, D-pad wrap, touch step, A change, Y restore and next-launch persistence");
+    puts("PASS General advice, return to Auto scale, touch step, A change, Y restore and next-launch persistence");
     card_close();
     scale_check=0;
     unsetenv("PEEL_MAP_TITLE");

@@ -354,6 +354,8 @@ if [ "$PEEL_RUN_DIAGNOSTICS" = 1 ]; then
     ranges=$(mktemp /run/peel-range.XXXXXX 2>/dev/null) || ranges=''
     export PEEL_RANGES="$ranges"
 fi
+PEEL_LIGHT_RESTORE=$(mktemp /run/peel-light.XXXXXX 2>/dev/null) || PEEL_LIGHT_RESTORE=''
+export PEEL_LIGHT_RESTORE
 record=$(mktemp /run/peel-exit.XXXXXX 2>/dev/null) || record=''
 if [ -n "$record" ]; then
     export PEEL_EXIT_RECORD="$record"
@@ -386,6 +388,27 @@ while kill -0 "$game_pid" 2>/dev/null; do
 done
 wait "$game_pid"
 status=$?
+# Only undo the last Peel adjustment on each panel. Leave OS overrides alone.
+if [ -n "$PEEL_LIGHT_RESTORE" ]; then
+    top_old='' bottom_old='' top_last='' bottom_last=''
+    while read -r panel original last; do
+        case "$original:$last" in *[!0-9:]*|:*|*:) continue ;; esac
+        case "$panel" in
+            backlight1) top_old=$original top_last=$last ;;
+            backlight0) bottom_old=$original bottom_last=$last ;;
+        esac
+    done < "$PEEL_LIGHT_RESTORE"
+    restore_light() {
+        [ -n "$2" ] || return 0
+        file=/sys/class/backlight/$1/brightness
+        if read -r level < "$file" && [ "$level" = "$3" ]; then
+            printf '%s\n' "$2" > "$file" || :
+        fi
+    }
+    restore_light backlight1 "$top_old" "$top_last"
+    restore_light backlight0 "$bottom_old" "$bottom_last"
+    rm -f "$PEEL_LIGHT_RESTORE"
+fi
 # Append only after the frontend has closed its log. Keep the original exit status.
 if [ -f "$PEEL_LOG" ]; then
     case "${PEEL_INPUT_PROBE:-}" in

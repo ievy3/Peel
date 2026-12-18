@@ -20,6 +20,8 @@ mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/
 cp "$td"/play-card/*.{h,cpp,c} td/play-card/
+gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
+./test-renderer
 cp "$td/vendor/NotoSansKR-600.ttf" .
 sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
 mkdir vendor runtime
@@ -30,9 +32,9 @@ cat > update.py <<'PY'
 from pathlib import Path
 import sys
 assert sys.argv[1] == "notes"
-if sys.argv[2] == "v0.2.7":
+if sys.argv[2] == "v0.2.8":
     data = Path("runtime/whats-new.tsv").read_text()
-    print("v0.2.7", data.split("\n",1)[1], sep="\n", end="")
+    print("v0.2.8", data.split("\n",1)[1], sep="\n", end="")
 else:
     print("restart")
 PY
@@ -50,13 +52,14 @@ sed -i 's/\r$//' ui/src/kms.{h,cpp}
 patch --fuzz=0 -s -d ui/src -p1 < "$td/play-card/panel-reset.patch"
 flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
+g++ -std=c++17 "${flags[@]}" -I"$base/core/externals" -Wall -Wextra -c td/play-card/rooms.cpp -o rooms.o
 g++ -std=c++17 "${flags[@]}" -Wall -Wextra -c td/play-card/card.cpp -o card.o
 g++ -std=c++20 "${flags[@]}" -I"$base/core/src" -I"$base/core/externals/fmt/include" -Wall -Wextra -c td/play-card/test-keyboard-fixture.cpp -o keyboard.o
 gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-common/include" -I"$base/zest" \
     -c td/play-card/test-pause.c -o pause.o
 g++ -std=c++20 -O2 -Wall -Wextra -I"$base/core/src" -I"$base/core/externals/fmt/include" td/play-card/test-ime-memory.cpp -ldl -o memory-test
 ./memory-test
-g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o keyboard.o -lm -ldl -l:libasound.so.2 -o pause
+g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
@@ -64,7 +67,20 @@ g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
 ./test-slots
 profile=$(python3 -c 'from functools import reduce;print(reduce(lambda h,b:((h^b)*1099511628211)%(1<<64),b"SD 1  /  Demo.3dsx",14695981039346656037))')
 printf 'untouched = value\n' > "data/peel/games/$profile.conf"
+mkdir -p lights/backlight{0,1}
+echo 1666 > lights/backlight1/max_brightness
+echo 1000 > lights/backlight1/brightness
+echo 1000 > lights/backlight0/max_brightness
+echo 300 > lights/backlight0/brightness
+export PEEL_LIGHT_RESTORE="$tmp/levels"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"
+# An external brightness change on the bottom screen must win on exit.
+echo 400 > lights/backlight0/brightness
+sed -n '/^# Only undo the last Peel/,/^fi$/p' "$td/run-peel" | sed 's|/sys/class/backlight|lights|g' | sh -eu
+test "$(cat lights/backlight1/brightness)" = 1000
+test "$(cat lights/backlight0/brightness)" = 400
+test ! -e "$PEEL_LIGHT_RESTORE"
+echo 'PASS supervisor restores only panels still at the Peel level'
 if [[ -n ${PEEL_TEST_ICON:-} ]]; then cp "$PEEL_TEST_ICON" icon.png; fi
 ./library
 mkdir -p "$out"

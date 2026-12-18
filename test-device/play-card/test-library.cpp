@@ -203,25 +203,25 @@ int main() {
                     out.write(reinterpret_cast<char*>(v.panels[i].data()),v.w*v.h*4);
                 }
             };
-            cfg.changePage(4);p.row=peel::modRow;cfg.key(Key::SELECT);cfg.key(Key::DOWN);
+            cfg.changePage(DISPLAY_COMMON);p.row=peel::modRow;cfg.key(Key::SELECT);cfg.key(Key::DOWN);
             shot("profiles");cfg.key(Key::B);
             assert(!v.tabSlide.initialized);
             p.row=peel::graphicsRow;
             shot("shader");assert(!v.nextTick);
             p.row=peel::halfRow;shot("targets");
-            cfg.key(Key::R);shot("manage");
-            assert(v.tabSlide.toX==548 && v.nextTick);
-            assert(v.panels[1][v.px(59)*v.w+v.px(570)]==v.ui(gold));
-            assert(v.panels[1][v.px(59)*v.w+v.px(470)]==v.ui(ink));
+            cfg.changePage(DISPLAY_MANAGE);shot("manage");
+            assert(v.tabSlide.toX==538 && v.nextTick);
+            assert(v.panels[1][v.px(59)*v.w+v.px(558)]==v.ui(gold));
+            assert(v.panels[1][v.px(59)*v.w+v.px(198)]==v.ui(ink));
             auto start=v.tabSlide.start;
             banana::Damage dirty[2]{};
             v.animate(start+60,dirty);
             assert(dirty[0].empty() && !dirty[1].empty() && v.nextTick);
             cfg.key(Key::L);p.row=peel::graphicsRow+2;
             shot("lower");
-            assert(v.tabSlide.toX==448 && v.motion.toY==v.motion.fromY);
+            assert(v.tabSlide.toX==178 && v.motion.toY==v.motion.fromY);
             v.animate(v.tabSlide.start+150,dirty);
-            assert(!v.nextTick && v.tabSlide.fromX==448);
+            assert(!v.nextTick && v.tabSlide.fromX==178);
             cfg.changePage(0);p.row=1;shot("fit");
             if(words.lang==peel::CN || words.lang==peel::TW) {
                 checkChineseSpacing(v,v.graphicsGoal(1,words.lang),19);
@@ -414,15 +414,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.2.7-dev";
+        u.current="v0.2.8-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.7");
+        assert(std::getline(notesFile,row) && row=="v0.2.8");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.8").items.size());
-        assert(!ReleaseNotes::parse("v0.2.7\nnew\tshort","v0.2.7").items.size());
+        assert(noteCount>1 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.9").items.size());
+        assert(!ReleaseNotes::parse("v0.2.8\nnew\tshort","v0.2.8").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -438,7 +438,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.7"; again.showNewVersion();
+        a.current="v0.2.8"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
@@ -461,7 +461,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.7 123 digest");
+        a.message("available v0.2.8 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -481,11 +481,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.7" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.8" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.7");
+        assert(a.worker<0 && a.notes().tag=="v0.2.8");
         again.key(Key::B);
-        a.message("available v0.2.8 123 digest");
+        a.message("available v0.2.9 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -533,10 +533,10 @@ int main() {
             assert(v.animationTimeout(-1,now)==-1);
             assert(v.animationTimeout(600,now)==600);
             // The gutter must line up with the highlighted row, with no old marker.
-            for (int i=0; i<peel::sections[2]-p.first(1); ++i) {
+            for (int i=0; i<p.visibleCount(1); ++i) {
                 const int y=v.px(S::list+i*p.pitch()+(p.pitch()-S::rowGap)/2);
                 const auto* row=v.panels[1].data()+y*w;
-                const bool selected=p.row==p.first(1)+i;
+                const bool selected=p.row==p.rowAt(1,i);
                 assert((row[v.px(29)]==v.ui(gold))==selected);
                 assert(row[v.px(11)]==v.ui(selected?gold:ink));
             }
@@ -605,10 +605,10 @@ int main() {
         assert(p.row==peel::themeRow+1 && p.pitch()==53);
         p.toggleScope(); p.row=peel::themeRow; p.change(0);
         assert(!p.light() && !peel::Preferences().light());
-        for (int section=0;section<5;section++) {
+        for (int section=0;section<4;section++) {
             p.row=p.first(section);
-            m.tap(70+100*((section+1)%5),30); assert(p.section()==(section+1)%5);
-            m.tap(70+100*section,30); assert(p.section()==section);
+            m.tap(80+120*(section+1),30); assert(m.settingsPage()==peel::settingsGroup(section+1));
+            m.tap(80+120*section,30); assert(p.section()==section);
             for (auto tag:{"ko","en"}) {
                 auto words=language(tag);
                 View view(640,480,words.lang);
@@ -619,6 +619,44 @@ int main() {
             m.tap(131,440); assert(!m.editing);
             m.editing=true;
         }
+        bool seen[32]={};
+        assert(display_advanced_count()==2);
+        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1}) {
+            const auto& page=*display_page(group);
+            assert(page.count>0 && page.count+display_action_count(group)<=6);
+            for(int j=0;j<page.count;j++) {
+                int id=page.ids[j];
+                assert(id<32 && !seen[id]);seen[id]=true;
+                p.row=id;
+                assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
+            }
+        }
+        for(int i=0;i<32;i++)assert(seen[i]==(i<11 || i>=24));
+        m.editing=true;m.changePage(DISPLAY_RENDERER);
+        m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
+        m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
+        m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
+        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==10);
+        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==24);
+        m.key(Key::B);assert(p.section()==DISPLAY_RENDERER && m.settingAction==DISPLAY_MORE);
+        m.key(Key::L);assert(p.section()==DISPLAY_COMMON);
+        m.key(Key::L);assert(m.hub);
+        m.key(Key::R);assert(!m.hub && p.row==0);
+        m.key(Key::Y);assert(p.local);
+        m.key(Key::UP);assert(m.settingAction==DISPLAY_ADVICE);
+        auto savedProfile=p.game;
+        Feedback feedback(m);
+        m.key(Key::X);m.key(Key::Y);
+        assert(p.game==savedProfile && p.local && m.settingAction==DISPLAY_ADVICE);
+        m.key(Key::UP);assert(feedback.after(m)==peel::Cue::Move);
+        m.key(Key::DOWN);
+        m.key(Key::A);assert(m.lab.open && m.lab.page==2);
+        m.key(Key::B);assert(m.editing && p.local && m.settingAction==DISPLAY_ADVICE);
+        m.tap(420,peel::SettingsLayout::list+p.pitch()*4+10);
+        assert(m.lab.open && m.lab.page==3 && !m.editing);
+        m.key(Key::B);assert(m.editing && p.local && m.settingAction==DISPLAY_SCALE);
+        m.changePage(DISPLAY_COMMON);m.key(Key::Y);assert(!p.local);
+        puts("PASS General and OpenGL ES cover every graphics key once, tab and section navigation");
         puts("PASS settings tab order, centered pager and consistent footer touch bounds");
         m.editing=false; p.row=0;
     }
@@ -629,13 +667,14 @@ int main() {
         auto& p=layout.prefs;
         for(bool local:{false,true}) {
             p.local=local;
-            for(int group=0;group<5;group++){
+            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
-                int count=peel::sections[group+1]-p.first(group)+(group==3?2:group==2?p.systemExtras():0);
+                int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
                 int end=S::list+count*p.pitch()-p.rowGap();
+                assert(end+display_action_count(group)*p.pitch()+S::footerGap<=S::top);
                 assert(end+S::footerGap<=S::top);
                 layout.tap(170,end-1);
-                assert(p.row==peel::sections[group+1]-1);
+                assert(p.row==p.rowAt(group,p.visibleCount(group)-1));
                 assert(layout.appRow==(group==2?p.systemExtras():0));
                 if(!local)for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
                     auto words=language(tag);
@@ -653,14 +692,15 @@ int main() {
                             assert(first<=last && std::abs(first-(h-last-1))<=2);
                         }
                     }
-                    if(words.lang==peel::KO || words.lang==peel::EN) {
+                    if(display_page(group) || words.lang==peel::KO || words.lang==peel::EN) {
                         std::ofstream shot("icons-library-"+string(tag)+"-"+std::to_string(w)+"-"+std::to_string(group)+".rgb",std::ios::binary);
                         shot.write(reinterpret_cast<char*>(v.panels[1].data()),w*w*3);
                     }
                 }
-                if(group==4) {
-                    assert(p.row==peel::modRow);
-                    layout.tap(580,end-2*p.pitch()-16);
+                if(group==DISPLAY_COMMON)assert(p.row==peel::modRow);
+                if(group==DISPLAY_DETAIL+1) {
+                    assert(p.row==peel::gpuRow);
+                    layout.tap(580,end-p.pitch()-16);
                     assert(p.row==peel::halfRow && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
                     layout.tap(580,S::top+20);
                     assert(!p.failed && p.index(p.row,false)==0);
@@ -705,7 +745,7 @@ int main() {
                     assert(!p.index(p.row,local));
                     puts("PASS R2 tilt settings toggle and reset, localized help and controls");
                 }
-                if(group!=1)continue;
+                if(group!=DISPLAY_DETAIL)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
                 layout.tap(580,end);
@@ -980,7 +1020,7 @@ for i in range(5):
         shelf.key(Key::LEFT);assert(!shelf.cursor);
         shelf.key(Key::Y);shelf.key(Key::SELECT);shelf.key(Key::X);
         assert(!shelf.searching && !shelf.editing && !shelf.launch);
-        shelf.key(Key::B);shelf.key(Key::X);shelf.tap(350,28);
+        shelf.key(Key::B);shelf.key(Key::X);shelf.tap(440,28);
         assert(shelf.calFocus);
         input_absinfo sample[2]{};
         for(auto& axis:sample){axis.minimum=-1800;axis.maximum=1800;}
@@ -1173,7 +1213,8 @@ for i in range(5):
         std::ofstream(PEEL_STICK_PATH)<<"x = -1800 1800 0 -1650 1650\ny = -1800 1800 0 -1760 0\n";
         assert(!stick_load(PEEL_STICK_PATH,axes));fs::remove(PEEL_STICK_PATH);
         puts("PASS DSP install, calibration, preview, reset, asymmetric travel and range checks");
-        x.key(Key::B);x.key(Key::B);x.key(Key::X);x.key(Key::L);x.key(Key::L);x.key(Key::L);
+        x.key(Key::B);x.key(Key::B);x.key(Key::X);x.key(Key::L);x.key(Key::L);
+        assert(x.settingsPage()==DISPLAY_INPUT);
         x.key(Key::START);assert(x.tools.open && !x.editing);
         for(int page=0;page<3;++page) {
             for(auto lang:{"en","ko","zh-cn","zh-hant"}) for(int width:{640,1024}) {

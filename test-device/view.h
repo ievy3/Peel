@@ -325,6 +325,10 @@ struct View {
         if(model && model->mapping.open) {
             motion={};tabSlide={};nextTick=0;drawButtons(model->mapping,words.lang);return;
         }
+        int action=model?model->settingAction:DISPLAY_NONE;
+        bool playable=!empty && (!model || !model->package());
+        auto actionIcon=[](int a){return a==DISPLAY_SCALE?MARK_AUTO:a==DISPLAY_ADVICE?MARK_ADVICE:MARK_SLIDERS;};
+        auto openLabel=tr({"Open","열기","打开","開啟"});
         bool appSettings=prefs.section()==2;
         bool fontSettings=appSettings && prefs.local;
         int appRow=appSettings && model?model->appRow:0;
@@ -346,7 +350,7 @@ struct View {
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
         const bool shared=prefs.row>=peel::graphicsRow && !peel::gameGraphics(prefs.row), mods=prefs.row==peel::modRow;
-        const bool perGame=shared ? mods && !empty : prefs.local;
+        const bool perGame=action?action!=DISPLAY_MORE:shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
         if(appRow && fontSettings){
@@ -388,6 +392,20 @@ struct View {
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
                 (appRow==peel::AppIndicator || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
                 tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
+        }
+        else if(action) {
+            bool more=action==DISPLAY_MORE;
+            textAt(0,more?display_renderer()->name:game.title,24,19,20,muted,592,1);
+            box(0,22,66,596,224,20,0x222328);
+            mark(0,298,92,44,actionIcon(action),gold);
+            titleBlock(display_action_name(action,words.lang),189,554,26);
+            textAt(0,display_action_help(action,words.lang),24,313,17,paper,592,1);
+            auto back=string(tr({"B returns to ","B로 ","按 B 返回 ","按 B 返回 "}))+display_renderer()->name+
+                (words.lang==peel::KO?"로 돌아가기":"");
+            textAt(0,more?back:
+                !playable?tr({"Select a game first","게임을 먼저 선택하세요","请先选择游戏","請先選擇遊戲"}):
+                action==DISPLAY_SCALE?peel::lab::modeTitles[peel::lab::scaleMode(prefs)].get(words.lang):scope,
+                24,403,18,gold,592,1);
         }
         else if(calibration)stickPanel(words,model->preview);
         else if(buttons){
@@ -435,7 +453,7 @@ struct View {
             hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
         if (peel::gameGraphics(prefs.row) && prefs.local)
             hint=tr({"Next launch   ·   X  Use global value","다음 실행 시 적용   ·   X  전체 설정 따르기","下次启动   ·   X  跟随全局","下次啟動   ·   X  跟隨全域"});
-        if (shared) hint=tr({"All games   ·   Shared with F + X","전체 게임 적용   ·   게임 중 F + X와 공유","所有游戏   ·   与 F + X 同步","所有遊戲   ·   與 F + X 同步"});
+        if (shared) hint=tr({"All games   ·   Next launch","전체 게임 적용   ·   다음 실행 시 적용","所有游戏   ·   下次启动","所有遊戲   ·   下次啟動"});
         if (peel::gameGraphics(prefs.row) && !prefs.local && peel::graphicsOverride(prefs.game,prefs.row)>=0 && !empty)
             hint=tr({"This game has its own value. Press Y to edit.","이 게임에 별도 설정이 있습니다. Y로 확인하세요.","此游戏有单独设置。按 Y 查看。","此遊戲有單獨設定。按 Y 查看。"});
         const bool modPath=mods && !prefs.shared.root.empty();
@@ -464,10 +482,18 @@ struct View {
         const int group=prefs.section(), first=prefs.first(group);
         using S=peel::SettingsLayout;
         settingTabs(words,group);
-        textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
-        if(shared || empty || calibration)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,S::scope,67,15,muted,288,2);
+        int rendererSection=display_renderer_section(group);
+        if(rendererSection>0) {
+            box(1,22,64,311,30,9,0x523522);
+            auto caption=string(display_action_name(DISPLAY_MORE,words.lang))+"    "+std::to_string(rendererSection)+" / "+std::to_string(display_advanced_count());
+            rowText(1,caption,48,64,30,15,gold,258,1);
+            if(display_has_pager(rendererSection)){arrow(36,73,12,false,gold);arrow(308,73,12,true,gold);}
+        } else textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
+        int scopeX=rendererSection>0?344:S::scope;
+        if(action==DISPLAY_MORE)textAt(1,display_renderer()->name,scopeX,67,15,muted,616-scopeX,2);
+        else if(shared || empty || calibration || action)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,scopeX,67,15,muted,616-scopeX,2);
         else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
-            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),S::scope,67,15,paper,288,2);
+            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),scopeX,67,15,paper,616-scopeX,2);
         const int pitch=prefs.pitch(),rowHeight=pitch-prefs.rowGap();
         int shift=group==3?2:0;
         if(shift) {
@@ -483,12 +509,13 @@ struct View {
         }
         static_assert(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks)==peel::sections[5]);
         auto row = rnds::paintMask(px(596), px(rowHeight), px(12));
-        for (int i=first; i<peel::sections[group+1]; ++i) {
+        for (int line=0;line<prefs.visibleCount(group);++line) {
+            int i=prefs.rowAt(group,line);
             auto& o = peel::options[i];
-            bool active = i == prefs.row && !calibration && !buttons && !appRow;
+            bool active = !action && i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
                 (i<peel::graphicsRow || peel::gameGraphics(i)) && prefs.game.count(o.key));
-            int top=S::list+(i-first+shift)*pitch;
+            int top=S::list+(line+shift)*pitch;
             draw(1, row, px(22), px(top), active ? gold : 0x222328);
             mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);
             rowText(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, top,rowHeight, 18, active ? ink : paper, 280);
@@ -501,6 +528,18 @@ struct View {
             arrow(580, top+(rowHeight-16)/2, 16, true, active ? ink : gold);
             rowText(1,title,378,top,rowHeight,18,active ? ink : gold,198,1);
         }
+        for(int j=0;j<display_action_count(group);++j) {
+            int line=prefs.visibleCount(group)+j,a=display_action(group,line);
+            int top=S::list+line*pitch;
+            bool on=action==a,enabled=playable || a==DISPLAY_MORE;
+            auto fg=on?ink:enabled?paper:muted;
+            draw(1,row,px(22),px(top),on?gold:0x222328);
+            mark(1,38,top+(rowHeight-21)/2,21,actionIcon(a),on?ink:muted);
+            rowText(1,display_action_name(a,words.lang),69,top,rowHeight,18,fg,290);
+            const char *value=!enabled?"—":a==DISPLAY_SCALE?peel::lab::modeTitles[peel::lab::scaleMode(prefs)].get(words.lang):openLabel;
+            rowText(1,value,378,top,rowHeight,17,on?ink:enabled?gold:muted,198,1);
+            if(enabled)arrow(580,top+(rowHeight-16)/2,16,true,on?ink:gold);
+        }
         if(appSettings)for(int n=1;n<=prefs.systemExtras();n++){
             int top=S::list+(peel::sections[3]-first+n-1)*pitch;
             bool active=appRow==n;
@@ -512,7 +551,14 @@ struct View {
             rowText(1,appValue(n),378,top,rowHeight,18,active?ink:gold,198,1);
         }
         cardButton(S::back,S::top,S::side,S::height,"B",tr({"Back","뒤로","返回","返回"}));
-        if(group==1)cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
+        if(action) {
+            if(playable || action==DISPLAY_MORE)cardButton(S::center,S::top,S::span,S::height,"A",openLabel,true);
+        }
+        else if(rendererSection>=0 && !display_has_pager(rendererSection))cardButton(S::center,S::top,S::span,S::height,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}),true);
+        else if(rendererSection>0) {
+            cardButton(S::center,S::top,S::half,S::height,"START",tr({"Perf data","성능 기록","性能记录","效能紀錄"}),true);
+            cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Next","다음","下一页","下一頁"}));
+        }
         else if (group==2) {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Updates","업데이트","更新","更新"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Credits","크레딧","致谢","致謝"}));
@@ -521,14 +567,14 @@ struct View {
             cardButton(S::center,S::top,S::half,S::height,"START",tr({"Tools","관리","管理","管理"}),true);
             cardButton(S::credits,S::top,S::half,S::height,"SELECT",tr({"Calibrate","스틱 보정","校准","校準"}));
         }
-        else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA",true);
-        else if (!group && !empty) cardButton(S::center,S::top,S::span,S::height,"START",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}),true);
         else if(mods && !prefs.shared.root.empty() && !empty && (!model || !model->package()))
             cardButton(S::center,S::top,S::span,S::height,"SELECT",tr({"Profiles","모드 목록","配置列表","設定清單"}),true);
+        else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA",true);
+        else if (!group && !empty && !mods) cardButton(S::center,S::top,S::span,S::height,"A",tr({"Change","변경","更改","變更"}),true);
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
-        if(!calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
+        if(!action && !calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         auto now=ticks();
-        peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:prefs.row-first+shift+appRow),now,animations);
+        peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:(model?model->settingsLine():prefs.position())+shift+appRow),now,animations);
         labMotion(now);
     }
 

@@ -4,6 +4,7 @@
 #include <map>
 #include <utility>
 #include "graphics.h"
+#include "play-card/display-pages.h"
 #include "play-card/fit-help.h"
 
 namespace peel {
@@ -162,6 +163,7 @@ struct SettingsLayout {
     }
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
+// Legacy storage boundaries. Visible order lives in display-pages.h.
 inline constexpr int sections[]={0,5,11,18,24,32};
 inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
@@ -171,6 +173,11 @@ inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
+static_assert(graphicsRow==DISPLAY_GRAPHICS_FIRST && modRow==DISPLAY_MODS);
+inline int settingsTab(int group) {
+    return group==DISPLAY_MANAGE?4:display_renderer_section(group)>=0?DISPLAY_RENDERER:group;
+}
+inline int settingsGroup(int tab) { return tab==4?DISPLAY_MANAGE:tab; }
 using Values = map<string, string>;
 inline string trim(const string& s) {
     auto a=s.find_first_not_of(" \t\r\"'");
@@ -371,17 +378,33 @@ struct Preferences {
         if (shared.profile==".default") return Text{"Legacy","기존 모드","旧版模组","舊版模組"}.get(lang);
         return shared.profile==".off" ? off.title.get(lang) : shared.profile;
     }
-    int section() const { return int(upper_bound(begin(sections),end(sections),row)-begin(sections))-1; }
-    int first(int group) const { return sections[group]+(local && group==2 ? 2 : 0); }
+    int section() const {
+        if(row>=interfaceRow && row<graphicsRow)return row<stickRow?DISPLAY_SYSTEM:DISPLAY_INPUT;
+        return display_group_for_row(row);
+    }
+    int first(int group) const {
+        auto page=display_page(group);
+        return page?page->ids[0]:sections[group]+(local && group==DISPLAY_SYSTEM?2:0);
+    }
+    int visibleCount(int group) const {
+        auto page=display_page(group);
+        return page?page->count:sections[group+1]-first(group);
+    }
+    int rowAt(int group,int line) const {
+        auto page=display_page(group);
+        return page?page->ids[line]:first(group)+line;
+    }
+    int position() const {
+        int group=section();
+        return display_page(group)?display_position(group,row):row-first(group);
+    }
     int systemExtras() const { return local?1:int(AppRows); }
     int pitch() const {
         const int group=section();
-        // Controls starts with stick calibration and button mapping.
-        return SettingsLayout::pitch(sections[group+1]-first(group)+(group==3?2:group==2?systemExtras():0));
+        return SettingsLayout::pitch(visibleCount(group)+display_action_count(group)+(group==3?2:group==2?systemExtras():0));
     }
     int rowGap() const { return section()==2 && !local?5:SettingsLayout::rowGap; }
     bool light() const { return index(themeRow,false)==1; }
-    void page(int step) { row=first((section()+5+step)%5); }
     void move(int step) {
         const int n=int(options.size());
         do { row=(row+n+step)%n; } while(local && globalOnly(row));

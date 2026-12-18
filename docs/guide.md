@@ -12,7 +12,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 ### New options in 0.2.4
 
-- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under Graphics & Mods, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
+- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **OpenGL ES → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
 - **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
 - **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
 - **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them.
@@ -100,11 +100,11 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 
 **Export & GitHub QR** adds a compact JSON summary to the issue draft. Check the draft before submitting it. The full report stays in `peel/diagnostics/`.
 
-Choose **Quick settings → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
+Choose **General → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
 
 ## Play Card and performance
 
-Select a game and press **F**. Use **X** for history, **Y** for advice or **Select** for Auto scale. During play, pause with **F** and press **Y** to pin a screenshot. This image contains no save state. **F → R** opens per-game quick settings.
+Select a game and press **F**. Use **X** for history, **Y** for advice or **Select** for Auto scale. During play, pause with **F** and press **Y** to pin a screenshot. This image contains no save state. **F → R** opens General for this game.
 
 **Session advice in 0.1.9** uses at least 60 seconds of play at fixed resolution and normal speed. Avoid fast-forward and state loads. Quit from the pause menu, then press **F → Y** in the library. If the A/B results appear, press **X** to switch views.
 
@@ -112,7 +112,7 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 Two audio recoveries or 100 ms of dropped audio prompt a recheck at normal speed. These counters cannot measure subtitle sync. You choose whether to test and save a suggested setting. Turn off **X → System → Run diagnostics** to hide automatic diagnoses. **Export diagnostics** shows the last game run on the device regardless of your current selection.
 
-From the library, open **Performance data** with **F → Y → START** or **X → Graphics → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
+From the library, open **Performance data** with **F → Y → START** or **X → OpenGL ES → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
 
 On a clean exit, Peel updates a 128-byte summary and weights recent results more heavily. The file holds up to 32 combinations per game and stays under 10 MB in total. Older, weaker results are replaced first. Select the reset option for one game or all games and press **A → X** to confirm. Saves, settings and A/B results are kept.
 
@@ -132,6 +132,12 @@ The second confirmation replaces the slot or discards unsaved progress. Keep mak
 
 `/data/peel/states/r24u/<key>.ps1`
 
+## Local wireless in the 0.2.8 preview
+
+Open **F → Display & tools → Local wireless**. Use **Host room** or press **X** to find Peel rooms on the same Wi-Fi. Select a room, then choose **Join room**. For a PC host, enter its IPv4 address and optional port. The default port is 24872.
+
+You can save while connected. To load, undo a load or use **F + L1**, leave the room and wait about six seconds. Keep pauses short during an exchange. To disable wireless across games, press **Y** on the wireless tab while offline and restart the game. Press **A** on the disabled row and relaunch to enable it again.
+
 ## CIA
 
 Only your own dumps are supported. Encrypted files cannot be installed. Put the `.cia` in `roms/3ds`, open **Install** and press **A** to review the file. Confirm to install a game, update or DLC. Use only content you have permission to use. Installation stops on a content hash mismatch. DLC requires a matching ticket. Installing updates or DLC can invalidate older save states.
@@ -144,11 +150,14 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 
 | Page | What to adjust |
 | --- | --- |
-| [Quick settings](../assets/screenshots/quick-en.png) | Internal resolution, top-screen fit, SGSR upscaling, automatic frame skip and FPS counter |
-| [Graphics](../assets/screenshots/graphics-en.png) | SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared shader cache limit |
+| General | Internal resolution, top-screen fit, FPS counter, Game Mods, Auto scale and Performance advice |
+| OpenGL ES | Upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution and Advanced |
+| OpenGL ES → Advanced | Auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
-| Graphics & mods | Vertex shader dedup, vertex W depth, bottom resolution, bottom image reuse, shader log, half-scale targets and title-specific mods |
+| Manage | Installation, save data, device tools and diagnostics |
+
+**0.2.8 layout** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
 
 **Right stick (0.2.5)**
 
@@ -188,7 +197,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → R → R → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
-**If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. Pause and Quick preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
+**If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
 ## Per-game shared fonts
 
@@ -208,9 +217,9 @@ The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel us
 
 **3DS language.** Check the next launch language and region in System. When a per-game setting takes priority, press **Y** from the global row, then **X** to clear just that override. Fully close and relaunch the game. Its own language preference may take priority.
 
-Press **X → L → L** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
+Press **X → OpenGL ES → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
 
-Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. The first five graphics options apply to all games. **Game Mods** selects one profile per title.
+Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution and the first four options on page 2 of Advanced apply to all games. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.

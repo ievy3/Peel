@@ -141,4 +141,28 @@ inline int adviceUndoRow(const Preferences& p) {
     }
     return -1;
 }
+// Both menus report the same baseline and trial outcome.
+inline const char *adviceHeadline(const Values& d,const Preferences& p,const Advice& plan,Language lang) {
+    auto tr=[&](Text text){return text.get(lang);};
+    const peel::Text causes[]={
+        {"Play at fixed resolution for at least 60 s","고정 배율로 60초 이상 플레이하세요","请用固定倍率游玩至少 60 秒","請用固定倍率遊玩至少 60 秒"},
+        {"Need a fresh session with matching settings","현재 설정으로 다시 측정해 주세요","请用当前设置重新测量","請用目前設定重新測量"},
+        {"Shader waits stand out","셰이더 대기가 두드러져요","着色器等待较多","著色器等待較多"},
+        {"Long GPU waits at reduced speed","게임 속도가 낮고 GPU 대기가 길어요","速度较低，GPU 等待较长","速度較低，GPU 等待較長"},
+        {"Main CPU thread is busy","CPU 주 스레드 부하가 높아요","CPU 主线程繁忙","CPU 主執行緒繁忙"},
+        {"Stable speed · Try more detail","속도 안정 · 한 단계 높은 해상도 시험 가능","速度稳定，可试用更高倍率","速度穩定，可試用更高倍率"},
+        {"Keep your current settings","현재 설정 유지를 권장해요","建议保持当前设置","建議保持目前設定"},
+        {"No clear bottleneck detected","병목을 특정하기 어려워요","瓶颈不明确","瓶頸不明確"},
+        {"Advice paused after repeated failures","반복된 실행 오류로 추천 보류","多次异常，暂停建议","多次異常，暫停建議"}};
+    bool better=plan.result==IMPROVED,done=plan.result!=UNTRIED;
+    bool applied=adviceUndoRow(p)>=0 && field(d,"try.code")==guideCode(p);
+    return applied?tr({"Change saved for this game","이 게임에 추천 설정을 저장했어요","设置已保存","設定已儲存"}):
+        d.count("defect")?tr({"Visual issue · Advice paused","화질 오류로 추천 보류","画面异常，暂停建议","畫面異常，暫停建議"}):
+        better?tr({"Trial looks promising · Original settings restored","시험 결과 양호 · 현재는 기존 설정","试用效果良好，已恢复原设置","試用效果良好，已還原原設定"}):
+        plan.result==NO_GAIN?tr({"No clear gain · Original settings kept","개선 효과 부족 · 기존 설정 유지","改善不明显，保留原设置","改善不明顯，保留原設定"}):
+        done?tr({"Trial inconclusive · Original settings kept","비교 조건 미충족 · 기존 설정 유지","无法对比，保留原设置","無法比較，保留原設定"}):
+        plan.why==STEADY && p.diagnostics() && checkAudio(d,"run.")?
+            tr({"Check audio before changing settings","설정 변경 전 오디오를 다시 확인하세요","更改设置前请确认音频","變更設定前請確認音訊"}):
+        tr(causes[plan.why]);
+}
 }

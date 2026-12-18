@@ -33,10 +33,11 @@ for src in zest/light/*.comp; do
 done
 aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -c "$td/play-card/card.cpp" -o build/card.o
 aarch64-linux-gnu-g++ -std=c++20 -Os -mcpu=cortex-a55 -Wall -Wextra -Icore/src -Icore/externals/fmt/include -c "$td/play-card/keyboard.cpp" -o build/keyboard.o
-aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/keyboard.o \
+aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Icore/externals -Wall -Wextra -c "$td/play-card/rooms.cpp" -o build/rooms.o
+aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/rooms.o build/keyboard.o \
     -I"$td/play-card" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
-    -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -ldrm -lasound -ldl -lm -lpthread -lstdc++
+    -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -l:libpng16.so.16 -ldrm -lasound -ldl -lm -lpthread -lstdc++
 aarch64-linux-gnu-strip build/peel
 sed 's|"$here/library.cpp"|"$here/library.cpp" build/keyboard.o -ldl|' "$base/r22/build-library.sh" > build/library.sh
 bash build/library.sh banana build/library

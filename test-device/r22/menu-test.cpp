@@ -19,11 +19,12 @@ int main(int argc,char** argv) {
     assert(p.index(trim,true)==0);
     p.game["peel_menu_trim"]="on";
     assert(p.index(trim,true)==1 && p.index(trim,false)==0);
-    p.page(-1);
-    assert(p.row==peel::graphicsRow && p.section()==4);
+    p.row=p.first(DISPLAY_DETAIL+1);
+    assert(p.row==peel::graphicsRow && p.section()==DISPLAY_DETAIL+1);
     p.toggleScope();
     assert(!p.local);
-    p.move(1); p.move(1);
+    p.row=p.rowAt(DISPLAY_RENDERER,4);
+    assert(p.row==peel::graphicsRow+2);
     for (int expected : {5,1,2,3,4,0,5}) {
         p.change(1);
         assert(!p.failed);
@@ -47,14 +48,14 @@ int main(int argc,char** argv) {
     p.shared.load(dir,0x0004000012345678ULL);
     assert(p.index(half,false)==0 && p.shared.picks[2]==5);
     p.path=dir/"game.conf"; p.game.clear();
-    p.toggleScope(); assert(p.local && peel::halfOverride(p.game)==-1);
+    p.toggleScope(); assert(p.local && peel::graphicsOverride(p.game,half)==-1);
     p.change(1);
     assert(!p.failed && p.index(half,true)==1 && !p.index(half,false));
-    assert(peel::halfOverride(peel::read(p.path))==1 && peel::halfOverride(peel::read(dir/"other.conf"))==-1);
-    p.change(1); assert(peel::halfOverride(p.game)==0);
+    assert(peel::graphicsOverride(peel::read(p.path),half)==1 && peel::graphicsOverride(peel::read(dir/"other.conf"),half)==-1);
+    p.change(1); assert(peel::graphicsOverride(p.game,half)==0);
     p.shared.picks[5]=1;
     assert(!p.index(half,true) && p.index(half,false));
-    p.change(0); assert(p.index(half,true)==1 && peel::halfOverride(peel::read(p.path))==-1);
+    p.change(0); assert(p.index(half,true)==1 && peel::graphicsOverride(peel::read(p.path),half)==-1);
     p.toggleScope();
     p.shared.load(dir,0x0004000012345678ULL);
     p.row=peel::graphicsRow+2;
@@ -71,9 +72,9 @@ int main(int argc,char** argv) {
     p.shared.load(dir,0);
     p.change(1);
     assert(p.shared.root.empty() && p.shared.profile.empty());
-    p.page(1);
+    p.row=p.first(DISPLAY_COMMON);
     assert(p.row==0);
-    p.toggleScope(); p.page(1); p.page(1);
+    p.toggleScope(); p.row=p.first(DISPLAY_SYSTEM);
     assert(p.row==peel::themeRow+1);
     assert(peel::synth(peel::Cue::Silent).empty());
     for (auto cue:{peel::Cue::Move,peel::Cue::Select,peel::Cue::Back,
@@ -94,5 +95,5 @@ int main(int argc,char** argv) {
         out.write(reinterpret_cast<char*>(audio.data()),audio.size()*2);
         printf("Cue %d, %zu ms, peak %d, %+.3f dB\n",int(cue),audio.size()/48,peak,db);
     }
-    puts("PASS page navigation, scale IDs, title profiles, reset, synthesis");
+    puts("PASS renderer groups, scale IDs, title profiles, reset, synthesis");
 }

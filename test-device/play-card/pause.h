@@ -5,7 +5,7 @@
 static struct play_clock playtime;
 static const char* card_profile;
 static int card_tab(double x,double y) {
-    return x>=20 && x<620 && y>=12 && y<56 ? (int)((x-20)/100) : -1;
+    return display_tab_hit(x,y);
 }
 static int card_footer(double x,double y) {
     if (y<PM_FOOT_Y || y>PM_FOOT_Y+34) return 0;
@@ -67,7 +67,25 @@ static int card_live(int i) {
 }
 static void card_quick_view(struct pm_view* v) {
     v->n=card_count(v->page);
+    struct pm_view graphics={.profile=v->profile};
     for (int i=0;i<v->n;++i) {
+        int action=card_action(v->page,i);
+        if(action==DISPLAY_MORE || action==DISPLAY_ADVICE) {
+            v->label[i]=display_action_name(action,v->lang);
+            v->help[i]=display_action_help(action,v->lang);
+            v->stepper[i]=0;
+            snprintf(v->value[i],sizeof v->value[i],"%s",pm_pick(v->lang,"Open","열기","打开","開啟"));
+            continue;
+        }
+        int gfx=card_gfx_row(v->page,i);
+        if(gfx>=0) {
+            if(!graphics.n)gl_options_view(&graphics,v->lang,1);
+            v->label[i]=graphics.label[gfx];
+            v->help[i]=graphics.help[gfx];
+            v->stepper[i]=graphics.stepper[gfx];
+            snprintf(v->value[i],sizeof v->value[i],"%s",graphics.value[gfx]);
+            continue;
+        }
         if(card_mapping_row(v->page,i)) {
             v->label[i]=pm_pick(v->lang,"Button mapping","버튼 배치","按键映射","按鍵對應");
             v->help[i]=pm_pick(v->lang,"Edit this game's buttons or swap the stick and D-pad.",
@@ -103,7 +121,8 @@ static int card_adjust(int i,int delta) {
 
 static void play_card_cue(int cue) {card_cue(pcm,cue);}
 static int pause_cursor(const struct PeelMotion* motion,uint32_t* back,uint32_t* target,int pitch,int64_t time_ms) {
-    int x=peel_position(motion->fromX,motion->toX,time_ms-motion->start);
+    // Anchor the underline to the selected tab even during a multi-tab jump.
+    int inset=motion->fromX==motion->toX?0:peel_position(14,0,time_ms-motion->start);
     int y=peel_position(motion->fromY,motion->toY,time_ms-motion->start);
     // Slide only the list on a tab change, using the existing pause buffer.
     // Repaint the unshifted last frame even if polling skipped a frame.
@@ -127,7 +146,7 @@ static int pause_cursor(const struct PeelMotion* motion,uint32_t* back,uint32_t*
     for (int j=PH+pm_u(65);j<PH+pm_u(420);++j)
         memcpy(target+(size_t)j*pitch+pm_u(7),back+(size_t)j*PW+pm_u(7),(size_t)pm_u(9)*4);
     pm_px=target; pm_pitch=pitch; pm_oy=PH;
-    pm_box(x,60,48,3,1,PM_ACCENT,255,0,0);
+    pm_box(motion->toX+inset,60,48-2*inset,3,1,PM_ACCENT,255,0,0);
     pm_box(9,y,4,23,2,PM_ACCENT,255,0,0);
     pm_px=back; pm_pitch=PW;
     return peel_moving(motion,time_ms);
