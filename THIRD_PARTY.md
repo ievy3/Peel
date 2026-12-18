@@ -22,6 +22,7 @@ The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/do
 - The keyboard includes a small offline [Pinyin table](test-device/play-card/build-pinyin.py) generated from Unicode Unihan 17.0. See the [Unicode license](test-device/vendor/Unicode-License.txt).
 - The [r24u changes](test-device/r24u) pair general fragment shaders and shader lookahead with a Mesa vertex shader pass. The v0.2.10 archive includes the Mesa headers, patches and notices. Apply the [r26 pool patch](test-device/r26/mesa-pool-r26.patch) to the Mesa sources in the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). See the [verified extraction script](test-device/r25.2/mesa-source.py). The driver build ID is unchanged from v0.1.2.
 - Peel's [Play Card](test-device/play-card) adds local history, manual A/B tests and reversible recommendations. The optional automatic scale variant adds the dynamic patch and controller to the same r35net source. Fixed mode uses the state-enabled r35net core.
+- The built-in cheat database `runtime/cheats.db` is derived from [Sharkive](https://github.com/FlagBrew/Sharkive/tree/aeab5fd3b001ed22c013efd1a02b092575d825ed) by FlagBrew and the Sharkive contributors (`3ds/`, GPL-3.0). Modified by the Peel project (normalised, corrected, extended and filtered); last modified 2026-12-19; changes listed in [cheats/metadata/CHANGELOG.md](cheats/metadata/CHANGELOG.md); source and generator in [cheats/](cheats) of Peel-3DS-<tag>-source.tar.gz. The [GPLv3 text](test-device/vendor/Sharkive-GPL-3.0.txt) ships as `runtime/licenses/Sharkive-GPL-3.0.txt`. See [cheats/CREDITS.md](cheats/CREDITS.md).
 
 ## Historical package · v0.1.0
 
@@ -41,6 +42,7 @@ These terms apply to the listed components. This guide does not grant a single l
 | Qualcomm SGSR 1 and Zstandard | BSD-3-Clause notices in `snapdragon-gsr.txt` and `ZSTD-LICENSE.txt`. |
 | Noto Sans KR, Inter, Fusion Pixel and related fonts | SIL OFL 1.1 and additional font-specific permissions. See [Fonts](#fonts). |
 | libctru, SoundTouch and FAAD2 | libctru uses zlib-style terms. SoundTouch specifies LGPL-2.1-or-later and FAAD2’s decoder specifies GPL-2.0-or-later. See the [supplement](test-device/vendor/THIRD-PARTY-NOTICES.txt) for texts and acknowledgments, including Newlib and the LibreSSL/OpenSSL components. |
+| Built-in cheat database (Sharkive data) | GPL-3.0. See `Sharkive-GPL-3.0.txt`, [cheats/CREDITS.md](cheats/CREDITS.md) and [cheats/README.md](cheats/README.md). The `cheats/tools` scripts are GPL-3.0-or-later. |
 
 ## What changed in Peel r20
 

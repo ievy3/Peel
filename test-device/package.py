@@ -4,6 +4,9 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import struct
+import subprocess
+import sys
 import zipfile
 
 BASE = "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e"
@@ -12,10 +15,34 @@ RELEASE = "v0.2.10"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
+CHEAT_DB_SHA256 = "c166cc96d91b8c0027d55a748a26eadb24dbbfadd88565fe37ec66818ef7700a"
 
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def cheat_db(here=HERE):
+    """Pin the built-in cheat DB and refuse to ship it without its source and generator (GPLv3 section 6)."""
+    data = (here / "vendor/cheats.db").read_bytes()
+    if sha(data) != CHEAT_DB_SHA256:
+        raise SystemExit("Wrong cheat DB")
+    # The repository root, or the source tarball root around standalone/.
+    root = here.parent
+    tool = root / "cheats/tools/cheatdb.py"
+    if not tool.is_file() or not (root / "cheats/upstream/SHA256SUMS").is_file():
+        raise SystemExit("The source tree must include cheats/ with the cheat DB generator")
+    check = subprocess.run([sys.executable, "-B", str(tool), "check", "-q",
+                            "--device-db", str(here / "vendor/cheats.db"),
+                            "--shipped-license", str(here / "vendor/Sharkive-GPL-3.0.txt"),
+                            "--notices", str(here / "vendor/THIRD-PARTY-NOTICES.txt")] +
+                           (["--notices", str(root / "THIRD_PARTY.md")] if (root / "THIRD_PARTY.md").is_file() else []),
+                           cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if check.returncode:
+        raise SystemExit("Cheat DB check failed:\n" + check.stdout[-4000:])
+    magic, schema, _, titles, cheats, version = struct.unpack_from("<8sHHII16s", data)
+    return {"schema": schema, "version": version.rstrip(b"\0").decode("ascii"),
+            "sha256": sha(data), "titles": titles, "cheats": cheats}
 
 
 def package(base, src, dest, rebuilt=False):
@@ -150,6 +177,8 @@ def package(base, src, dest, rebuilt=False):
         "runtime/licenses/Unicode-License.txt": HERE / "vendor/Unicode-License.txt",
         "runtime/opendsp.cdc": HERE / "vendor/opendsp.cdc",
         "runtime/licenses/OpenDSP-LICENSE.txt": HERE / "vendor/OpenDSP-LICENSE.txt",
+        "runtime/cheats.db": HERE / "vendor/cheats.db",
+        "runtime/licenses/Sharkive-GPL-3.0.txt": HERE / "vendor/Sharkive-GPL-3.0.txt",
         "runtime/peel-cia": src / "build/peel-cia",
         "runtime/menutrim": src / "build/menutrim",
         "runtime/azahar_dynamic_libretro.so": src / "build/azahar_dynamic_libretro.so",
@@ -194,6 +223,9 @@ def package(base, src, dest, rebuilt=False):
         raise SystemExit("Expected OpenDSP v1.3.1")
     if b"--no-verify" in files[RUNTIME+"peel-cia"]:
         raise SystemExit("Unexpected CLI verification override")
+    manifest["cheat_db"] = cheat_db()
+    if sha(files[RUNTIME+"cheats.db"]) != manifest["cheat_db"]["sha256"]:
+        raise SystemExit("Cheat DB changed while packaging")
     manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0 or 0.8.0"
     manifest["core_sha256"] = sha(fixed)
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
@@ -218,6 +250,8 @@ def package(base, src, dest, rebuilt=False):
         "licenses/Unicode-License.txt": sha(files[RUNTIME+"licenses/Unicode-License.txt"]),
         "opendsp.cdc": sha(files[RUNTIME + "opendsp.cdc"]),
         "licenses/OpenDSP-LICENSE.txt": sha(files[RUNTIME + "licenses/OpenDSP-LICENSE.txt"]),
+        "cheats.db": sha(files[RUNTIME + "cheats.db"]),
+        "licenses/Sharkive-GPL-3.0.txt": sha(files[RUNTIME + "licenses/Sharkive-GPL-3.0.txt"]),
         "peel-cia": sha(files[RUNTIME + "peel-cia"]),
         "menutrim": sha(files[RUNTIME + "menutrim"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),

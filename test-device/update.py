@@ -190,6 +190,9 @@ def validate(app, tag, legacy=False):
         if meta.get("opendsp"):
             for name in ("opendsp.cdc", "licenses/OpenDSP-LICENSE.txt"):
                 files["runtime/"+name] = meta["standalone_sha256"].get(name)
+        if meta.get("cheat_db"):
+            for name in ("cheats.db", "licenses/Sharkive-GPL-3.0.txt"):
+                files["runtime/"+name] = meta["standalone_sha256"].get(name)
         if "../manage.py" in meta["standalone_sha256"]:
             files["manage.py"] = meta["standalone_sha256"]["../manage.py"]
             files["vendor/qrcodegen.py"] = meta["standalone_sha256"]["../vendor/qrcodegen.py"]
@@ -199,6 +202,17 @@ def validate(app, tag, legacy=False):
         raise Failure("invalid")
     for name, digest in files.items():
         if not (app / name).is_file() or sha(app / name) != digest:
+            raise Failure("invalid")
+    if not legacy and meta.get("cheat_db"):
+        db = meta["cheat_db"]
+        with (app / "runtime/cheats.db").open("rb") as stream:
+            head = stream.read(36)
+        # A later schema is the new manage.py's business: only header and manifest must agree.
+        schema = db.get("schema")
+        if (len(head) != 36 or head[:8] != b"PEELCHT1" or type(schema) is not int or schema < 1
+                or int.from_bytes(head[8:10], "little") != schema
+                or head[20:36].rstrip(b"\0") != str(db.get("version")).encode()
+                or db.get("sha256") != files["runtime/cheats.db"]):
             raise Failure("invalid")
     if not legacy:
         # Exercise the target loader and basic resources without touching KMS or input.

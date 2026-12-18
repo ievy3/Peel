@@ -403,5 +403,80 @@ class Tests(unittest.TestCase):
         self.assertFalse((self.root / name).exists())
 
 
+    def cheat_app(self):
+        app = self.root / "cheat-app"
+        names = ("library", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
+                 "runtime/azahar_dynamic_libretro.so", "runtime/mesa/libgallium-26.3.1.so", "tile.png", "logo.png",
+                 "play.sh", "runtime/peel-cia", "runtime/menutrim", "runtime/core-options.cfg", "update.py",
+                 "probe.3dsx", "runtime/mesa/libGLESv2.so.2", "NotoSansKR-600.ttf",
+                 "runtime/licenses/Sharkive-GPL-3.0.txt")
+        for name in names:
+            (app / name).parent.mkdir(parents=True, exist_ok=True)
+            (app / name).write_bytes(b"#!/bin/sh\nexit 0\n" if name == "library" else name.encode())
+        (app / "library").chmod(0o755)
+        db = app / "runtime/cheats.db"
+        db.write_bytes(b"PEELCHT1" + bytes([1, 0, 0, 0]) + bytes(8) + b"20261219.1".ljust(16, b"\0") + bytes(76))
+        h = lambda name: u.sha(app / name)
+        standalone = {"../" + n: h(n) for n in ("library", "run-peel", "tile.png", "logo.png", "play.sh", "update.py")}
+        standalone.update({n: h("runtime/" + n) for n in ("peel-cia", "menutrim", "core-options.cfg", "cheats.db",
+                                                          "licenses/Sharkive-GPL-3.0.txt")})
+        meta = {"release": "v0.2.10", "standalone_sha256": standalone, "frontend_sha256": {"light": h("runtime/peel")},
+                "core_sha256": h("runtime/azahar_libretro.so"), "dynamic_core": {"sha256": h("runtime/azahar_dynamic_libretro.so")},
+                "mesa": {"libgallium_sha256": h("runtime/mesa/libgallium-26.3.1.so")},
+                "cheat_db": {"schema": 1, "version": "20261219.1", "sha256": h("runtime/cheats.db"), "titles": 0, "cheats": 0}}
+        return app, meta
+
+    def test_cheat_db_validation(self):
+        app, meta = self.cheat_app()
+        def check(change):
+            data = json.loads(json.dumps(meta))
+            change(data)
+            (app / u.MANIFEST).write_text(json.dumps(data))
+            u.validate(app, "v0.2.10")
+        check(lambda d: None)
+        for change in (lambda d: d["cheat_db"].update(version="20261220.1"),
+                       lambda d: d["cheat_db"].update(sha256="0"*64),
+                       lambda d: d["cheat_db"].update(schema=2),
+                       lambda d: d["standalone_sha256"].pop("cheats.db"),
+                       lambda d: d["standalone_sha256"].pop("licenses/Sharkive-GPL-3.0.txt")):
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                check(change)
+        db = app / "runtime/cheats.db"
+        db.write_bytes(b"PEELCHTX" + db.read_bytes()[8:])
+        def resign(d):
+            d["standalone_sha256"]["cheats.db"] = d["cheat_db"]["sha256"] = u.sha(db)
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(resign)
+        # A later release may raise the schema: header and manifest agree, so this updater accepts it.
+        db.write_bytes(b"PEELCHT1" + bytes([2]) + db.read_bytes()[9:])
+        check(lambda d: (resign(d), d["cheat_db"].update(schema=2)))
+        for schema in (1, 0, "2", True):
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                check(lambda d: (resign(d), d["cheat_db"].update(schema=schema)))
+        # Releases without a cheat DB keep validating as before.
+        db.unlink()
+        check(lambda d: d.pop("cheat_db"))
+
+    def test_package_cheat_db_gate(self):
+        import package as p
+        here = Path(p.__file__).resolve().parent
+        with patch.object(p, "CHEAT_DB_SHA256", "0"*64), self.assertRaisesRegex(SystemExit, "Wrong cheat DB"):
+            p.cheat_db(here)
+        alone = self.root / "source/standalone"
+        (alone / "vendor").mkdir(parents=True)
+        for name in ("cheats.db", "Sharkive-GPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"):
+            (alone / "vendor" / name).write_bytes((here / "vendor" / name).read_bytes())
+        with self.assertRaisesRegex(SystemExit, "cheats/"):
+            p.cheat_db(alone)
+        (self.root / "source/cheats/tools").mkdir(parents=True)
+        (self.root / "source/cheats/tools/cheatdb.py").write_text("import sys\nsys.exit(1)\n")
+        with self.assertRaisesRegex(SystemExit, "cheats/"):
+            p.cheat_db(alone)
+        (self.root / "source/cheats/upstream").mkdir()
+        (self.root / "source/cheats/upstream/SHA256SUMS").write_text("")
+        with self.assertRaisesRegex(SystemExit, "check failed"):
+            p.cheat_db(alone)
+
+
 if __name__ == "__main__":
     unittest.main()

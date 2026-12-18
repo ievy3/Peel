@@ -33,6 +33,16 @@ The 3DSX input test uses libctru by devkitPro and contributors.
 The picker uses RndsRaster from ROCKNIXDS via BananaLinux.
 See BananaLinux.txt and the source index for the OS integration.
 
+Built-in cheat database (runtime/cheats.db)
+Derived from Sharkive by FlagBrew and the Sharkive contributors,
+https://github.com/FlagBrew/Sharkive, commit
+aeab5fd3b001ed22c013efd1a02b092575d825ed, directory 3ds/.
+Licensed under GNU GPL version 3. See Sharkive-GPL-3.0.txt.
+Modified by the Peel project (normalised, corrected, extended and
+filtered); last modified 2026-12-19; changes listed in
+cheats/metadata/CHANGELOG.md; source and generator in cheats/ of
+Peel-3DS-<tag>-source.tar.gz.
+
 ========================================================================
 libretro-common/libretro-common/include/libretro.h
 ========================================================================
