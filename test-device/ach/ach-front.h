@@ -23,6 +23,9 @@ static struct {
     int (*read)(uint32_t, void *, uint32_t);
     int tried, open;
     uint64_t id; // the running title, once it is known
+    int waited;  // frames run without the core naming a title
+    int result;  // of peel_ach_open, once tried
+    char error[200];
     // The notice being shown: kept until it has had its time, because any other notice may
     // take the one slot there is.
     int have;
@@ -45,7 +48,7 @@ static void ach_frame(void) {
     if (ach.open) { peel_ach_frame(); return; }
     if (ach.tried) return;
     uint64_t id = ach.title();
-    if (!id) return;
+    if (!id) { if (ach.waited < 100000) ach.waited++; return; }
     ach.tried = 1;
     ach.id = id;
     const char *root = envs("PEEL_ACH_DIR", "/data/peel/achievements");
@@ -57,6 +60,8 @@ static void ach_frame(void) {
     mkdir(dir, 0755);
     int rc = peel_ach_open(set, progress, ach_read);
     ach.open = rc == PEEL_ACH_OK;
+    ach.result = rc;
+    snprintf(ach.error, sizeof ach.error, "%s", peel_ach_last_error());
     say("Achievements title=%016llX result=%d %s", (unsigned long long)id, rc, peel_ach_last_error());
 }
 

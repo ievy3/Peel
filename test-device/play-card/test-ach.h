@@ -14,6 +14,7 @@ int peel_ach_item(uint32_t index, struct peel_ach_item *out) {
     out->unlocked=index==0 || index==4;
     out->unlock_time=out->unlocked?1797552000:0;
     if(index==1) { out->progress_value=37; out->progress_target=100; }
+    if(index==2) { out->progress_value=12345678; out->progress_target=100000000; } // long, beside a long title
     snprintf(out->title,sizeof out->title,"%s",titles[index%6]);
     snprintf(out->description,sizeof out->description,index==2?
         "A description long enough to need more than the two lines the box has room for, so that the end of it has to be left out without spilling over the edge of the panel or the line below it.":
@@ -27,10 +28,14 @@ static void ach_menu_check(uint32_t *image,const uint32_t *bg,int w,int h,int la
     assert(tool_pages()==3);                       // not offered without a core that can do it
     ach.title=fake_ach_title;
     assert(tool_pages()==ACH_PAGE);
-    for(int state=0;state<4;state++) {
-        // 0: no title yet, 1: title without a set, 2: first page, 3: last page with one row
-        ach.id=state?0x00040000001B5100ull:0;
-        ach.open=state>=2;
+    for(int state=0;state<6;state++) {
+        // 0: no title yet, 1: title without a set, 2: first page, 3: last page with one row,
+        // 4: a set that could not be used, 5: a title that never got an ID
+        ach.id=state && state<5?0x00040000001B5100ull:0;
+        ach.open=state==2 || state==3;
+        ach.result=state==1?PEEL_ACH_NO_SET:state==4?PEEL_ACH_BAD_SET:PEEL_ACH_OK;
+        ach.waited=state==5?601:0;
+        snprintf(ach.error,sizeof ach.error,"%s",state==4?"achievement 3: \"trigger\" can not be read past character 14":"");
         fake_ach_count=state==2?6:state==3?5:0;
         struct tool_view tools={.page=ACH_PAGE,.row=state==3?4:2};
         tools_draw(&tools,lang);
@@ -60,5 +65,5 @@ static void ach_menu_check(uint32_t *image,const uint32_t *bg,int w,int h,int la
     tools_event(&t,2048,-1,-1); assert(t.page==1 && !t.row);               // R1 wraps to the first tab
     tools_event(&t,1024,-1,-1); assert(t.page==ACH_PAGE);                  // L1 comes back
     tools_event(&t,1,-1,-1); assert(!t.page);                              // B closes
-    fake_ach_count=0; ach.open=0; ach.id=0; ach.title=NULL;
+    fake_ach_count=0; ach.open=0; ach.id=0; ach.title=NULL; ach.result=0; ach.waited=0; ach.error[0]=0;
 }

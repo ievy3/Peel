@@ -13,7 +13,8 @@ static void ach_menu_row(int y,int selected,const struct peel_ach_item *item,int
     else snprintf(value,sizeof value,"-");
     char title[256];
     snprintf(title,sizeof title,"%s",item->title);
-    pm_fit(title,18,selected,400);
+    // The title gets what the value leaves: a measured counter can be long.
+    pm_fit(title,18,selected,596-44-20-pm_textw(18,1,value)/pm_X);
     pm_row_text(44,y+24,0,18,selected,item->unlocked?PM_INK:PM_DIM,title);
     pm_row_text(596,y+24,2,18,1,item->unlocked?PM_ACCENT:PM_DIM,value);
 }
@@ -23,12 +24,21 @@ static void ach_menu_draw(struct tool_view *t,int lang) {
     pm_box(22,305,596,114,12,PM_PANEL,255,0,0);
     if(!n) {
         char text[HELP_BYTES];
-        if(ach.id) snprintf(text,sizeof text,TXT(
-                "No achievement set for this game. A set is the file %016llX.json in /data/peel/achievements/sets, read when the game starts.",
-                "이 게임의 업적 세트가 없습니다. 세트는 /data/peel/achievements/sets 의 %016llX.json 파일이며 게임을 시작할 때 읽습니다.",
-                "此游戏没有成就集。成就集是 /data/peel/achievements/sets 中的 %016llX.json，在游戏启动时读取。",
-                "此遊戲沒有成就集。成就集是 /data/peel/achievements/sets 中的 %016llX.json，在遊戲啟動時讀取。"),
-            (unsigned long long)ach.id);
+        const char *root=envs("PEEL_ACH_DIR","/data/peel/achievements");
+        if(ach.id && ach.result==PEEL_ACH_NO_SET) snprintf(text,sizeof text,TXT(
+                "No achievement set for this game. A set is the file %016llX.json in %.150s/sets, read when the game starts.",
+                "이 게임의 업적 세트가 없습니다. 세트는 %016llX.json 파일이며 %.150s/sets 에 두면 게임을 시작할 때 읽습니다.",
+                "此游戏没有成就集。成就集是 %016llX.json，放在 %.150s/sets 中，在游戏启动时读取。",
+                "此遊戲沒有成就集。成就集是 %016llX.json，放在 %.150s/sets 中，在遊戲啟動時讀取。"),
+            (unsigned long long)ach.id,root);
+        else if(ach.id) snprintf(text,sizeof text,TXT(
+                "The set file %016llX.json can not be used: %.160s",
+                "세트 파일 %016llX.json 을 사용할 수 없습니다: %.160s",
+                "无法使用成就集文件 %016llX.json：%.160s",
+                "無法使用成就集檔案 %016llX.json：%.160s"),
+            (unsigned long long)ach.id,ach.error);
+        else if(ach.waited>600) snprintf(text,sizeof text,"%s",TXT("This title has no ID, so it can not have an achievement set.",
+            "이 타이틀에는 ID가 없어서 업적 세트를 쓸 수 없습니다.","此程序没有 ID，无法使用成就集。","此程式沒有 ID，無法使用成就集。"));
         else snprintf(text,sizeof text,"%s",TXT("The game is still starting.","게임을 시작하는 중입니다.","游戏仍在启动。","遊戲仍在啟動。"));
         pm_para(42,320,556,17,26,3,PM_DIM,text);
         return;
@@ -50,15 +60,17 @@ static void ach_menu_draw(struct tool_view *t,int lang) {
     snprintf(line,sizeof line,TXT("Unlocked %d / %d   ·   %u / %u points","달성 %d / %d   ·   %u / %u 점",
         "已达成 %d / %d   ·   %u / %u 分","已達成 %d / %d   ·   %u / %u 分"),done,n,points,total);
     pm_text(42,318,15,1,PM_ACCENT,line);
-    snprintf(line,sizeof line,"%d / %d",t->row+1,n);
-    pm_rtext(598,318,15,0,PM_DIM,line);
-    pm_para(42,343,556,17,24,2,chosen.unlocked?PM_INK:PM_DIM,chosen.description);
+    // On the right: the selected one's points, the day it was unlocked, and where it is in the list.
     char when[32]="";
     time_t at=(time_t)chosen.unlock_time;
     struct tm day;
-    if(chosen.unlocked && chosen.unlock_time>0 && localtime_r(&at,&day)) strftime(when,sizeof when,"   ·   %Y-%m-%d",&day);
-    snprintf(line,sizeof line,TXT("%u points%s","%u점%s","%u 分%s","%u 分%s"),chosen.points,when);
-    pm_text(42,393,15,0,PM_DIM,line);
+    if(chosen.unlocked && chosen.unlock_time>0 && localtime_r(&at,&day)) strftime(when,sizeof when,"%Y-%m-%d   ·   ",&day);
+    char worth[40];
+    snprintf(worth,sizeof worth,TXT("%u points","%u점","%u 分","%u 分"),chosen.points);
+    snprintf(line,sizeof line,"%s   ·   %s%d / %d",worth,when,t->row+1,n);
+    pm_rtext(598,318,15,0,PM_DIM,line);
+    // Three lines hold nearly every description the format allows (255 bytes).
+    pm_para(42,343,556,16,22,3,chosen.unlocked?PM_INK:PM_DIM,chosen.description);
 }
 
 // Up and down move by one and wrap; left and right move by a page and stop at the ends.
