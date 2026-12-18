@@ -106,7 +106,7 @@ struct SessionTools {
     }
     static bool remember(const peel::Preferences& p) {
         auto data=effective(p);
-        return peel::read(checkpoint(p))==data || peel::save(checkpoint(p),data);
+        return peel::unchanged(checkpoint(p),data) || peel::save(checkpoint(p),data);
     }
     slot_info quick{};
     TitleCache cache;
@@ -152,7 +152,7 @@ struct SessionTools {
         return it!=p.game.end() && it->second=="on";
     }
     static bool write(peel::Preferences& p,peel::Values next) {
-        if(peel::read(p.path)!=p.game || !peel::save(p.path,next))return false;
+        if(!peel::unchanged(p.path,p.game) || !peel::save(p.path,next))return false;
         p.game=std::move(next);return true;
     }
     static bool toggle(peel::Preferences& p) {

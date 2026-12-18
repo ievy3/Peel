@@ -41,7 +41,7 @@ struct Controls {
     }
     bool store(Preferences& p,Values next) {
         auto path=file(p.path);
-        if (read(path)!=data || !save(path,next)) { error=true; return false; }
+        if (!unchanged(path,data) || !save(path,next)) { error=true; return false; }
         data.swap(next);
         saved=true;
         return true;

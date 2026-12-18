@@ -297,7 +297,7 @@ struct LibraryTools {
             }
         }
         if (undo) next.erase("compat015.active"); else next["compat015.active"]="1";
-        if(peel::read(p.path)!=p.game || !peel::save(p.path,next)) return false;
+        if(!peel::unchanged(p.path,p.game) || !peel::save(p.path,next)) return false;
         p.game=std::move(next); return true;
     }
     void press(Key k,peel::Preferences& prefs) {
@@ -374,7 +374,7 @@ struct LibraryTools {
         else {
             auto copy=prefs.game;
             copy["peel_right_stick"]=prefs.index(peel::stickRow,true)==2?"c_stick_and_touchscreen":"c_stick";
-            if(peel::read(prefs.path)==prefs.game && peel::save(prefs.path,copy)) {prefs.game=std::move(copy);notice="ok";}
+            if(peel::unchanged(prefs.path,prefs.game) && peel::save(prefs.path,copy)) {prefs.game=std::move(copy);notice="ok";}
             else notice="error";
         }
     }
