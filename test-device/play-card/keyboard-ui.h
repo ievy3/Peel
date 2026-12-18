@@ -147,13 +147,22 @@ static void keyboard_run(void) {
         if(!f_held && (down || tapped))redraw=keyboard_input(down,x,y);
     }
 cleanup:
-    if(!visible && !quit_req) {
-        say("SWKBD: lower screen unavailable");
-        if(!keyboard_cancel())quit_req=1;
-    }
+    // A mandatory prompt has no valid cancel result. Keep its composition
+    // intact so the outer loop can present a frame and retry the overlay.
+    int retry=!visible && !quit_req && !keyboard_cancel();
     if(visible && !quit_req)commit_game(src);
     pthread_mutex_lock(&mx);scr[0].have_seq=scr[1].have_seq=0;pthread_mutex_unlock(&mx);
     pm_fonts_close();m_free();free(pixels);
     resume_mask=pad_raw();menu_touch_block=t_down;
     menu_req=state_shortcut=pad_hit=t_tap=0;
+    static int warned;
+    if(retry) {
+        if(!warned) {
+            say("SWKBD: lower screen unavailable, retrying");
+            notice_render(0,0,0,1,pm_pick(lang,"Keyboard unavailable, retrying","키보드 표시 재시도 중",
+                                            "正在重试显示键盘","正在重試顯示鍵盤"));
+        }
+        warned=1;
+        usleep(250000);
+    } else warned=0;
 }

@@ -10,7 +10,7 @@ extern "C" void keyboard_fixture(int layout) {
     KeyboardConfig c{};
     c.max_text_length=layout==2?4:12;
     c.accept_mode=AcceptedInput::NotEmpty;
-    c.button_config=ButtonConfig::Dual;
+    c.button_config=layout==9?ButtonConfig::Single:ButtonConfig::Dual;
     if(layout==2)c.type=KeyboardType::NumPad;
     if(layout==1)c.hint_text="이름을 입력하세요";
     if(!layout)c.hint_text="Enter your name";

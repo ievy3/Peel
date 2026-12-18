@@ -215,7 +215,8 @@ static void simulated_keyboard_press(void) {
 #define input_poll() simulated_keyboard_press()
 #define commit_game(b) do {assert((b)==0);key_restore++;} while(0)
 #define keyboard_run simulate_keyboard
-#define keyboard_plane() 0
+static int simulate_plane_error;
+#define keyboard_plane() simulate_plane_error
 #include "keyboard-loop.inc"
 #undef keyboard_plane
 #undef keyboard_run
@@ -234,6 +235,13 @@ static void test_keyboard_flow(void) {
         keyboard_fixture(-1);
     }
     t_down=menu_touch_block=resume_mask=0;
+    keyboard_fixture(9);
+    simulate_plane_error=1;
+    simulate_keyboard();
+    assert(keyboard_pending() && !quit_req && !m_px && !pm_ft.lib);
+    simulate_plane_error=0;
+    keyboard_fixture(-1);
+    puts("PASS mandatory keyboard survives display failure without quitting");
     puts("PASS SWKBD modal loop, stale input, touch typing, confirm, cancel and game restore");
 }
 
