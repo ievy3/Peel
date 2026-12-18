@@ -9,6 +9,25 @@ static struct {
         (*status)(char*,int),(*scan)(char*,int,int);
     void (*leave)(void);
 } net;
+// Only the opt-out is persistent. Core networking is initialized at launch.
+#define ROOM_OFF PEEL_LAYOUT_ROOT "/wireless.off"
+static int room_off;
+static double room_closing_until;
+static void rooms_startup(void) {
+    room_off=access(ROOM_OFF,F_OK)==0;
+    if(room_off) setenv("PEEL_NET","0",1);
+}
+static int rooms_toggle(void) {
+    if(room_off) {
+        if(unlink(ROOM_OFF) && errno!=ENOENT) return 0;
+    } else {
+        int fd=open(ROOM_OFF,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+        if(fd<0) return 0;
+        close(fd);
+    }
+    room_off=!room_off;
+    return 1;
+}
 static void rooms_bind(void *core) {
     net.available=dlsym(core,"peel_net_available");
     net.host=dlsym(core,"peel_net_host");
@@ -17,11 +36,14 @@ static void rooms_bind(void *core) {
     net.status=dlsym(core,"peel_net_status");
     net.scan=dlsym(core,"peel_net_scan");
 }
+static int rooms_supported(void) {
+    return net.available && net.host && net.join && net.leave && net.status && net.scan;
+}
 static int rooms_ready(void) {
-    return net.available && net.host && net.join && net.leave && net.status && net.scan && net.available();
+    return !room_off && rooms_supported() && net.available();
 }
 static struct {
-    char name[21],address[24],password[33],edit[33];
+    char name[18],address[24],password[33],edit[33];
     int field,key,shift,state,problem,found,pick;
     struct room_summary info;
     struct room_peer peers[12];
@@ -32,7 +54,7 @@ static atomic_int scan_done;
 static char scan_text[4096];
 static void *room_scan_worker(void *unused) {
     (void)unused;
-    scan_result=net.scan(scan_text,sizeof scan_text,550);
+    scan_result=net.scan(scan_text,sizeof scan_text,1000);
     atomic_store(&scan_done,1);
     return NULL;
 }
@@ -63,8 +85,10 @@ static void room_refresh(void) {
 static int room_connected_or_joining(int state) { return state==1 || state==2; }
 static int room_active(void) { return room_connected_or_joining(lobby.state); }
 // A hotkey can run long after the room tab closed. Query only the live phase.
-static int room_blocks_load(void) {
-    return net.status && room_connected_or_joining(net.status(NULL,0));
+static int room_load_warning(void) {
+    if(net.status && room_connected_or_joining(net.status(NULL,0))) return STATE_IN_ROOM;
+    // r35net reports Off before the worker finishes a pending join (up to 5 s).
+    return now()<room_closing_until ? STATE_ROOM_CLOSING : 0;
 }
 static int room_endpoint(const char *input,char ip[16]) {
     size_t len=strcspn(input,":");
@@ -85,6 +109,6 @@ static void room_connect(int host) {
     int rc=host?net.host(lobby.name,port,lobby.password):
         net.join(ip,port,lobby.name,lobby.password);
     explicit_bzero(lobby.password,sizeof lobby.password);
-    lobby.problem=rc?2:0;
+    lobby.problem=rc==-2?6:rc?2:0;
     room_refresh();
 }

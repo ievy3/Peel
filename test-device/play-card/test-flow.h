@@ -12,6 +12,10 @@ static void simulate_press(void) {
         assert(event_i<sizeof commands/sizeof commands[0]);
         if(event_i==7) assert(top_edge);
         if(event_i==8) assert(!top_edge);
+        if(event_i==9 && PW==640) {
+            FILE* f=fopen("wireless-en.rgb","wb");
+            assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
+        }
         pad_hit=commands[event_i++];
         return;
     }
@@ -268,12 +272,14 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     }
     fit_check=0;
     tools_check=1;
+    setenv("PEEL_MENU_LANGUAGE","en",1);
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=t_down=menu_touch_block=0;
         simulate_menu();
         assert(event_i==12 && !quit_req && !m_px && !top_edge);
     }
     tools_check=0;
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
     puts("PASS F menu through display tools, wireless, media and back on both panel sizes");
     puts("PASS Stretch to Crop to Half-way to 16:10 to Aspect to Stretch via Pause and General on both panels");
     card_profile="./resume-check.conf";

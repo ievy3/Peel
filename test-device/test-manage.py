@@ -432,6 +432,19 @@ class LibraryTests(unittest.TestCase):
         self.assertNotIn("private",json.dumps(r))
         self.assertEqual(m.runtime_samples("Stick policy zone=0 right=unavailable")["stick_policy"]["deadzone_pct"],0)
 
+    def test_wireless_room_details_are_private(self):
+        import urllib.parse
+        hidden = ("192.0.2.45", ":24872", "RoomPrivate", "NickPrivate", "PasswordPrivate")
+        Path("last.log").write_text(
+            "[peel_net] joined RoomPrivate as NickPrivate at 192.0.2.45:24872\n"
+            'Room {"nick":"NickPrivate","password":"PasswordPrivate"}\n'
+            "clean exit\n[launcher] exit=0 memory_guard=0\n")
+        m.diagnostics()
+        for suffix in (".json", ".txt"):
+            export = next(Path("diagnostics").glob("*" + suffix)).read_text()
+            for value in hidden:
+                self.assertNotIn(value, urllib.parse.unquote_plus(export))
+
     def test_relative_fault_only(self):
         ranges=Path("temp")
         ranges.write_text("42\ncore 7f001000 7f00b000 7f000000\n")

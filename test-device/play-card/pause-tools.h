@@ -72,8 +72,12 @@ static void tools_draw(struct tool_view *t,int lang) {
     pm_row_text(28,451,0,16,1,PM_INK,TXT("B  Back","B  뒤로","B  返回","B  返回"));
     if(t->page==2 && lobby.field)
         pm_row_text(612,451,2,16,1,PM_DIM,TXT("A  Type","A  입력","A  输入","A  輸入"));
-    else if(t->page==2)
-        pm_row_text(612,451,2,16,1,PM_DIM,TXT("X  Scan     L/R  Tabs     A  Select","X  검색     L/R  탭     A  선택","X  搜索     L/R  切换     A  选择","X  搜尋     L/R  切換     A  選擇"));
+    else if(t->page==2) {
+        if(rooms_ready() && !room_active() && !scanning) {
+            pm_row_text(238,451,1,16,1,PM_DIM,TXT("Y  Disable wireless","Y  통신 끄기","Y  关闭联机","Y  關閉連線"));
+            pm_row_text(612,451,2,16,1,PM_DIM,TXT("X  Scan     L/R  Tabs     A  Select","X  검색     L/R  탭     A  선택","X  搜索     L/R  切换     A  选择","X  搜尋     L/R  切換     A  選擇"));
+        } else pm_row_text(612,451,2,16,1,PM_DIM,TXT("L/R  Tabs     A  Select","L/R  탭     A  선택","L/R  切换     A  选择","L/R  切換     A  選擇"));
+    }
     else pm_row_text(612,451,2,16,1,PM_DIM,TXT("L/R  Tabs     < >  Change     A  Select","L/R  탭     좌우  변경     A  선택","L/R  切换     左右  更改     A  选择","L/R  切換     左右  變更     A  選擇"));
     pm_oy=0;
 }
@@ -82,6 +86,15 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     int n=tool_pages(),count=tool_count(t->page);
     t->error=0;
     if(t->page==2 && lobby.field) { room_type(down,x,y);return 0; }
+    if(t->page==2 && rooms_supported() && !scanning && !room_active() &&
+       ((lobby.state<0 && ((down&256) || (x>=22 && x<618 && y>=68 && y<117))) ||
+        (lobby.state>=0 && ((down&2) || (y>=430 && x>=165 && x<318))))) {
+        if(!rooms_toggle()) { lobby.problem=5;return 0; }
+        room_close();
+        lobby.problem=lobby.found=t->row=0;
+        room_refresh();
+        return 0;
+    }
     if(t->page==2 && (down&512) && rooms_ready() && !room_active()) {
         t->row=3;lobby.found=0;room_action(t,down);return 0;
     }

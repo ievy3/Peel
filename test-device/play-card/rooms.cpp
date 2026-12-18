@@ -21,8 +21,16 @@ extern "C" void room_status_text(const char *text,room_summary *out) {
     auto j=json::parse(text,nullptr,false);
     if(!j.is_object()) return;
     auto ip=safe(j["address"],48);
-    if(j["host"]==true && j["my_ips"].is_array() && !j["my_ips"].empty())
-        ip=safe(j["my_ips"][0],48);
+    if(j["host"]==true) {
+        // The host joins its own room via loopback. Other players need a LAN IP.
+        ip.clear();
+        if(j["my_ips"].is_array()) for(const auto& field:j["my_ips"]) {
+            auto candidate=safe(field,16);
+            struct in_addr addr;
+            if(inet_pton(AF_INET,candidate.c_str(),&addr)==1 &&
+               addr.s_addr && (ntohl(addr.s_addr)>>24)!=127) { ip=candidate;break; }
+        }
+    }
     if(!ip.empty() && j["port"].is_number_unsigned())
         snprintf(out->address,sizeof out->address,"%s:%u",ip.c_str(),j["port"].get<unsigned>());
     snprintf(out->error,sizeof out->error,"%s",safe(j["error"],39).c_str());
