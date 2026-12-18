@@ -125,6 +125,25 @@ class LibraryTests(unittest.TestCase):
                 m.install_dsp()
             self.assertFalse((m.ROOT/"outside").exists())
 
+    def test_dsp_publication(self):
+        asset = Path("runtime/opendsp.cdc")
+        asset.parent.mkdir()
+        asset.write_bytes((Path(m.__file__).parent/"vendor/opendsp.cdc").read_bytes())
+        folder = m.ROOT/"save/Azahar/sdmc/3ds"
+        with patch.object(m.os,"fsync",side_effect=OSError("card lost")), self.assertRaises(OSError):
+            m.install_dsp()
+        self.assertEqual(list(folder.iterdir()), [])
+        def race(src,dst):
+            dst.write_bytes(b"user")
+            raise OSError(m.errno.EOPNOTSUPP, "no links")
+        with patch.object(m.os,"link",side_effect=race):
+            m.install_dsp()
+        self.assertEqual((folder/"dspfirm.cdc").read_bytes(),b"user")
+        (folder/"opendsp.cdc").unlink()
+        with patch.object(m.os,"link",side_effect=OSError(m.errno.EOPNOTSUPP,"no links")):
+            m.install_dsp()
+        self.assertEqual((folder/"opendsp.cdc").read_bytes(),asset.read_bytes())
+
     def test_add_cheat(self):
         path=m.cheat_file(self.title)
         self.assertFalse(path.exists())

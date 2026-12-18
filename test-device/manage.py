@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local, offline file operations for the Peel library. Never launch a game here."""
+import errno
 import hashlib
 import json
 import os
@@ -39,6 +40,24 @@ def checked(p):
 DSP_SHA256 = "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500"
 
 
+def publish_dsp(staged, path):
+    # A user may supply a file while the temporary copy is being written.
+    # Use RENAME_NOREPLACE on cards that cannot create hard links (exFAT).
+    try:
+        os.link(staged, path)
+    except OSError as exc:
+        if exc.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS):
+            raise
+        try:
+            import ctypes
+            rename = ctypes.CDLL(None, use_errno=True).renameat2
+        except (ImportError, AttributeError):
+            raise exc
+        if rename(-100, os.fsencode(staged), -100, os.fsencode(path), 1):
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), path)
+
+
 def install_dsp():
     data = checked(Path("runtime/opendsp.cdc")).read_bytes()
     require(hashlib.sha256(data).hexdigest() == DSP_SHA256, "hash")
@@ -49,22 +68,25 @@ def install_dsp():
     require(all(not p.exists() or p.is_file() for p in targets))
     added = kept = 0
     for path in targets:
-        try:
-            out = path.open("xb")
-        except FileExistsError:
-            if path.stat().st_size != len(data) or path.read_bytes() != data:
-                kept += 1
-            continue
-        try:
-            with out:
-                out.write(data)
-                out.flush()
-                os.fsync(out.fileno())
-            require(path.read_bytes() == data, "hash")
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
-        added += 1
+        if not path.exists():
+            with tempfile.TemporaryDirectory(prefix=".opendsp-", dir=folder) as tmp:
+                staged = Path(tmp)/path.name
+                with staged.open("xb") as out:
+                    out.write(data)
+                    out.flush()
+                    os.fsync(out.fileno())
+                require(staged.read_bytes() == data, "hash")
+                try:
+                    publish_dsp(staged, path)
+                except FileExistsError:
+                    pass
+                else:
+                    os.sync()
+                    added += 1
+                    continue
+        require(checked(path).is_file())
+        if path.stat().st_size != len(data) or path.read_bytes() != data:
+            kept += 1
     emit("dsp", "kept" if kept else "new" if added else "ready")
 
 
