@@ -346,6 +346,31 @@ class LibraryTests(unittest.TestCase):
         self.action("restore")
         self.assertEqual((live/"00000001.metadata").read_text(),"meta")
 
+    def test_restore_recovery_and_pruning(self):
+        live, vault, _ = m.save_target(self.title,self.key,0)
+        file = live/"00000001"/"chapter"
+        file.parent.mkdir(parents=True)
+        file.write_text("backup")
+        self.action("backup")
+        file.write_text("current")
+        orig = Path.rename
+        def fault(src, dst):
+            if src.name=="files" and dst==live:
+                raise OSError("rename failed")
+            return orig(src,dst)
+        with patch.object(Path,"rename",fault), self.assertRaises(OSError):
+            self.action("restore")
+        self.assertEqual(file.read_text(),"current")
+        for name,value in (("previous-111","backup"),("previous-222","unique")):
+            dest = vault/name/"00000001"
+            dest.mkdir(parents=True)
+            (dest/"chapter").write_text(value)
+        with patch.object(m.os,"sync") as sync:
+            self.action("restore")
+            self.assertGreaterEqual(sync.call_count,3)
+        self.assertEqual(file.read_text(),"backup")
+        self.assertEqual(list(vault.glob("previous-*")),[vault/"previous-222"])
+
     def test_slots(self):
         for slot in range(1,6):
             live, vault, _ = m.save_target(self.title,self.key,slot)

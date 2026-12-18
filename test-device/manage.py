@@ -394,6 +394,24 @@ def transfer(folder, dest, vault, live, regular, importing):
         staged.rename(target)
 
 
+def prune_previous(vault, live):
+    # Only discard copies that also exist in a verified manual archive.
+    leftovers = [p for p in vault.glob("previous-*") if re.fullmatch(r"previous-[0-9]+", p.name)
+                 and not p.is_symlink() and p.is_dir()]
+    if not leftovers:
+        return
+    backups = [p for p in archives(vault) if p.parent == vault]
+    for old in leftovers:
+        try:
+            checks = digest(old)
+            for folder in backups:
+                if checks == verified_archive(folder, vault, live, True):
+                    shutil.rmtree(old)
+                    break
+        except (ValueError, OSError):
+            continue  # Never discard a possibly unique save after a read failure.
+
+
 def save_action(action, tid, key, slot, selection="", source=""):
     live, vault, regular = save_target(tid.lower(), key, slot)
     checked(vault)
@@ -515,23 +533,28 @@ def save_action(action, tid, key, slot, selection="", source=""):
         require(digest(staged, sync=True) == checks)
         if regular:
             require((staged/"00000001").is_dir())
+            # The snapshot and staged tree must be durable before moving live.
+            os.sync()
             old = vault/("previous-"+str(time.time_ns()))
             if active:
                 live.rename(old)
+                os.sync()
             try:
                 staged.rename(live)
             except Exception:
                 if active:
                     old.rename(live)
+                    os.sync()
                 raise
-            if active:
-                shutil.rmtree(old, ignore_errors=True)
+            os.sync()
+            prune_previous(vault, live)
         else:
             require(live.name in checks)
             (staged/live.name).replace(live)
             thumb.unlink(missing_ok=True)
             if thumb.name in checks:
                 (staged/thumb.name).replace(thumb)
+            os.sync()
     emit("ok")
 
 
