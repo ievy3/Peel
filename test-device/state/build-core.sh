@@ -32,6 +32,7 @@ patch --batch --fuzz=0 -p1 < "$here/../r34/core-29-ff-audio.patch"
 patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-r35net.patch"
 patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-r35net.1-state-guard.patch"
 patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-43-texture-narrow.patch"
+patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-43-format-guard.patch"
 cmp "$here/../r30/peel_api.h" src/citra_libretro/peel_api.h
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" <<'PY'
