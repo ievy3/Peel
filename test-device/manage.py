@@ -596,10 +596,17 @@ def save_action(action, tid, key, slot, selection="", source=""):
     emit("ok")
 
 
+EXIT_REASONS = {
+    79: "input_missing", 80: "input_too_short", 132: "illegal_instruction",
+    134: "abort", 135: "bus_error", 137: "killed", 139: "segfault", 143: "terminated",
+}
+EXIT_FINDINGS = (*EXIT_REASONS.values(), "oom_killed")
+
+
 def issue_summary(runtime):
     """Keep the QR small and never copy an entire report or arbitrary log fields."""
     finding = last_run_finding(runtime)
-    if finding not in ("unknown", "memory", "crypto", "load", "incomplete", "state", "error",
+    if finding not in (*EXIT_FINDINGS, "unknown", "memory", "crypto", "load", "incomplete", "state", "error",
                        "both", "audio", "gaps", "slow", "partial", "limited", "clean"):
         finding = "unknown"
     summary = {"finding": finding}
@@ -685,6 +692,19 @@ def qr_bits(link):
 
 
 NATIVE_MODULES = ("frontend", "core", "dynamic", "gallium", "libc", "egl", "gles")
+
+
+def oom_victim(lines, pid, started, ended):
+    """Only a timestamped kill of this Peel process is evidence. Never retain dmesg."""
+    if pid <= 0 or not 0 < started <= ended:
+        return False
+    for line in lines:
+        match = re.match(r"^(?:<\d+>)?\[\s*(\d{1,12}\.\d{1,9})\]\s+"
+                         r"(?:Memory cgroup )?out of memory: Killed process (\d+) \(peel\)(?:\s|$)",
+                         line, re.I)
+        if match and int(match[2]) == pid and started <= float(match[1]) <= ended:
+            return True
+    return False
 
 
 def native_fault(ranges, pid):
@@ -841,7 +861,9 @@ def session_summary(text):
     elif re.search(r"^\[peel\] FATAL:", text, re.M):
         end = "frontend_fatal"
     elif status:
-        end = "nonzero_exit"
+        end = EXIT_REASONS.get(status, "nonzero_exit")
+        if status == 137 and re.search(r"^\[kernel\] oom_victim=1\n\[launcher\] exit=137 memory_guard=0\s*$", text, re.M):
+            end = "oom_killed"
     else:
         end = "clean" if clean else "missing_end"
     records = re.findall(r"^\[core-exit\] phase=(\d+) category=(\d+) status=(-?\d+) events=(\d+)$",text,re.M)
@@ -863,8 +885,6 @@ def session_summary(text):
         end = {2:"load_failed",4:"guest_exception",5:"core_fatal",6:"core_assert"}.get(detail["category"],end)
     extra=runtime_samples(text)
     if not guard and status==139:
-        if end=="nonzero_exit":
-            end="segfault"
         faults=re.findall(r"^\[fault\] module=([a-z]+) offset=(0x[0-9a-f]{1,8})$",text,re.M)
         if faults and faults[-1][0] in NATIVE_MODULES:
             extra["native_fault"]=dict(zip(("module","offset"),faults[-1]))
@@ -891,6 +911,7 @@ def session_summary(text):
     sizes = re.findall(r"^\[input-size\] (\d{1,16})$", text, re.M)
     return {**extra,"input_header":probe[-1] if probe else None, "input_bytes":int(sizes[-1]) if sizes and probe else None,
             "termination": end, "core_exit": detail, "exit_code": status, "clean_exit": clean,
+            "memory_guard": guard if exits else None,
             "ff_sessions": sessions[-12:],
             "loads": [{"source": mode, "result": int(rc)} for mode, rc in loads[-12:]]}
 
@@ -931,6 +952,7 @@ def last_run_finding(run):
     """Local UI only. Exit evidence takes precedence over playback symptoms."""
     end=run.get("termination")
     if not end: return "unknown"
+    if end in EXIT_FINDINGS: return end
     if end=="memory_guard": return "memory"
     if end=="load_failed":
         detail=run.get("core_exit",{})
@@ -1743,6 +1765,10 @@ def exit_summary(path, pid):
 def main(args):
     if args == ["retain"]:
         retain_interrupted()
+        return
+    if len(args)==4 and args[0]=="oom-check":
+        if oom_victim(sys.stdin, int(args[1]), float(args[2]), float(args[3])):
+            print("[kernel] oom_victim=1")
         return
     if len(args)==3 and args[0]=="native-fault":
         native_fault(args[1],int(args[2]))

@@ -316,6 +316,32 @@ class LibraryTests(unittest.TestCase):
             self.assertNotIn("123456789", link)
             self.assertLessEqual(int(m.qr_bits(link).split()[0]), 110)
 
+    def test_exit_reasons(self):
+        for code, reason in ((79,"input_missing"),(80,"input_too_short"),(132,"illegal_instruction"),
+                             (134,"abort"),(135,"bus_error"),(137,"killed"),(139,"segfault"),(143,"terminated")):
+            log=f"[launcher] exit={code} memory_guard=0\n"
+            run=m.capture_metrics(log)
+            self.assertEqual(run["termination"],reason)
+            self.assertEqual(m.issue_summary(run)["finding"],reason)
+            self.assertEqual(m.last_run_finding(run),reason)
+            self.assertIs(run["memory_guard"],False)
+            self.assertEqual(m.session_summary(log.replace("guard=0","guard=1"))["termination"],"memory_guard")
+            self.assertEqual(m.session_summary("[peel] FATAL: test\n"+log)["termination"],"frontend_fatal")
+        self.assertEqual(m.session_summary("[launcher] exit=2 memory_guard=0")["termination"],"nonzero_exit")
+        self.assertEqual(m.session_summary("[core-exit] phase=3 category=6 status=1 events=1\n"+log)["termination"],"core_assert")
+
+    def test_oom_evidence(self):
+        line="[   42.125000] Out of memory: Killed process 102 (peel) total-vm:91234kB"
+        self.assertTrue(m.oom_victim([line],102,40,43))
+        for pid,start,end in ((103,40,43),(102,43,50),(102,39,41),(102,0,43)):
+            self.assertFalse(m.oom_victim([line],pid,start,end))
+        for bad in ("",line.replace("peel","library"),line.replace("Killed","Kill"),line[15:]):
+            self.assertFalse(m.oom_victim([bad],102,40,43))
+        log="[kernel] oom_victim=1\n[launcher] exit=137 memory_guard=0\n"
+        self.assertEqual(m.issue_summary(m.capture_metrics(log)),{"finding":"oom_killed"})
+        self.assertEqual(m.session_summary(log.replace("guard=0","guard=1"))["termination"],"memory_guard")
+        self.assertEqual(m.session_summary(log.replace("137","143"))["termination"],"terminated")
+
     def test_issue_summary(self):
         from urllib.parse import parse_qs, urlsplit
         stats = dict(audio_recoveries=4, audio_dropped_ms=0, audio_stretched_ms=290)
@@ -390,7 +416,7 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(m.runtime_samples("Diagnosis v1 result=audio holds_100ms="+bad),{})
         self.assertEqual(m.runtime_samples("Diagnosis v1 result=invalid holds_100ms=0"),{})
         for status,code in (("memory_guard","memory"),("missing_end","incomplete"),
-                ("load_failed","load"),("restore_failed","state"),("segfault","error")):
+                ("load_failed","load"),("restore_failed","state"),("segfault","segfault")):
             self.assertEqual(m.last_run_finding(dict(run,termination=status)),code)
         log="[peel] FATAL: /private/secret.3ds\n[core-exit] phase=2 category=2 status=5 events=1\n"
         self.assertEqual(m.last_run_finding(m.capture_metrics(log)),"crypto")

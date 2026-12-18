@@ -377,6 +377,8 @@ if [ -n "$record" ]; then
     export PEEL_EXIT_RECORD="$record"
 fi
 
+# Bound kernel evidence to this launch, including when a PID has been reused.
+read -r started_at unused < /proc/uptime || started_at=''
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
 (
     [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
@@ -427,6 +429,7 @@ while kill -0 "$game_pid" 2>/dev/null; do
 done
 wait "$game_pid"
 status=$?
+read -r ended_at unused < /proc/uptime || ended_at=''
 # Only undo the last Peel adjustment on each panel. Leave OS overrides alone.
 if [ -n "$PEEL_LIGHT_RESTORE" ]; then
     top_old='' bottom_old='' top_last='' bottom_last=''
@@ -463,7 +466,13 @@ if [ -f "$PEEL_LOG" ]; then
     if [ "${title_recovery:-}" = failed ]; then
         printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :
     fi
-    printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
+    printf '\n' >> "$PEEL_LOG" || :
+    if [ "$status" = 137 ] && [ "$guard_stop" = 0 ] && [ "$PEEL_RUN_DIAGNOSTICS" = 1 ] &&
+       [ -n "$started_at" ] && [ -n "$ended_at" ]; then
+        # Only the fixed marker reaches the private log. No kernel lines are copied.
+        dmesg 2>/dev/null | python3 -IB "$runtime/../manage.py" oom-check "$game_pid" "$started_at" "$ended_at" >> "$PEEL_LOG" || :
+    fi
+    printf '[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
 fi
 if [ -n "$ranges" ]; then
     if [ "$status" = 139 ] && [ -s "$ranges" ] && [ -f "$PEEL_LOG" ]; then

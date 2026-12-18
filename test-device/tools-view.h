@@ -213,7 +213,16 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(m.prefs.diagnostics() && !t.finding.empty()) {
             textAt(1,tr({"Last run · Auto diagnosis","마지막 실행 · 자동 진단","上次运行 · 自动诊断","上次執行 · 自動診斷"}),22,12,16,muted,596,1);
             auto& f=t.finding;
-            string result=f=="memory"?tr({"Memory guard stopped the game","메모리 보호 기능으로 종료됨","触发内存保护，游戏已停止","觸發記憶體保護，遊戲已停止"}):
+            string result=f=="input_missing"?tr({"Game file missing or unreadable","게임 파일이 없거나 읽을 수 없음","游戏文件丢失或无法读取","遊戲檔案遺失或無法讀取"}):
+                f=="input_too_short"?tr({"Game file is too short","게임 파일 길이 부족","游戏文件过短","遊戲檔案過短"}):
+                f=="oom_killed"?tr({"Kernel stopped the game · Out of memory","메모리 부족으로 커널이 게임을 종료함","内存不足，系统已终止游戏","記憶體不足，系統已終止遊戲"}):
+                f=="killed"?tr({"Forced exit (137) · Cause unknown","강제 종료 (137) · 원인 미확인","强制退出 (137) · 原因未知","強制結束 (137) · 原因未知"}):
+                f=="terminated"?tr({"Termination requested (143)","종료 요청 감지 (143)","收到终止请求 (143)","收到終止請求 (143)"}):
+                f=="abort"?tr({"Process aborted (134)","프로그램 중단 (134)","程序中止 (134)","程式中止 (134)"}):
+                f=="illegal_instruction"?tr({"Possible illegal instruction (132)","잘못된 CPU 명령 의심 (132)","疑似非法指令 (132)","疑似非法指令 (132)"}):
+                f=="bus_error"?tr({"Possible bus error (135)","메모리 접근 오류 의심 (135)","疑似总线错误 (135)","疑似匯流排錯誤 (135)"}):
+                f=="segfault"?tr({"Invalid memory access (139)","잘못된 메모리 접근 (139)","内存访问错误 (139)","記憶體存取錯誤 (139)"}):
+                f=="memory"?tr({"Memory guard stopped the game","메모리 보호 기능으로 종료됨","触发内存保护，游戏已停止","觸發記憶體保護，遊戲已停止"}):
                 f=="crypto"?tr({"Loader detected an encryption flag","로더가 암호화 표시를 감지함","检测到加密标志","偵測到加密標記"}):
                 f=="load"?tr({"Game failed to load","게임 로드 실패","游戏加载失败","遊戲載入失敗"}):
                 f=="state"?tr({"Save or restore failed","저장 또는 복원 실패","存档或恢复失败","存檔或復原失敗"}):
@@ -227,7 +236,9 @@ void toolsView(const Labels& words,const Catalog& m) {
                 f=="limited"?tr({"Some readings unavailable","일부 측정값 없음","部分数据不可用","部分資料無法取得"}):
                 f=="clean"?tr({"Speed and frame timing look steady","속도와 화면 표시 간격이 안정적이에요","速度和帧间隔稳定","速度和影格間隔穩定"}):
                 tr({"No run data","실행 기록 없음","无运行记录","無執行記錄"});
-            string step=f=="memory"?tr({"Close other apps and retry at 1×.","다른 앱을 종료하고 1배에서 다시 시도하세요.","请关闭其他应用并以 1× 重试。","請關閉其他應用程式並以 1× 重試。"}):
+            string step=f=="input_missing"?tr({"Check the SD card and the game file path.","SD 카드와 게임 파일 경로를 확인하세요.","请检查 SD 卡和文件路径。","請檢查 SD 卡與檔案路徑。"}):
+                f=="input_too_short"?tr({"Check the file size and copy your dump again.","파일 크기를 확인하고 덤프를 다시 복사하세요.","请检查大小并重新复制游戏文件。","請檢查大小並重新複製遊戲檔案。"}):
+                f=="memory" || f=="oom_killed"?tr({"Close other apps and retry at 1×.","다른 앱을 종료하고 1배에서 다시 시도하세요.","请关闭其他应用并以 1× 重试。","請關閉其他應用程式並以 1× 重試。"}):
                 f=="crypto" || f=="load"?tr({"Check your decrypted dump and SD card.","직접 덤프한 복호화 파일과 SD 카드를 확인하세요.","请检查自行导出的已解密文件和 SD 卡。","請檢查自行匯出的已解密檔案與 SD 卡。"}):
                 f=="state"?tr({"Start normally and check free storage.","일반 실행 후 저장 공간을 확인하세요.","请正常启动并检查存储空间。","請正常啟動並檢查儲存空間。"}):
                 f=="partial" || f=="limited"?tr({"Play 60 s at fixed scale, then quit from F.","고정 배율로 60초 이상 플레이한 뒤 F 메뉴에서 종료하세요.","固定倍率游玩 60 秒后从 F 菜单退出。","固定倍率遊玩 60 秒後從 F 選單退出。"}):
