@@ -32,19 +32,21 @@ def package(base, src, dest, rebuilt=False):
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r35net", release="v0.2.8-dev", core_build_date="2026-12-18",
-                    core_note="r35net fixed and dynamic cores with local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
+    manifest.update(version="r35net.1-43", release="v0.2.8-dev", core_build_date="2026-12-18",
+                    core_note="r35net.1 with the #43 fix, fixed and dynamic cores with selective texture copies, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch",
                   "standalone/r34/core-27-ff-govern.patch", "standalone/r34/core-29-ff-audio.patch",
-                  "standalone/r35net/core-r35net.patch"):
+                  "standalone/r35net/core-r35net.patch",
+                  "standalone/r35net/core-r35net.1-state-guard.patch",
+                  "standalone/r35net/core-43-texture-narrow.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r35net", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r35net.1-43", patches=["standalone/r25.2/dynamic-core-r25.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
@@ -85,6 +87,7 @@ def package(base, src, dest, rebuilt=False):
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
     })
     manifest["launcher_environment"].update({
+        "PEEL_TEXTURE_COPY_NARROW": "Enabled by default. 0 restores the previous texture copy behavior at the next launch.",
         "PEEL_GL_GPU_GS": "Unset enables GPU geometry shaders. 0 uses the CPU. 2 compares paths for development.",
         "PEEL_RIGHT_STICK_OFF": "1 suppresses the right stick and R3 without disabling direct touch",
         "PEEL_3GX": "Absolute path of one selected per-game plugin, otherwise unset",
@@ -161,7 +164,7 @@ def package(base, src, dest, rebuilt=False):
                 raise SystemExit("Wrong r35net input: " + name)
     if not all(b"peel_plugin_status_v1\0" in blob and b"PEEL_3GX\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
         raise SystemExit("Missing 3GX API in core or frontend")
-    for symbol in (b"PEEL_FF_GOVERN\0", b"PEEL_FF_AUDIO\0", b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
+    for symbol in (b"PEEL_TEXTURE_COPY_NARROW\0", b"PEEL_FF_GOVERN\0", b"PEEL_FF_AUDIO\0", b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
         if not all(symbol in blob for blob in (fixed, dynamic)):
             raise SystemExit("Missing r35net API")
     for symbol in ("peel_net_available", "peel_net_host", "peel_net_join", "peel_net_leave",

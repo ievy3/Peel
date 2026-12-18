@@ -1,10 +1,19 @@
-# Peel r35net development build
+# Peel 0.2.8 cores (r35net.1 with #43)
 
-Use the two r35net cores together with the r29 Mesa driver. The three paths
-and expected hashes are in SHA256SUMS. The state/build-core.sh script applies
-core-r35net.patch in core/src after the r34 patches and before the dynamic
-build diverges. The patch adds the room, image camera and amiibo APIs.
+Use the fixed and dynamic cores from the same build (c028f) with the r29
+Mesa driver. SHA256SUMS pins all three runtime files.
 
-The app checks the live room phase before loading a state. This pair does
-not include a second check inside peel_state_v1. The app also gates discovery
-when wireless is disabled. Validate both builds on hardware before release.
+Run state/build-core.sh against the verified base. After the r34 patches,
+it applies the following patches in core/src with -p1 before the dynamic
+build diverges.
+
+1. core-r35net.patch adds local wireless rooms, image camera and amiibo APIs.
+2. core-r35net.1-state-guard.patch rejects state loads while joining or in a
+   room. It also disables discovery when networking is off. The app checks
+   the room before preparing a restore or its backup.
+3. core-43-texture-narrow.patch limits copies of frequently written textures
+   to pages read by draws in the submitted list. Both cores enable it by
+   default. Set PEEL_TEXTURE_COPY_NARROW=0 before launch for comparison.
+
+The state format, shader cache pin and public API remain unchanged from
+r35net. The experimental extra input poll is excluded.
