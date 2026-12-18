@@ -671,6 +671,24 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.describe(self.cia("00040138"))
 
+    def test_installed_titles(self):
+        def tmd(tid,version,folder="content",name="00000000.tmd"):
+            data = bytearray(0x140+0x9c4+48)
+            struct.pack_into(">I",data,0,0x10004)
+            data[0x18c:0x194]=bytes.fromhex(tid)
+            struct.pack_into(">HH",data,0x140+0x9c,version,1)
+            path=m.titles()/tid[:8]/tid[8:]/folder/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(data)
+        tmd(self.title,0)
+        tmd("0004008c00123400",3)
+        tmd("0004008c00123400",7,name="00000001.tmd")
+        tmd("0004008c00123400",9,"content/00000000")  # content subfolders are not TMDs
+        tmd("0004008c00123500",11)   # another unique id
+        tmd("0004000e00123400",2,folder="cmd")
+        m.main(["titles",self.title.upper(),self.key,"0","",""])
+        self.assertEqual(self.text.getvalue().split(),["titles","0","-","7"])
+
     @unittest.skipUnless(os.name=="posix","requires a shell")
     def test_install_protocol(self):
         path=self.cia()

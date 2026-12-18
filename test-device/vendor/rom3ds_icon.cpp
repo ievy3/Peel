@@ -162,20 +162,43 @@ namespace banana
 				}
 			return icon;
 		}
+
+		// The application NCCH header: the image itself (CXI) or the first NCSD partition.
+		bool ncchHeader(const std::string& path, std::array<uint8_t, Sector>& h)
+		{
+			RomImage image(path);
+			if (!image.read(0, h.data(), h.size())) return false;
+			if (!std::memcmp(h.data() + 0x100, "NCSD", 4)) {
+				const uint64_t start = le32(h.data() + 0x120) * Sector;
+				if (!start || !le32(h.data() + 0x124) || !image.read(start, h.data(), h.size())) return false;
+			}
+			return !std::memcmp(h.data() + 0x100, "NCCH", 4);
+		}
 	}
 
 	// Only inspect the selected title when settings open. ZCCI uses the same seek table as icons.
 	uint64_t read3dsProgramId(const std::string& path)
 	{
-		RomImage image(path);
 		std::array<uint8_t, Sector> h{};
-		if (!image.read(0, h.data(), h.size())) return 0;
-		if (!std::memcmp(h.data() + 0x100, "NCSD", 4)) {
-			const uint64_t start = le32(h.data() + 0x120) * Sector;
-			if (!start || !le32(h.data() + 0x124) || !image.read(start, h.data(), h.size())) return 0;
+		return ncchHeader(path, h) ? le64(h.data() + 0x118) : 0;
+	}
+
+	// Product code, e.g. "CTR-P-ABCE". Printable ASCII up to the first NUL, trailing spaces dropped, otherwise empty.
+	// Also returns the program ID from the same header, so one lookup serves both.
+	std::string readProductCode(const std::string& path, uint64_t* programId)
+	{
+		std::array<uint8_t, Sector> h{};
+		if (programId) *programId = 0;
+		if (!ncchHeader(path, h)) return {};
+		if (programId) *programId = le64(h.data() + 0x118);
+		std::string code;
+		for (size_t i = 0; i < 16 && h[0x150 + i]; ++i)
+		{
+			if (h[0x150 + i] < 0x20 || h[0x150 + i] > 0x7e) return {};
+			code += char(h[0x150 + i]);
 		}
-		if (std::memcmp(h.data() + 0x100, "NCCH", 4)) return 0;
-		return le64(h.data() + 0x118);
+		while (!code.empty() && code.back() == ' ') code.pop_back();
+		return code;
 	}
 
 	static rnds::Bitmap inspectIcon(const std::string& path, uint32_t* regions)

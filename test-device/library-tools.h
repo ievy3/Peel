@@ -3,7 +3,10 @@
 #include <sys/stat.h>
 #include "stick-wizard.h"
 #include "cheat-entry.h"
-namespace banana { uint32_t readRegionMask(const std::string& path); }
+namespace banana {
+    uint32_t readRegionMask(const std::string& path);
+    std::string readProductCode(const std::string& path, uint64_t* programId=nullptr);
+}
 
 inline bool packageFile(const Item& item) {
     return !strcasecmp(item.file.extension().c_str(),".cia");
@@ -21,9 +24,10 @@ struct LibraryTools {
     int page=0, row=0, slot=0, percent=-1, revision=0, fd=-1;
     pid_t child=-1;
     fs::path file;
-    string id, key, region, reply, job, notice, reason, backup, kind, version, gate, exported;
+    string id, key, release, reply, job, notice, reason, backup, kind, version, gate, exported;
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
+    uint32_t regionMask=0;
     bool stats=false, interrupted=false;
     bool present=false, sd2=false, autoSave=false;
     int archiveCount=0, archiveIndex=0;
@@ -131,11 +135,31 @@ struct LibraryTools {
     int count() const {return cheatList()?cheatRows():(page==1 || page==5 || page==2)?4:package?1:canCheat()?3:2;}
     bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
     bool stateSave() const {return !package && key.size()==16;}
+    // SMDH region lock. All seven regions set means the title is region free.
+    static bool regionFree(uint32_t mask) {return (mask&0x7f)==0x7f;}
     static string regions(uint32_t mask) {
         string s;
         static const char* r[]={"JP","US","EU","AU","CN","KR","TW"};
-        for (int i=0;i<7;++i) if (mask&(1u<<i)) s+=(s.empty()?"":" / ")+string(r[i]);
+        for (int i=0;i<7;++i) if (mask&(1u<<i)) s+=(s.empty()?"":"/")+string(r[i]);
         return s.empty()?"—":s;
+    }
+    // Original release region from the product code, e.g. "CTR-P-ABCE" -> "US". The lock is separate.
+    // Empty when it cannot be judged: no application Title ID, homebrew or an unknown code.
+    static string releaseRegion(const string& code,const string& title) {
+        if(title.rfind("00040000",0) && title.rfind("00040002",0)) return "";
+        if(code.size()!=10 || (code.compare(0,4,"CTR-") && code.compare(0,4,"KTR-")) ||
+           (code[4]!='P' && code[4]!='N') || code[5]!='-' || code=="CTR-P-CTAP") return "";  // CTAP: SDK default
+        for(int i=6;i<10;++i) if(!((code[i]>='A' && code[i]<='Z') || (code[i]>='0' && code[i]<='9'))) return "";
+        char c=code[9];
+        if(c=='J') return "JP";
+        if(c=='E') return "US";
+        if(c=='U') return "AU";
+        if(c=='K') return "KR";
+        if(c=='C') return "CN";
+        if(c=='W') return "TW";
+        if(c=='A') return "ALL";
+        if(strchr("PDFHIRSVXYZ",c)) return "EU";  // Europe and its language releases
+        return "";
     }
     void run(string op) {
         if (busy()) return;
@@ -265,11 +289,13 @@ struct LibraryTools {
         auto size=fs::file_size(file,ec);
         if(!ec) bytes=size;
         if(!package) {
-            auto title=banana::read3dsProgramId(file);
+            uint64_t title=0;
+            auto code=banana::readProductCode(file,&title);
             if(title) {
                 char hex[17];snprintf(hex,sizeof hex,"%016llX",(unsigned long long)title);id=hex;
             }
-            region=regions(banana::readRegionMask(file));
+            regionMask=banana::readRegionMask(file);
+            release=releaseRegion(code,id);
             key=fs::path(slots.item[0].path).stem().string();
             if (!gameSave()) slot=slots.latest<0?1:slots.latest+1;
         }

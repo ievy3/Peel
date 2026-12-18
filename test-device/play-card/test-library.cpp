@@ -1143,6 +1143,64 @@ for i in range(5):
         auto prior=x.tools;
         x.tools.show(&game,x.slots);wait();
         assert(x.tools.id=="0004000000123400" && x.tools.canCheat());
+        assert(x.tools.release.empty() && !x.tools.regionMask);
+        {
+            // The release region comes from the product code. The SMDH lock stays a separate value.
+            uint8_t cxi[512];
+            memcpy(cxi,ncch,sizeof cxi);
+            memcpy(cxi+0x150,"CTR-P-ABCE",10);
+            std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);
+            assert(banana::readProductCode("Region.cxi")=="CTR-P-ABCE");
+            // A cartridge image holds the same header in its first partition.
+            vector<uint8_t> cci(0x400);
+            memcpy(cci.data()+0x100,"NCSD",4);
+            cci[0x120]=1;cci[0x124]=1;
+            memcpy(cci.data()+0x200,cxi,sizeof cxi);
+            std::ofstream("Region.cci",std::ios::binary).write((char*)cci.data(),cci.size());
+            assert(banana::readProductCode("Region.cci")=="CTR-P-ABCE");
+            assert(banana::read3dsProgramId("Region.cci")==0x0004000000123400ULL);
+            uint64_t program=0;
+            assert(banana::readProductCode("Region.cci",&program)=="CTR-P-ABCE" && program==0x0004000000123400ULL);
+            // Space padding is trimmed like NUL padding.
+            memset(cxi+0x15a,' ',6);
+            std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);
+            assert(banana::readProductCode("Region.cxi")=="CTR-P-ABCE");
+            program=1;
+            assert(banana::readProductCode("Vault.3dsx",&program).empty() && !program);
+            cxi[0x153]=0x01;
+            std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);
+            assert(banana::readProductCode("Region.cxi").empty() && banana::readProductCode("Vault.3dsx").empty());
+            auto app="0004000000123400";
+            for(auto c:std::initializer_list<std::pair<const char*,const char*>>{
+                    {"CTR-P-ABCE","US"},{"KTR-N-ABCJ","JP"},{"CTR-P-ABCP","EU"},{"CTR-N-AB1D","EU"},
+                    {"CTR-P-ABCU","AU"},{"CTR-P-ABCK","KR"},{"CTR-P-ABCC","CN"},{"CTR-P-ABCW","TW"},
+                    {"CTR-P-ABCA","ALL"},{"CTR-P-ABCQ",""},{"CTR-P-CTAP",""},{"CTR-P-ABC",""},
+                    {"CTR-P-ABCEX",""},{"CTR-M-ABCE",""},{"ctr-p-abce",""},{"CTR-P-AB-E",""},{"",""}})
+                assert(LibraryTools::releaseRegion(c.first,app)==c.second);
+            assert(LibraryTools::releaseRegion("CTR-N-ABCE","0004000200123400")=="US");
+            for(auto title:{"","0004008C00123400","0004000E00123400","0000000000000000"})
+                assert(LibraryTools::releaseRegion("CTR-P-ABCE",title).empty());
+            assert(LibraryTools::regionFree(0x7fffffff) && LibraryTools::regionFree(0x7f) && !LibraryTools::regionFree(0x3f));
+            assert(LibraryTools::regions(0x0c)=="EU/AU" && LibraryTools::regions(0)=="—");
+            for(auto lang:{"en","ko","zh-cn","zh-hant"}) for(int width:{640,1024}) {
+                auto l=language(lang);
+                View v(width,width*3/4,l.lang);
+                int size=17;
+                assert(v.fitLine(View::regionName(l),size,253,false).width<=v.px(253));
+                for(auto value:{View::regionText(l,"",0x3f),View::regionText(l,"ALL",0x7e),
+                                View::regionText(l,"ALL",0x3f),View::regionText(l,"ALL",0x7fffffff),
+                                View::regionText(l,"",0x7fffffff),View::regionText(l,"US",0x7fffffff)}) {
+                    size=18;
+                    assert(v.fitLine(value,size,305,false).width<=v.px(305));
+                }
+            }
+            assert(View::regionText(language("en"),"US",0x7fffffff)=="US · Region Free");
+            assert(View::regionText(language("en"),"US",0x03)=="US · JP/US");
+            assert(View::regionText(language("en"),"",0)=="Unknown · —");
+            x.tools.release="US";x.tools.regionMask=0x7fffffff;
+            capture(x,"region");
+            x.tools.release.clear();x.tools.regionMask=0;
+        }
         x.key(Key::DOWN);
         x.key(Key::DOWN); x.key(Key::A);wait();
         assert(x.tools.cheatList() && !x.tools.cheatTotal && !x.tools.cheatPath.empty());

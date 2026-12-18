@@ -21,7 +21,7 @@ Open **X → Manage → X** even if no games are visible. The list comes from th
 
 ## Game details
 
-The top screen shows the file size, format, Title ID, region flags and installed versions where readable. An em dash means information is unavailable. The compatibility preset stores 1×, fixed scale, SGSR off, shader wait and game-controlled texture sampling for that entry. Confirm twice with A. Undo restores the old values except where a later edit has changed them. The preset leaves accurate multiplication unchanged.
+The top screen shows the file size, format, Title ID, release region, region lock and installed versions where readable. The release region comes from the product code (for example US for a code ending in E) and reads Unknown when the code is missing, homebrew or not a known region letter. The region lock comes from the icon data: Region Free when every region is allowed, otherwise the allowed regions. A region-free patch changes only the lock, so install update and DLC files for the release region. An em dash means information is unavailable. The compatibility preset stores 1×, fixed scale, SGSR off, shader wait and game-controlled texture sampling for that entry. Confirm twice with A. Undo restores the old values except where a later edit has changed them. The preset leaves accurate multiplication unchanged.
 
 The new right-stick default is C-Stick. Existing saved settings still take precedence. Change the default in Controls, or change the stick pointer for this game under Tools. The touchscreen remains usable.
 

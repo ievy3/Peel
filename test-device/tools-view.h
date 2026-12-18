@@ -11,6 +11,18 @@ static string ciaEncryptionHint(const Labels& words,const string& reason) {
     return string();
 }
 
+static string regionName(const Labels& words) {
+    return peel::Text{"Release · Region lock","출시 지역 · 지역 잠금","发行区域 · 锁区","發行區域 · 鎖區"}.get(words.lang);
+}
+// Release region first, then the SMDH lock. A patched lock does not change the release.
+static string regionText(const Labels& words,const string& release,uint32_t mask) {
+    auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
+    string made=release.empty()?tr({"Unknown","알 수 없음","未知","未知"}):
+        release=="ALL"?tr({"All regions","전 지역","全区","全區"}):release;
+    string lock=LibraryTools::regionFree(mask)?tr({"Region Free","지역 제한 없음","不锁区","不鎖區"}):LibraryTools::regions(mask);
+    return made+" · "+lock;
+}
+
 void toolsView(const Labels& words,const Catalog& m) {
     const auto& t=m.tools;
     auto tr=[&](peel::Text s)->string{return s.get(words.lang);};
@@ -320,7 +332,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             info(2,tr({"Package","패키지","安装包","安裝包"}),type+(t.version.empty()?"":"    v"+t.version));
             info(3,tr({"Content / Free","콘텐츠 / 여유 공간","内容 / 可用","內容 / 可用"}),t.gate.empty()?"—":size(t.needed)+" / "+size(t.freeBytes));
         } else {
-            info(2,tr({"Region","지역","区域","區域"}),t.region);
+            info(2,regionName(words),regionText(words,t.release,t.regionMask));
             info(3,tr({"Format","형식","格式","格式"}),t.file.extension().string());
         }
         info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
