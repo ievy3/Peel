@@ -8,7 +8,7 @@ import zipfile
 
 BASE = "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e"
 BASE_020 = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
-RELEASE = "v0.2.10-dev"
+RELEASE = "v0.2.10"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
