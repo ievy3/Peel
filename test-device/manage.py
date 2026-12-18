@@ -11,12 +11,15 @@ import struct
 import subprocess
 import sys
 import tempfile
+import select
 import time
 
 ROOT = Path("/data/peel")
 LEGACY = Path("/data/3ds-dev/save")
 INSTALLER = Path("runtime/peel-cia")
 ZERO = "0" * 32
+INSTALL_STALL = 300  # seconds without any installer output
+TITLE_LIMIT = 600    # seconds for one removal
 
 
 def require(condition, reason="invalid"):
@@ -167,11 +170,31 @@ def describe(path, install=False, expected=""):
     require(expected == f"{tid}-{version}-{needed}")
     # The core must validate all content, perform a transactional install and return
     # zero only after committing. No shell or command from a package is executed.
-    with subprocess.Popen([str(INSTALLER), "install", str(path)], stdout=subprocess.PIPE,
-                          text=True, errors="replace") as child:
-        for line in child.stdout:
-            if re.fullmatch(r"progress \d{1,3}\s*", line):
-                emit("progress", min(100, int(line.split()[1])))
+    with subprocess.Popen([str(INSTALLER), "install", str(path)], stdout=subprocess.PIPE) as child:
+        # The picker accepts no input while this runs. End an installer that
+        # reports nothing for a long time. Its transaction is recovered on the
+        # next start.
+        pending = b""
+        deadline = time.monotonic() + INSTALL_STALL
+        try:
+            while True:
+                remaining = max(0, deadline - time.monotonic())
+                if not select.select([child.stdout], [], [], remaining)[0]:
+                    raise subprocess.TimeoutExpired(child.args, INSTALL_STALL)
+                chunk = os.read(child.stdout.fileno(), 4096)
+                if not chunk:
+                    # EOF does not mean the child has exited.
+                    child.wait(timeout=max(0, deadline - time.monotonic()))
+                    break
+                deadline = time.monotonic() + INSTALL_STALL
+                *lines, pending = (pending + chunk).split(b"\n")
+                pending = pending[-256:]
+                for line in lines:
+                    if re.fullmatch(rb"progress \d{1,3}\s*", line):
+                        emit("progress", min(100, int(line.split()[1])))
+        except subprocess.TimeoutExpired:
+            child.kill()
+            raise ValueError("busy") from None
     require(child.returncode == 0, CIA_ERRORS.get(child.returncode, "hash" if child.returncode == 11 else "install"))
     if kind == "game":
         # An optional display name. An installation remains usable if this write fails.
@@ -195,7 +218,7 @@ def title_command(*args):
     try:
         child = subprocess.run([str(INSTALLER), *args], stdout=subprocess.PIPE,
                                encoding="utf8", errors="replace", env=dict(os.environ, PEEL_SAVE=str(save)),
-                               timeout=30 if args == ("list",) else None)
+                               timeout=30 if args == ("list",) else TITLE_LIMIT)
     except subprocess.TimeoutExpired:
         raise ValueError("busy")
     require(child.returncode == 0, "busy" if child.returncode == 9 else "storage")

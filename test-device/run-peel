@@ -298,6 +298,12 @@ export PEEL_GL_GENERAL_FS="${PEEL_GL_GENERAL_FS:-1}" PEEL_GL_SHADER_AHEAD="${PEE
 
 mkdir -p "$PEEL_SAVE/Azahar/sysdata/fonts" 2>/dev/null || :
 mkdir -p "$state" "$PEEL_SAVE" "$PEEL_SYSTEM" "$MESA_SHADER_CACHE_DIR" /data/screenshots || exit 1
+# A power cut or a stopped save leaves its temporary state behind. No other
+# Peel process writes states while this launcher runs.
+if [ -d "$state/states" ]; then
+    find "$state/states" -maxdepth 3 -type f \( -name '*.ps1.tmp.??????' -o -name '*.ps1.thumb.??????' \) \
+        -exec rm -f {} + 2>/dev/null || :
+fi
 if [ -f "$PEEL_LOG" ]; then
     if ! tail -n 4 "$PEEL_LOG" | grep -qF '[launcher] exit='; then
         python3 -IB "$runtime/../manage.py" retain || :
@@ -346,7 +352,15 @@ fi
 
 # Finish a previously interrupted title transaction before starting the core.
 if [ -x "$runtime/peel-cia" ]; then
-    "$runtime/peel-cia" recover >/dev/null || { echo "Title recovery failed" >&2; exit 1; }
+    "$runtime/peel-cia" recover >/dev/null || {
+        echo "Title recovery failed" >&2
+        # Only an installed title depends on the title database. A card image
+        # or homebrew file must still start.
+        case "$1" in
+            */title/*/content/*) exit 1 ;;
+        esac
+        title_recovery=failed
+    }
 fi
 unset PEEL_RANGES
 ranges=''
@@ -367,11 +381,30 @@ fi
     exec "$frontend" "$core" "$1" </dev/null
 ) &
 game_pid=$!
-trap 'kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
+stop_asked=0
+trap 'stop_asked=1; kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
 guard_stop=0
+stop_ticks=0
+stop_limit=40
 while kill -0 "$game_pid" 2>/dev/null; do
-    if guard_sample=$(awk '
+    if [ "$stop_asked" = 1 ]; then
+        # Only a recorder still writing an AVI needs the longer grace period.
+        # 150 half-second ticks cover REC_CLOSE_LIMIT (60s) plus core shutdown.
+        stop_ticks=$((stop_ticks + 1))
+        if [ "$stop_ticks" -eq "$stop_limit" ] && [ "$stop_limit" = 40 ]; then
+            for fd in /proc/"$game_pid"/fd/*; do
+                case "$(readlink "$fd" 2>/dev/null)" in
+                    */Peel-*.avi) stop_limit=150; break ;;
+                esac
+            done
+        fi
+        if [ "$stop_ticks" -ge "$stop_limit" ]; then
+            printf '%s Peel did not stop, ending it\n' "$(date)" >> "$state/guard.log" || :
+            kill -KILL "$game_pid" 2>/dev/null || :
+            break
+        fi
+    elif guard_sample=$(awk '
         /^MemAvailable:/ { available = $2 }
         /^SwapFree:/ { swap = $2 }
         END {
@@ -382,7 +415,7 @@ while kill -0 "$game_pid" 2>/dev/null; do
         guard_stop=1
         printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
         kill -TERM "$game_pid" 2>/dev/null || :
-        break
+        stop_asked=1
     fi
     sleep 0.5
 done
@@ -420,6 +453,9 @@ if [ -f "$PEEL_LOG" ]; then
         if [ "$guard_stop" = 1 ]; then
             printf '[memory-guard] %s\n' "$guard_sample" >> "$PEEL_LOG" || :
         fi
+    fi
+    if [ "${title_recovery:-}" = failed ]; then
+        printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :
     fi
     printf '\n[launcher] exit=%d memory_guard=%d\n' "$status" "$guard_stop" >> "$PEEL_LOG" || :
 fi

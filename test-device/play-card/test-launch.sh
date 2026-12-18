@@ -193,6 +193,55 @@ grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 sh ./guard-test Demo.3dsx
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 echo "PASS menu memory default, global, game, environment, model and OS guards"
+# A frontend that ignores the stop request must not keep the supervisor forever.
+cp runtime/peel peel.ok
+printf '%s\n' '#!/bin/sh' "trap '' TERM" 'touch "$PEEL_LOG"' 'exec sleep 30' > runtime/peel
+printf 'MemAvailable: 55200 kB\nSwapFree: 0 kB\n' > fake-meminfo
+sed -e 's/stop_limit=40/stop_limit=4/' -e 's/stop_limit=150/stop_limit=12/' \
+    -e 's/stop_limit" = 40/stop_limit" = 4/' -e 's/sleep 0.5/sleep 0.1/' \
+    -e '/^guard_stop=0/a sleep 0.1' guard-test > hang-test
+grep -Fxq 'stop_limit=4' hang-test
+status=0
+sh ./hang-test Demo.3dsx || status=$?
+test "$status" = 137
+grep -Fxq '[launcher] exit=137 memory_guard=1' data/peel/last.log
+grep -Fq 'Peel did not stop, ending it' data/peel/guard.log
+printf '%s\n' '#!/bin/sh' "trap '' TERM" 'exec 3>Peel-test.avi' 'touch "$PEEL_LOG"' 'sleep 0.8' 'echo closed >&3' > runtime/peel
+sh ./hang-test Demo.3dsx
+grep -Fxq closed Peel-test.avi
+printf '%s\n' '#!/bin/sh' "trap '' TERM" 'exec 3>Peel-test.avi' 'touch "$PEEL_LOG"' 'exec sleep 30' > runtime/peel
+status=0
+sh ./hang-test Demo.3dsx || status=$?
+test "$status" = 137
+echo 'PASS recorder has extra time to close, with a bounded wait'
+cp peel.ok runtime/peel
+: > fake-meminfo
+echo 'PASS unresponsive frontend is ended after a memory stop'
+# Failed title recovery only blocks an installed title.
+printf '%s\n' '#!/bin/sh' 'exit 9' > runtime/peel-cia
+chmod +x runtime/peel-cia
+rm -f game-ran
+sh ./run-peel Demo.3dsx
+test -f game-ran
+grep -Fxq '[title-recovery] failed' data/peel/last.log
+grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+mkdir -p "sd/Nintendo 3DS/0/0/title/00040000/00123400/content"
+touch "sd/Nintendo 3DS/0/0/title/00040000/00123400/content/00000000.app"
+rm -f game-ran
+status=0
+sh ./run-peel "sd/Nintendo 3DS/0/0/title/00040000/00123400/content/00000000.app" || status=$?
+test "$status" = 1
+test ! -e game-ran
+rm runtime/peel-cia
+echo 'PASS failed title recovery stops only installed titles'
+# Temporary state files from an interrupted save are removed. States are kept.
+mkdir -p data/peel/states/r24u/quick-0
+touch data/peel/states/r24u/0123456789abcdef.ps1 data/peel/states/r24u/0123456789abcdef.ps1.thumb \
+    data/peel/states/r24u/0123456789abcdef.ps1.tmp.Ab12Cd data/peel/states/r24u/quick-0/0123456789abcdef.ps1.thumb.Zz99zz \
+    data/peel/states/r24u/quick-0/0123456789abcdef.ps1
+sh ./run-peel Demo.3dsx
+test "$(find data/peel/states -type f | sort | tr '\n' ' ')" = "data/peel/states/r24u/0123456789abcdef.ps1 data/peel/states/r24u/0123456789abcdef.ps1.thumb data/peel/states/r24u/quick-0/0123456789abcdef.ps1 "
+echo 'PASS interrupted state files are removed at launch'
 echo 'peel_shared_font = fonts/global.bin' >> data/peel/settings.conf
 PEEL_SHARED_FONT=shared_font.bin sh ./run-peel Demo.3dsx
 echo 'peel_shared_font = fonts/Two words.bin' >> "$PEEL_GAME_SETTINGS"

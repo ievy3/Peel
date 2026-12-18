@@ -6,6 +6,7 @@ import json
 import os
 import struct
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import manage as m
@@ -549,6 +550,13 @@ class LibraryTests(unittest.TestCase):
             m.INSTALLER.write_text(helper.replace("echo progress 50", f"exit {status}"))
             with self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 m.describe(path, True, self.title+"-32-64")
+        # An installer that stops reporting is ended and reported as busy.
+        for line in ("echo progress 10", "exec 1>&-", "printf progress"):
+            m.INSTALLER.write_text(helper.replace("echo progress 50", line + "\nexec sleep 30"))
+            started = time.monotonic()
+            with patch.object(m, "INSTALL_STALL", 0.5), self.assertRaisesRegex(ValueError, "^busy$"):
+                m.describe(path, True, self.title+"-32-64")
+            self.assertLess(time.monotonic()-started, 10)
 
 
 if __name__=="__main__":
