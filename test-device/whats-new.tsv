@@ -1,3 +1,5 @@
-v0.2.9
-fix	Black screen and startup stalls	검은 화면·시작 멈춤	黑屏与启动停顿	黑畫面與啟動停頓	Some games no longer freeze on a black screen or stall at startup while a graphics program is prepared. No settings change is needed.	일부 게임이 그래픽 프로그램을 준비하는 동안 검은 화면에서 굳거나 시작 화면에서 오래 멈추던 문제를 고쳤습니다. 설정은 바꾸지 않아도 됩니다.	部分游戏不再因准备图形程序而黑屏卡死或在启动时长时间停顿。无需更改设置。	部分遊戲不再因準備圖形程式而黑畫面卡住或在啟動時長時間停頓。無須變更設定。
-ui	BananaOS icon	BananaOS 아이콘	BananaOS 图标	BananaOS 圖示	Look for the pixel art Peel 3DS icon in Apps. The original logo stays inside Peel.	앱 목록에 픽셀 아트로 그린 Peel 3DS 아이콘이 표시됩니다. 앱 안에서는 기존 로고를 유지합니다.	应用列表改用像素风格的 Peel 3DS 图标。应用内仍显示原来的标志。	應用程式列表改用像素風格的 Peel 3DS 圖示。程式內仍顯示原來的標誌。
+v0.2.10
+fix	Update downloads	업데이트 다운로드	更新下载	更新下載	Retry an interrupted update to resume where it stopped if the server supports it.	서버에서 지원하면 중단된 업데이트를 다시 시도할 때 이어받습니다.	更新中断后重试，若服务器支持即可断点续传。	更新中斷後重試，若伺服器支援即可續傳。
+fix	Save recovery	저장 데이터 복구	存档恢复	存檔復原	Restoring saves keeps a recovery copy until the backup is verified.	저장 데이터를 복원할 때 백업을 확인할 때까지 복구용 사본을 보관합니다.	恢复存档时，验证备份前会保留恢复副本。	復原存檔時，驗證備份前會保留復原副本。
+fix	Resume and typing	이어하기와 키보드	继续游戏与输入	繼續遊戲與輸入	Peel retries busy resume requests and keeps your text if the keyboard fails to open.	이어하기가 일시적으로 지연되면 다시 시도하고 키보드가 열리지 않아도 입력 내용을 유지합니다.	继续游戏时若系统繁忙会重试，键盘无法打开时会保留已输入的文字。	繼續遊戲時若系統忙碌會重試，鍵盤無法開啟時會保留已輸入的文字。
+fix	Library startup	게임 목록 시작	游戏库启动	遊戲庫啟動	The library can open even when a settings file cannot be read.	설정 파일을 읽지 못해도 게임 목록을 열 수 있습니다.	无法读取设置文件时也能打开游戏库。	無法讀取設定檔時也能開啟遊戲庫。

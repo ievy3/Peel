@@ -8,6 +8,7 @@ import zipfile
 
 BASE = "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e"
 BASE_020 = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
+RELEASE = "v0.2.10-dev"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -33,7 +34,9 @@ def package(base, src, dest, rebuilt=False):
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base or key blob configuration")
-    manifest.update(version="r35net.1-49", release="v0.2.9", core_build_date="2026-12-18",
+    if dest.name.startswith("Peel-3DS-v") and dest.name != f"Peel-3DS-{RELEASE}-BananaOS-aarch64.zip":
+        raise SystemExit("Output name must match the package release")
+    manifest.update(version="r35net.1-49", release=RELEASE, core_build_date="2026-12-18",
                     core_note="r35net.1 fixed and dynamic cores with background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
                   "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch",
@@ -193,7 +196,7 @@ def package(base, src, dest, rebuilt=False):
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     if b"peel_dynamic_status\0" not in dynamic:
         raise SystemExit("Dynamic scale support missing")
-    manifest["core_source_path"] = "Peel-3DS-v0.2.9-source.tar.gz"
+    manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
