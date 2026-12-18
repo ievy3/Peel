@@ -347,11 +347,13 @@ void toolsView(const Labels& words,const Catalog& m) {
                     tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
             option(1,MARK_STYLUS,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
             if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),"Gateway   ›");
-            hint=t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
+            if(t.canCheat()) option(3,MARK_DOWNLOAD,tr({"Achievement set","업적 세트","成就集","成就集"}),"Wi-Fi");
+            hint=t.row==3?tr({"Get this game's achievement list from the Peel site.","Peel 사이트에서 이 게임의 업적 목록을 받습니다.","从 Peel 网站获取此游戏的成就列表。","從 Peel 網站取得此遊戲的成就清單。"}):
+                t.row==2?tr({"Manage Gateway codes by Title ID.","타이틀 ID별 Gateway 코드를 관리합니다.","按游戏 ID 管理 Gateway 代码。","按遊戲 ID 管理 Gateway 代碼。"}):
                 t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
                 preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):
                 tr({"1× · No SGSR · Wait for shaders · Default sampling","1배 · SGSR 끔 · 셰이더 대기 · 기본 샘플링","1倍 · 关闭 SGSR · 等待着色器 · 默认采样","1倍 · 關閉 SGSR · 等待著色器 · 預設取樣"});
-            sub=tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
+            sub=t.row==3?"ievy3.github.io/Peel-3DS-Achievements":tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
         }
     }
     auto color=muted;
@@ -359,14 +361,24 @@ void toolsView(const Labels& words,const Catalog& m) {
     else if(t.notice=="error") {
         color=0xff8270;
         auto warning=ciaEncryptionHint(words,t.reason);
+        bool fetched=t.page==0 && !t.package && t.row==3;
         hint=t.page==5?tr({"Check the backup and SD card.","백업과 SD 카드를 확인하세요.","请检查备份和 SD 卡。","請檢查備份和 SD 卡。"}):
+             fetched && t.reason=="network"?tr({"No connection or the download failed. Nothing changed.","연결할 수 없거나 다운로드에 실패했습니다. 바뀐 것은 없습니다.","无法连接或下载失败，未作任何更改。","無法連線或下載失敗，未變更任何內容。"}):
+             fetched && t.reason=="invalid"?tr({"The file from the site was rejected. Nothing changed.","사이트에서 받은 파일을 사용할 수 없습니다. 바뀐 것은 없습니다.","网站文件未通过检查，未作任何更改。","網站檔案未通過檢查，未變更任何內容。"}):
              t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
              !warning.empty()?warning:
              t.reason=="invalid"||t.reason=="unsupported"?tr({"Invalid or unsupported data","손상되었거나 지원하지 않는 데이터","数据无效或不支持","資料無效或不支援"}):
              tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
     } else if(!t.notice.empty()) {
         color=0x79dfc2;
-        hint=t.notice=="dsp-ready"?tr({"OpenDSP is already installed.","OpenDSP가 이미 설치되어 있습니다.","已安装 OpenDSP。","已安裝 OpenDSP。"}):
+        auto n=[](int v){return std::to_string(v);};
+        if(t.notice=="set-new") sub=t.setTitle;
+        if(t.notice=="set-none") color=gold;
+        hint=t.notice=="set-new"?tr({"Installed","설치 완료","已安装","已安裝"})+"  ·  "+tr({"Revision ","리비전 ","修订版 ","修訂版 "})+n(t.setRevision)+"  ·  "+
+                 tr({"Achievements ","업적 ","成就 ","成就 "})+n(t.setCount)+"  ·  "+tr({"Next launch","다음 실행부터 적용","下次启动生效","下次啟動生效"}):
+             t.notice=="set-current"?tr({"Already up to date","이미 최신입니다","已是最新","已是最新"})+"  ·  "+tr({"Revision ","리비전 ","修订版 ","修訂版 "})+n(t.setRevision):
+             t.notice=="set-none"?tr({"No set for this game on the site yet.","사이트에 이 게임의 세트가 아직 없습니다.","网站上还没有此游戏的成就集。","網站上還沒有此遊戲的成就集。"}):
+             t.notice=="dsp-ready"?tr({"OpenDSP is already installed.","OpenDSP가 이미 설치되어 있습니다.","已安装 OpenDSP。","已安裝 OpenDSP。"}):
              t.notice=="dsp-new"?tr({"OpenDSP installed.","OpenDSP 설치 완료","OpenDSP 安装完成","OpenDSP 安裝完成"}):
              t.notice=="dsp-kept"?tr({"Existing DSP files kept. Only missing files were added.","기존 DSP 파일을 유지하고 없는 파일만 추가했습니다.","保留已有文件，仅添加缺失文件。","保留現有檔案，僅新增缺少的檔案。"}):
              t.notice=="calibrated"?tr({"Calibration saved · Next launch","보정 저장 완료 · 다음 실행부터 적용","校准已保存 · 下次启动生效","校準已儲存 · 下次啟動生效"}):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Peel 3DS release worker. Invoked by the library, never by a running game."""
+"""Peel 3DS release and achievement set worker. Invoked by the library, never by a running game."""
 import fcntl
 import hashlib
 import json
@@ -23,6 +23,10 @@ EXPANDED = 512 * 1024**2
 MIB = 1024**2
 TAG = re.compile(r"v([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})")
 MANIFEST = "runtime/peel-runtime.json"
+# Achievement sets are plain files on a static site. The frontend reads this folder at game start.
+SITE = "https://ievy3.github.io/Peel-3DS-Achievements/"
+SETS = Path(os.environ.get("PEEL_ACH_DIR") or "/data/peel/achievements") / "sets"
+TITLE_ID = re.compile(r"[0-9A-F]{16}")
 
 
 class Failure(Exception):
@@ -232,8 +236,96 @@ def switch(app, work, candidate):
     # The tile will recover previous if the new frontend fails before its first frame.
 
 
+def document(data):
+    # Site answers are untrusted: one JSON object of format 1, or nothing.
+    try:
+        root = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise Failure("invalid")
+    if not isinstance(root, dict) or type(root.get("format")) is not int or root["format"] != 1:
+        raise Failure("invalid")
+    return root
+
+
+def revision(root):
+    # A set may leave its revision out; the site lists it as 1, and so does this.
+    value = root.get("revision", 1)
+    if type(value) is not int or not 1 <= value <= 0x7FFFFFFF:
+        raise Failure("invalid")
+    return value
+
+
+def store(path, data):
+    # The frontend sees the old file or the whole new one, never a part.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for stale in path.parent.glob(".set-*"):  # Left by a run that was cut off.
+        stale.unlink(missing_ok=True)
+    handle, temp = tempfile.mkstemp(prefix=".set-", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+    try:  # The set is in place; a folder that will not sync does not undo that.
+        folder = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
+    except OSError:
+        pass
+
+
+def achievement_set(title):
+    # One game, on the user's request. The requests carry no query and nothing about the device.
+    if not TITLE_ID.fullmatch(title):
+        raise Failure("invalid")
+    sets = document(b"".join(get(SITE + "index.json", MIB))).get("sets")
+    if not isinstance(sets, list):
+        raise Failure("invalid")
+    entry = next((e for e in sets if isinstance(e, dict) and isinstance(e.get("title_id"), str)
+                  and e["title_id"].isascii() and e["title_id"].upper() == title), None)
+    if entry is None:
+        emit("set", "none")
+        return
+    name = f"sets/{title}.json"
+    size, digest = entry.get("size"), entry.get("sha256")
+    # The index never chooses a path: the address and the file name both come from the title ID.
+    if (entry.get("file") != name or type(size) is not int or not 0 < size <= MIB
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise Failure("invalid")
+    path = SETS / f"{title}.json"
+    try:
+        old = document(path.read_bytes())
+        have = revision(old) if old.get("title_id") == title else 0
+    except (OSError, Failure):
+        have = 0  # Missing or unusable. A good download replaces it.
+    if have >= revision(entry):
+        emit("set", "current", have)
+        return
+    data = b"".join(get(SITE + name, MIB))
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+        raise Failure("invalid")
+    new = document(data)
+    items = new.get("achievements")
+    if new.get("title_id") != title or revision(new) != revision(entry) or not isinstance(items, list):
+        raise Failure("invalid")
+    label = new.get("title") if isinstance(new.get("title"), str) else ""
+    label = " ".join("".join(c if c.isprintable() else " " for c in label).split())[:80].strip()
+    store(path, data)
+    emit("set", "installed", revision(new), len(items), label or title)
+
+
 def run(args):
     action = args[0]
+    if action == "ach-set":
+        achievement_set(args[1])
+        return
     current = version(APP)
     if action == "notes":
         tag = args[1]

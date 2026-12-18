@@ -37,7 +37,12 @@ are off and nothing else changes.
 | `/data/peel/achievements/progress/<TITLE_ID>.json` | What the player unlocked, written on every unlock |
 
 `PEEL_ACH_DIR` replaces `/data/peel/achievements`. `PEEL_ACHIEVEMENTS=0` switches the feature
-off. Nothing copies sets to the card yet.
+off.
+
+A set gets there by hand, or from the library: **Game details → Achievement set** fetches the
+set of that one game from <https://ievy3.github.io/Peel-3DS-Achievements/> when the user asks
+for it (see [LIBRARY-TOOLS.md](../LIBRARY-TOOLS.md#achievement-sets)). A running game never
+downloads anything.
 
 ## Behaviour
 

@@ -127,8 +127,20 @@ struct LibraryTools {
             offset=next-row;entries={};run("cheats");
         }
     }
+    // The achievement set of this title, fetched by update.py only when the user confirms the row.
+    string setTitle;
+    int setRevision=0,setCount=0;
+    void readSet(std::istringstream& in) {
+        string result;
+        in>>result;
+        notice="error";
+        if(result=="none") notice="set-none";
+        else if(result=="current" && in>>setRevision && setRevision>0) notice="set-current";
+        else if(result=="installed" && in>>setRevision>>setCount && setRevision>0 && setCount>=0 &&
+                std::getline(in>>std::ws,setTitle) && !setTitle.empty()) notice="set-new";
+    }
     bool busy() const {return fd>=0;}
-    int count() const {return cheatList()?cheatRows():(page==1 || page==5 || page==2)?4:package?1:canCheat()?3:2;}
+    int count() const {return cheatList()?cheatRows():(page==1 || page==5 || page==2)?4:package?1:canCheat()?4:2;}
     bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
     bool stateSave() const {return !package && key.size()==16;}
     static string regions(uint32_t mask) {
@@ -164,6 +176,8 @@ struct LibraryTools {
                 args[7]=entry.label()+":"+entry.code;
             }
         }
+        // manage.py stays offline. The one request that needs the network goes to the release worker.
+        if(op=="ach-set") args={"/usr/bin/python3","-IB","./update.py",op,id};
         vector<char*> argv;
         for(auto& s:args) argv.push_back(s.data());
         argv.push_back(nullptr);
@@ -206,6 +220,7 @@ struct LibraryTools {
         }
         if(got<0 || status!=0) {notice="error";return;}
         if(cmd=="contents" && page==4 && job=="contents"){readContent(in);return;}
+        if(cmd=="set" && job=="ach-set"){readSet(in);return;}
         if(cmd=="cheats" && cheatList()) {
             if(job=="cheat-add"){offset=cheatTotal/4*4;row=cheatTotal%4;}
             readCheats(in);
@@ -371,6 +386,7 @@ struct LibraryTools {
         if(page==2) {restart=true;return;}
         if(package) {run("install");return;}
         if(row==0) notice=profile(prefs)?"ok":"error";
+        else if(row==3) run("ach-set");
         else {
             auto copy=prefs.game;
             copy["peel_right_stick"]=prefs.index(peel::stickRow,true)==2?"c_stick_and_touchscreen":"c_stick";

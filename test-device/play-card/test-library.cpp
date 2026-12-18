@@ -1133,8 +1133,35 @@ for i in range(5):
         std::ofstream(codeFile,std::ios::app)<<"*external edit\n";
         x.key(Key::A);wait();assert(x.tools.reason=="changed");
         x.key(Key::B);assert(x.tools.page==0);
+        // The fourth row asks update.py for this title's achievement set. Two A presses, as for a preset.
+        assert(x.tools.count()==4 && x.tools.row==2);
+        x.key(Key::DOWN);x.key(Key::A);assert(x.tools.row==3 && x.tools.armed && !x.tools.busy());
+        x.key(Key::B);assert(!x.tools.armed && x.tools.open && !x.tools.busy());
+        auto fetch=[&](const char* reply) {
+            if(reply)std::ofstream("ach-reply")<<reply;
+            x.key(Key::A);assert(x.tools.armed && x.tools.notice.empty());
+            x.key(Key::A);assert(x.tools.busy() && x.tools.job=="ach-set");
+            x.key(Key::A);x.key(Key::B);assert(x.tools.open && x.tools.busy());
+            wait();
+            capture(x,string("achset-")+(x.tools.notice=="error"?x.tools.reason:x.tools.notice));
+            return x.tools.notice;
+        };
+        assert(fetch(nullptr)=="error" && x.tools.reason=="network");
+        assert(fetch("error invalid\n")=="error" && x.tools.reason=="invalid");
+        assert(fetch("set none\n")=="set-none");
+        assert(fetch("set current 3\n")=="set-current" && x.tools.setRevision==3);
+        assert(fetch("set installed 4 12 Example Game: Deluxe 版\n")=="set-new" && x.tools.setRevision==4 &&
+               x.tools.setCount==12 && x.tools.setTitle=="Example Game: Deluxe 版");
+        for(auto broken:{"set installed 5\n","set installed 0 3 Name\n","set current\n","set\n",""})
+            assert(fetch(broken)=="error" && x.tools.reason.empty());
+        x.key(Key::UP);assert(x.tools.row==2 && x.tools.notice.empty());
+        x.tap(100,290);assert(x.tools.row==3 && x.tools.armed && !x.tools.busy());
+        x.key(Key::B);
+        fs::remove("ach-reply");
         x.tools=prior;
+        assert(x.tools.count()==2);
         puts("PASS per-title cheat selection, pagination, touch, cancel, all off, stale file guard");
+        puts("PASS achievement set row: confirm, no connection, rejected, none, up to date, installed");
 
         x.key(Key::R);wait();
         assert(x.tools.slot==1 && x.tools.page==1 && !x.tools.present && x.tools.notice.empty());

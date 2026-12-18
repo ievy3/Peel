@@ -53,6 +53,24 @@ Select a game with a readable Title ID and open **X → Manage → Cheats** or *
 
 The editor accepts UTF-8 without a byte order mark, named sections in square brackets, asterisk comments and pairs of eight hexadecimal digits separated by one space. It handles up to 4,096 sections and 1 MiB per file. It preserves comments, code text and line endings when it updates activation markers. Externally changed files must be reopened. Extended CTRPF instructions and arbitrary Action Replay dialects have not been certified.
 
+## Achievement sets
+
+Not in a release. The row only matters with a test build whose cores can judge achievements, see [ach/README.md](ach/README.md).
+
+Select a game with a readable Title ID and open **F → Up**. On **Game details** choose **Achievement set** and press **A** twice. Peel then asks `https://ievy3.github.io/Peel-3DS-Achievements/` for its list of sets and, when this game has one that is newer than the installed one, for that single file. It needs Wi-Fi. Nothing is fetched at any other time: not when the library opens, not in the background and never from a running game.
+
+The line under the rows says what happened:
+
+- **Installed** with the revision and the number of achievements. The set's own title appears below. It is used from the next launch of the game.
+- **Already up to date** when the installed revision is the same or newer. Nothing is written.
+- **No set for this game on the site yet.**
+- **No connection or the download failed.**
+- **The file from the site was rejected** when a size, a SHA-256, the format or the Title ID inside the file is not what the list promised.
+
+After anything but **Installed** the set on the card is exactly what it was before. A new set is written beside the old one and takes its place in one rename, as `/data/peel/achievements/sets/<TITLE_ID>.json`. Requests use HTTPS with certificate checks, carry no query and nothing about the game list, the player or the device beyond what any HTTPS request shows a server. Both answers are limited to 1 MiB. The file address is made from the Title ID, never from text in the list.
+
+`update.py` does the work (`ach-set <TITLE_ID>`), because `manage.py` is the offline worker and has no network code. Its answers are `set installed <revision> <count> <title>`, `set current <revision>`, `set none`, or `error` with `network`, `invalid`, `storage` or `space`.
+
 ## Saves
 
 For recovery after an accidental load, open **F → Load state** in game and press Left from slot 1. Choose **Undo** and confirm twice. See [Undo a manual load](state/README.md#undo-a-manual-load) for limits.
@@ -88,7 +106,7 @@ The bundled `runtime/peel-cia` helper checks content hashes during installation.
 
 ## Tests
 
-From the repository run `python3 -B test-device/test-manage.py`, `python3 -B test-device/test-update.py`, `bash test-device/play-card/test-launch.sh` and the sanitizer suite in play-card/README.md. The install protocol test uses a stub and synthetic metadata. Use disposable data for hardware verification.
+From the repository run `python3 -B test-device/test-manage.py`, `python3 -B test-device/test-update.py`, `bash test-device/play-card/test-launch.sh` and the sanitizer suite in play-card/README.md. The install protocol test uses a stub and synthetic metadata. The achievement set tests in `test-update.py` answer from a made-up site and open no connection. Use disposable data for hardware verification.
 
 Run `python3 -B test-device/r25.2/test-install.py /path/to/store/apps/peel3ds` on ARM64. Set `QEMU=1` on a Linux cross-build host with qemu-user. The test uses temporary data and synthetic packages only.
 

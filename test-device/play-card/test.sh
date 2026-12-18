@@ -32,9 +32,15 @@ mkdir vendor runtime
 cp "$td/vendor/pinyin.bin" "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
 cp "$td/vendor/qrcodegen.py" vendor/
 # A tag-specific preview fixture. The second response is deliberately malformed.
+# The achievement set row gets the line in ach-reply. Without that file there is no connection.
 cat > update.py <<'PY'
 from pathlib import Path
 import sys
+if sys.argv[1] == "ach-set":
+    assert sys.argv[2:] == ["0004000000123400"]
+    reply = Path("ach-reply")
+    sys.stdout.buffer.write(reply.read_bytes() if reply.exists() else b"error network\n")
+    sys.exit()
 assert sys.argv[1] == "notes"
 if sys.argv[2] == "v0.2.8":
     data = Path("runtime/whats-new.tsv").read_text()

@@ -25,11 +25,12 @@ static void ach_menu_draw(struct tool_view *t,int lang) {
     if(!n) {
         char text[HELP_BYTES];
         const char *root=envs("PEEL_ACH_DIR","/data/peel/achievements");
+        // Sets are only read at game start and only fetched from the library, never from here.
         if(ach.id && ach.result==PEEL_ACH_NO_SET) snprintf(text,sizeof text,TXT(
-                "No achievement set for this game. A set is the file %016llX.json in %.150s/sets, read when the game starts.",
-                "이 게임의 업적 세트가 없습니다. 세트는 %016llX.json 파일이며 %.150s/sets 에 두면 게임을 시작할 때 읽습니다.",
-                "此游戏没有成就集。成就集是 %016llX.json，放在 %.150s/sets 中，在游戏启动时读取。",
-                "此遊戲沒有成就集。成就集是 %016llX.json，放在 %.150s/sets 中，在遊戲啟動時讀取。"),
+                "No achievement set for this game. Quit, then choose Tools → Achievement set for it in the library, or put %016llX.json in %.150s/sets.",
+                "이 게임의 업적 세트가 없습니다. 게임을 끝낸 뒤 게임 목록의 관리 → 업적 세트에서 받거나, %016llX.json 파일을 %.150s/sets 에 두세요.",
+                "此游戏没有成就集。请退出游戏，在游戏库的 管理 → 成就集 中获取，或将 %016llX.json 放入 %.150s/sets。",
+                "此遊戲沒有成就集。請退出遊戲，在遊戲庫的 管理 → 成就集 中取得，或將 %016llX.json 放入 %.150s/sets。"),
             (unsigned long long)ach.id,root);
         else if(ach.id) snprintf(text,sizeof text,TXT(
                 "The set file %016llX.json can not be used: %.160s",
