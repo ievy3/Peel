@@ -44,25 +44,49 @@ extern "C" uint64_t peel_game_title_v1(void) noexcept {
 // Copies `size` bytes at `address`, a virtual address of the game's process, to `out`. Bytes
 // that are not mapped are written as 0. Returns 0, 9 (no game runs: PEEL_BUSY), 16 (PEEL_BAD_
 // ARGUMENT) or 14 (PEEL_INTERNAL); `out` is only filled for 0.
+//
+// This looks at the memory behind each page and never goes through MemorySystem::ReadBlock:
+// that is the read the game itself does, and on pages the renderer keeps textures or render
+// targets in it can make the caller wait for the GPU thread. The price is that such a page may
+// not yet hold what the GPU last drew into it. Game state does not live in drawn pixels.
 extern "C" int peel_memory_read_v1(uint32_t address, void* out, uint32_t size) noexcept {
     if (!out || !size || size > 0x100000) return 16;
     try {
         auto& system = Core::System::GetInstance();
         u64 title = 0;
         Kernel::Process* process = PeelGameProcess(system, title);
-        if (!process) return 9;
+        if (!process || !process->vm_manager.page_table) return 9;
+        auto& table = *process->vm_manager.page_table;
         auto& memory = system.Memory();
         std::memset(out, 0, size);
-        // Page by page: a read that starts in mapped memory may run into a hole.
         u64 at = address;
         const u64 end = std::min<u64>(u64{address} + size, u64{1} << 32);
         while (at < end) {
-            const u64 page_end = (at | Memory::CITRA_PAGE_MASK) + 1;
-            const u64 stop = std::min(page_end, end);
-            if (memory.IsValidVirtualAddress(*process, static_cast<VAddr>(at))) {
-                memory.ReadBlock(*process, static_cast<VAddr>(at),
-                                 static_cast<u8*>(out) + (at - address),
-                                 static_cast<std::size_t>(stop - at));
+            const u64 stop = std::min((at | Memory::CITRA_PAGE_MASK) + 1, end);
+            const u32 page = static_cast<u32>(at >> Memory::CITRA_PAGE_BITS);
+            const VAddr base = static_cast<VAddr>(at & ~u64{Memory::CITRA_PAGE_MASK});
+            const u8* source = nullptr;
+            switch (table.attributes[page]) {
+            case Memory::PageType::Unmapped:
+                break;
+            case Memory::PageType::Memory:
+                source = table.GetPointerArray()[page];
+                // Null for a moment while the GPU thread marks the page for the renderer.
+                if (!source) source = memory.GetPointerForRasterizerCache(base).GetPtr();
+                break;
+            case Memory::PageType::MemoryWatchpoint: {
+                const auto it = table.watchpoint_pages_map.find(page);
+                if (it != table.watchpoint_pages_map.end()) source = it->second.memory.GetPtr();
+                break;
+            }
+            case Memory::PageType::RasterizerCachedMemory:
+            case Memory::PageType::RasterizerCachedMemoryWatchpoint:
+                source = memory.GetPointerForRasterizerCache(base).GetPtr();
+                break;
+            }
+            if (source) {
+                std::memcpy(static_cast<u8*>(out) + (at - address), source + (at - base),
+                            static_cast<std::size_t>(stop - at));
             }
             at = stop;
         }

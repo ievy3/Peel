@@ -12,6 +12,11 @@ on:
       - test-device/state/build-core.sh
       - .github/workflows/achievements.yml
   workflow_dispatch:
+    inputs:
+      pgo:
+        description: Build the cores with the release profile (slower)
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -40,6 +45,8 @@ jobs:
           for src in "$td"/ach/rcheevos/src/rcheevos/*.c "$td"/ach/rcheevos/src/rc_compat.c "$td"/ach/rcheevos/src/rc_util.c "$td"/ach/rcheevos/src/rhash/md5.c; do
               aarch64-linux-gnu-gcc -Os -mcpu=cortex-a55 -w -I"$td/ach/rcheevos/include" -c "$src" -o "build/ach/$(basename "$src" .c).o"
           done
+          aarch64-linux-gnu-gcc -Os -mcpu=cortex-a55 -Wall -Wextra -Werror -I"$td/ach/rcheevos/include" -I"$td/ach/rcheevos/src/rcheevos" \
+              -c "$td/ach/engine/src/trigger_check.c" -o build/ach/trigger_check.o
           for file in achievements achievements_c; do
               aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -Werror -I"$td/ach/engine/include" -I"$td/ach/rcheevos/include" \
                   -I"$td/ach/shim" -Icore/externals/json -c "$td/ach/engine/src/$file.cpp" -o "build/ach/$file.o"
@@ -65,3 +72,69 @@ jobs:
           obj=$(ninja -C "$RUNNER_TEMP/out/build" -t targets all | grep -o '^[^:]*citra_libretro\.cpp\.o' | head -1)
           ninja -C "$RUNNER_TEMP/out/build" "$obj" | tail -5
           aarch64-linux-gnu-nm "$RUNNER_TEMP/out/build/$obj" | grep -w -e peel_memory_read_v1 -e peel_game_title_v1
+
+  # The whole app as a ZIP for the device, with cores that carry the memory functions. Slow, so
+  # only on request: run the workflow by hand, or put [package] in the commit message.
+  package:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools, with the device's libraries
+        run: |
+          sudo dpkg --add-architecture arm64
+          for f in /etc/apt/sources.list.d/*.sources; do
+              grep -q '^Architectures:' "$f" || sudo sed -i '/^Types:/a Architectures: amd64' "$f"
+          done
+          sudo tee /etc/apt/sources.list.d/arm64-ports.sources >/dev/null <<'EOT'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports
+          Suites: noble noble-updates noble-security
+          Components: main universe
+          Architectures: arm64
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOT
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-aarch64-linux-gnu cmake ninja-build pkg-config patch unzip python3 \
+              libdrm-dev:arm64 libasound2-dev:arm64 libpng-dev:arm64 libfreetype-dev:arm64 libzstd-dev:arm64
+          aarch64-linux-gnu-gcc --version | head -1
+      - name: Pinned inputs
+        run: |
+          T=$RUNNER_TEMP; R=https://github.com/ievy3/Peel-3DS/releases/download
+          curl -fsSL -o "$T/src.tar.gz" $R/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz
+          echo "06589fcba70d182fdda1c72f8befecc327a0136cb102764265188ff83e623b24  $T/src.tar.gz" | sha256sum -c -
+          curl -fsSL -o "$T/base.zip" $R/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip
+          echo "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e  $T/base.zip" | sha256sum -c -
+          # Only the Mesa driver is taken from this one; build.sh and package.py check its files.
+          curl -fsSL -o "$T/mesa.zip" $R/v0.2.3/Peel-3DS-v0.2.3-BananaOS-aarch64.zip
+          mkdir "$T/src" && tar xzf "$T/src.tar.gz" -C "$T/src"
+          rm -rf "$T/src/standalone" && cp -a test-device "$T/src/standalone"
+      - name: Build and package
+        run: |
+          T=$RUNNER_TEMP
+          out="$T/Peel-3DS-achievements-test-${GITHUB_SHA::7}-BananaOS-aarch64.zip"
+          cd "$T/src"
+          export PEEL_ACH_CORE=1 JOBS=$(nproc)
+          if [[ "${{ github.event_name != 'workflow_dispatch' || inputs.pgo }}" == true ]]; then export PEEL_PGO=1; fi
+          bash standalone/build.sh "$T/base.zip" "$T/src" "$T/mesa.zip" "$out"
+          echo "PACKAGE=$out" >> "$GITHUB_ENV"
+      - name: The package carries the achievement cores and frontend
+        run: |
+          T=$RUNNER_TEMP
+          mkdir "$T/chk" && unzip -q "$PACKAGE" 'store/apps/peel3ds/runtime/*' 'store/apps/peel3ds/VERSION' -d "$T/chk"
+          rt="$T/chk/store/apps/peel3ds/runtime"
+          for so in "$rt"/azahar*_libretro.so; do
+              aarch64-linux-gnu-readelf --dyn-syms -W "$so" | grep -w peel_memory_read_v1
+              aarch64-linux-gnu-readelf --dyn-syms -W "$so" | grep -w peel_game_title_v1
+          done
+          grep -c peel_ach_open "$rt/peel"
+          cat "$T/chk/store/apps/peel3ds/VERSION"
+          grep -A3 '"achievements"' "$rt/peel-runtime.json"
+          sha256sum "$PACKAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peel-3ds-achievements-test
+          path: ${{ env.PACKAGE }}
+          compression-level: 0
+          retention-days: 30

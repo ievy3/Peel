@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     assert(!ach.title);
     title = 0x0004000000AAAA00ull;
     ach_frame(); ach_notice(); ach_reset(); ach_close();
-    assert(!ach.open && !notices);
+    assert(!ach.open && !notices && !ach.have);
     puts("ok without engine");
     return 0;
 #else
@@ -103,13 +103,29 @@ int main(int argc, char **argv) {
     assert(note.until == clock_now + 3.0);
     ach_notice();
     assert(notices == 1);
-    note.until = 0; // peel.c clears it when the notice has been taken down
+
+    // Another notice takes the slot after half a second: ours comes back when that one ends.
+    clock_now += 0.5;
+    note.until = clock_now + 1.6;
+    strcpy(shown, "Saved");
+    ach_notice();
+    assert(notices == 1);
+    clock_now += 1.7;
+    note.until = 0; // peel.c clears it when a notice has been taken down
+    ach_notice();
+    assert(notices == 2 && !strcmp(shown, "Achievement  /  First Steps"));
+    assert(note.until == clock_now + 3.0);
+
+    // Seen for its time: the next one follows.
+    clock_now += 3.1;
+    note.until = 0;
     language = 1;
     ach_notice();
-    assert(notices == 2 && !strcmp(shown, "업적 달성  /  Second"));
+    assert(notices == 3 && !strcmp(shown, "업적 달성  /  Second"));
+    clock_now += 3.1;
     note.until = 0;
     ach_notice();
-    assert(notices == 2);
+    assert(notices == 3);
 
     snprintf(path, sizeof path, "%s/progress/0004000000AAAA00.json", argv[1]);
     assert(!access(path, R_OK));
@@ -126,7 +142,7 @@ int main(int argc, char **argv) {
     ram[0x2340] = 1;
     ach_frame();
     ach_notice();
-    assert(notices == 3);
+    assert(notices == 4);
     size_t n = strlen(shown);
     assert(n > 60 && n < 128 && ((unsigned char)shown[n - 1] & 0xC0) == 0x80);
     assert(!strncmp(shown + n - 3, "\xEB\x8B\xA4", 3) || !strncmp(shown + n - 3, "\xEB\x9D\xBC", 3) ||
@@ -140,7 +156,7 @@ int main(int argc, char **argv) {
     ach_frame();
     assert(ach.tried && !ach.open);
     ach_frame(); ach_notice();
-    assert(notices == 3);
+    assert(notices == 4);
 
     // Switched off by the user.
     memset(&ach, 0, sizeof ach);

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import zipfile
 
@@ -182,6 +183,13 @@ def package(base, src, dest, rebuilt=False):
     manifest["prerelease"] = True
     if rebuilt:
         manifest["release"] += "+local"
+    if os.environ.get("PEEL_ACH_CORE") == "1":
+        # A test package, see ach/README.md. The release string keeps the form the updater reads.
+        if not rebuilt or not all(name in blob for blob in (fixed, dynamic)
+                                  for name in (b"peel_memory_read_v1\0", b"peel_game_title_v1\0")):
+            raise SystemExit("PEEL_ACH_CORE needs rebuilt cores with the memory functions")
+        manifest["achievements"] = {"test_build": True, "core_api": ["peel_game_title_v1", "peel_memory_read_v1"]}
+        manifest["core_note"] += " TEST BUILD: the cores carry the achievement memory functions. Not a release."
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
     manifest["standalone_sha256"] = {
         "../library": sha(files[APP + "library"]),

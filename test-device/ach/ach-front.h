@@ -20,6 +20,11 @@ static struct {
     uint64_t (*title)(void);
     int (*read)(uint32_t, void *, uint32_t);
     int tried, open;
+    // The notice being shown: kept until it has had its time, because any other notice may
+    // take the one slot there is.
+    int have;
+    double until;
+    char text[128];
 } ach;
 
 static int ach_read(uint32_t address, void *out, uint32_t size) { return ach.read(address, out, size); }
@@ -51,21 +56,33 @@ static void ach_frame(void) {
     say("Achievements title=%016llX result=%d %s", (unsigned long long)id, rc, peel_ach_last_error());
 }
 
-// Where the other notices are made, and only while none is showing: the rest wait their turn.
+// Where the other notices are made. There is one slot and every other notice takes it without
+// asking, so an unlock is held here until its notice has been up for (nearly) its three seconds
+// and is put up again after whatever replaced it.
 static void ach_notice(void) {
-    if (!ach.open || note.until) return;
-    struct peel_ach_unlock unlock;
-    memset(&unlock, 0, sizeof unlock);
-    unlock.size = sizeof unlock;
-    if (!peel_ach_next_unlock(&unlock)) return;
-    // notice_render keeps 127 bytes. Cut the title at a character, not inside one.
-    size_t n = strlen(unlock.title);
-    if (n > 84) { n = 84; while (n && ((unsigned char)unlock.title[n] & 0xC0) == 0x80) n--; unlock.title[n] = 0; }
-    char text[128];
-    snprintf(text, sizeof text, "%s  /  %.84s", pm_pick(notice_language(), "Achievement", "업적 달성", "成就达成", "成就達成"), unlock.title);
-    notice_render(0, 0, 0, 0, text);
-    if (note.until) note.until = now() + 3.0;
-    say("Achievement id=%u points=%u unlocked=%u/%u", unlock.id, unlock.points, unlock.unlocked_count, unlock.total_count);
+    if (!ach.open && !ach.have) return;
+    if (ach.have && ach.until) {
+        if (note.until == ach.until) return;             // still ours
+        if (now() >= ach.until - 0.5) ach.have = 0;      // it has been seen
+        else ach.until = 0;                              // replaced early: show it again
+    }
+    if (note.until) return;
+    if (!ach.have) {
+        struct peel_ach_unlock unlock;
+        memset(&unlock, 0, sizeof unlock);
+        unlock.size = sizeof unlock;
+        if (!ach.open || !peel_ach_next_unlock(&unlock)) return;
+        // notice_render keeps 127 bytes. Cut the title at a character, not inside one.
+        size_t n = strlen(unlock.title);
+        if (n > 84) { n = 84; while (n && ((unsigned char)unlock.title[n] & 0xC0) == 0x80) n--; unlock.title[n] = 0; }
+        snprintf(ach.text, sizeof ach.text, "%s  /  %.84s", pm_pick(notice_language(), "Achievement", "업적 달성", "成就达成", "成就達成"), unlock.title);
+        ach.have = 1;
+        ach.until = 0;
+        say("Achievement id=%u points=%u unlocked=%u/%u", unlock.id, unlock.points, unlock.unlocked_count, unlock.total_count);
+    }
+    notice_render(0, 0, 0, 0, ach.text);
+    if (note.until) ach.until = note.until = now() + 3.0;
+    else ach.have = 0;                                   // no fonts: nothing can be shown
 }
 
 static void ach_reset(void) { if (ach.open) peel_ach_reset(); }

@@ -4,14 +4,14 @@ The game frontend checks the running title against an achievement set after ever
 shows a top-screen notice for each unlock. Nothing is sent anywhere: sets and unlocks are files
 on the card.
 
-**Status: not in a release, and never run on the device.** The host test passes. The core part
-has not been compiled.
+**Status: not in a release, and never run on the device.** The host test passes and every
+part compiles for the device (see `.github/workflows/achievements.yml`).
 
 ## Parts
 
 | Path | What it is |
 | --- | --- |
-| `engine/` | The engine and its C interface, copied unchanged from [Peel-3DS-Achievements](https://github.com/ievy3/Peel-3DS-Achievements) at `9fd5e49b4ba6c599e93f1d1a897205eb146d525e` |
+| `engine/` | The engine and its C interface, copied unchanged from [Peel-3DS-Achievements](https://github.com/ievy3/Peel-3DS-Achievements) at `bdc77736ae8243bfafd7e4fcbe2a74bf0c53ed4d` |
 | `rcheevos/` | The offline runtime of [rcheevos](https://github.com/RetroAchievements/rcheevos) v12.5.0 that evaluates triggers (MIT, see `rcheevos/LICENSE`). Only `include/`, `src/rcheevos/`, `rc_compat`, `rc_util` and `rhash/md5` |
 | `shim/` | Lets the engine include the core's `externals/json/json.hpp` under its usual name |
 | `ach-front.h` | Included by `peel.c`: finds the set of the title, runs the engine, makes the notice |
@@ -44,7 +44,19 @@ off. Nothing copies sets to the card yet.
 - An achievement can not unlock on the first frame it is checked, and everything the engine
   counted is forgotten when a save state is loaded. Unlocks are kept.
 - One notice shows at a time, for three seconds. Further unlocks wait their turn.
-- Memory is only read. Addresses are virtual addresses of the game's process.
+- Memory is only read, straight from the pages behind the game's process, without the side
+  effects a read by the game has. A page the renderer keeps a texture or render target in may
+  not yet hold what the GPU last drew. Addresses are virtual addresses of the game's process.
+- While the game's memory can not be read (the title is starting or restarting) nothing is
+  judged, and the engine starts over when it can be read again.
+- An unlock notice that another notice replaces comes back after it.
+
+## Known gaps
+
+- A game that resets itself without its process going away is not noticed: what the engine
+  counted before the reset is kept.
+- The progress file is written on the thread that runs the game. A slow card can cost a few
+  frames at the moment of an unlock.
 
 ## Test
 

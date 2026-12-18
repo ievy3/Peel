@@ -12,6 +12,9 @@ for c in "$td"/ach/rcheevos/src/rcheevos/*.c "$td"/ach/rcheevos/src/rc_compat.c 
     gcc -O2 -w -I"$td/ach/rcheevos/include" -c "$c" -o "$o"
     objs+=("$o")
 done
+gcc -O2 -Wall -Wextra -Werror -I"$td/ach/rcheevos/include" -I"$td/ach/rcheevos/src/rcheevos" \
+    -c "$td/ach/engine/src/trigger_check.c" -o trigger_check.o
+objs+=(trigger_check.o)
 for c in achievements achievements_c; do
     g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$td/ach/engine/include" -I"$td/ach/rcheevos/include" \
         -I"$td/ach/shim" -I"$base/core/externals/json" -c "$td/ach/engine/src/$c.cpp" -o "$c.o"

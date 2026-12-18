@@ -100,6 +100,8 @@ static void volume_tick(struct volume_watch *v,double t) {
     v->next=t+0.08;
     int value=volume_change(v,0);
     if(value>=0) { v->value=value; v->expires=t+1.8; }
+    // A pending change waits for a longer notice instead of being dropped behind it.
+    if(v->expires>t && note.until>t && !note.volume && v->expires<note.until+0.3) v->expires=note.until+0.3;
     if(t>=v->expires || fit_notice_pending || (note.until>t && !note.volume))return;
     char label[72];
     snprintf(label,sizeof label,"%s  %d%%",pm_pick(notice_language(),"Volume","음량","音量","音量"),v->value);
