@@ -30,6 +30,8 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Check on startup** is on by default and leaves installation up to you. **Update channel** chooses what a check offers: **Stable** offers full releases only, and **Beta** also offers pre-releases, which may contain experimental features. New installations start on Stable. An installation that was already in use keeps its earlier choice: pre-releases on becomes Beta, and pre-releases off becomes Stable. Every check offers only a version newer than the one installed, so switching from Beta to Stable never installs an older version. If Stable has no full release yet, the screen says so and suggests Beta.
 
+**Signed updates** · From the first version that supports it, Peel checks a release signature before it downloads an update, on both channels. If the signature is missing or does not match, nothing is installed and the current version stays. Restoring a backup from before this change still works. The screen notes that the older version does not check signatures. [Details](release-signing.md)
+
 **BananaOS icon (0.2.9)** · After the in-app update reopens Peel, return to Apps to see the pixel art icon. Peel keeps its original logo inside the app. The updater leaves custom icons alone. Restoring 0.2.8 brings back the previous stock icon.
 
 ### What's new

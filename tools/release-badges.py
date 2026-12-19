@@ -48,7 +48,8 @@ def main():
         version = max(releases, key=lambda r: r["published_at"])["tag_name"]
     total = sum(asset["download_count"] for r in releases
                 for page in api(f"releases/{r['id']}/assets?per_page=100", pages=True)
-                for asset in page)
+                for asset in page
+                if not asset["name"].endswith(".sig"))  # The updater fetches it beside each ZIP.
     label = "Pre-release" if releases and not has_stable else "Current Release"
     badge("current-release.svg", label, version, "#167645" if has_stable else "#626d78")
     badge("github-downloads.svg", "GitHub Downloads", f"{total:,}", "#176da3")

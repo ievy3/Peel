@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Package an ARM64 build using the v0.1.0 layout and pinned r35net cores and Mesa."""
 import argparse
+import ast
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -43,6 +45,17 @@ def cheat_db(here=HERE):
     magic, schema, _, titles, cheats, version = struct.unpack_from("<8sHHII16s", data)
     return {"schema": schema, "version": version.rstrip(b"\0").decode("ascii"),
             "sha256": sha(data), "titles": titles, "cheats": cheats}
+
+
+def release_keys(updater):
+    """Read the trusted public keys from the updater being shipped, without running it."""
+    for node in ast.parse(updater).body:
+        if isinstance(node, ast.Assign) and [getattr(t, "id", "") for t in node.targets] == ["KEYS"]:
+            keys = ast.literal_eval(node.value)
+            if (isinstance(keys, tuple) and len(keys) >= 2 and len(set(keys)) == len(keys)
+                    and all(isinstance(k, str) and re.fullmatch(r"[0-9a-f]{64}", k) for k in keys)):
+                return keys
+    raise SystemExit("A release needs the current and the spare public key in update.py (docs/release-signing.md)")
 
 
 def package(base, src, dest, rebuilt=False):
@@ -190,6 +203,8 @@ def package(base, src, dest, rebuilt=False):
     }
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()
+    if not rebuilt and not RELEASE.endswith("-dev"):
+        release_keys(files[APP + "update.py"])
     files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
     if files[RUNTIME + "whats-new.tsv"].decode("utf-8").splitlines()[:1] != [manifest["release"].removesuffix("-dev")]:
         raise SystemExit("Release notes must match this build")

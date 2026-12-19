@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Peel 3DS release worker. Invoked by the library, never by a running game."""
+import base64
+import binascii
 import fcntl
 import hashlib
 import json
@@ -23,6 +25,14 @@ EXPANDED = 512 * 1024**2
 MIB = 1024**2
 TAG = re.compile(r"v([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})")
 MANIFEST = "runtime/peel-runtime.json"
+# Ed25519 public keys trusted to sign releases, 64 hex digits each: the key in use and the spare.
+# One valid signature from either is enough. Private keys never belong in this repository.
+# package.py refuses to build a release until both are set. See docs/release-signing.md.
+KEYS = (
+    "0481a940289796544c31393235f276fdbd223d4af6c4b5afc9bcb06d964866d8",
+    "54f5356cfea3b9fcd3578ad31ff9cfd450683427472ce8cb78871d6a26fa9dd6",
+)
+SIGNATURE_LIMIT = 4096
 
 
 class Failure(Exception):
@@ -47,7 +57,7 @@ def number(tag):
     return tuple(map(int, parsed.groups())) + (0 if tag.removesuffix("+local").endswith("-dev") else 1,)
 
 
-def get(url, limit, progress=False, offset=0):
+def get(url, limit, progress=False, offset=0, status=False):
     # curl's default CA verification is mandatory, including on release asset redirects.
     cmd = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
            "--max-redirs", "5", "--connect-timeout", "6", "-A", "Peel-3DS-Updater"]
@@ -59,6 +69,9 @@ def get(url, limit, progress=False, offset=0):
             cmd += ["--continue-at", str(offset)]
     else:
         cmd += ["--max-time", "15"]
+    if status:
+        cmd += ["--write-out", "\n%{http_code}"]
+        limit += 4  # That line is not part of the file.
     cmd.append(url)
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
         try:
@@ -125,6 +138,88 @@ def sha(path):
         while block := stream.read(256 * 1024):
             digest.update(block)
     return digest.hexdigest()
+
+
+def statement(tag, size, digest):
+    """The exact bytes a release signature covers. Nothing in a signature file is parsed for these."""
+    return (f"peel3ds-release-v1\ntag {tag}\nasset Peel-3DS-{tag}-BananaOS-aarch64.zip\n"
+            f"size {size}\nsha256 {digest}\n").encode("ascii")
+
+
+def ed25519(key, signature, message):
+    """Verify with the system's OpenSSL 3, which BananaOS already ships for Python and curl."""
+    try:
+        import ctypes
+        from ctypes import c_char_p, c_int, c_size_t, c_void_p
+        try:
+            lib = ctypes.CDLL("libcrypto.so.3")
+        except OSError:
+            lib = ctypes.CDLL("libcrypto.so")
+        new_key, new_context = lib.EVP_PKEY_new_raw_public_key, lib.EVP_MD_CTX_new
+        begin, verify = lib.EVP_DigestVerifyInit, lib.EVP_DigestVerify
+        free_context, free_key = lib.EVP_MD_CTX_free, lib.EVP_PKEY_free
+    except (ImportError, OSError, AttributeError) as exc:
+        print("No usable OpenSSL:", exc, file=sys.stderr)
+        raise Failure("crypto") from None
+    new_key.restype, new_key.argtypes = c_void_p, [c_int, c_void_p, c_char_p, c_size_t]
+    new_context.restype, new_context.argtypes = c_void_p, []
+    begin.restype, begin.argtypes = c_int, [c_void_p] * 5
+    verify.restype, verify.argtypes = c_int, [c_void_p, c_char_p, c_size_t, c_char_p, c_size_t]
+    free_context.restype, free_context.argtypes = None, [c_void_p]
+    free_key.restype, free_key.argtypes = None, [c_void_p]
+    if len(key) != 32 or len(signature) != 64:
+        return False  # OpenSSL reads exactly this many bytes.
+    pkey = new_key(1087, None, key, len(key))  # NID_ED25519
+    context = new_context()
+    try:
+        if not pkey or not context or begin(context, None, None, None, pkey) != 1:
+            raise Failure("crypto")
+        return verify(context, signature, len(signature), message, len(message)) == 1
+    finally:
+        free_context(context)
+        free_key(pkey)
+
+
+def key_id(key):
+    return hashlib.sha256(key).hexdigest()[:16]
+
+
+def check_signature(data, asset, keys=None):
+    """Accept data only as the expected statement followed by a signature from a trusted key."""
+    trusted = {key_id(k): k for k in map(bytes.fromhex, KEYS if keys is None else keys)}
+    if not trusted:
+        raise Failure("crypto")
+    body = statement(*asset)
+    if len(data) > SIGNATURE_LIMIT or not data.startswith(body):
+        raise Failure("signature")
+    for line in data[len(body):].split(b"\n"):
+        # Signatures by unknown keys are allowed beside a trusted one, for key replacement.
+        match = re.fullmatch(rb"sig ([0-9a-f]{16}) ([A-Za-z0-9+/]{86}==)", line)
+        key = match and trusted.get(match[1].decode())
+        if key:
+            try:
+                signature = base64.b64decode(match[2], validate=True)
+            except binascii.Error:
+                continue
+            if ed25519(key, signature, body):
+                return key_id(key)
+    raise Failure("signature")
+
+
+def verify_release(asset):
+    """Fetch and check the signature before any part of the ZIP is downloaded or opened."""
+    tag = asset[0]
+    url = f"https://github.com/{REPO}/releases/download/{tag}/Peel-3DS-{tag}-BananaOS-aarch64.zip.sig"
+    data = bytearray()
+    try:
+        for block in get(url, SIGNATURE_LIMIT, status=True):
+            data += block
+    except Failure as exc:
+        # Only a missing file means "not signed". Anything else may be a passing server error.
+        if str(exc) == "network" and data.endswith(b"\n404"):
+            raise Failure("unsigned") from None
+        raise Failure("signature") if str(exc) == "invalid" else exc
+    check_signature(bytes(data).rpartition(b"\n")[0], asset)
 
 
 def sync_artwork(source, store, *, previous=None, legacy=False):
@@ -450,7 +545,10 @@ def run(args):
             tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
-        recover_backup(WORK, purge=action != "artwork")
+        # An install that is refused must leave the backup as it was. switch() repairs it
+        # once the download has passed every check.
+        if action != "install":
+            recover_backup(WORK, purge=action != "artwork")
         if action == "artwork":
             sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
             (WORK / "artwork-retry").unlink(missing_ok=True)
@@ -476,6 +574,8 @@ def run(args):
             if (not asset or [str(x) for x in asset] != args[2:]
                     or number(asset[0]) <= number(current)):
                 raise Failure("changed")
+            # The signature covers this tag, name, size and digest. download() then holds the ZIP to them.
+            verify_release(asset)
             with tempfile.TemporaryDirectory(prefix="stage-", dir=WORK) as temp:
                 candidate = download(asset, Path(temp))
                 if version(APP) != current:

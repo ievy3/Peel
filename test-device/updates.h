@@ -26,6 +26,13 @@ inline const peel::Text unavailable{"No usable update ZIP","사용 가능한 설
 inline const peel::Text retry{"The release files are missing or invalid. Check again later.",
     "배포 파일이 없거나 올바르지 않습니다. 나중에 다시 확인하세요.",
     "发布文件缺失或无效，请稍后重试。","發佈檔案缺失或無效，請稍後重試。"};
+inline const peel::Text unsignedZip{"This release is not signed","서명이 없는 배포 파일입니다","此版本没有签名","此版本沒有簽章"};
+inline const peel::Text unsignedNote{"Nothing was installed. Check again later.","설치하지 않았습니다. 나중에 다시 확인하세요.","未安装任何内容，请稍后重试。","未安裝任何內容，請稍後重試。"};
+inline const peel::Text badSignature{"Signature does not match","서명이 올바르지 않습니다","签名不匹配","簽章不符"};
+inline const peel::Text badSignatureNote{"Nothing was installed. Your current version is unchanged.","설치하지 않았습니다. 지금 버전은 그대로입니다.","未安装任何内容，当前版本保持不变。","未安裝任何內容，目前版本保持不變。"};
+inline const peel::Text noCrypto{"Cannot check the signature","서명을 확인할 수 없습니다","无法验证签名","無法驗證簽章"};
+inline const peel::Text noCryptoNote{"Nothing was installed. See the Peel 3DS page on GitHub.","설치하지 않았습니다. GitHub의 Peel 3DS 페이지를 확인하세요.","未安装任何内容，请查看 GitHub 上的 Peel 3DS 页面。","未安裝任何內容，請查看 GitHub 上的 Peel 3DS 頁面。"};
+inline const peel::Text oldBackup{"That version does not check update signatures.","복구할 버전은 업데이트 서명을 확인하지 않습니다.","该版本不验证更新签名。","該版本不驗證更新簽章。"};
 inline const peel::Text noNewerStable{"No newer stable release","더 새로운 안정판이 없습니다",
     "没有更新的稳定版","沒有更新的穩定版"};
 inline const peel::Text keepNote{"This version stays installed until a newer stable release.",
@@ -48,6 +55,8 @@ struct Updates {
     bool readable=true;
     int row=0, percent=0, revision=0, fd=-1;
     pid_t worker=-1;
+    // False when the backup predates signed updates. Its own updater will not check signatures.
+    bool previousVerifies=false;
     // reason is the last word of a "current" check result: none, older or same.
     string current, previous, latest, bytes, digest, error, buffer, reason;
 
@@ -81,6 +90,17 @@ struct Updates {
             if (b!=string::npos && b-a<=32) return line.substr(a+1,b-a-1);
         }
         return {};
+    }
+    static bool verifies(const fs::path& dir) {
+        std::ifstream f(dir/"update.py",std::ios::binary);
+        string text{std::istreambuf_iterator<char>(f),{}};
+        return text.find("peel3ds-release-v1")!=string::npos;
+    }
+    // Read both together: the first frame can bring a backup back after this was first read.
+    void loadBackup() {
+        const fs::path dir="/data/peel/updates/previous";
+        previous=release(dir);
+        previousVerifies=verifies(dir);
     }
     // Files an earlier Peel run leaves in /data/peel. The tile creates /data/peel and
     // standalone.log on every launch, a fresh install included, so neither counts.
@@ -124,7 +144,7 @@ struct Updates {
     explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
         current=release(".");
         localNotes=ReleaseNotes::installed(current);
-        previous=release("/data/peel/updates/previous");
+        loadBackup();
         peel::Values cfg;
         try { cfg=peel::read(config); }
         catch (...) { startup=false; readable=false; return; }
