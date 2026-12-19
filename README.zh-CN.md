@@ -71,7 +71,7 @@
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
 4. 插回 SD 卡并开机，打开 [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **Test controls** 测试按键和触屏。
 
-<details><summary>校验安装包 · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
+<details><summary>校验安装包 · SHA-256</summary><code>49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5</code></details>
 
 ## 常用操作
 

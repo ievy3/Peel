@@ -71,7 +71,7 @@
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 게임과 본체 키가 없습니다.
 4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel 3DS**](assets/screenshots/bananaos-apps.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **Test controls**로 조작을 확인할 수 있습니다.
 
-<details><summary>설치 파일 확인 · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
+<details><summary>설치 파일 확인 · SHA-256</summary><code>49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5</code></details>
 
 ## 기본 조작
 
