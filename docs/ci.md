@@ -17,7 +17,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 |---|---|---|
 | Host tests | repository only | `test-manage.py`, `test-update.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
 | Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` with every `peel_api.h` comparison (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
-| Menu and library host test | v0.2.10 source archive, two BananaOS UI fonts | `play-card/test.sh` |
+| Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
 
 Each job prints a table of its checks and adds it to the run summary. A job keeps going after a failed check, so one run shows every failure.
@@ -31,7 +31,7 @@ It builds both cores with `state/build-core.sh` without PGO or LTO, the frontend
 The core, the frontend base, the BananaOS UI sources and the Mesa headers are not in git yet, so CI uses release assets. `tools/ci/inputs.lock` lists each one with its size and SHA-256. `tools/ci/fetch-inputs.sh` refuses a file that differs. The lock currently pins:
 
 - `Peel-3DS-v0.2.10-source.tar.gz` and `Peel-3DS-v0.2.10-BananaOS-aarch64.zip` from this repository's v0.2.10 release
-- `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
+- `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
 
 The archive's own `standalone/` directory is replaced by this checkout's `test-device/`, so the tests and patches under review are the ones that run. The archive's top-level `r22/` (source hash lists, `build.py`, the CMake build command and toolchain file) still comes from the archive, not from `test-device/r22`.
 

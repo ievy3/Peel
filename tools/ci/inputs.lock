@@ -8,7 +8,9 @@
 # base, BananaOS UI sources, Mesa headers) and for the shipped AArch64 binaries.
 peel-source-v0.2.10 64740221 5a3d09b866f3db5ff977f45cba433994964ba39c40b3e7e1dc040b5208bad4e7 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz
 peel-app-v0.2.10 33533224 49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip
-# BananaOS UI fonts used by play-card/test.sh (SIL Open Font License 1.1, see the
+# BananaOS UI fonts used by play-card/test.sh. The pause menu needs Inter-Medium (front/pmenu.h
+# fails without it); the others are optional there but used by the tests. (SIL Open Font License 1.1, see the
 # OFL.txt and Inter-LICENSE.txt files next to them in the same commits).
+font-inter-medium 417300 97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872 https://raw.githubusercontent.com/Bananalinux/BananaLinux/583c9cdff08f4eb7ba32d525be086cadd0c5d70e/ui/assets/banana/fonts/Inter-Medium.ttf
 font-inter-semibold 419744 78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3 https://raw.githubusercontent.com/Bananalinux/BananaLinux/583c9cdff08f4eb7ba32d525be086cadd0c5d70e/ui/assets/banana/fonts/Inter-SemiBold.ttf
 font-fusion-pixel-zh-hans 7187808 60f62ae34b95eea47e5986dd425bcd51c4f785165bf06befade60a059f036066 https://raw.githubusercontent.com/Bananalinux/BananaLinux/24dff14a18f743ebe220b62f8ccbe4da44b8626a/ui/assets/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf

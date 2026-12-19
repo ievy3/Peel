@@ -66,11 +66,11 @@ jobs:
       - name: Pinned inputs
         run: >-
           bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs"
-          peel-source-v0.2.10 font-inter-semibold font-fusion-pixel-zh-hans
+          peel-source-v0.2.10 font-inter-medium font-inter-semibold font-fusion-pixel-zh-hans
       - name: Run
         run: >-
           bash tools/ci/run-menu-library.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10"
-          "$RUNNER_TEMP/inputs/font-inter-semibold" "$RUNNER_TEMP/inputs/font-fusion-pixel-zh-hans"
+          "$RUNNER_TEMP/inputs/font-inter-medium" "$RUNNER_TEMP/inputs/font-inter-semibold" "$RUNNER_TEMP/inputs/font-fusion-pixel-zh-hans"
           "$RUNNER_TEMP/panels"
 
   arm-qemu:
