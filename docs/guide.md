@@ -28,7 +28,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 4. When **Update available** appears, check the size beside **Download and install**. Select it with **A**, review the version and press **A** again to confirm. **B** cancels the prompt.
 5. Keep the device powered on and the SD card inserted while Peel downloads, verifies and installs the files. When the library reopens, check **Installed** in the same menu.
 
-**Check on startup** and **Include pre-releases** are on by default. The startup check leaves installation up to you. Turning off pre-releases limits checks to stable builds. If GitHub lists only pre-releases, no update will appear.
+**Check on startup** is on by default and leaves installation up to you. **Update channel** chooses what a check offers: **Stable** offers full releases only, and **Beta** also offers pre-releases, which may contain experimental features. New installations start on Stable. An installation that was already in use keeps its earlier choice: pre-releases on becomes Beta, and pre-releases off becomes Stable. Every check offers only a version newer than the one installed, so switching from Beta to Stable never installs an older version. If Stable has no full release yet, the screen says so and suggests Beta.
 
 **BananaOS icon (0.2.9)** · After the in-app update reopens Peel, return to Apps to see the pixel art icon. Peel keeps its original logo inside the app. The updater leaves custom icons alone. Restoring 0.2.8 brings back the previous stock icon.
 

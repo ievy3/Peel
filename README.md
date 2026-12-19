@@ -64,14 +64,14 @@ Search by game name or title ID, filter by device and compare performance report
 
 Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only the 640×480 layout has been checked in software.
 
-**Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START**, enable **Include pre-releases** and [check for updates](docs/guide.md#in-app-updates).
+**Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START**, enable **Include pre-releases** (named **Update channel → Beta** in newer versions; all current releases are pre-releases) and [check for updates](docs/guide.md#in-app-updates).
 
 1. Download the [installation ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Check for `store/tiles/Peel 3DS.sh`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png). Press **A** to play or choose **Test controls** if the library is empty.
 
-<details><summary>Verify the installation ZIP · SHA-256</summary><code>e1bd69c953d88b7c45f358159e7475d3eeac44536cf5eecce1db69da3ff89f70</code></details>
+<details><summary>Verify the installation ZIP · SHA-256</summary><code>49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5</code></details>
 
 ## Quick controls
 

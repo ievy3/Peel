@@ -94,11 +94,11 @@ def resolve(releases, previews):
                 or not TAG.fullmatch(tag)):
             continue
         name = f"Peel-3DS-{tag}-BananaOS-aarch64.zip"
-        for a in release.get("assets", []):
+        for a in release.get("assets") or []:
             digest = a.get("digest") or ""
             if (a.get("name") != name or a.get("state") != "uploaded"
                     or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
-                    or not 0 < a["size"] <= LIMIT):
+                    or type(a.get("size")) is not int or not 0 < a["size"] <= LIMIT):
                 continue
             if best is None or number(tag) > number(best[0]):
                 best = (tag, a["size"], digest[7:])
@@ -110,7 +110,13 @@ def latest(previews):
     items = json.loads(data)
     if not isinstance(items, list):
         raise Failure("network")
-    return resolve(items, previews)
+    best = resolve(items, previews)
+    # A published release can be missing its ZIP, or still be uploading. Never
+    # describe a failed asset check as an empty channel or recommend switching.
+    if best is None and any(not r.get("draft") and (previews or not r.get("prerelease"))
+                            for r in items):
+        raise Failure("unavailable")
+    return best
 
 
 def sha(path):
@@ -414,12 +420,18 @@ def run(args):
         sys.stdout.buffer.write(data)
         return
     if action == "check":
+        # args[1] is the channel: "1" is Beta (full releases and pre-releases), "0" is Stable
+        # (full releases only). Nothing at or below the installed version is ever offered, so
+        # moving from Beta to Stable cannot downgrade. The last word says why nothing is offered:
+        # "none" when the channel has no release yet, "older" when the installed version is newer.
         best = latest(args[1] == "1")
         offered = best if best and number(best[0]) > number(current) else None
         if offered:
             emit("available", *best)
+        elif not best:
+            emit("current", "-", "none")
         else:
-            emit("current", best[0] if best else "-")
+            emit("current", best[0], "same" if number(best[0]) == number(current) else "older")
         if WORK.is_dir():
             try:
                 with (WORK / "lock").open("a") as lock:
