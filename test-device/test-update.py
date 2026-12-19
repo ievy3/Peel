@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run on Linux with python3 -B test-update.py. Requires a C++17 compiler. No network or device required."""
+"""Run on Linux with python3 -B test-update.py. Requires a C++17 compiler and OpenSSL 3. No network or device required."""
+import base64
 import fcntl
 import io
 import json
 from pathlib import Path
+import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 import update as u
@@ -561,6 +565,345 @@ class Tests(unittest.TestCase):
         (self.root / "source/cheats/upstream/SHA256SUMS").write_text("")
         with self.assertRaisesRegex(SystemExit, "check failed"):
             p.cheat_db(alone)
+
+
+class SignatureTests(unittest.TestCase):
+    """Throwaway keys are made for each run. No private key, test or release, is stored in the repository."""
+    cheat_app = Tests.cheat_app
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.keys = []
+        for name in ("main", "spare", "stranger"):
+            pem = Path(tmp.name) / name
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", pem], check=True)
+            der = subprocess.run(["openssl", "pkey", "-in", pem, "-pubout", "-outform", "DER"],
+                                 check=True, stdout=subprocess.PIPE).stdout
+            cls.keys.append((pem, der[-32:]))
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.app, self.work = self.root / "app", self.root / "work"
+        for d, tag in ((self.app, "v0.2.10"), (self.work / "previous", "v0.2.9")):
+            (d / "runtime").mkdir(parents=True)
+            (d / u.MANIFEST).write_text(json.dumps({"release": tag}))
+            (d / "library").write_text(tag)
+        (self.root / "save").write_text("progress")
+        (self.root / "settings.conf").write_text("theme=dark")
+        self.trusted = tuple(public.hex() for _, public in self.keys[:2])
+        for name, value in (("APP", self.app), ("WORK", self.work), ("KEYS", self.trusted)):
+            change = patch.object(u, name, value)
+            change.start()
+            self.addCleanup(change.stop)
+        sync = patch.object(u.os, "sync")
+        sync.start()
+        self.addCleanup(sync.stop)
+
+    def signature(self, body, key=0):
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(body)
+            f.flush()
+            raw = subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", self.keys[key][0], "-in", f.name],
+                                 check=True, stdout=subprocess.PIPE).stdout
+        return b"sig " + u.key_id(self.keys[key][1]).encode() + b" " + base64.b64encode(raw) + b"\n"
+
+    def package(self, tag="v0.2.11"):
+        app, meta = self.cheat_app()
+        meta["release"] = tag
+        (app / u.MANIFEST).write_text(json.dumps(meta))
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as z:
+            for path in sorted(app.rglob("*")):
+                if path.is_file():
+                    z.write(path, u.PREFIX + path.relative_to(app).as_posix())
+        shutil.rmtree(app)
+        return stream.getvalue()
+
+    def asset(self, data, tag="v0.2.11"):
+        return tag, len(data), u.hashlib.sha256(data).hexdigest()
+
+    def snapshot(self):
+        # The lock and a resumable .part file are the only things a refused install may leave.
+        return {str(p.relative_to(self.root)): p.read_bytes() if p.is_file() else None
+                for p in sorted(self.root.rglob("*")) if p.name != "lock" and p.suffix != ".part"}
+
+    def install(self, data, sig, channel="1", preview=False, zip_reply=None, sig_code=b"200"):
+        """Run the real install with only the network replaced. Returns the status lines and fetched URLs."""
+        asset = self.asset(data)
+        item = release(asset[0], preview)
+        item["assets"][0].update(size=asset[1], digest="sha256:" + asset[2])
+        urls, lines = [], []
+
+        def get(url, limit, progress=False, offset=0, status=False):
+            urls.append(url)
+            if url.startswith("https://api.github.com/"):
+                yield json.dumps([item]).encode()
+            elif url.endswith(".zip.sig"):
+                self.assertTrue(status)
+                self.assertEqual(limit, u.SIGNATURE_LIMIT)
+                if len(sig or b"") > limit:
+                    raise u.Failure("invalid")
+                yield (sig or b"") + b"\n" + sig_code
+                if sig_code != b"200":
+                    raise u.Failure("network")
+            else:
+                reply = data if zip_reply is None else zip_reply
+                if isinstance(reply, Exception):
+                    yield data[:10]
+                    raise reply
+                yield reply[offset:]
+
+        with patch.object(u, "get", get), patch.object(u, "emit", side_effect=lambda *a: lines.append(a)):
+            u.run(["install", channel, *map(str, asset)])
+        return lines, urls
+
+    def refused(self, why, *args, fetched_zip=False, **kwargs):
+        before = self.snapshot()
+        with self.assertRaises(u.Failure) as caught:
+            try:
+                with patch.object(u, "download", wraps=u.download) as download:
+                    self.install(*args, **kwargs)
+            finally:
+                self.assertEqual(download.called, fetched_zip)
+        self.assertEqual(str(caught.exception), why)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(u.version(self.app), "v0.2.10")
+
+    def test_known_answer(self):
+        # RFC 8032, 7.1, TEST 3.
+        key = bytes.fromhex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025")
+        good = bytes.fromhex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
+                             "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")
+        self.assertTrue(u.ed25519(key, good, b"\xaf\x82"))
+        self.assertFalse(u.ed25519(key, good, b"\xaf\x83"))
+        for i in (0, 31, 32, 63):
+            self.assertFalse(u.ed25519(key, good[:i] + bytes([good[i] ^ 1]) + good[i+1:], b"\xaf\x82"))
+        for bad in (b"", good[:63], good + b"\0", bytes(64)):
+            self.assertFalse(u.ed25519(key, bad, b"\xaf\x82"))
+        self.assertFalse(u.ed25519(self.keys[0][1], good, b"\xaf\x82"))
+        self.assertFalse(u.ed25519(key[:31], good, b"\xaf\x82"))
+
+    def test_statement_is_fixed(self):
+        # Installed updaters rebuild these bytes. Changing them would strand every signed version.
+        self.assertEqual(u.statement("v0.2.11", 100, "a"*64),
+                         b"peel3ds-release-v1\ntag v0.2.11\nasset Peel-3DS-v0.2.11-BananaOS-aarch64.zip\n"
+                         b"size 100\nsha256 " + b"a"*64 + b"\n")
+
+    def test_signed_install_on_both_channels_then_restore(self):
+        data = self.package()
+        body = u.statement(*self.asset(data))
+        for channel, preview, key in (("0", False, 0), ("1", True, 0), ("1", False, 1)):
+            with self.subTest(channel=channel, key=key):
+                lines, urls = self.install(data, body + self.signature(body, key), channel, preview)
+                self.assertEqual(lines[-1], ("restart",))
+                self.assertIn(("verify",), lines)
+                # The signature is settled before the first byte of the ZIP is requested.
+                self.assertTrue(urls[-2].endswith(".zip.sig") and urls[-1].endswith(".zip"))
+                self.assertEqual((u.version(self.app), u.version(self.work / "previous")), ("v0.2.11", "v0.2.10"))
+                self.assertTrue((self.work / "pending").exists())
+                (self.work / "pending").unlink()
+                # The unsigned v0.2.10 comes back offline, without asking for a signature.
+                with patch.object(u, "get", side_effect=AssertionError("network used")), \
+                        patch.object(u, "validate") as validate, patch.object(u, "emit"), patch.object(u, "sync_artwork"):
+                    u.run(["restore", "v0.2.10"])
+                validate.assert_called_once()
+                self.assertEqual((u.version(self.app), u.version(self.work / "previous")), ("v0.2.10", "v0.2.11"))
+                self.assertEqual((self.root / "save").read_text(), "progress")
+                self.assertEqual((self.root / "settings.conf").read_text(), "theme=dark")
+                (self.work / "pending").unlink()
+
+    def test_bad_signatures_never_reach_the_zip(self):
+        data = self.package()
+        tag, size, digest = self.asset(data)
+        body = u.statement(tag, size, digest)
+        good = self.signature(body)
+        flipped = bytearray(base64.b64decode(good.split()[2]))
+        flipped[5] ^= 1
+        head = good.rsplit(b" ", 1)[0] + b" "
+        def resigned(*fields):
+            other = u.statement(*fields)
+            return other + self.signature(other)
+        cases = {
+            "empty": b"", "statement only": body, "cut short": body + good[:-10],
+            "not base64": body + head + b"!"*88 + b"\n",
+            "wrong length": body + head + base64.b64encode(bytes(63)) + b"\n",
+            "altered": body + head + base64.b64encode(flipped) + b"\n",
+            "binary": bytes(range(256)),
+            "untrusted key": body + self.signature(body, 2),
+            "untrusted key under a trusted id": body + head + self.signature(body, 2).split()[2] + b"\n",
+            "other version": resigned("v0.2.12", size, digest),
+            "older version": resigned("v0.2.9", size, digest),
+            "other size": resigned(tag, size+1, digest),
+            "other digest": resigned(tag, size, "0"*64),
+            "signature of another statement": body + self.signature(u.statement("v0.2.9", size, digest)),
+            "text before": b"\n" + body + good, "indented": body + b" " + good,
+            "windows line ends": (body + good).replace(b"\n", b"\r\n"),
+            "oversized": body + good + b"#"*u.SIGNATURE_LIMIT,
+        }
+        for name, sig in cases.items():
+            for channel in ("0", "1"):
+                with self.subTest(name, channel=channel):
+                    self.refused("signature", data, sig, channel)
+
+    def test_changed_zip_and_digest(self):
+        # Someone replaces the ZIP on the release, so GitHub reports a matching digest for it.
+        data, other = self.package(), self.package() + b"changed"
+        body = u.statement(*self.asset(data))
+        self.refused("signature", other, body + self.signature(body))
+        # The bytes served differ from the digest that was signed: the SHA-256 check still refuses them.
+        swapped = bytes([data[0] ^ 1]) + data[1:]
+        self.refused("invalid", data, body + self.signature(body), zip_reply=swapped, fetched_zip=True)
+
+    def test_missing_signature_and_network_errors(self):
+        data = self.package()
+        body = u.statement(*self.asset(data))
+        self.refused("unsigned", data, None, sig_code=b"404")
+        for code in (b"403", b"429", b"500", b"503", b"000"):
+            with self.subTest(code):
+                self.refused("network", data, None, sig_code=code)
+        self.refused("network", data, body + self.signature(body), zip_reply=u.Failure("network"), fetched_zip=True)
+        # The partial download resumes, after the signature is checked again.
+        self.assertEqual(len(list(self.work.glob("download-*.part"))), 1)
+        self.refused("signature", data, body)
+        lines, _ = self.install(data, body + self.signature(body))
+        self.assertEqual(lines[-1], ("restart",))
+
+    def test_curl_reports_a_missing_file(self):
+        with patch.object(u.subprocess, "Popen") as proc:
+            child = proc.return_value.__enter__.return_value
+            child.wait.return_value = 22
+            for reply, why in ((b"\n404", "unsigned"), (b"\n503", "network"), (b"", "network")):
+                child.stdout = io.BytesIO(reply)
+                with self.assertRaisesRegex(u.Failure, why):
+                    u.verify_release(("v0.2.11", 100, "a"*64))
+            args = proc.call_args.args[0]
+            self.assertIn("-fsSL", args)
+            self.assertEqual(args[args.index("--write-out")+1], "\n%{http_code}")
+            self.assertEqual(args[-1], f"https://github.com/{u.REPO}/releases/download/v0.2.11/"
+                                       "Peel-3DS-v0.2.11-BananaOS-aarch64.zip.sig")
+
+    def test_no_keys_or_no_openssl_refuses(self):
+        data = self.package()
+        body = u.statement(*self.asset(data))
+        sig = body + self.signature(body)
+        with patch.object(u, "KEYS", ()):
+            self.refused("crypto", data, sig)
+        import ctypes
+        with patch.object(ctypes, "CDLL", side_effect=OSError("not found")), patch.object(u.sys, "stderr", io.StringIO()):
+            self.refused("crypto", data, sig)
+        with patch.object(ctypes, "CDLL", return_value=object()), patch.object(u.sys, "stderr", io.StringIO()):
+            self.refused("crypto", data, sig)
+
+    def test_openssl_errors_are_never_valid(self):
+        data = self.package()
+        body = u.statement(*self.asset(data))
+        sig = body + self.signature(body)
+        import ctypes
+        with patch.dict(sys.modules, {"ctypes": None}), patch.object(u.sys, "stderr", io.StringIO()):
+            self.refused("crypto", data, sig)
+        # EVP_DigestVerify returns 0 for a bad signature and may return a negative number for other errors.
+        for change, why in ((dict(verify=-1), "signature"), (dict(verify=0), "signature"), (dict(verify=2), "signature"),
+                            (dict(begin=0), "crypto"), (dict(begin=-2), "crypto"),
+                            (dict(key=None), "crypto"), (dict(context=None), "crypto")):
+            reply = dict(dict(key=1, context=1, begin=1, verify=1), **change)
+            lib = Mock()
+            lib.EVP_PKEY_new_raw_public_key.return_value = reply["key"]
+            lib.EVP_MD_CTX_new.return_value = reply["context"]
+            lib.EVP_DigestVerifyInit.return_value = reply["begin"]
+            lib.EVP_DigestVerify.return_value = reply["verify"]
+            with self.subTest(change), patch.object(ctypes, "CDLL", return_value=lib):
+                self.refused(why, data, sig)
+                lib.EVP_PKEY_free.assert_called_once_with(reply["key"])
+                lib.EVP_MD_CTX_free.assert_called_once_with(reply["context"])
+
+    def test_key_replacement(self):
+        main, spare, next_key = (public.hex() for _, public in self.keys)
+        asset = ("v0.3.0", 100, "a"*64)
+        body = u.statement(*asset)
+        # The spare signs the release that swaps the lost key, so old and new updaters both accept it.
+        by_spare = body + self.signature(body, 1)
+        for keys in ((main, spare), (spare, next_key)):
+            self.assertEqual(u.check_signature(by_spare, asset, keys), u.key_id(self.keys[1][1]))
+        # Once removed, the old key is worthless to updaters that have the new set.
+        with self.assertRaisesRegex(u.Failure, "signature"):
+            u.check_signature(body + self.signature(body, 0), asset, (spare, next_key))
+        # Two signatures bridge versions that share no key. Order does not matter.
+        for order in ((0, 2), (2, 0)):
+            both = body + b"".join(self.signature(body, k) for k in order)
+            for keys in ((main,), (next_key,)):
+                u.check_signature(both, asset, keys)
+
+    def test_older_updaters_ignore_the_signature_file(self):
+        item = release("v0.2.11", True)
+        extra = dict(item["assets"][0], name=item["assets"][0]["name"] + ".sig", size=500, digest="sha256:" + "b"*64)
+        for assets in ([item["assets"][0], extra], [extra, item["assets"][0]]):
+            self.assertEqual(u.resolve([dict(item, assets=assets)], True), ("v0.2.11", 100, "a"*64))
+
+    def test_package_needs_two_public_keys(self):
+        import package as p
+        a, b = self.trusted
+        self.assertEqual(p.release_keys(f'KEYS = ("{a}", "{b}")\n'), (a, b))
+        for text in ("KEYS = ()", f'KEYS = ("{a}",)', f'KEYS = ("{a}", "{a}")', f'KEYS = ("{a}", "{b[:-1]}")',
+                     f'KEYS = ("{a}", "{b.upper()}x")', f'KEYS = ["{a}", "{b}"]', "OTHER = 1"):
+            with self.subTest(text), self.assertRaisesRegex(SystemExit, "public key"):
+                p.release_keys(text + "\n")
+
+    def test_signing_tool(self):
+        tool = Path(__file__).resolve().parent.parent / "tools/release/sign-update.py"
+        if not tool.is_file():
+            self.skipTest("source archive without tools/")
+        # A copy of the checkout layout, with the throwaway public keys in update.py.
+        repo = self.root / "repo"
+        (repo / "tools/release").mkdir(parents=True)
+        (repo / "test-device").mkdir()
+        shutil.copy(tool, repo / "tools/release")
+        here = Path(__file__).resolve().parent
+        shutil.copy(here / "package.py", repo / "test-device")
+        text = (here / "update.py").read_text()
+        text, n = re.subn(r"(?ms)^KEYS = \(.*?\)$", lambda _: "KEYS = " + repr(self.trusted), text)
+        self.assertEqual(n, 1)
+        (repo / "test-device/update.py").write_text(text)
+        name = "Peel-3DS-v0.2.11-BananaOS-aarch64.zip"
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr(u.PREFIX + u.MANIFEST, json.dumps({"release": "v0.2.11"}))
+            z.writestr(u.PREFIX + "update.py", text)
+        locked = []
+        for i, (pem, _) in enumerate(self.keys):
+            out = self.root / f"key{i}.pem"
+            subprocess.run(["openssl", "pkcs8", "-topk8", "-in", pem, "-passout", "pass:test", "-out", out], check=True)
+            locked.append(out)
+        # The tool lets OpenSSL ask for the passphrase. Tests answer through a wrapper instead of a terminal.
+        wrapper = self.root / "bin/openssl"
+        wrapper.parent.mkdir()
+        wrapper.write_text(f'#!/bin/sh\nexec {shutil.which("openssl")} "$@" -passin pass:test\n')
+        wrapper.chmod(0o755)
+        def run(*args, ok=True):
+            done = subprocess.run([sys.executable, "-B", repo / "tools/release/sign-update.py", *args, path],
+                                  env={"PATH": f"{wrapper.parent}:/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(done.returncode == 0, ok, done.stdout)
+            return done.stdout
+        sig = path.with_name(name + ".sig")
+        self.assertIn("passphrase", run("--key", self.keys[0][0], ok=False))
+        self.assertIn("trusted", run("--key", locked[2], ok=False))
+        inside = repo / "key.pem"
+        shutil.copy(locked[0], inside)
+        self.assertIn("outside", run("--key", inside, ok=False))
+        self.assertFalse(sig.exists())
+        self.assertIn("valid for v0.2.11", run("--key", locked[0], "--previous", path))
+        self.assertIn("already exists", run("--key", locked[0], ok=False))
+        self.assertIn("valid for v0.2.11", run("--check"))
+        # What the tool writes is what the updater accepts.
+        asset = ("v0.2.11", path.stat().st_size, u.sha(path))
+        self.assertEqual(u.check_signature(sig.read_bytes(), asset), u.key_id(self.keys[0][1]))
+        with path.open("ab") as f:
+            f.write(b"x")
+        self.assertIn("not valid", run("--check", ok=False))
 
 
 if __name__ == "__main__":

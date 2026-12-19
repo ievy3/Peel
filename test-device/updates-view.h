@@ -28,6 +28,9 @@ void software(const Labels& words,const Updates& u) {
     case Updates::Install: case Updates::Restart: status=tr({"Installing…","설치 중…","正在安装…","正在安裝…"}); break;
     case Updates::Error:
         status=u.error=="unavailable"?tr(channel_text::unavailable):
+            u.error=="unsigned"?tr(channel_text::unsignedZip):
+            u.error=="signature"?tr(channel_text::badSignature):
+            u.error=="crypto"?tr(channel_text::noCrypto):
             u.error=="network"?tr({"Check Wi-Fi and try again","Wi-Fi 연결을 확인하세요","请检查网络","請檢查網路"}):
             u.error=="space"?tr({"Not enough storage","저장 공간이 부족합니다","空间不足","空間不足"}):
             u.error=="storage"?tr({"Check the SD card","SD 카드를 확인하세요","请检查存储卡","請檢查記憶卡"}):
@@ -46,9 +49,16 @@ void software(const Labels& words,const Updates& u) {
                        tr({"Install and restart?","설치 후 다시 시작할까요?","安装并重启？","安裝並重新啟動？"});
         note=restore && u.previous=="v0.1.3"?
             tr({"v0.1.3 requires manual updates.","v0.1.3에서는 직접 업데이트해야 합니다.","v0.1.3 需手动更新。","v0.1.3 需手動更新。"}):
+            restore && !u.previousVerifies?tr(channel_text::oldBackup):
             tr({"Press A again to confirm. B cancels.","A를 다시 누르면 진행하고 B로 취소합니다.","再次按 A 确认，按 B 取消。","再次按 A 確認，按 B 取消。"});
     } else if (u.state==Updates::Error && u.error=="unavailable" && !restore)
         note=tr(channel_text::retry);
+    else if (u.state==Updates::Error && u.error=="unsigned" && !restore)
+        note=tr(channel_text::unsignedNote);
+    else if (u.state==Updates::Error && u.error=="signature" && !restore)
+        note=tr(channel_text::badSignatureNote);
+    else if (u.state==Updates::Error && u.error=="crypto" && !restore)
+        note=tr(channel_text::noCryptoNote);
     else if (u.row==2)
         note=nullptr;  // Two lines below explain both channels.
     else if (u.row==1)

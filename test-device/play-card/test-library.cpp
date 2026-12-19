@@ -603,6 +603,17 @@ int main() {
             assert(u.state==Updates::Latest && u.reason=="none" && u.latest.empty());
             u.message("error unavailable");
             assert(u.state==Updates::Error && u.error=="unavailable");
+            for (string why:{"unsigned","signature","crypto"}) {
+                u.message("error "+why);
+                assert(u.state==Updates::Error && u.error==why && !u.confirm && !u.busy());
+            }
+            // A backup is told apart by what its updater does, not by its version number.
+            fs::create_directories(r/"backup");
+            assert(!Updates::verifies(r/"backup"));
+            std::ofstream(r/"backup/update.py")<<"MANIFEST = 1\n";
+            assert(!Updates::verifies(r/"backup"));
+            std::ofstream(r/"backup/update.py")<<"peel3ds-release-v1\n";
+            assert(Updates::verifies(r/"backup"));
             u.message("current v0.2.11 older");
             assert(u.state==Updates::Latest && u.reason=="older" && u.latest=="v0.2.11");
             u.message("current v0.2.11");
@@ -618,6 +629,8 @@ int main() {
         struct Shot { const char* name; bool beta; int row; const char* line; };
         const Shot shots[]={{"stable-none",false,0,"current - none"},{"stable-older",false,0,"current v0.2.9 older"},
                             {"missing-zip",false,0,"error unavailable"},
+                            {"unsigned",true,3,"error unsigned"},{"bad-signature",true,3,"error signature"},
+                            {"no-crypto",false,3,"error crypto"},{"restore-unsigned",true,4,"current v0.2.10 same"},
                             {"row-stable",false,2,"current - none"},{"row-beta",true,2,"current v0.2.10 same"},
                             {"beta-available",true,3,"available v0.2.11 33533224 abc"}};
         for (auto lang:{"en","ko","zh-cn","zh-hant"}) for (int width:{640,1024}) {
@@ -635,11 +648,14 @@ int main() {
             fits(C::aboutStable,17,606); fits(C::aboutBeta,17,606);
             fits(C::noStable,27,562); fits(C::noNewerStable,27,562);
             fits(C::unavailable,27,562); fits(C::retry,17,606);
+            for (auto& s:{C::unsignedZip,C::badSignature,C::noCrypto}) fits(s,27,562);
+            for (auto& s:{C::unsignedNote,C::badSignatureNote,C::noCryptoNote,C::oldBackup}) fits(s,17,606);
             fits(C::noStableNote,17,606); fits(C::keepNote,17,606);
             fits(C::latestStable,17,265); fits(C::latestBeta,17,265);
             for (auto& s:shots) {
                 u.previews=s.beta; u.row=s.row; u.confirm=false;
                 u.message(s.line);
+                u.confirm=s.row==4;
                 v.software(words,u);
                 for (int i=0;i<2;++i) {
                     std::ofstream f("channel-"+string(s.name)+"-"+lang+"-"+std::to_string(width)+"-"+std::to_string(i)+".rgb",
