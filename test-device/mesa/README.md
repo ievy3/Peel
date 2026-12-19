@@ -54,7 +54,7 @@ Panfrost uses the build ID of `libgallium` as the key of its shader cache. A dri
 
 The drivers of v0.1.8 to v0.2.10 were given the ID of the v0.1.2 driver after the build with [bid.py](../r26/bid.py), because the shader compiler had not changed and the caches could stay. `build.sh` does not do that. It keeps the ID of the actual build.
 
-The first start with a source-built driver therefore fills the driver cache again. The core also stores linked programs through the driver, which may refuse them after the ID changes. Expect shader pauses like those on a first visit until both caches are filled. Going back to an older app version makes its old driver entries valid again if they are still on the card.
+The first start with a source-built driver therefore fills the driver cache again. The driver also refuses the linked programs that the core stored under the old ID. The core rebuilds each one when a game next draws with it, so a place visited before can pause once more. Going back to an older app version refuses the new programs in the same way, but the old driver entries are still valid if they are on the card, so those pauses are shorter.
 
 ## Compared with the driver in v0.2.10
 
