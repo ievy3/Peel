@@ -36,10 +36,15 @@ frontend() {
 installer() { bash "$td/r25.2/build-cli.sh" "$out/peel-cia"; }
 menutrim() { aarch64-linux-gnu-gcc -O2 -Wall -s -o "$out/menutrim" "$td/menutrim/menutrim.c"; }
 exports() {
+    local lib
     for lib in azahar_libretro.so azahar_dynamic_libretro.so; do
-        aarch64-linux-gnu-readelf --dyn-syms -W "$out/$lib" | grep -qw peel_state_v1
+        # Consume the entire symbol table. An early grep -q can cause SIGPIPE
+        # in readelf and fail a valid build under pipefail.
+        aarch64-linux-gnu-nm -D --defined-only --format=posix "$out/$lib" >"$work/$lib.exports"
+        echo "Checking $lib"
+        grep -E '^peel_state_v1 [TW] ' "$work/$lib.exports"
     done
-    aarch64-linux-gnu-readelf --dyn-syms -W "$out/azahar_dynamic_libretro.so" | grep -qw peel_dynamic_status
+    grep -E '^peel_dynamic_status [TW] ' "$work/azahar_dynamic_libretro.so.exports"
 }
 hashes() {
     (cd "$out" && sha256sum -- azahar_libretro.so azahar_dynamic_libretro.so peel library peel-cia menutrim) \
