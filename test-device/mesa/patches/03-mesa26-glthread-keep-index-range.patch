@@ -1,0 +1,189 @@
+diff --git a/src/mesa/main/glthread_draw.c b/src/mesa/main/glthread_draw.c
+index 97f1bb7..df64321 100644
+--- a/src/mesa/main/glthread_draw.c
++++ b/src/mesa/main/glthread_draw.c
+@@ -33,6 +33,11 @@
+ #include "main/glthread_marshal.h"
+ #include "dispatch.h"
+ #include "main/varray.h"
++#include "main/bufferobj.h"
++#include "util/u_atomic.h"
++#include "util/u_debug.h"
++#include <inttypes.h>
++#include <stdio.h>
+ 
+ static inline unsigned
+ get_index_size(GLenum type)
+@@ -40,6 +45,116 @@ get_index_size(GLenum type)
+    return 1 << _mesa_get_index_size_shift(type);
+ }
+ 
++/* RGDS: keep the application's index range through the glthread fast path.
++ *
++ * Upstream glthread turns glDrawRangeElements[BaseVertex] into a plain
++ * DrawElements command when no vertex upload is needed, so the driver gets
++ * index_bounds_valid = false and (panfrost) scans the index buffer on the CPU
++ * for every draw. Without glthread, _mesa_DrawRangeElementsBaseVertex passes
++ * the app's start/end to the driver as valid bounds. This restores that
++ * behaviour for the fast path by sending a DrawRangeElementsBaseVertex
++ * command, which the worker executes through the normal exec entry point
++ * (same validation and sanity checks as without glthread).
++ *
++ * PAN_GLTHREAD_KEEP_RANGE:
++ *   1 (default) keep the app's range
++ *   0           upstream behaviour (plain DrawElements commands)
++ *   2           keep the range, but verify it on the worker against the real
++ *               indices; a draw whose indices fall outside [start, end] is
++ *               sent without bounds and logged to stderr. Debug only: it
++ *               costs the same CPU scan as mode 0.
++ * Any other value is treated as 0.
++ */
++static int glthread_keep_range_mode = -1;
++
++static inline int
++glthread_keep_range(void)
++{
++   int mode = p_atomic_read_relaxed(&glthread_keep_range_mode);
++
++   if (unlikely(mode < 0)) {
++      mode = (int)debug_get_num_option("PAN_GLTHREAD_KEEP_RANGE", 1);
++      if (mode < 0 || mode > 2)
++         mode = 0;
++      p_atomic_set(&glthread_keep_range_mode, mode);
++   }
++   return mode;
++}
++
++struct marshal_cmd_DrawRangeElementsBaseVertex
++{
++   struct marshal_cmd_base cmd_base;
++   GLenum8 mode;
++   GLindextype type;
++   GLsizei count;
++   GLint basevertex;
++   GLuint start;
++   GLuint end;
++   const GLvoid *indices;
++};
++
++/* Mode 2 only. Returns false if the indices in the bound element buffer are
++ * outside [start, end]. Draws that can't be checked (errors, no element
++ * buffer, out-of-range offset) return true and go to the exec entry point,
++ * which validates them exactly as without glthread.
++ */
++static bool
++glthread_keep_range_verify(struct gl_context *ctx, GLenum mode, GLuint start,
++                           GLuint end, GLsizei count, GLenum type,
++                           const GLvoid *indices, GLint basevertex)
++{
++   /* Debug counters; one glthread worker per context, so they are only
++    * approximate if several contexts draw at once. */
++   static uint64_t checked, mismatches;
++   struct gl_buffer_object *obj = ctx->Array.VAO->IndexBufferObj;
++
++   if (count <= 0 || !_mesa_is_index_type_valid(type) || !obj ||
++       !obj->buffer || end < start || mode >= 32 ||
++       !((1u << mode) & ctx->SupportedPrimMask))
++      return true;
++
++   const unsigned shift = _mesa_get_index_size_shift(type);
++   const unsigned index_size = 1u << shift;
++   const uintptr_t offset = (uintptr_t)indices;
++
++   if (offset % index_size || offset > (uintptr_t)obj->Size ||
++       (uint64_t)count * index_size > (uint64_t)obj->Size - offset)
++      return true;
++
++   const void *map =
++      _mesa_bufferobj_map_range(ctx, offset, (GLsizeiptr)count * index_size,
++                                GL_MAP_READ_BIT, obj, MAP_INTERNAL);
++   if (!map)
++      return true;
++
++   GLuint min_index = ~0u, max_index = 0;
++   vbo_get_minmax_index_mapped(count, index_size,
++                               ctx->Array._RestartIndex[shift],
++                               ctx->Array._PrimitiveRestart[shift], map,
++                               &min_index, &max_index);
++   _mesa_bufferobj_unmap(ctx, obj, MAP_INTERNAL);
++
++   /* min > max: every index was the restart index, nothing is fetched. */
++   const bool ok = min_index > max_index ||
++                   (min_index >= start && max_index <= end);
++
++   checked++;
++   if (!ok) {
++      mismatches++;
++      if (mismatches <= 20) {
++         fprintf(stderr, "glthread keep-range: app range [%u, %u] but indices "
++                 "[%u, %u] (count %d, type 0x%x, basevertex %d); "
++                 "drawing without bounds\n",
++                 start, end, min_index, max_index, count, type, basevertex);
++      }
++   }
++   if ((checked % 10000) == 0 || (!ok && mismatches <= 20)) {
++      fprintf(stderr, "glthread keep-range verify: %" PRIu64 " draws checked, "
++              "%" PRIu64 " mismatches\n", checked, mismatches);
++   }
++   return ok;
++}
++
+ static inline GLindextype
+ encode_index_type(GLenum type)
+ {
+@@ -820,7 +935,25 @@ draw_elements(GLuint drawid, GLenum mode, GLsizei count, GLenum type,
+          mode >= 32 || !((1u << mode) & ctx->SupportedPrimMask) /* GL_INVALID_ENUM */
+          ))) {
+       if (drawid == 0 && baseinstance == 0) {
+-         if (instance_count == 1 && basevertex == 0) {
++         if (index_bounds_valid && instance_count == 1 &&
++             glthread_keep_range()) {
++            /* RGDS: DrawRangeElements[BaseVertex]: keep start/end so the
++             * driver gets index_bounds_valid (see glthread_keep_range).
++             * index_bounds_valid is a compile-time constant in every caller,
++             * so the other draw entry points are unchanged.
++             */
++            int cmd_size = sizeof(struct marshal_cmd_DrawRangeElementsBaseVertex);
++            struct marshal_cmd_DrawRangeElementsBaseVertex *cmd =
++                  _mesa_glthread_allocate_command(ctx, DISPATCH_CMD_DrawRangeElementsBaseVertex, cmd_size);
++
++            cmd->mode = MIN2(mode, 0xff); /* clamped to 0xff (invalid enum) */
++            cmd->type = encode_index_type(type);
++            cmd->count = count;
++            cmd->basevertex = basevertex;
++            cmd->start = min_index;
++            cmd->end = max_index;
++            cmd->indices = indices;
++         } else if (instance_count == 1 && basevertex == 0) {
+             if ((count & 0xffff) == count && (uintptr_t)indices <= UINT16_MAX) {
+                /* Packed version of DrawElements: 16-bit count and 16-bit index offset,
+                 * reducing the call size by 8 bytes.
+@@ -1900,8 +2033,26 @@ uint32_t
+ _mesa_unmarshal_DrawRangeElementsBaseVertex(struct gl_context *ctx,
+                                             const struct marshal_cmd_DrawRangeElementsBaseVertex *cmd)
+ {
+-   UNREACHABLE("should never end up here");
+-   return 0;
++   /* RGDS: only sent by draw_elements() when PAN_GLTHREAD_KEEP_RANGE != 0. */
++   const GLenum mode = cmd->mode;
++   const GLenum type = _mesa_decode_index_type(cmd->type);
++   const GLsizei count = cmd->count;
++   const GLint basevertex = cmd->basevertex;
++   const GLvoid *indices = cmd->indices;
++
++   if (unlikely(p_atomic_read_relaxed(&glthread_keep_range_mode) == 2) &&
++       !glthread_keep_range_verify(ctx, mode, cmd->start, cmd->end, count,
++                                   type, indices, basevertex)) {
++      /* Same call the upstream fast path would have made. */
++      CALL_DrawElementsInstancedBaseVertex(ctx->Dispatch.Current,
++                                           (mode, count, type, indices, 1,
++                                            basevertex));
++   } else {
++      CALL_DrawRangeElementsBaseVertex(ctx->Dispatch.Current,
++                                       (mode, cmd->start, cmd->end, count,
++                                        type, indices, basevertex));
++   }
++   return align(sizeof(*cmd), 8) / 8;
+ }
+ 
+ uint32_t

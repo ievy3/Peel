@@ -3,6 +3,7 @@
 import argparse
 import ast
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -56,6 +57,24 @@ def release_keys(updater):
                     and all(isinstance(k, str) and re.fullmatch(r"[0-9a-f]{64}", k) for k in keys)):
                 return keys
     raise SystemExit("A release needs the current and the spare public key in update.py (docs/release-signing.md)")
+
+
+def mesa_driver(folder, rebuilt):
+    """Check a driver built by mesa/build.sh. Return its files and its build record."""
+    spec = importlib.util.spec_from_file_location("peel_mesa_driver", HERE / "mesa/driver.py")
+    driver = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(driver)
+    try:
+        info = driver.verify(folder)
+        files = driver.read(folder)
+    except (OSError, ValueError, KeyError) as exc:
+        raise SystemExit(f"Wrong Mesa driver: {exc}. Build it with mesa/build.sh")
+    if not rebuilt:
+        # A release ships exactly the reviewed files. Local toolchains can change the bytes.
+        pins = {n: h for h, n in (line.split() for line in (HERE / "mesa/SHA256SUMS").read_text().splitlines())}
+        if {name: sha(data) for name, data in files.items()} != pins:
+            raise SystemExit("The Mesa driver differs from mesa/SHA256SUMS")
+    return files, info
 
 
 def package(base, src, dest, rebuilt=False):
@@ -147,24 +166,19 @@ def package(base, src, dest, rebuilt=False):
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
     pins = {n:h for h,n in (line.split() for line in (HERE / "r35net/SHA256SUMS").read_text().splitlines())}
-    hashes = dict(line.split("  ", 1)[::-1] for line in (src / "r24u/SHA256SUMS").read_text().splitlines())
+    # r35net/SHA256SUMS also lists the driver v0.2.10 shipped. mesa/SHA256SUMS pins the current one.
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
-    if set(pins) != {driver_name, "runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
+    if pins.pop(driver_name, None) is None or set(pins) != {"runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
         raise SystemExit("Incomplete r35net runtime manifest")
-    hashes[driver_name] = pins[driver_name]
-    for name, expected in hashes.items():
-        if name.startswith("source/"):
-            data = (src / "r24u" / Path(name).name).read_bytes()
-        elif name.startswith("runtime/mesa/"):
-            data = (src / "build" / name).read_bytes()
-            files[APP + name] = data
-        else:
-            continue
-        if sha(data) != expected:
-            raise SystemExit("Wrong runtime or source input: " + name)
-    if manifest["mesa"]["build_id"] != "7079c2e718ed15602c902e85e9c3b2f1588737f9":
-        raise SystemExit("Wrong Mesa metadata")
-    manifest["mesa"]["libgallium_sha256"] = pins[driver_name]
+    for line in (src / "r24u/SHA256SUMS").read_text().splitlines():
+        expected, name = line.split("  ", 1)
+        if name.startswith("source/") and sha((src / "r24u" / Path(name).name).read_bytes()) != expected:
+            raise SystemExit("Wrong source input: " + name)
+    driver_files, driver = mesa_driver(src / "build/runtime/mesa", rebuilt)
+    for name, data in driver_files.items():
+        files[RUNTIME + "mesa/" + name] = data
+    manifest["mesa"].update(libgallium_sha256=sha(files[APP + driver_name]), build_id=driver["build_id"],
+                            source_commit=driver["source"]["commit"], source_sha256=driver["source"]["patched"])
     for patch in ("standalone/r26/mesa-pool-r26.patch", "standalone/r28/mesa-draw-link-r28.patch", "standalone/r29/mesa-cache-r29.patch"):
         if patch not in manifest["mesa"]["patches"]:
             manifest["mesa"]["patches"].append(patch)

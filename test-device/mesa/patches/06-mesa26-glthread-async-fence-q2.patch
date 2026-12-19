@@ -1,0 +1,610 @@
+--- a/src/mesa/glapi/glapi/gen/ARB_sync.xml
++++ b/src/mesa/glapi/glapi/gen/ARB_sync.xml
+@@ -39,7 +39,8 @@
+     -->
+ 
+ 
+-    <function name="FenceSync" es2="3.0" no_error="true">
++    <function name="FenceSync" es2="3.0" no_error="true"
++              marshal_call_before="GLsync rgds_s = _mesa_glthread_FenceSyncAsync(ctx, condition, flags); if (rgds_s) return rgds_s;">
+         <param name="condition" type="GLenum"/>
+         <param name="flags" type="GLbitfield"/>
+         <return type="GLsync"/>
+@@ -54,14 +55,16 @@
+         <param name="sync" type="GLsync"/>
+     </function>
+ 
+-    <function name="ClientWaitSync" es2="3.0" no_error="true">
++    <function name="ClientWaitSync" es2="3.0" no_error="true"
++              marshal_call_before="GLenum rgds_r = _mesa_glthread_ClientWaitSyncPoll(ctx, sync, flags, timeout); if (rgds_r) return rgds_r;">
+         <param name="sync" type="GLsync"/>
+         <param name="flags" type="GLbitfield"/>
+ 	<param name="timeout" type="GLuint64"/>
+         <return type="GLenum"/>
+     </function>
+ 
+-    <function name="WaitSync" es2="3.0" no_error="true" exec="dlist">
++    <function name="WaitSync" es2="3.0" no_error="true" exec="dlist"
++              marshal_call_before="_mesa_glthread_WaitSyncPre(ctx, sync);">
+         <param name="sync" type="GLsync"/>
+         <param name="flags" type="GLbitfield"/>
+ 	<param name="timeout" type="GLuint64"/>
+@@ -72,7 +75,8 @@
+         <param name="params" type="GLint64 *" output="true" variable_param="pname"/>
+     </function>
+ 
+-    <function name="GetSynciv" es2="3.0">
++    <function name="GetSynciv" es2="3.0"
++              marshal_call_before="if (_mesa_glthread_GetSyncivPoll(ctx, sync, pname, bufSize, length, values)) return;">
+         <param name="sync" type="GLsync"/>
+         <param name="pname" type="GLenum"/>
+         <param name="bufSize" type="GLsizei"/>
+--- a/src/mesa/glapi/glapi/gen/gl_API.xml
++++ b/src/mesa/glapi/glapi/gen/gl_API.xml
+@@ -11046,6 +11046,12 @@
+         <param name="error" type="GLenum"/>
+     </function>
+ 
++    <!-- RGDS: glthread runs the real pipe->flush(&fence) of an asynchronous glFenceSync
++         on the worker thread (PAN_GLTHREAD_ASYNC_FENCE=1). Internal, never called by apps. -->
++    <function name="InternalFenceSyncCreate" es1="1.0" es2="2.0">
++        <param name="sync" type="GLsync"/>
++    </function>
++
+     <function name="DrawArraysUserBuf" es1="1.0" es2="2.0" marshal="custom">
+     </function>
+ 
+--- a/src/mesa/glapi/glapi/gen/static_data.py
++++ b/src/mesa/glapi/glapi/gen/static_data.py
+@@ -1669,6 +1669,7 @@
+     "GetnHistogramARB",
+     "GetnMinmaxARB",
+     "GetnSeparableFilterARB",
++    "InternalFenceSyncCreate",
+ ]
+ 
+ offsets = {}
+--- a/src/mesa/main/glthread_marshal.h
++++ b/src/mesa/main/glthread_marshal.h
+@@ -55,6 +55,14 @@
+ /* This must be included after "struct marshal_cmd_base" because it uses it. */
+ #include "marshal_generated.h"
+ 
++/* RGDS cand7: asynchronous FenceSync (syncobj.c). All are no-ops that return "not handled"
++ * unless PAN_GLTHREAD_ASYNC_FENCE=1. */
++GLsync _mesa_glthread_FenceSyncAsync(struct gl_context *ctx, GLenum condition, GLbitfield flags);
++GLenum _mesa_glthread_ClientWaitSyncPoll(struct gl_context *ctx, GLsync sync, GLbitfield flags, GLuint64 timeout);
++bool _mesa_glthread_GetSyncivPoll(struct gl_context *ctx, GLsync sync, GLenum pname, GLsizei bufSize,
++                                  GLsizei *length, GLint *values);
++void _mesa_glthread_WaitSyncPre(struct gl_context *ctx, GLsync sync);
++
+ typedef uint32_t (*_mesa_unmarshal_func)(struct gl_context *ctx,
+                                          const void *restrict cmd);
+ extern const _mesa_unmarshal_func _mesa_unmarshal_dispatch[NUM_DISPATCH_CMD];
+--- a/src/mesa/main/robustness.c
++++ b/src/mesa/main/robustness.c
+@@ -31,6 +31,7 @@
+ #include "api_exec_decl.h"
+ #include "glthread_marshal.h"
+ #include "state_tracker/st_cb_flush.h"
++#include "syncobj.h"
+ 
+ static void GLAPIENTRY
+ _context_lost_GetSynciv(GLsync sync, GLenum pname, GLsizei bufSize,
+@@ -101,6 +102,8 @@
+       SET_GetError(ctx->Dispatch.ContextLost, _mesa_GetError);
+       SET_GetGraphicsResetStatusARB(ctx->Dispatch.ContextLost, _mesa_GetGraphicsResetStatusARB);
+       SET_GetSynciv(ctx->Dispatch.ContextLost, _context_lost_GetSynciv);
++      /* RGDS cand7: a queued async fence create must still complete (else its waiters block) */
++      SET_InternalFenceSyncCreate(ctx->Dispatch.ContextLost, _mesa_InternalFenceSyncCreate_lost);
+       SET_GetQueryObjectuiv(ctx->Dispatch.ContextLost, _context_lost_GetQueryObjectuiv);
+    }
+ 
+--- a/src/mesa/main/syncobj.c
++++ b/src/mesa/main/syncobj.c
+@@ -74,6 +74,173 @@
+ #include "pipe/p_context.h"
+ #include "pipe/p_screen.h"
+ 
++#include "util/u_queue.h"
++#include "util/os_time.h"
++#include "util/u_debug.h"
++#include "util/u_thread.h"
++#include "util/u_atomic.h"
++#include "util/os_misc.h"
++#include "glthread_marshal.h"
++#include <stdio.h>
++#include <inttypes.h>
++
++/* ------------------------------------------------------------------------
++ * RGDS cand7: asynchronous glFenceSync for glthread contexts (PAN_GLTHREAD_ASYNC_FENCE=1).
++ * (Peel, 2026-12-11: rebased onto the run-time glthread queue size tree; check mode =2 added.)
++ *
++ * glFenceSync used to drain the glthread queue (sync marshalling) and then call pipe->flush
++ * on the application thread. With the switch on, the handle is returned at once and the real
++ * pipe->flush(&fence) is a command in the context's own batch stream (so it covers every
++ * earlier command, same FIFO). A sync object therefore has two phases:
++ *   pending: handle exists, fence does not, the create command is queued or running;
++ *   created: fence is set (NULL = nothing to wait for, signalled, as before).
++ * Rules (see perf/cand7/README.md):
++ *  I1 "fence == NULL means signalled" holds only while !pending; fence and pending change
++ *     together under base.mutex, and `created` is signalled after that.
++ *  I3 nothing blocks on `created` inside a glthread worker batch (the worker holds the shared
++ *     TexMutex / BufferObjects mutexes); WaitSync waits on the application thread before queueing.
++ *  I5 the fast paths on the application thread never touch ctx->pipe; fence_finish gets a NULL context.
++ * ------------------------------------------------------------------------ */
++struct rgds_sync {
++   struct gl_sync_object base;      /* must be first: every sync object is allocated as this */
++   bool pending;                    /* protected by base.mutex */
++   struct gl_context *owner;        /* creating context (async creates only), else NULL */
++   struct util_queue_fence created; /* unsignalled while pending; signalled after pending = false */
++};
++
++static inline struct rgds_sync *
++rgds_sync(struct gl_sync_object *so)
++{
++   return (struct rgds_sync *)so;
++}
++
++/* PAN_GLTHREAD_ASYNC_FENCE, read once per process:
++ *   unset, "0" or anything else  off: upstream behaviour (one flag test per sync call)
++ *   "1"                          on
++ *   "2"                          on + check mode (rgds_check_fail below, stats line every 500
++ *                                creates unless PAN_GLTHREAD_STATS says otherwise)
++ * Only exactly "1" makes the Peel core leave out its glFlush after the compose fence
++ * (PEEL_GL_COMPOSE_NODRAIN); with "2" the core keeps it, which changes nothing here. */
++static int
++rgds_async_fence_mode(void)
++{
++   static int v = -1;
++   int r = p_atomic_read(&v);
++   if (r < 0) {
++      const char *s = os_get_option("PAN_GLTHREAD_ASYNC_FENCE");
++      r = (s && (s[0] == '1' || s[0] == '2') && s[1] == '\0') ? s[0] - '0' : 0;
++      p_atomic_set(&v, r);
++   }
++   return r;
++}
++
++static inline bool
++rgds_async_fence_enabled(void)
++{
++   return rgds_async_fence_mode() != 0;
++}
++
++static inline bool
++rgds_check_mode(void)
++{
++   return rgds_async_fence_mode() == 2;
++}
++
++static struct {
++   uint32_t creates;        /* async glFenceSync calls */
++   uint32_t polls;          /* ClientWaitSync(timeout 0) answered on the application thread */
++   uint32_t polls_pending;  /*   of them: create not run yet (TIMEOUT_EXPIRED) */
++   uint32_t status;         /* GetSynciv(SYNC_STATUS) answered on the application thread */
++   uint32_t status_pending; /*   of them: create not run yet (UNSIGNALED) */
++   uint32_t drains_avoided; /* fast answers given while the worker still had work (old code drained) */
++   uint32_t pre_waits;      /* WaitSync pre-hook had to wait for another context's pending create */
++   uint32_t slow_waits;     /* timeout > 0 wait that had to wait for a pending create */
++   uint32_t worker_waits;   /* a wait for a pending create inside a glthread worker: must stay 0 */
++   uint32_t check_fail;     /* check mode 2: invariant failures, must stay 0 */
++   uint32_t max_wait_us;    /* check mode 2: longest wait for a pending create (any thread) */
++   uint32_t last_print;
++} rgds_fs;
++
++/* Check mode 2: count an invariant failure; the first 20 also go to stderr at once. */
++static void
++rgds_check_fail(const char *what)
++{
++   uint32_t n = p_atomic_inc_return(&rgds_fs.check_fail);
++   if (n <= 20)
++      fprintf(stderr, "glthread async fence CHECK FAILED (%u): %s\n", n, what);
++}
++
++static void
++rgds_note_worker_wait(void)
++{
++   p_atomic_inc(&rgds_fs.worker_waits);
++   if (rgds_check_mode())
++      rgds_check_fail("a glthread worker waits for a pending fence create (rule I3, deadlock risk)");
++}
++
++static void
++rgds_note_wait_time(int64_t start_ns)
++{
++   if (!rgds_check_mode())
++      return;
++   const int64_t us = (os_time_get_nano() - start_ns) / 1000;
++   const uint32_t v = us > (int64_t)UINT32_MAX ? UINT32_MAX : (uint32_t)us;
++   uint32_t cur = p_atomic_read(&rgds_fs.max_wait_us);
++   while (v > cur) {
++      uint32_t was = p_atomic_cmpxchg(&rgds_fs.max_wait_us, cur, v);
++      if (was == cur)
++         break;
++      cur = was;
++   }
++}
++
++static void
++rgds_fence_stats_maybe(void)
++{
++   static int every = -1;
++   if (every < 0) {
++      every = (int)debug_get_num_option("PAN_GLTHREAD_STATS", rgds_check_mode() ? 1 : 0);
++      if (every == 1)
++         every = 500; /* PAN_GLTHREAD_STATS=1: a line every 500 async creates */
++   }
++   if (every <= 0)
++      return;
++   uint32_t c = p_atomic_read(&rgds_fs.creates);
++   if (c - rgds_fs.last_print < (uint32_t)every)
++      return;
++   rgds_fs.last_print = c;
++   fprintf(stderr, "glthread fence stats: %u async creates, %u polls (%u pending), %u status polls (%u pending), "
++           "%u drains avoided, %u WaitSync pre-waits, %u slow waits, %u waits in a worker, "
++           "%u check failures, longest pending wait %u us\n",
++           c, p_atomic_read(&rgds_fs.polls), p_atomic_read(&rgds_fs.polls_pending),
++           p_atomic_read(&rgds_fs.status), p_atomic_read(&rgds_fs.status_pending),
++           p_atomic_read(&rgds_fs.drains_avoided), p_atomic_read(&rgds_fs.pre_waits),
++           p_atomic_read(&rgds_fs.slow_waits), p_atomic_read(&rgds_fs.worker_waits),
++           p_atomic_read(&rgds_fs.check_fail), p_atomic_read(&rgds_fs.max_wait_us));
++}
++
++#ifdef RGDS_FENCE_TEST
++/* PC test builds only (x86 llvmpipe test tree): knobs that widen race windows or break a rule on
++ * purpose, so a test can prove it is able to see the failure. Never part of the shipped patch build. */
++static unsigned rgds_test_delay_us(void) { static int v = -1; if (v < 0) v = (int)debug_get_num_option("PAN_GLTHREAD_ASYNC_FENCE_TEST_DELAY_US", 0); return (unsigned)v; }
++static bool rgds_test_early(void) { static int v = -1; if (v < 0) v = debug_get_bool_option("PAN_GLTHREAD_ASYNC_FENCE_TEST_EARLY", false); return v; }
++static bool rgds_test_nopre(void) { static int v = -1; if (v < 0) v = debug_get_bool_option("PAN_GLTHREAD_ASYNC_FENCE_TEST_NOPRE", false); return v; }
++#endif
++
++static bool
++rgds_in_glthread_worker(struct gl_context *ctx)
++{
++   return ctx->GLThread.enabled && ctx->GLThread.queue.threads &&
++          u_thread_is_self(ctx->GLThread.queue.threads[0]);
++}
++
++static bool
++rgds_glthread_busy(struct gl_context *ctx)
++{
++   struct glthread_state *g = &ctx->GLThread;
++   return g->used || !util_queue_fence_is_signalled(&g->batches[g->last].fence);
++}
++
+ /**
+  * Allocate/init the context state related to sync objects.
+  */
+@@ -96,10 +263,13 @@
+ static struct gl_sync_object *
+ new_sync_object(struct gl_context *ctx)
+ {
+-   struct gl_sync_object *so = CALLOC_STRUCT(gl_sync_object);
++   struct rgds_sync *rs = CALLOC_STRUCT(rgds_sync);
+ 
+-   simple_mtx_init(&so->mutex, mtx_plain);
+-   return so;
++   if (!rs)
++      return NULL;
++   simple_mtx_init(&rs->base.mutex, mtx_plain);
++   util_queue_fence_init(&rs->created); /* signalled, pending = false: the classic synchronous object */
++   return &rs->base;
+ }
+ 
+ static void
+@@ -108,8 +278,14 @@
+ {
+    struct pipe_screen *screen = ctx->pipe->screen;
+ 
++   if (unlikely(rgds_check_mode()) &&
++       (rgds_sync(obj)->pending || !util_queue_fence_is_signalled(&rgds_sync(obj)->created)))
++      rgds_check_fail("sync object freed while its fence create is pending");
+    screen->fence_reference(screen, &obj->fence, NULL);
+    simple_mtx_destroy(&obj->mutex);
++   /* reached with RefCount 0 only, i.e. after the create command dropped its reference, which it
++    * does after signalling `created` */
++   util_queue_fence_destroy(&rgds_sync(obj)->created);
+    free(obj->Label);
+    FREE(obj);
+ }
+@@ -122,11 +298,34 @@
+    struct pipe_context *pipe = ctx->pipe;
+    struct pipe_screen *screen = pipe->screen;
+    struct pipe_fence_handle *fence = NULL;
++   struct rgds_sync *rs = rgds_sync(obj);
+ 
+    MESA_TRACE_FUNC();
+ 
+-   /* If the fence doesn't exist, assume it's signalled. */
+    simple_mtx_lock(&obj->mutex);
++   if (unlikely(rs->pending)) {
++      /* RGDS cand7: the fence is not created yet, so the sync cannot be signalled. */
++      simple_mtx_unlock(&obj->mutex);
++      if (timeout == 0)
++         return;
++      if (rgds_in_glthread_worker(ctx))
++         rgds_note_worker_wait();
++      p_atomic_inc(&rgds_fs.slow_waits);
++      const int64_t wait_start = os_time_get_nano();
++      const int64_t abs_timeout = os_time_get_absolute_timeout(timeout);
++      const bool created = util_queue_fence_wait_timeout(&rs->created, abs_timeout);
++      rgds_note_wait_time(wait_start);
++      if (!created)
++         return;
++      if (abs_timeout != (int64_t)OS_TIMEOUT_INFINITE) {
++         const int64_t now = os_time_get_nano();
++         timeout = abs_timeout > now ? (GLuint64)(abs_timeout - now) : 0;
++      }
++      simple_mtx_lock(&obj->mutex);
++      assert(!rs->pending);
++   }
++
++   /* If the fence doesn't exist, assume it's signalled. (Only valid when not pending.) */
+    if (!obj->fence) {
+       simple_mtx_unlock(&obj->mutex);
+       obj->StatusFlag = GL_TRUE;
+@@ -417,8 +616,21 @@
+       return;
+    }
+ 
+-   /* If the fence doesn't exist, assume it's signalled. */
+    simple_mtx_lock(&syncObj->mutex);
++   if (unlikely(rgds_sync(syncObj)->pending)) {
++      /* RGDS cand7: only reachable from a direct (non-glthread) context waiting for another
++       * context's pending create, or if the WaitSync pre-hook was skipped. Never treat it as
++       * signalled. Inside a glthread worker this wait is the dangerous one (rule I3). */
++      simple_mtx_unlock(&syncObj->mutex);
++      if (rgds_in_glthread_worker(ctx))
++         rgds_note_worker_wait();
++      const int64_t wait_start = os_time_get_nano();
++      util_queue_fence_wait(&rgds_sync(syncObj)->created);
++      rgds_note_wait_time(wait_start);
++      simple_mtx_lock(&syncObj->mutex);
++   }
++
++   /* If the fence doesn't exist, assume it's signalled. */
+    if (!syncObj->fence) {
+       simple_mtx_unlock(&syncObj->mutex);
+       syncObj->StatusFlag = GL_TRUE;
+@@ -543,3 +755,229 @@
+ 
+    _mesa_unref_sync_object(ctx, syncObj, 1);
+ }
++
++
++/* ======================================================================== *
++ * RGDS cand7: glthread side of the asynchronous FenceSync
++ * ======================================================================== */
++
++/* Runs on the worker (inside glthread_unmarshal_batch) or inline on the application thread
++ * (_mesa_glthread_finish executing a partial batch). Always runs to the end, so `created` is
++ * always signalled (G3). */
++static void
++rgds_sync_publish(struct gl_context *ctx, struct gl_sync_object *so, struct pipe_fence_handle *f)
++{
++   struct rgds_sync *rs = rgds_sync(so);
++
++   simple_mtx_lock(&so->mutex);
++   if (unlikely(rgds_check_mode()) && (!rs->pending || so->fence))
++      rgds_check_fail("fence create ran on an object that was not pending");
++   so->fence = f;
++   rs->pending = false;
++   simple_mtx_unlock(&so->mutex);
++   util_queue_fence_signal(&rs->created);
++   /* the create command's own reference, dropped LAST (after the signal) */
++   _mesa_unref_sync_object(ctx, so, 1);
++}
++
++void GLAPIENTRY
++_mesa_InternalFenceSyncCreate(GLsync sync)
++{
++   GET_CURRENT_CONTEXT(ctx);
++   struct pipe_fence_handle *f = NULL;
++
++#ifdef RGDS_FENCE_TEST
++   if (rgds_test_delay_us())
++      os_time_sleep(rgds_test_delay_us());
++#endif
++   /* flags 0, not PIPE_FLUSH_DEFERRED: the fast paths wait on the fence with no context. */
++   ctx->pipe->flush(ctx->pipe, &f, 0);
++   rgds_sync_publish(ctx, (struct gl_sync_object *)sync, f);
++}
++
++void GLAPIENTRY
++_mesa_InternalFenceSyncCreate_lost(GLsync sync)
++{
++   GET_CURRENT_CONTEXT(ctx);
++   /* context lost: no flush, no fence = signalled (the old FenceSync was a no-op returning 0) */
++   rgds_sync_publish(ctx, (struct gl_sync_object *)sync, NULL);
++}
++
++GLsync
++_mesa_glthread_FenceSyncAsync(struct gl_context *ctx, GLenum condition, GLbitfield flags)
++{
++   struct glthread_state *g = &ctx->GLThread;
++
++   /* NULL = take the old synchronous path (it also reports every argument error in order) */
++   if (!rgds_async_fence_enabled() || !g->enabled || g->inside_begin_end ||
++       ctx->Dispatch.Current == ctx->Dispatch.ContextLost ||
++       condition != GL_SYNC_GPU_COMMANDS_COMPLETE || flags != 0)
++      return NULL;
++
++   struct gl_sync_object *so = new_sync_object(ctx);
++   if (!so)
++      return NULL;
++   struct rgds_sync *rs = rgds_sync(so);
++
++   so->Name = 1;
++   so->RefCount = 2; /* the application's + the create command's */
++   so->DeletePending = GL_FALSE;
++   so->SyncCondition = condition;
++   so->Flags = flags;
++   so->StatusFlag = 0;
++   rs->pending = true;
++   rs->owner = ctx;
++   util_queue_fence_reset(&rs->created);
++
++   simple_mtx_lock(&ctx->Shared->Mutex);
++   _mesa_set_add(ctx->Shared->SyncObjects, so);
++   simple_mtx_unlock(&ctx->Shared->Mutex);
++
++   _mesa_marshal_InternalFenceSyncCreate((GLsync)so);
++   /* Queue the batch that holds the create command now (G3/G4): a poller must never wait for a
++    * batch that nobody sends. */
++   _mesa_glthread_flush_batch(ctx);
++
++   p_atomic_inc(&rgds_fs.creates);
++   rgds_fence_stats_maybe();
++   return (GLsync)so;
++}
++
++/* Poll without draining. Returns GL_ALREADY_SIGNALED or GL_TIMEOUT_EXPIRED. Never "signalled"
++ * for a pending object (G1). */
++/* Only objects made by _mesa_glthread_FenceSyncAsync (owner set, fence made with flush flags 0)
++ * may be answered without a drain: a classic object can carry a PIPE_FLUSH_DEFERRED fence that a
++ * context-free fence_finish would never see flushed. */
++static inline bool
++rgds_fast_poll_ok(struct gl_context *ctx, struct gl_sync_object *so)
++{
++   return rgds_sync(so)->owner != NULL && ctx->Dispatch.Current != ctx->Dispatch.ContextLost;
++}
++
++static GLenum
++rgds_poll(struct gl_context *ctx, struct gl_sync_object *so, bool *pending)
++{
++   struct rgds_sync *rs = rgds_sync(so);
++   struct pipe_screen *screen = ctx->pipe->screen;
++   struct pipe_fence_handle *fence = NULL;
++   GLenum ret = GL_TIMEOUT_EXPIRED;
++
++   *pending = false;
++   if (so->StatusFlag)
++      return GL_ALREADY_SIGNALED;
++
++   simple_mtx_lock(&so->mutex);
++   if (rs->pending) {
++      simple_mtx_unlock(&so->mutex);
++      *pending = true;
++#ifdef RGDS_FENCE_TEST
++      if (rgds_test_early())
++         return GL_ALREADY_SIGNALED; /* deliberate bug, to prove the oracle sees it */
++#endif
++      return GL_TIMEOUT_EXPIRED;
++   }
++   if (!so->fence) {
++      simple_mtx_unlock(&so->mutex);
++      so->StatusFlag = GL_TRUE;
++      return GL_ALREADY_SIGNALED;
++   }
++   screen->fence_reference(screen, &fence, so->fence);
++   simple_mtx_unlock(&so->mutex);
++
++   /* NULL context (I5): the application thread must not touch ctx->pipe */
++   if (screen->fence_finish(screen, NULL, fence, 0)) {
++      simple_mtx_lock(&so->mutex);
++      screen->fence_reference(screen, &so->fence, NULL);
++      simple_mtx_unlock(&so->mutex);
++      so->StatusFlag = GL_TRUE;
++      ret = GL_ALREADY_SIGNALED;
++   }
++   screen->fence_reference(screen, &fence, NULL);
++   return ret;
++}
++
++GLenum
++_mesa_glthread_ClientWaitSyncPoll(struct gl_context *ctx, GLsync sync, GLbitfield flags, GLuint64 timeout)
++{
++   if (timeout != 0 || (flags & ~GL_SYNC_FLUSH_COMMANDS_BIT) != 0 ||
++       !rgds_async_fence_enabled() || !ctx->GLThread.enabled || ctx->GLThread.inside_begin_end)
++      return 0;
++
++   struct gl_sync_object *so = _mesa_get_and_ref_sync(ctx, sync, true);
++   if (!so)
++      return 0; /* the old path reports the error */
++   if (!rgds_fast_poll_ok(ctx, so)) {
++      _mesa_unref_sync_object(ctx, so, 1);
++      return 0;
++   }
++
++   const bool busy = rgds_glthread_busy(ctx);
++   bool pending;
++   GLenum ret = rgds_poll(ctx, so, &pending);
++
++   p_atomic_inc(&rgds_fs.polls);
++   if (pending)
++      p_atomic_inc(&rgds_fs.polls_pending);
++   if (busy)
++      p_atomic_inc(&rgds_fs.drains_avoided);
++   _mesa_unref_sync_object(ctx, so, 1);
++   return ret;
++}
++
++bool
++_mesa_glthread_GetSyncivPoll(struct gl_context *ctx, GLsync sync, GLenum pname, GLsizei bufSize,
++                             GLsizei *length, GLint *values)
++{
++   if (pname != GL_SYNC_STATUS || bufSize < 1 || !values ||
++       !rgds_async_fence_enabled() || !ctx->GLThread.enabled || ctx->GLThread.inside_begin_end)
++      return false;
++
++   struct gl_sync_object *so = _mesa_get_and_ref_sync(ctx, sync, true);
++   if (!so)
++      return false;
++   if (!rgds_fast_poll_ok(ctx, so)) {
++      _mesa_unref_sync_object(ctx, so, 1);
++      return false;
++   }
++
++   const bool busy = rgds_glthread_busy(ctx);
++   bool pending;
++   GLenum r = rgds_poll(ctx, so, &pending);
++
++   p_atomic_inc(&rgds_fs.status);
++   if (pending)
++      p_atomic_inc(&rgds_fs.status_pending);
++   if (busy)
++      p_atomic_inc(&rgds_fs.drains_avoided);
++   values[0] = r == GL_ALREADY_SIGNALED ? GL_SIGNALED : GL_UNSIGNALED;
++   if (length)
++      *length = 1;
++   _mesa_unref_sync_object(ctx, so, 1);
++   return true;
++}
++
++/* WaitSync is marshalled asynchronously and its worker body must never wait for a pending
++ * create (rule I3). If the sync belongs to another context, wait here, on the application
++ * thread holding no lock, before the command is queued. Same-context syncs need nothing: the
++ * create command is ahead of the WaitSync command in the same FIFO. */
++void
++_mesa_glthread_WaitSyncPre(struct gl_context *ctx, GLsync sync)
++{
++   if (!rgds_async_fence_enabled())
++      return;
++#ifdef RGDS_FENCE_TEST
++   if (rgds_test_nopre())
++      return; /* negative control */
++#endif
++   struct gl_sync_object *so = _mesa_get_and_ref_sync(ctx, sync, true);
++   if (!so)
++      return;
++   struct rgds_sync *rs = rgds_sync(so);
++   if (rs->owner != ctx && !util_queue_fence_is_signalled(&rs->created)) {
++      p_atomic_inc(&rgds_fs.pre_waits);
++      const int64_t wait_start = os_time_get_nano();
++      util_queue_fence_wait(&rs->created);
++      rgds_note_wait_time(wait_start);
++   }
++   _mesa_unref_sync_object(ctx, so, 1);
++}
+--- a/src/mesa/main/syncobj.h
++++ b/src/mesa/main/syncobj.h
+@@ -54,4 +54,8 @@
+ _mesa_unref_sync_object(struct gl_context *ctx, struct gl_sync_object *syncObj,
+                         int amount);
+ 
++/* RGDS cand7: InternalFenceSyncCreate for a lost context (completes the sync, no flush) */
++extern void GLAPIENTRY
++_mesa_InternalFenceSyncCreate_lost(GLsync sync);
++
+ #endif /* SYNCOBJ_H */
