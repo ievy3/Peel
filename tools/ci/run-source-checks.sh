@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Checks against the pinned release source archive: source hashes, every core patch at
+# fuzz 0 with its peel_api.h comparisons, and host tests that compile against that source.
+# Usage: run-source-checks.sh <Peel-3DS-v0.2.10-source.tar.gz>
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+archive=$(realpath "${1:?pinned source archive}")
+td=$ci_td
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+src=$work/src
+
+unpack() { unpack_source "$archive" "$src"; }
+source_hashes() {
+    cd "$src"
+    python3 -B r22/build.py --check-only
+    (cd front && sha256sum -c --quiet ../r22/front-after.sha256)
+}
+core_patches() {
+    # Applies sparse.patch and the r25.2 ... r35net patches with --fuzz=0 and compares
+    # each peel_api.h copy. PEEL_CHECK_ONLY stops before any compiler runs.
+    PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
+}
+dynamic_patch() {
+    patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/r25.2/dynamic-core-r25.patch"
+}
+scale() {
+    local core=$work/core/core-src
+    g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
+        -I"$core/src" -I"$core/externals/fmt/include" "$td/play-card/test-scale.cpp" -o "$work/test-scale"
+    UBSAN_OPTIONS=halt_on_error=1 "$work/test-scale"
+}
+loader() { bash "$td/play-card/test-loader.sh" "$src"; }
+stream() {
+    g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-stream.cpp" -lzstd -o "$work/test-stream"
+    mkdir -p "$work/stream"
+    cd "$work/stream"
+    "$work/test-stream"
+}
+slots() {
+    g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-slots.cpp" -lzstd -o "$work/test-slots"
+    mkdir -p "$work/slots"
+    cd "$work/slots"
+    "$work/test-slots"
+}
+
+check "unpack source archive" unpack
+check "source hashes (r22/build.py --check-only, front-after)" source_hashes
+check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
+check "dynamic core patch at fuzz 0" dynamic_patch
+check "play-card/test-scale.cpp (ASan, UBSan)" scale
+check "play-card/test-loader.sh" loader
+check "state/test-stream.cpp" stream
+check "state/test-slots.cpp" slots
+finish "Source checks against v0.2.10"
