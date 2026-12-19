@@ -120,8 +120,8 @@ def main(argv=None):
             f.write(data)
     print(f"{output.name}: valid for {asset[0]}, key {used}")
     if not args.previous:
-        print("Earlier signed releases were NOT checked. Except for the first signed release, "
-              "pass them with --previous, both when signing and with --check.")
+        print("Earlier signed releases were NOT checked. Pass each one you support with --previous, "
+              "both when signing and with --check. docs/release-signing.md lists the two exceptions.")
 
 
 if __name__ == "__main__":

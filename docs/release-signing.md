@@ -50,30 +50,53 @@ There are two key pairs, the one in use and a spare. `KEYS` in `test-device/upda
 
 ### Create a key pair
 
-Run this yourself on a computer you trust, on Linux or WSL with OpenSSL 3. Do it once for the key in use and once for the spare, with different file names (`peel-main.pem`, `peel-spare.pem`) and passphrases. Work in a folder of its own outside the repository. The signing script refuses a key inside it. Never write over an existing key file.
+Run this yourself on a computer you trust, on Linux or WSL with OpenSSL 3. Do all three steps for the key in use, then all three again for the spare, with a different passphrase. Both files go into `peel-keys` in your home folder, whatever folder the terminal is in. Keep that folder outside the repository. The signing script refuses a key inside it.
 
-```sh
-umask 077
-mkdir -p ~/peel-keys && cd ~/peel-keys
-name=peel-main.pem
-if [ -e "$name" ]; then
-  echo "$name already exists. Nothing was changed."
-else
-  openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out "$name"
-fi
-```
+1. Choose the file. The next steps use this choice, so run it again in a new terminal.
 
-```sh
-openssl pkey -in peel-main.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo
-```
+   For the key in use:
 
-The first block writes only the encrypted key. OpenSSL asks for a passphrase twice. If that fails, check that no unusable file is left before you try again. The second block prints 64 hex digits, the public key. That value is not secret and goes into `KEYS`.
+   ```sh
+   key="$HOME/peel-keys/peel-main.pem"
+   ```
+
+   For the spare:
+
+   ```sh
+   key="$HOME/peel-keys/peel-spare.pem"
+   ```
+
+2. Create the key. OpenSSL asks for a passphrase twice. Only the encrypted key is written. If the folder cannot be prepared or the file exists already, it stops and changes nothing.
+
+   ```sh
+   (
+     : "${key:?Choose the key file first}"
+     umask 077
+     mkdir -p "$HOME/peel-keys" || { echo "Cannot prepare the key folder. Stopped."; exit 1; }
+     set -C
+     true > "$key" || { echo "The key file exists already or cannot be written. Stopped."; exit 1; }
+     openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out "$key" || { rm -f "$key"; echo "No key was made. Stopped."; exit 1; }
+     echo "Created: $key"
+   )
+   ```
+
+3. Print the public key. It shows the file name, then 64 hex digits. That value is not secret and goes into `KEYS`.
+
+   ```sh
+   (
+     : "${key:?Choose the key file first}"
+     echo "$key"
+     openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo
+   )
+   ```
+
+If you interrupt step 2, an empty file can be left. It holds no key, but step 2 will refuse to run until you delete it.
 
 ### Store them
 
 - Use a long passphrase and keep it in a password manager, not next to the key file.
 - Keep the two keys in different places, each with a second copy. The spare should stay offline, for example on a USB drive in a drawer.
-- Test each copy once by printing its public key again.
+- Test each copy once by printing its public key again: set `key` to the full path of that copy and run only step 3. Compare the result with the one in `KEYS`.
 
 ## Sign a release
 
@@ -89,7 +112,7 @@ The first block writes only the encrypted key. OpenSSL asks for a passphrase twi
      ~/peel-release/Peel-3DS-v0.2.12-BananaOS-aarch64.zip
    ```
 
-   Only the first signed release has no `--previous`. The script checks the version and the keys inside the ZIP, then checks its own result with the code the updater uses. `--previous` also checks it against the keys in an earlier release.
+   Give every earlier release whose users must be able to update in the app as `--previous`. Only two cases have none: the first signed release, and [a new start after both keys are lost](#both-keys-are-lost). The script checks the version and the keys inside the ZIP, then checks its own result with the code the updater uses. `--previous` also checks it against the keys in an earlier release.
 3. Create the GitHub release as a draft. Upload the ZIP, the `.sig`, the source archive and `SHA256SUMS`.
 4. Download the ZIP and `.sig` from the draft into an empty folder and check them, again from the root of the repository. No key is needed. Repeat **every** `--previous` used for signing. Without them the check proves only that the new version trusts the file, not that installed versions do.
 
@@ -113,11 +136,20 @@ A release that changes `KEYS` must be signed by a key that the versions already 
 | The key in use leaked | The same, at once. The leaked public key must be gone from `KEYS` |
 | The spare leaked | At once, replace it in `KEYS` with a new public key. Sign with the key in use |
 | The spare is lost | Replace it in the next release. Sign with the key in use |
-| Both are lost | In-app updates cannot continue. Release a build with two new keys and ask users to install it from the Store or the ZIP. The app shows "Signature does not match" for this release, so say in the announcement that this is expected. Saves and settings are outside the app folder and stay |
+| Both are lost | In-app updates cannot continue. See [Both keys are lost](#both-keys-are-lost) |
 
 After a leak, users who have not updated still trust the leaked key. Check the GitHub account and its releases, and tell users to update.
 
 An installed version knows only its own two keys. After two replacements, versions from before the first one may trust neither current key. To let them update directly, sign with one old and one new key by giving `--key` twice, and pass the oldest version you support as another `--previous`, both when signing and when checking the draft.
+
+### Both keys are lost
+
+This is not a normal release. No installed version can trust the new signature, so every user has to reinstall once. Use it only if neither private key nor any copy can be opened. If one still works, use the table above.
+
+1. Create two new key pairs and put both public keys in `KEYS`.
+2. Build the ZIP. Sign it with the new key in use, and check the draft, both **without** `--previous`. A check against an older release would fail here, as it should.
+3. Ask users to install this version from the Store or the ZIP. The app shows "Signature does not match" for it, so say in the announcement that this is expected. Saves and settings are outside the app folder and stay.
+4. From the next release on, follow the normal steps again. Give this release, and later ones you support, as `--previous`, both when signing and when checking the draft. Leave out releases from before the new start.
 
 ## Limits
 
