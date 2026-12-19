@@ -9,14 +9,19 @@ void software(const Labels& words,const Updates& u) {
     const char* choices[]={
         tr({"Check for updates","업데이트 확인","检查更新","檢查更新"}),
         tr({"Check on startup","시작할 때 확인","启动时检查","啟動時檢查"}),
-        tr({"Include pre-releases","프리릴리즈 포함","包括预发布版","包括預發佈版"}),
+        tr(channel_text::row),
         tr({"Download and install","다운로드 및 설치","下载并安装","下載並安裝"}),
         tr({"Restore previous version","이전 버전 복구","恢复上一版本","還原上一版本"})
     };
     const char* status=tr({"Ready to check","업데이트를 확인하세요","准备检查","準備檢查"});
     switch(u.state) {
     case Updates::Checking: status=tr({"Checking GitHub…","GitHub 확인 중…","正在检查…","正在檢查…"}); break;
-    case Updates::Latest: status=tr({"No newer version","새 버전이 없습니다","没有新版本","沒有新版本"}); break;
+    case Updates::Latest:
+        // Not an error and not a reason to change channel: say what the channel has.
+        status=!u.previews && u.reason=="none"?tr(channel_text::noStable):
+               !u.previews && u.reason=="older"?tr(channel_text::noNewerStable):
+               tr({"No newer version","새 버전이 없습니다","没有新版本","沒有新版本"});
+        break;
     case Updates::Available: status=tr({"Update available","새 버전이 있습니다","发现新版本","發現新版本"}); break;
     case Updates::Download: status=tr({"Downloading…","다운로드 중…","正在下载…","正在下載…"}); break;
     case Updates::Verify: status=tr({"Verifying files…","파일 검증 중…","正在验证…","正在驗證…"}); break;
@@ -42,9 +47,13 @@ void software(const Labels& words,const Updates& u) {
             tr({"v0.1.3 requires manual updates.","v0.1.3에서는 직접 업데이트해야 합니다.","v0.1.3 需手动更新。","v0.1.3 需手動更新。"}):
             tr({"Press A again to confirm. B cancels.","A를 다시 누르면 진행하고 B로 취소합니다.","再次按 A 确认，按 B 取消。","再次按 A 確認，按 B 取消。"});
     } else if (u.row==2)
-        note=tr({"Pre-releases may contain experimental features.","프리릴리즈에는 실험 기능이 포함될 수 있습니다.","预发布版可能包含实验性功能。","預發佈版可能包含實驗性功能。"});
+        note=nullptr;  // Two lines below explain both channels.
     else if (u.row==1)
         note=tr({"Startup only checks. You decide when to install.","시작 시에는 새 버전만 확인하고 설치는 직접 선택합니다.","启动时仅检查，安装需确认。","啟動時僅檢查，安裝需確認。"});
+    else if (u.state==Updates::Latest && !u.previews && u.reason=="none")
+        note=tr(channel_text::noStableNote);
+    else if (u.state==Updates::Latest && !u.previews && u.reason=="older")
+        note=tr(channel_text::keepNote);
     header(0);
     box(0,22,84,596,288,20,0x202126);
     uint32_t accent=u.state==Updates::Error?0xff8270:gold;
@@ -58,11 +67,15 @@ void software(const Labels& words,const Updates& u) {
         box(0,319,220,2,93,1,0x393a44);
         textAt(0,tr({"Installed","설치된 버전","当前版本","目前版本"}),40,230,17,muted,265,1);
         textAt(0,u.current,40,267,25,paper,265,1);
-        textAt(0,restore?tr({"Backup","백업 버전","备份","備份"}):tr({"Latest release","최신 버전","最新版本","最新版本"}),335,230,17,muted,265,1);
+        textAt(0,restore?tr({"Backup","백업 버전","备份","備份"}):tr(u.previews?channel_text::latestBeta:channel_text::latestStable),335,230,17,muted,265,1);
         string tag=restore?u.previous:u.latest;
         textAt(0,tag.empty()?"—":tag,335,267,25,accent,265,1);
     }
-    label(0,note,0,407,17,paper,606,true);
+    if (note) label(0,note,0,407,17,paper,606,true);
+    else {
+        label(0,tr(channel_text::aboutStable),0,392,17,u.previews?paper:gold,606,true);
+        label(0,tr(channel_text::aboutBeta),0,420,17,u.previews?gold:paper,606,true);
+    }
     mark(1,24,24,22,MARK_UPDATE,gold);
     textAt(1,title,58,21,21,paper,400);
     textAt(1,"GitHub",455,24,16,muted,155,2);
@@ -77,7 +90,7 @@ void software(const Labels& words,const Updates& u) {
         static constexpr int actions[]={MARK_FIND,MARK_POWER,MARK_PREVIEW,MARK_DOWNLOAD,MARK_UNDO};
         mark(1,39,y+17,22,actions[i],active?ink:disabled?muted:gold);
         textAt(1,choices[i],72,y+16,19,active?ink:disabled?muted:paper,343);
-        string value=i==0?"GitHub":i==1?(u.startup?on:off):i==2?(u.previews?on:off):
+        string value=i==0?"GitHub":i==1?(u.startup?on:off):i==2?tr(u.previews?channel_text::beta:channel_text::stable):
                      disabled?"—":i==3?size:u.previous;
         textAt(1,value,422,y+17,17,active?ink:disabled?muted:gold,172,2);
     }

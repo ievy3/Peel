@@ -6,16 +6,45 @@
 #include <signal.h>
 #include "release-notes.h"
 
+// Update channel words for updates-view.h (which is included inside View), shared with the
+// host tests that check their width at both sizes.
+namespace channel_text {
+inline const peel::Text row{"Update channel","업데이트 채널","更新通道","更新通道"};
+inline const peel::Text stable{"Stable","안정판","稳定版","穩定版"};
+inline const peel::Text beta{"Beta","베타","测试版","測試版"};
+inline const peel::Text aboutStable{"Stable: full releases only.","안정판: 정식 버전만 받습니다.",
+    "稳定版：仅接收正式版。","穩定版：僅接收正式版。"};
+inline const peel::Text aboutBeta{"Beta: also pre-releases, which may contain experimental features.",
+    "베타: 실험 기능이 포함될 수 있는 프리릴리즈도 받습니다.",
+    "测试版：也接收可能包含实验性功能的预发布版。","測試版：也接收可能包含實驗性功能的預發佈版。"};
+inline const peel::Text noStable{"No stable release yet","아직 정식 버전이 없습니다","尚无稳定版","尚無穩定版"};
+inline const peel::Text noStableNote{"Only pre-releases are published now. Choose Beta to receive them.",
+    "지금은 프리릴리즈만 배포되었습니다. 받으려면 베타를 선택하세요.",
+    "目前仅发布了预发布版。如需接收，请选择测试版。","目前僅發佈了預發佈版。如需接收，請選擇測試版。"};
+inline const peel::Text noNewerStable{"No newer stable release","더 새로운 안정판이 없습니다",
+    "没有更新的稳定版","沒有更新的穩定版"};
+inline const peel::Text keepNote{"This version stays installed until a newer stable release.",
+    "더 새로운 안정판이 나올 때까지 지금 버전을 유지합니다.",
+    "在推出更新的稳定版前保留当前版本。","在推出更新的穩定版前保留目前版本。"};
+inline const peel::Text latestStable{"Latest stable","최신 안정판","最新稳定版","最新穩定版"};
+inline const peel::Text latestBeta{"Latest beta","최신 베타","最新测试版","最新測試版"};
+}
+
 // The child owns HTTPS, ZIP validation and the filesystem transaction. The picker
 // keeps both displays and polls the child's short status lines alongside input.
 struct Updates {
-    const fs::path config="/data/peel/updates.conf";
+    const fs::path config;
     enum State { Idle, Checking, Latest, Available, Download, Verify, Install, Restart, Error };
     State state=Idle;
+    // previews is the update channel: true is Beta (full releases and pre-releases), false is
+    // Stable (full releases only). Automatic, manual and pre-install checks all pass it on.
     bool open=false, startup=true, previews=true, confirm=false;
+    // False when updates.conf exists but cannot be read. Its fallback values are never written.
+    bool readable=true;
     int row=0, percent=0, revision=0, fd=-1;
     pid_t worker=-1;
-    string current, previous, latest, bytes, digest, error, buffer;
+    // reason is the last word of a "current" check result: none, older or same.
+    string current, previous, latest, bytes, digest, error, buffer, reason;
 
     enum NotesPage { Closed, Installed, Preview };
     NotesPage notesPage=Closed;
@@ -48,15 +77,55 @@ struct Updates {
         }
         return {};
     }
-    Updates() {
+    // Files an earlier Peel run leaves in /data/peel. The tile creates /data/peel and
+    // standalone.log on every launch, a fresh install included, so neither counts.
+    static bool earlierRun(const fs::path& root) {
+        static const char* const traces[]={"updates","library.conf","settings.conf","games",
+            "names.conf","last.log","last.1.log","save","states","vault","installed","stick.conf",
+            "keyboard-language.cfg","learning-v1.bin","guard.log","diagnostics","cheats","amiibo",
+            "camera","core-options.cfg","background.png"};
+        for (auto name:traces) {
+            std::error_code ec;
+            auto type=fs::symlink_status(root/name,ec).type();
+            // libstdc++ also sets ec for a missing path, so test the type first. A trace that
+            // cannot be examined keeps the existing behavior.
+            if (type==fs::file_type::not_found) continue;
+            if (ec || type!=fs::file_type::none) return true;
+        }
+        return false;
+    }
+    // Every version since v0.1.4 reads check_on_start and prereleases, and rewrites the whole
+    // file with only those two keys. prereleases therefore stays the deciding key, so a restore
+    // to an older version and back keeps the channel. channel is written beside it for people.
+    bool persist(bool start,bool beta) const {
+        if (!readable) return false;
+        peel::Values values;
+        try { values=peel::read(config); } catch (...) { return false; }
+        values["check_on_start"]=start?"on":"off";
+        values["prereleases"]=beta?"on":"off";
+        values["channel"]=beta?"beta":"stable";
+        return peel::save(config,values);
+    }
+    explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
         current=release(".");
         localNotes=ReleaseNotes::installed(current);
         previous=release("/data/peel/updates/previous");
-        try {
-            auto cfg=peel::read(config);
-            startup=cfg["check_on_start"]!="off";
-            previews=cfg["prereleases"]!="off";
-        } catch (...) { startup=false; }
+        peel::Values cfg;
+        try { cfg=peel::read(config); }
+        catch (...) { startup=false; readable=false; return; }
+        startup=cfg["check_on_start"]!="off";
+        auto pre=cfg.find("prereleases"), channel=cfg.find("channel");
+        std::error_code ec;
+        if (pre!=cfg.end()) previews=pre->second!="off";
+        else if (channel!=cfg.end()) previews=channel->second!="stable";
+        // A file without the key keeps today's default. Without the file, only a card with no
+        // trace of an earlier run is a new installation, which starts on Stable.
+        else previews=fs::exists(config,ec) || ec || earlierRun(config.parent_path());
+        // Record the decision once. If this write fails, the next start decides again; by then
+        // this run may have left traces, so a new install on a card that cannot store this file
+        // but can store others may start on Beta later. Such a card also fails other writes.
+        if (channel==cfg.end() || cfg["channel"]!=(previews?"beta":"stable") || pre==cfg.end())
+            persist(startup,previews);
     }
     ~Updates() {
         if (fd>=0) close(fd);
@@ -95,7 +164,7 @@ struct Updates {
         if (preview) return;
         error.clear(); percent=0; confirm=false;
         if (action=="check") {
-            state=Checking; remoteNotes={}; latest.clear(); bytes.clear(); digest.clear();
+            state=Checking; remoteNotes={}; latest.clear(); bytes.clear(); digest.clear(); reason.clear();
         } else state=action=="restore"?Verify:Download;
     }
     void message(const string& line) {
@@ -103,7 +172,11 @@ struct Updates {
         string cmd;
         fields>>cmd;
         if (cmd=="available" && fields>>latest>>bytes>>digest) state=Available;
-        else if (cmd=="current" && fields>>latest) state=Latest;
+        else if (cmd=="current" && fields>>latest) {
+            if (!(fields>>reason)) reason.clear();
+            if (latest=="-") latest.clear();
+            state=Latest;
+        }
         else if (cmd=="progress" && fields>>percent) state=Download;
         else if (cmd=="verify") state=Verify;
         else if (cmd=="install") state=Install;
@@ -164,9 +237,8 @@ struct Updates {
             if (k!=Key::A && k!=Key::RIGHT && k!=Key::LEFT) return;
             bool first=row==1;
             bool a=first?!startup:startup, b=first?previews:!previews;
-            if (!peel::save(config,{{"check_on_start",a?"on":"off"},{"prereleases",b?"on":"off"}})) {
-                fail("storage"); return;
-            }
+            // The channel and the startup check are separate settings in one file.
+            if (!persist(a,b)) { fail("storage"); return; }
             startup=a; previews=b;
             if (!first) start("check");
         } else if (k==Key::A) {

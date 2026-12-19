@@ -440,7 +440,9 @@ int main() {
         assert(menu.editing && menu.prefs.section()==2);
         menu.key(Key::START);
         auto& u=menu.updates;
-        assert(u.open && u.startup && u.previews);
+        // Beta: test.sh and earlier blocks leave last.log, library.conf and settings.conf, which
+        // mark an existing install. The fresh-install default is tested in the channel block.
+        assert(fs::exists("data/peel/last.log") && u.open && u.startup && u.previews);
         menu.key(Key::DOWN); menu.key(Key::A);
         assert(!u.startup && !Updates{}.startup);
         menu.key(Key::A);
@@ -468,6 +470,150 @@ int main() {
         u.message("error invalid"); assert(!u.busy() && u.error=="invalid");
         menu.tap(96,428); assert(!u.open);
         puts("PASS Update settings, confirmation, cancel, toggle, touch and progress lock");
+    }
+    {
+        // Update channel: new installs start on Stable, existing installs keep what they had.
+        int n=0;
+        auto root=[&](){ auto r=fs::path("channel")/std::to_string(++n)/"peel"; fs::create_directories(r); return r; };
+        auto text=[](const fs::path& f){ std::ifstream in(f); return string(std::istreambuf_iterator<char>(in),{}); };
+        // Fresh card: only what the tile creates on every launch.
+        auto fresh=root();
+        std::ofstream(fresh/"standalone.log")<<"log\n";
+        {
+            Updates u(fresh/"updates.conf");
+            assert(!u.previews && u.startup && u.readable);
+            auto saved=peel::read(fresh/"updates.conf");
+            assert(saved.at("channel")=="stable" && saved.at("prereleases")=="off" && saved.at("check_on_start")=="on");
+            assert(!Updates(fresh/"updates.conf").previews);
+        }
+        // Any trace of an earlier run without updates.conf keeps today's default, Beta.
+        for (auto trace:{"updates/","library.conf","settings.conf","games/","names.conf","last.log","last.1.log",
+                         "save/","states/","vault/","installed/","stick.conf","keyboard-language.cfg","learning-v1.bin","guard.log","diagnostics/","cheats/","amiibo/",
+                         "camera/","core-options.cfg","background.png"}) {
+            auto r=root();
+            string name=trace;
+            if (name.back()=='/') fs::create_directories(r/name);
+            else std::ofstream(r/name)<<"x\n";
+            Updates u(r/"updates.conf");
+            assert(u.previews && u.startup);
+            auto saved=peel::read(r/"updates.conf");
+            assert(saved.at("channel")=="beta" && saved.at("prereleases")=="on");
+        }
+        // Files written by v0.1.4 .. v0.2.10 keep their choice, and the start setting.
+        for (auto [pre,beta]:std::initializer_list<std::pair<const char*,bool>>{{"on",true},{"off",false}}) {
+            auto r=root();
+            peel::save(r/"updates.conf",{{"check_on_start","off"},{"prereleases",pre},{"future","kept"}});
+            Updates u(r/"updates.conf");
+            assert(u.previews==beta && !u.startup);
+            auto saved=peel::read(r/"updates.conf");
+            assert(saved.at("channel")==(beta?"beta":"stable") && saved.at("prereleases")==pre);
+            assert(saved.at("check_on_start")=="off" && saved.at("future")=="kept");
+        }
+        // An existing file without the key, or an empty one, is an existing install: Beta.
+        for (auto content:{"check_on_start = on\n",""}) {
+            auto r=root();
+            std::ofstream(r/"updates.conf")<<content;
+            assert(Updates(r/"updates.conf").previews);
+            assert(peel::read(r/"updates.conf").at("prereleases")=="on");
+        }
+        // A rollback to an older version rewrites only the two old keys. prereleases decides.
+        {
+            auto r=root();
+            peel::save(r/"updates.conf",{{"check_on_start","on"},{"prereleases","off"},{"channel","beta"}});
+            Updates u(r/"updates.conf");
+            assert(!u.previews && peel::read(r/"updates.conf").at("channel")=="stable");
+        }
+        // Toggling the channel or the start check changes only that setting.
+        {
+            auto r=root();
+            std::ofstream(r/"library.conf")<<"welcome.015 = 1\n";
+            Updates u(r/"updates.conf");
+            assert(u.previews && u.startup);
+            u.open=true; u.row=1; u.key(Key::A);
+            assert(!u.startup && u.previews && u.state!=Updates::Error);
+            assert(peel::read(r/"updates.conf").at("prereleases")=="on");
+            u.row=1; u.key(Key::A);
+            assert(u.startup && peel::read(r/"updates.conf").at("check_on_start")=="on");
+        }
+        // updates.conf that cannot be read: today's fallback, nothing written over it, and a
+        // change reports the storage error without changing the setting shown.
+        {
+            auto r=root();
+            fs::create_directories(r/"updates.conf");
+            Updates u(r/"updates.conf");
+            assert(!u.readable && u.previews && !u.startup && fs::is_directory(r/"updates.conf"));
+            u.open=true; u.row=2; u.key(Key::A);
+            assert(u.previews && u.state==Updates::Error && u.error=="storage" && u.worker<0);
+            u.row=1; u.state=Updates::Idle; u.key(Key::RIGHT);
+            assert(!u.startup && u.state==Updates::Error && u.error=="storage");
+        }
+        // updates.conf becomes unusable after a successful start (replaced by a folder, so the
+        // write cannot happen): the setting shown does not change. CI runs as root, so a
+        // read-only folder cannot force a failed save itself.
+        {
+            auto r=root();
+            peel::save(r/"updates.conf",{{"check_on_start","on"},{"prereleases","on"},{"channel","beta"}});
+            Updates u(r/"updates.conf");
+            auto before=text(r/"updates.conf");
+            fs::remove(r/"updates.conf");
+            fs::create_directories(r/"updates.conf"/"blocked");
+            u.open=true; u.row=2; u.key(Key::LEFT);
+            assert(u.previews && u.state==Updates::Error && u.error=="storage");
+            fs::remove_all(r/"updates.conf");
+            std::ofstream(r/"updates.conf")<<before;
+            assert(Updates(r/"updates.conf").previews);
+        }
+        // Check results: a channel without a release and a newer installed version are not errors.
+        {
+            auto r=root();
+            std::ofstream(r/"library.conf")<<"x = 1\n";
+            Updates u(r/"updates.conf");
+            u.message("current - none");
+            assert(u.state==Updates::Latest && u.reason=="none" && u.latest.empty());
+            u.message("current v0.2.11 older");
+            assert(u.state==Updates::Latest && u.reason=="older" && u.latest=="v0.2.11");
+            u.message("current v0.2.11");
+            assert(u.state==Updates::Latest && u.reason.empty());
+            u.message("available v0.2.12 100 abc");
+            assert(u.state==Updates::Available && u.latest=="v0.2.12");
+        }
+        // Every channel string fits its place in all four languages at both widths, and each
+        // state is drawn at both sizes for a look at alignment.
+        namespace C=channel_text;
+        Updates u(fresh/"updates.conf");
+        u.current="v0.2.10"; u.previous="v0.2.9"; u.open=true;
+        struct Shot { const char* name; bool beta; int row; const char* line; };
+        const Shot shots[]={{"stable-none",false,0,"current - none"},{"stable-older",false,0,"current v0.2.9 older"},
+                            {"row-stable",false,2,"current - none"},{"row-beta",true,2,"current v0.2.10 same"},
+                            {"beta-available",true,3,"available v0.2.11 33533224 abc"}};
+        for (auto lang:{"en","ko","zh-cn","zh-hant"}) for (int width:{640,1024}) {
+            auto words=language(lang);
+            View v(width,width*3/4,words.lang);
+            auto fits=[&](peel::Text s,int size,int w) {
+                int fit=size;
+                string str=s.get(words.lang);
+                if (v.fitLine(str,fit,w,false).width>v.px(w)) {
+                    fprintf(stderr,"too wide %s %d: %s\n",lang,width,str.c_str());
+                    assert(false);
+                }
+            };
+            fits(C::row,19,343); fits(C::stable,17,172); fits(C::beta,17,172);
+            fits(C::aboutStable,17,606); fits(C::aboutBeta,17,606);
+            fits(C::noStable,27,562); fits(C::noNewerStable,27,562);
+            fits(C::noStableNote,17,606); fits(C::keepNote,17,606);
+            fits(C::latestStable,17,265); fits(C::latestBeta,17,265);
+            for (auto& s:shots) {
+                u.previews=s.beta; u.row=s.row; u.confirm=false;
+                u.message(s.line);
+                v.software(words,u);
+                for (int i=0;i<2;++i) {
+                    std::ofstream f("channel-"+string(s.name)+"-"+lang+"-"+std::to_string(width)+"-"+std::to_string(i)+".rgb",
+                                    std::ios::binary);
+                    f.write(reinterpret_cast<char*>(v.panels[i].data()),std::streamsize(v.w)*v.h*4);
+                }
+            }
+        }
+        puts("PASS Update channel: new and existing installs, old settings, rollback, save failure, results and layout");
     }
     {
         Catalog first(games);

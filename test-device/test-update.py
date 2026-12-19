@@ -199,6 +199,59 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(u.Failure,"range"):
                 list(u.get("https://example.invalid",6,True,3))
 
+    def test_channels_choose_from_mixed_releases(self):
+        items = [release("v0.2.9"), release("v0.2.10", True), release("v0.3.0", True),
+                 release("v0.2.11"), release("v0.4.0", draft=True)]
+        self.assertEqual(u.resolve(items, True)[0], "v0.3.0")    # Beta: newest of all
+        self.assertEqual(u.resolve(items, False)[0], "v0.2.11")  # Stable: full releases only
+        only_pre = [release("v0.2.9", True), release("v0.2.10", True)]
+        self.assertIsNone(u.resolve(only_pre, False))
+        self.assertEqual(u.resolve(only_pre, True)[0], "v0.2.10")
+
+    def check(self, current, best, channel):
+        (self.app / u.MANIFEST).write_text(json.dumps({"release": current}))
+        lines = []
+        with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \
+                patch.object(u, "emit", side_effect=lambda *a: lines.append(a)), \
+                patch.object(u, "latest", return_value=best) as fetch:
+            u.run(["check", channel])
+        fetch.assert_called_once_with(channel == "1")
+        return lines
+
+    def test_check_reports_channel_results_without_downgrade(self):
+        newer = ("v0.2.11", 100, "a"*64)
+        self.assertEqual(self.check("v0.2.10", newer, "0"), [("available", "v0.2.11", 100, "a"*64)])
+        # Stable has no full release yet: say so instead of a network error or another channel.
+        self.assertEqual(self.check("v0.2.10", None, "0"), [("current", "-", "none")])
+        self.assertEqual(self.check("v0.2.10", None, "1"), [("current", "-", "none")])
+        # Beta -> Stable while the installed beta is newer: nothing offered, the reason is "older".
+        self.assertEqual(self.check("v0.3.0", ("v0.2.11", 100, "a"*64), "0"),
+                         [("current", "v0.2.11", "older")])
+        self.assertEqual(self.check("v0.2.11", newer, "0"), [("current", "v0.2.11", "same")])
+        self.assertEqual(self.check("v0.2.11-dev", newer, "0"), [("available", "v0.2.11", 100, "a"*64)])
+
+    def test_install_recheck_refuses_same_or_lower_on_either_channel(self):
+        for channel in ("0", "1"):
+            for best in (("v0.1.4", 100, "a"*64), ("v0.1.3", 100, "a"*64), None):
+                with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \
+                        patch.object(u, "latest", return_value=best) as fetch, \
+                        patch.object(u, "download") as download:
+                    args = ["install", channel] + ([str(x) for x in best] if best else ["v0.1.5", "100", "a"*64])
+                    with self.assertRaisesRegex(u.Failure, "changed"):
+                        u.run(args)
+                    fetch.assert_called_once_with(channel == "1")
+                    download.assert_not_called()
+
+    def test_install_recheck_uses_the_confirmed_channel(self):
+        # Confirmed on Beta, but the same request on Stable no longer finds that pre-release.
+        pre = [release("v0.1.5", True)]
+        with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \
+                patch.object(u, "get", return_value=iter([json.dumps(pre).encode()])), \
+                patch.object(u, "download") as download:
+            with self.assertRaisesRegex(u.Failure, "changed"):
+                u.run(["install", "0", "v0.1.5", "100", "a"*64])
+            download.assert_not_called()
+
     def test_changed(self):
         with patch.object(u, "APP", self.app), patch.object(u, "WORK", self.work), \
                 patch.object(u, "latest", return_value=("v0.1.5", 100, "a"*64)):

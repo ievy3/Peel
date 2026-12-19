@@ -414,12 +414,18 @@ def run(args):
         sys.stdout.buffer.write(data)
         return
     if action == "check":
+        # args[1] is the channel: "1" is Beta (full releases and pre-releases), "0" is Stable
+        # (full releases only). Nothing at or below the installed version is ever offered, so
+        # moving from Beta to Stable cannot downgrade. The last word says why nothing is offered:
+        # "none" when the channel has no release yet, "older" when the installed version is newer.
         best = latest(args[1] == "1")
         offered = best if best and number(best[0]) > number(current) else None
         if offered:
             emit("available", *best)
+        elif not best:
+            emit("current", "-", "none")
         else:
-            emit("current", best[0] if best else "-")
+            emit("current", best[0], "same" if number(best[0]) == number(current) else "older")
         if WORK.is_dir():
             try:
                 with (WORK / "lock").open("a") as lock:
