@@ -614,6 +614,24 @@ int main() {
             assert(!Updates::verifies(r/"backup"));
             std::ofstream(r/"backup/update.py")<<"peel3ds-release-v1\n";
             assert(Updates::verifies(r/"backup"));
+            // A restore that was cut short leaves the only backup in retired. The first frame brings it
+            // back, and its version and signature support must then be read together.
+            const fs::path work="data/peel/updates";  // The sandbox copy of /data.
+            assert(!fs::exists(work));
+            for (bool signs:{true,false}) {
+                fs::create_directories(work/"retired/runtime");
+                std::ofstream(work/"retired/library")<<"x";
+                std::ofstream(work/"retired/runtime/peel-runtime.json")<<"{\n  \"release\": \"v0.2.11\"\n}\n";
+                std::ofstream(work/"retired/update.py")<<(signs?"peel3ds-release-v1\n":"MANIFEST = 1\n");
+                Updates early(r/"updates.conf");
+                assert(early.previous.empty() && !early.previousVerifies);
+                peel::finishUpdate(work,false);
+                early.loadBackup();
+                assert(early.previous=="v0.2.11" && early.previousVerifies==signs);
+                Updates later(r/"updates.conf");
+                assert(later.previous=="v0.2.11" && later.previousVerifies==signs);
+                fs::remove_all(work);
+            }
             u.message("current v0.2.11 older");
             assert(u.state==Updates::Latest && u.reason=="older" && u.latest=="v0.2.11");
             u.message("current v0.2.11");

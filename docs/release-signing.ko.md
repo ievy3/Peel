@@ -16,16 +16,25 @@ SHA-256과 ZIP은 모두 GitHub에서 옵니다. GitHub 계정을 빼앗은 사�
 
 ### 키 만들기
 
-믿을 수 있는 PC의 WSL(또는 Linux)에서 직접 실행하세요. 평소 키와 예비 키를 파일 이름과 암호를 다르게 해서 한 번씩 만듭니다.
+믿을 수 있는 PC의 WSL(또는 Linux)에서 직접 실행하세요. 평소 키(`peel-main.pem`)와 예비 키(`peel-spare.pem`)를 암호를 다르게 해서 한 번씩 만듭니다. 저장소 밖의 별도 폴더에서 만드세요. 서명 도구는 저장소 안의 키를 거부합니다. 이미 있는 키 파일은 절대 덮어쓰지 마세요.
 
 ```sh
 umask 077
-openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out peel-main.pem
+mkdir -p ~/peel-keys && cd ~/peel-keys
+name=peel-main.pem
+if [ -e "$name" ]; then
+  echo "$name 파일이 이미 있어 중단했습니다."
+else
+  openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out "$name"
+fi
+```
+
+```sh
 openssl pkey -in peel-main.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo
 ```
 
-- 첫 명령은 암호를 두 번 묻고, 암호가 걸린 개인키만 파일로 저장합니다.
-- 다음 명령이 보여 주는 64자리가 **공개키**입니다. 이 값은 공개해도 됩니다.
+- 첫 번째 묶음은 암호를 두 번 묻고, 암호가 걸린 개인키만 파일로 저장합니다. 실패했다면 쓸 수 없는 파일이 남지 않았는지 확인하고 다시 하세요.
+- 두 번째 묶음이 보여 주는 64자리가 **공개키**입니다. 이 값은 공개해도 됩니다.
 
 ### 보관하기
 
@@ -38,13 +47,26 @@ openssl pkey -in peel-main.pem -pubout -outform DER | tail -c 32 | od -An -v -tx
 1. 태그를 붙일 커밋에서 릴리스 이름 그대로 ZIP을 만듭니다.
 2. 키 소유자가 서명합니다. 암호는 OpenSSL이 직접 묻고, 스크립트는 암호를 볼 수 없습니다.
 
+   저장소 맨 위 폴더에서 실행하고 ZIP은 경로로 지정합니다. 아래는 마지막 서명 버전이 v0.2.11일 때 v0.2.12를 내는 예시입니다.
+
    ```sh
-   python3 tools/release/sign-update.py --key /path/to/peel-main.pem --previous Peel-3DS-<마지막 서명 버전>-BananaOS-aarch64.zip Peel-3DS-v0.2.11-BananaOS-aarch64.zip
+   python3 tools/release/sign-update.py \
+     --key ~/peel-keys/peel-main.pem \
+     --previous ~/peel-release/Peel-3DS-v0.2.11-BananaOS-aarch64.zip \
+     ~/peel-release/Peel-3DS-v0.2.12-BananaOS-aarch64.zip
    ```
 
-   첫 서명 릴리스에서는 `--previous`와 그 파일을 빼세요. 스크립트는 ZIP 안의 버전과 공개키를 확인하고, 만든 서명을 업데이터와 같은 코드로 다시 검증합니다. `--previous`를 쓰면 이전 버전이 믿는 키로도 확인합니다.
+   `--previous`는 첫 서명 릴리스에서만 뺍니다. 스크립트는 ZIP 안의 버전과 공개키를 확인하고, 만든 서명을 업데이터와 같은 코드로 다시 검증합니다. `--previous`를 쓰면 이전 버전이 믿는 키로도 확인합니다.
 3. GitHub 릴리스를 **초안**으로 만들고 ZIP, `.sig`, 소스 묶음, `SHA256SUMS`를 올립니다.
-4. 초안의 ZIP과 `.sig`를 빈 폴더에 다시 받아 `python3 tools/release/sign-update.py --check <ZIP>`을 실행합니다. 키는 필요 없습니다. 통과할 때만 게시하세요.
+4. 초안의 ZIP과 `.sig`를 빈 폴더에 다시 받아 저장소 맨 위 폴더에서 검사합니다. 키는 필요 없습니다. 서명할 때 쓴 `--previous`를 **모두** 다시 넣으세요. 빼면 새 버전이 믿는다는 것만 확인되고, 이미 설치된 버전이 믿는지는 확인되지 않습니다.
+
+   ```sh
+   python3 tools/release/sign-update.py --check \
+     --previous ~/peel-release/Peel-3DS-v0.2.11-BananaOS-aarch64.zip \
+     ~/peel-draft/Peel-3DS-v0.2.12-BananaOS-aarch64.zip
+   ```
+
+   통과할 때만 게시하세요.
 
 ZIP을 다시 만들면 서명도 다시 해야 합니다. 예전 `.sig` 파일을 먼저 지우세요.
 
@@ -62,7 +84,7 @@ ZIP을 다시 만들면 서명도 다시 해야 합니다. 예전 `.sig` 파일�
 
 키가 유출되면, 업데이트하지 않은 사용자는 아직 그 키를 믿습니다. GitHub 계정과 릴리스를 점검하고 업데이트를 알리세요.
 
-키를 두 번 교체하면 첫 교체 전 버전은 지금 키를 하나도 믿지 않을 수 있습니다. 그 버전에서도 바로 업데이트되게 하려면 `--key`를 두 번 써서 예전 키와 새 키로 함께 서명하고, 지원할 가장 오래된 버전도 `--previous`로 추가하세요.
+키를 두 번 교체하면 첫 교체 전 버전은 지금 키를 하나도 믿지 않을 수 있습니다. 그 버전에서도 바로 업데이트되게 하려면 `--key`를 두 번 써서 예전 키와 새 키로 함께 서명하고, 지원할 가장 오래된 버전도 `--previous`로 추가하세요. 서명할 때와 초안을 검사할 때 모두 넣어야 합니다.
 
 ## 알아둘 점
 

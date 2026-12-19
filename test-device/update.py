@@ -68,6 +68,7 @@ def get(url, limit, progress=False, offset=0, status=False):
         cmd += ["--max-time", "15"]
     if status:
         cmd += ["--write-out", "\n%{http_code}"]
+        limit += 4  # That line is not part of the file.
     cmd.append(url)
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
         try:
@@ -541,7 +542,10 @@ def run(args):
             tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
-        recover_backup(WORK, purge=action != "artwork")
+        # An install that is refused must leave the backup as it was. switch() repairs it
+        # once the download has passed every check.
+        if action != "install":
+            recover_backup(WORK, purge=action != "artwork")
         if action == "artwork":
             sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
             (WORK / "artwork-retry").unlink(missing_ok=True)

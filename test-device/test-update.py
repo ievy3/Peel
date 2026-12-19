@@ -772,6 +772,77 @@ class SignatureTests(unittest.TestCase):
         lines, _ = self.install(data, body + self.signature(body))
         self.assertEqual(lines[-1], ("restart",))
 
+    def test_refusal_leaves_interrupted_backups_alone(self):
+        # An earlier power cut can leave a backup that still needs repair. A refused install must not start
+        # on it: that is left to an accepted install, a restore or the next start of the library.
+        data = self.package()
+        body = u.statement(*self.asset(data))
+        good = body + self.signature(body)
+        swapped = bytes([data[0] ^ 1]) + data[1:]
+        previous, retired = self.work / "previous", self.work / "retired"
+        app = self.root / "good-backup"
+        shutil.copytree(previous, app)
+
+        def state(name):
+            for path in (previous, retired):
+                shutil.rmtree(path, ignore_errors=True)
+            if name in ("previous only", "both"):
+                shutil.copytree(app, previous)
+            if name != "previous only":
+                shutil.copytree(app, retired)
+            if name == "damaged previous":
+                (previous / "runtime").mkdir(parents=True)
+                (previous / "runtime/left").write_text("x")
+
+        for name in ("previous only", "both", "retired only", "damaged previous"):
+            for why, sig, options in (("unsigned", None, dict(sig_code=b"404")), ("signature", body, {}),
+                                      ("invalid", good, dict(zip_reply=swapped, fetched_zip=True))):
+                with self.subTest(name, why=why):
+                    state(name)
+                    with patch.object(u, "switch") as switch:
+                        self.refused(why, data, sig, **options)
+                    switch.assert_not_called()
+            with self.subTest(name, why="pending"):
+                state(name)
+                (self.work / "pending").touch()
+                self.refused("busy", data, good)
+                (self.work / "pending").unlink()
+            with self.subTest(name, why="accepted"):
+                state(name)
+                shutil.copytree(self.app, self.root / "old-app")
+                lines, _ = self.install(data, good)
+                self.assertEqual(lines[-1], ("restart",))
+                self.assertEqual((u.version(self.app), u.version(previous)), ("v0.2.11", "v0.2.10"))
+                (self.work / "pending").unlink()
+                shutil.rmtree(self.app)
+                (self.root / "old-app").rename(self.app)
+
+    def test_signature_size_limit(self):
+        # Through the real get(), with curl's output replaced. The status code must not count as content.
+        data = self.package()
+        asset = self.asset(data)
+        body = u.statement(*asset)
+        good = body + self.signature(body)
+        self.assertEqual(u.SIGNATURE_LIMIT, 4096)
+        for size in (len(good), 4092, 4093, 4096, 4097, 5000):
+            content = good.ljust(size, b"\n")
+            for code, exit_code in ((b"200", 0), (b"404", 22)):
+                # With -f curl prints no page for an error, only the code.
+                shown = (content if code == b"200" else b"") + b"\n" + code
+                with self.subTest(size, code=code), patch.object(u.subprocess, "Popen") as proc:
+                    child = proc.return_value.__enter__.return_value
+                    child.stdout = io.BytesIO(shown)
+                    child.wait.return_value = exit_code
+                    if code == b"404":
+                        with self.assertRaisesRegex(u.Failure, "unsigned"):
+                            u.verify_release(asset)
+                    elif size > 4096:
+                        with self.assertRaisesRegex(u.Failure, "signature"):
+                            u.verify_release(asset)
+                    else:
+                        u.verify_release(asset)
+                        u.check_signature(content, asset)
+
     def test_curl_reports_a_missing_file(self):
         with patch.object(u.subprocess, "Popen") as proc:
             child = proc.return_value.__enter__.return_value
@@ -901,6 +972,18 @@ class SignatureTests(unittest.TestCase):
         # What the tool writes is what the updater accepts.
         asset = ("v0.2.11", path.stat().st_size, u.sha(path))
         self.assertEqual(u.check_signature(sig.read_bytes(), asset), u.key_id(self.keys[0][1]))
+        # An earlier release with other keys: --check alone cannot notice that its users are stranded.
+        old = self.root / "old.zip"
+        stranger = self.keys[2][1].hex()
+        with zipfile.ZipFile(old, "w") as z:
+            z.writestr(u.PREFIX + "update.py", f'KEYS = ("{stranger}", "{"0"*64}")\n')
+        self.assertIn("NOT checked", run("--check"))
+        self.assertIn("not valid for old.zip", run("--check", "--previous", old, ok=False))
+        sig.unlink()
+        self.assertIn("not valid for old.zip", run("--key", locked[0], "--previous", old, ok=False))
+        self.assertFalse(sig.exists())
+        run("--key", locked[0], "--key", locked[2], "--previous", old)
+        self.assertNotIn("NOT checked", run("--check", "--previous", old))
         with path.open("ab") as f:
             f.write(b"x")
         self.assertIn("not valid", run("--check", ok=False))

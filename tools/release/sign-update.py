@@ -5,7 +5,7 @@
 Run on Linux (or WSL) with OpenSSL 3. See docs/release-signing.md.
 
   sign-update.py --key /safe/place/peel-key.pem [--previous OLD.zip] Peel-3DS-vX.Y.Z-BananaOS-aarch64.zip
-  sign-update.py --check [--previous OLD.zip] Peel-3DS-vX.Y.Z-BananaOS-aarch64.zip
+  sign-update.py --check [--previous OLD.zip] path/to/Peel-3DS-vX.Y.Z-BananaOS-aarch64.zip
 
 OpenSSL asks for the passphrase itself. This script never sees or stores it.
 """
@@ -120,7 +120,8 @@ def main(argv=None):
             f.write(data)
     print(f"{output.name}: valid for {asset[0]}, key {used}")
     if not args.previous:
-        print("Earlier signed releases were not checked. Use --previous after replacing a key.")
+        print("Earlier signed releases were NOT checked. Except for the first signed release, "
+              "pass them with --previous, both when signing and with --check.")
 
 
 if __name__ == "__main__":

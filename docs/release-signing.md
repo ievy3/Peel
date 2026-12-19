@@ -21,7 +21,7 @@ sig <key id> <base64 signature>
 
 The signature covers the first five lines exactly, including the last line end. The key id is the first 16 hex digits of the SHA-256 of the 32-byte public key. More than one `sig` line is allowed. One valid signature from a trusted key is enough.
 
-After the user confirms, the updater reads the release list again and builds the five lines itself from the tag, size and digest it found there. The file must start with those same bytes. A signature for another version, size or ZIP therefore never matches. Only then does it download the ZIP, which must match the signed size and SHA-256.
+After the user confirms, the updater reads the release list again and builds the five lines itself from the tag, size and digest it found there. The file may be up to 4096 bytes and must start with those same bytes. A signature for another version, size or ZIP therefore never matches. Only then does it download the ZIP, which must match the signed size and SHA-256.
 
 Verification uses `libcrypto` from the OpenSSL 3 that BananaOS ships for Python and curl. Nothing is added to the install ZIP apart from the code in `update.py`. If OpenSSL cannot be loaded, the updater refuses to install. It never skips the check.
 
@@ -50,15 +50,24 @@ There are two key pairs, the one in use and a spare. `KEYS` in `test-device/upda
 
 ### Create a key pair
 
-Run this yourself on a computer you trust, on Linux or WSL with OpenSSL 3. Do it once for the key in use and once for the spare, with different file names and passphrases.
+Run this yourself on a computer you trust, on Linux or WSL with OpenSSL 3. Do it once for the key in use and once for the spare, with different file names (`peel-main.pem`, `peel-spare.pem`) and passphrases. Work in a folder of its own outside the repository. The signing script refuses a key inside it. Never write over an existing key file.
 
 ```sh
 umask 077
-openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out peel-main.pem
+mkdir -p ~/peel-keys && cd ~/peel-keys
+name=peel-main.pem
+if [ -e "$name" ]; then
+  echo "$name already exists. Nothing was changed."
+else
+  openssl genpkey -algorithm ed25519 | openssl pkcs8 -topk8 -scrypt -out "$name"
+fi
+```
+
+```sh
 openssl pkey -in peel-main.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo
 ```
 
-The first command writes only the encrypted key. OpenSSL asks for a passphrase twice. The second prints 64 hex digits, the public key. That value is not secret and goes into `KEYS`.
+The first block writes only the encrypted key. OpenSSL asks for a passphrase twice. If that fails, check that no unusable file is left before you try again. The second block prints 64 hex digits, the public key. That value is not secret and goes into `KEYS`.
 
 ### Store them
 
@@ -71,13 +80,26 @@ The first command writes only the encrypted key. OpenSSL asks for a passphrase t
 1. Build the ZIP with its release file name. Build it from the commit that will be tagged.
 2. The key owner signs it. OpenSSL asks for the passphrase. The script does not see it.
 
+   Run it from the root of the repository and give the ZIPs by path. This example releases v0.2.12 when v0.2.11 was the last signed version.
+
    ```sh
-   python3 tools/release/sign-update.py --key /path/to/peel-main.pem --previous Peel-3DS-<last signed version>-BananaOS-aarch64.zip Peel-3DS-v0.2.11-BananaOS-aarch64.zip
+   python3 tools/release/sign-update.py \
+     --key ~/peel-keys/peel-main.pem \
+     --previous ~/peel-release/Peel-3DS-v0.2.11-BananaOS-aarch64.zip \
+     ~/peel-release/Peel-3DS-v0.2.12-BananaOS-aarch64.zip
    ```
 
-   For the first signed release leave out `--previous`. The script checks the version and the keys inside the ZIP, then checks its own result with the code the updater uses. `--previous` also checks it against the keys in an earlier release.
+   Only the first signed release has no `--previous`. The script checks the version and the keys inside the ZIP, then checks its own result with the code the updater uses. `--previous` also checks it against the keys in an earlier release.
 3. Create the GitHub release as a draft. Upload the ZIP, the `.sig`, the source archive and `SHA256SUMS`.
-4. Download the ZIP and `.sig` from the draft into an empty folder and run `python3 tools/release/sign-update.py --check <ZIP>`. No key is needed. Publish only if it passes.
+4. Download the ZIP and `.sig` from the draft into an empty folder and check them, again from the root of the repository. No key is needed. Repeat **every** `--previous` used for signing. Without them the check proves only that the new version trusts the file, not that installed versions do.
+
+   ```sh
+   python3 tools/release/sign-update.py --check \
+     --previous ~/peel-release/Peel-3DS-v0.2.11-BananaOS-aarch64.zip \
+     ~/peel-draft/Peel-3DS-v0.2.12-BananaOS-aarch64.zip
+   ```
+
+   Publish only if it passes.
 
 Any change to the ZIP needs a new signature. Delete the old `.sig` file first.
 
@@ -95,7 +117,7 @@ A release that changes `KEYS` must be signed by a key that the versions already 
 
 After a leak, users who have not updated still trust the leaked key. Check the GitHub account and its releases, and tell users to update.
 
-An installed version knows only its own two keys. After two replacements, versions from before the first one may trust neither current key. To let them update directly, sign with one old and one new key by giving `--key` twice, and pass the oldest version you support as another `--previous`.
+An installed version knows only its own two keys. After two replacements, versions from before the first one may trust neither current key. To let them update directly, sign with one old and one new key by giving `--key` twice, and pass the oldest version you support as another `--previous`, both when signing and when checking the draft.
 
 ## Limits
 

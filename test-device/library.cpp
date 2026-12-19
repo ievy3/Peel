@@ -348,7 +348,7 @@ static Launch choose(int argc, char** argv) {
                 if (updated || argc==1) {
                     peel::finishUpdate("/data/peel/updates",updated);
                     if (updates.previous.empty())
-                        updates.previous=Updates::release("/data/peel/updates/previous");
+                        updates.loadBackup();
                 }
                 firstFrame=false;
             }

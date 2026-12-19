@@ -96,6 +96,12 @@ struct Updates {
         string text{std::istreambuf_iterator<char>(f),{}};
         return text.find("peel3ds-release-v1")!=string::npos;
     }
+    // Read both together: the first frame can bring a backup back after this was first read.
+    void loadBackup() {
+        const fs::path dir="/data/peel/updates/previous";
+        previous=release(dir);
+        previousVerifies=verifies(dir);
+    }
     // Files an earlier Peel run leaves in /data/peel. The tile creates /data/peel and
     // standalone.log on every launch, a fresh install included, so neither counts.
     static bool earlierRun(const fs::path& root) {
@@ -138,8 +144,7 @@ struct Updates {
     explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
         current=release(".");
         localNotes=ReleaseNotes::installed(current);
-        previous=release("/data/peel/updates/previous");
-        previousVerifies=verifies("/data/peel/updates/previous");
+        loadBackup();
         peel::Values cfg;
         try { cfg=peel::read(config); }
         catch (...) { startup=false; readable=false; return; }
