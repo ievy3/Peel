@@ -3,6 +3,7 @@
 #include "library.cpp"
 #undef main
 #include <cassert>
+#include <sys/resource.h>
 #include "test-lab.h"
 #include "test-advice.h"
 #include "test-learning.h"
@@ -486,6 +487,36 @@ int main() {
             assert(saved.at("channel")=="stable" && saved.at("prereleases")=="off" && saved.at("check_on_start")=="on");
             assert(!Updates(fresh/"updates.conf").previews);
         }
+        // Fail the real atomic write, even as root, without affecting the other tests.
+        // The child can create an empty marker but cannot write any config bytes.
+        {
+            auto r=root();
+            const auto conf=r/"updates.conf";
+            const auto child=fork();
+            assert(child>=0);
+            if (!child) {
+                struct rlimit limit{0,0};
+                signal(SIGXFSZ,SIG_IGN);
+                assert(setrlimit(RLIMIT_FSIZE,&limit)==0);
+                Updates u(conf);
+                assert(!u.previews && u.state==Updates::Error && u.error=="storage");
+                assert(!fs::exists(conf) && fs::is_regular_file(u.pendingStable()));
+                _exit(0);
+            }
+            int status=0;
+            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+            std::ofstream(r/"library.conf")<<"welcome.015 = 1\n";
+            Updates again(conf);
+            assert(!again.previews && again.startup && again.state==Updates::Idle);
+            assert(!fs::exists(again.pendingStable()));
+            auto saved=peel::read(conf);
+            assert(saved.at("channel")=="stable" && saved.at("prereleases")=="off");
+            // A real user preference always wins over a leftover marker.
+            again.markStable();
+            peel::save(conf,{{"prereleases","on"},{"check_on_start","off"}});
+            Updates beta(conf);
+            assert(beta.previews && !beta.startup && !fs::exists(beta.pendingStable()));
+        }
         // Any trace of an earlier run without updates.conf keeps today's default, Beta.
         for (auto trace:{"updates/","library.conf","settings.conf","games/","names.conf","last.log","last.1.log",
                          "save/","states/","vault/","installed/","stick.conf","keyboard-language.cfg","learning-v1.bin","guard.log","diagnostics/","cheats/","amiibo/",
@@ -570,6 +601,8 @@ int main() {
             Updates u(r/"updates.conf");
             u.message("current - none");
             assert(u.state==Updates::Latest && u.reason=="none" && u.latest.empty());
+            u.message("error unavailable");
+            assert(u.state==Updates::Error && u.error=="unavailable");
             u.message("current v0.2.11 older");
             assert(u.state==Updates::Latest && u.reason=="older" && u.latest=="v0.2.11");
             u.message("current v0.2.11");
@@ -584,6 +617,7 @@ int main() {
         u.current="v0.2.10"; u.previous="v0.2.9"; u.open=true;
         struct Shot { const char* name; bool beta; int row; const char* line; };
         const Shot shots[]={{"stable-none",false,0,"current - none"},{"stable-older",false,0,"current v0.2.9 older"},
+                            {"missing-zip",false,0,"error unavailable"},
                             {"row-stable",false,2,"current - none"},{"row-beta",true,2,"current v0.2.10 same"},
                             {"beta-available",true,3,"available v0.2.11 33533224 abc"}};
         for (auto lang:{"en","ko","zh-cn","zh-hant"}) for (int width:{640,1024}) {
@@ -600,6 +634,7 @@ int main() {
             fits(C::row,19,343); fits(C::stable,17,172); fits(C::beta,17,172);
             fits(C::aboutStable,17,606); fits(C::aboutBeta,17,606);
             fits(C::noStable,27,562); fits(C::noNewerStable,27,562);
+            fits(C::unavailable,27,562); fits(C::retry,17,606);
             fits(C::noStableNote,17,606); fits(C::keepNote,17,606);
             fits(C::latestStable,17,265); fits(C::latestBeta,17,265);
             for (auto& s:shots) {

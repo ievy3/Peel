@@ -94,11 +94,11 @@ def resolve(releases, previews):
                 or not TAG.fullmatch(tag)):
             continue
         name = f"Peel-3DS-{tag}-BananaOS-aarch64.zip"
-        for a in release.get("assets", []):
+        for a in release.get("assets") or []:
             digest = a.get("digest") or ""
             if (a.get("name") != name or a.get("state") != "uploaded"
                     or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
-                    or not 0 < a["size"] <= LIMIT):
+                    or type(a.get("size")) is not int or not 0 < a["size"] <= LIMIT):
                 continue
             if best is None or number(tag) > number(best[0]):
                 best = (tag, a["size"], digest[7:])
@@ -110,7 +110,13 @@ def latest(previews):
     items = json.loads(data)
     if not isinstance(items, list):
         raise Failure("network")
-    return resolve(items, previews)
+    best = resolve(items, previews)
+    # A published release can be missing its ZIP, or still be uploading. Never
+    # describe a failed asset check as an empty channel or recommend switching.
+    if best is None and any(not r.get("draft") and (previews or not r.get("prerelease"))
+                            for r in items):
+        raise Failure("unavailable")
+    return best
 
 
 def sha(path):

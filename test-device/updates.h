@@ -18,9 +18,14 @@ inline const peel::Text aboutBeta{"Beta: also pre-releases, which may contain ex
     "베타: 실험 기능이 포함될 수 있는 프리릴리즈도 받습니다.",
     "测试版：也接收可能包含实验性功能的预发布版。","測試版：也接收可能包含實驗性功能的預發佈版。"};
 inline const peel::Text noStable{"No stable release yet","아직 정식 버전이 없습니다","尚无稳定版","尚無穩定版"};
-inline const peel::Text noStableNote{"Only pre-releases are published now. Choose Beta to receive them.",
-    "지금은 프리릴리즈만 배포되었습니다. 받으려면 베타를 선택하세요.",
-    "目前仅发布了预发布版。如需接收，请选择测试版。","目前僅發佈了預發佈版。如需接收，請選擇測試版。"};
+inline const peel::Text noStableNote{"Choose Beta to receive pre-releases.",
+    "프리릴리즈를 받으려면 베타를 선택하세요.",
+    "如需接收预发布版，请选择测试版。","如需接收預發佈版，請選擇測試版。"};
+inline const peel::Text unavailable{"No usable update ZIP","사용 가능한 설치 ZIP이 없습니다",
+    "没有可用的更新包","沒有可用的更新套件"};
+inline const peel::Text retry{"The release files are missing or invalid. Check again later.",
+    "배포 파일이 없거나 올바르지 않습니다. 나중에 다시 확인하세요.",
+    "发布文件缺失或无效，请稍后重试。","發佈檔案缺失或無效，請稍後重試。"};
 inline const peel::Text noNewerStable{"No newer stable release","더 새로운 안정판이 없습니다",
     "没有更新的稳定版","沒有更新的穩定版"};
 inline const peel::Text keepNote{"This version stays installed until a newer stable release.",
@@ -94,6 +99,13 @@ struct Updates {
         }
         return false;
     }
+    // A failed first save must not turn this session's library.conf, etc. into evidence
+    // of a pre-channel install. An empty marker needs no data blocks or rename.
+    fs::path pendingStable() const { return config.string()+".stable-pending"; }
+    void markStable() const {
+        int f=::open(pendingStable().c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+        if (f>=0) { ::fsync(f); ::close(f); }
+    }
     // Every version since v0.1.4 reads check_on_start and prereleases, and rewrites the whole
     // file with only those two keys. prereleases therefore stays the deciding key, so a restore
     // to an older version and back keeps the channel. channel is written beside it for people.
@@ -104,7 +116,10 @@ struct Updates {
         values["check_on_start"]=start?"on":"off";
         values["prereleases"]=beta?"on":"off";
         values["channel"]=beta?"beta":"stable";
-        return peel::save(config,values);
+        if (!peel::save(config,values)) return false;
+        // A saved choice (including an explicit switch to Beta) supersedes the marker.
+        ::unlink(pendingStable().c_str());
+        return true;
     }
     explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
         current=release(".");
@@ -120,12 +135,14 @@ struct Updates {
         else if (channel!=cfg.end()) previews=channel->second!="stable";
         // A file without the key keeps today's default. Without the file, only a card with no
         // trace of an earlier run is a new installation, which starts on Stable.
-        else previews=fs::exists(config,ec) || ec || earlierRun(config.parent_path());
-        // Record the decision once. If this write fails, the next start decides again; by then
-        // this run may have left traces, so a new install on a card that cannot store this file
-        // but can store others may start on Beta later. Such a card also fails other writes.
-        if (channel==cfg.end() || cfg["channel"]!=(previews?"beta":"stable") || pre==cfg.end())
-            persist(startup,previews);
+        else if (fs::exists(config,ec) || ec) previews=true;
+        else previews=!fs::exists(pendingStable(),ec) && !ec && earlierRun(config.parent_path());
+        if (channel==cfg.end() || channel->second!=(previews?"beta":"stable") || pre==cfg.end()) {
+            if (!persist(startup,previews) && !previews && pre==cfg.end() && channel==cfg.end()) {
+                markStable();
+                fail("storage");
+            }
+        }
     }
     ~Updates() {
         if (fd>=0) close(fd);

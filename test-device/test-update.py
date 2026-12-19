@@ -230,6 +230,38 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.check("v0.2.11", newer, "0"), [("current", "v0.2.11", "same")])
         self.assertEqual(self.check("v0.2.11-dev", newer, "0"), [("available", "v0.2.11", 100, "a"*64)])
 
+    def test_missing_update_zip_is_not_an_empty_channel(self):
+        for key, value in (("assets", []), ("state", "new"), ("name", "source.zip"),
+                           ("digest", None), ("size", None), ("size", u.LIMIT+1)):
+            item = release("v0.2.11")
+            if key == "assets":
+                item[key] = value
+            else:
+                item["assets"][0][key] = value
+            for channel in ("0", "1"):
+                with self.subTest(key=key, channel=channel), patch.object(u, "APP", self.app), \
+                        patch.object(u, "WORK", self.work), patch.object(u, "get", return_value=[json.dumps([item]).encode()]), \
+                        patch.object(u, "emit") as emit, patch.object(u, "download") as download:
+                    with self.assertRaisesRegex(u.Failure, "unavailable"):
+                        u.run(["check", channel])
+                    emit.assert_not_called()
+                    with self.assertRaisesRegex(u.Failure, "unavailable"):
+                        u.run(["install", channel, "v0.2.11", "100", "a"*64])
+                    download.assert_not_called()
+
+    def test_empty_channel_and_mixed_assets(self):
+        preview = release("v0.2.12", True)
+        with patch.object(u, "get", return_value=[json.dumps([release("v0.3.0", draft=True), preview]).encode()]):
+            self.assertIsNone(u.latest(False))
+            self.assertEqual(u.latest(True)[0], "v0.2.12")
+        bad = dict(release("v0.2.11"), assets=[])
+        with patch.object(u, "get", return_value=[json.dumps([bad, preview]).encode()]):
+            with self.assertRaisesRegex(u.Failure, "unavailable"):
+                u.latest(False)
+            self.assertEqual(u.latest(True)[0], "v0.2.12")
+        with patch.object(u, "get", return_value=[json.dumps([bad, release("v0.2.10")]).encode()]):
+            self.assertEqual(u.latest(False)[0], "v0.2.10")
+
     def test_install_recheck_refuses_same_or_lower_on_either_channel(self):
         for channel in ("0", "1"):
             for best in (("v0.1.4", 100, "a"*64), ("v0.1.3", 100, "a"*64), None):

@@ -285,7 +285,7 @@ static Launch choose(int argc, char** argv) {
     if (argc==1 || updated) model.showNewVersion();
     if (argc==1) model.interruptedRun();
     auto& updates=model.updates;
-    if (updates.startup && argc==1) updates.start("check");
+    if (updates.startup && argc==1 && updates.state==Updates::Idle) updates.start("check");
     banana::Display display;
     string error;
     for(int retry=0;!display.open(env("BANANA_TOP", "DSI-2"),error);++retry) {

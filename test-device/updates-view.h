@@ -27,7 +27,8 @@ void software(const Labels& words,const Updates& u) {
     case Updates::Verify: status=tr({"Verifying files…","파일 검증 중…","正在验证…","正在驗證…"}); break;
     case Updates::Install: case Updates::Restart: status=tr({"Installing…","설치 중…","正在安装…","正在安裝…"}); break;
     case Updates::Error:
-        status=u.error=="network"?tr({"Check Wi-Fi and try again","Wi-Fi 연결을 확인하세요","请检查网络","請檢查網路"}):
+        status=u.error=="unavailable"?tr(channel_text::unavailable):
+            u.error=="network"?tr({"Check Wi-Fi and try again","Wi-Fi 연결을 확인하세요","请检查网络","請檢查網路"}):
             u.error=="space"?tr({"Not enough storage","저장 공간이 부족합니다","空间不足","空間不足"}):
             u.error=="storage"?tr({"Check the SD card","SD 카드를 확인하세요","请检查存储卡","請檢查記憶卡"}):
             u.error=="changed"?tr({"Release changed. Check again.","배포 파일이 바뀌었습니다. 다시 확인하세요","请重新检查版本","請重新檢查版本"}):
@@ -46,7 +47,9 @@ void software(const Labels& words,const Updates& u) {
         note=restore && u.previous=="v0.1.3"?
             tr({"v0.1.3 requires manual updates.","v0.1.3에서는 직접 업데이트해야 합니다.","v0.1.3 需手动更新。","v0.1.3 需手動更新。"}):
             tr({"Press A again to confirm. B cancels.","A를 다시 누르면 진행하고 B로 취소합니다.","再次按 A 确认，按 B 取消。","再次按 A 確認，按 B 取消。"});
-    } else if (u.row==2)
+    } else if (u.state==Updates::Error && u.error=="unavailable" && !restore)
+        note=tr(channel_text::retry);
+    else if (u.row==2)
         note=nullptr;  // Two lines below explain both channels.
     else if (u.row==1)
         note=tr({"Startup only checks. You decide when to install.","시작 시에는 새 버전만 확인하고 설치는 직접 선택합니다.","启动时仅检查，安装需确认。","啟動時僅檢查，安裝需確認。"});
