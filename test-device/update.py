@@ -28,7 +28,10 @@ MANIFEST = "runtime/peel-runtime.json"
 # Ed25519 public keys trusted to sign releases, 64 hex digits each: the key in use and the spare.
 # One valid signature from either is enough. Private keys never belong in this repository.
 # package.py refuses to build a release until both are set. See docs/release-signing.md.
-KEYS = ()
+KEYS = (
+    "0481a940289796544c31393235f276fdbd223d4af6c4b5afc9bcb06d964866d8",
+    "54f5356cfea3b9fcd3578ad31ff9cfd450683427472ce8cb78871d6a26fa9dd6",
+)
 SIGNATURE_LIMIT = 4096
 
 
