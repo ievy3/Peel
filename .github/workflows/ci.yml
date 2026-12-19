@@ -1,0 +1,92 @@
+# Checks for every pull request and every push to main. See docs/ci.md.
+# Read-only token, no secrets, no pull_request_target. Release assets are pinned in
+# tools/ci/inputs.lock and checked by size and SHA-256 before use.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'assets/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libasound2-dev
+      - name: Run
+        run: bash tools/ci/run-host.sh
+
+  source-checks:
+    name: Source checks (v0.2.10 archive)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libzstd-dev patch
+      - name: Pinned inputs
+        run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
+      - name: Run
+        run: bash tools/ci/run-source-checks.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10"
+
+  menu-library:
+    name: Menu and library host test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libdrm-dev libpng-dev libfreetype-dev libzstd-dev libasound2-dev patch
+      - name: Pinned inputs
+        run: >-
+          bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs"
+          peel-source-v0.2.10 font-inter-semibold font-fusion-pixel-zh-hans
+      - name: Run
+        run: >-
+          bash tools/ci/run-menu-library.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10"
+          "$RUNNER_TEMP/inputs/font-inter-semibold" "$RUNNER_TEMP/inputs/font-fusion-pixel-zh-hans"
+          "$RUNNER_TEMP/panels"
+
+  arm-qemu:
+    name: AArch64 tests (qemu-user)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-user g++-aarch64-linux-gnu \
+            libdrm-dev libpng-dev libfreetype-dev libzstd-dev libasound2-dev patch unzip
+      - name: Pinned inputs
+        run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10 peel-app-v0.2.10
+      - name: Run
+        run: bash tools/ci/run-arm.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10" "$RUNNER_TEMP/inputs/peel-app-v0.2.10"

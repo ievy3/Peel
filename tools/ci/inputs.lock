@@ -1,0 +1,14 @@
+# Pinned inputs for the CI jobs. One input per line:
+#   name  size-in-bytes  sha256  https-url
+# fetch-inputs.sh refuses any file whose size or SHA-256 differs. These are the project's own
+# release assets, trusted by hash: their sources and build scripts are compiled and run on the
+# runner, and the shipped AArch64 binaries run under qemu-user (which is not a sandbox).
+#
+# The v0.2.10 release assets stand in for sources that are not in git yet (core, frontend
+# base, BananaOS UI sources, Mesa headers) and for the shipped AArch64 binaries.
+peel-source-v0.2.10 64740221 5a3d09b866f3db5ff977f45cba433994964ba39c40b3e7e1dc040b5208bad4e7 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz
+peel-app-v0.2.10 33533224 49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip
+# BananaOS UI fonts used by play-card/test.sh (SIL Open Font License 1.1, see the
+# OFL.txt and Inter-LICENSE.txt files next to them in the same commits).
+font-inter-semibold 419744 78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3 https://raw.githubusercontent.com/Bananalinux/BananaLinux/583c9cdff08f4eb7ba32d525be086cadd0c5d70e/ui/assets/banana/fonts/Inter-SemiBold.ttf
+font-fusion-pixel-zh-hans 7187808 60f62ae34b95eea47e5986dd425bcd51c4f785165bf06befade60a059f036066 https://raw.githubusercontent.com/Bananalinux/BananaLinux/24dff14a18f743ebe220b62f8ccbe4da44b8626a/ui/assets/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf

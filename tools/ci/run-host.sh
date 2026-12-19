@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Host checks that need only this repository, Python 3, GCC and the ALSA headers.
+# The cheat database checks run in cheats-check.yml and are not repeated here.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+td=$ci_td
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+launcher() {
+    # r22/test-launcher.sh reads standalone/... relative to the working directory.
+    mkdir -p "$work/launcher"
+    ln -sfn "$td" "$work/launcher/standalone"
+    cd "$work/launcher"
+    bash "$td/r22/test-launcher.sh"
+}
+shell_syntax() {
+    sh -n "$td/run-peel"
+    sh -n "$td/play.sh"
+    sh -n "$td/Peel 3DS.sh"
+}
+renderer() {
+    gcc -std=gnu11 -Wall -Wextra -Werror -I"$td/play-card" "$td/play-card/test-renderer.c" -o "$work/test-renderer"
+    cd "$work"
+    ./test-renderer
+}
+rec_avi() {
+    cc -O2 -std=gnu11 -Wall -Wextra -I"$td/play-card" "$td/play-card/test-rec-avi.c" -o "$work/test-rec-avi"
+    mkdir -p "$work/avi"
+    "$work/test-rec-avi" "$work/avi"
+}
+rec() {
+    cc -O2 -std=gnu11 -DREC_FAKE_ENCODER -DREC_AVI_LIMIT=1500000 -I"$td/play-card" "$td/play-card/test-rec.c" \
+        -lm -lpthread -o "$work/test-rec"
+    printf R >"$work/r.jpg"
+    printf G >"$work/g.jpg"
+    printf B >"$work/b.jpg"
+    "$work/test-rec" "$work/r.jpg" "$work/g.jpg" "$work/b.jpg" "$work/recout"
+}
+menu() {
+    g++ -std=c++17 -I"$td" "$td/r22/menu-test.cpp" -l:libasound.so.2 -pthread -o "$work/menu-test"
+    "$work/menu-test" "$work/menu-new"
+}
+clean_tree() {
+    # The tests above must not write into the checkout.
+    local dirty
+    dirty=$(git -C "$ci_repo" status --porcelain --untracked-files=all -- test-device)
+    if [[ -n $dirty ]]; then
+        echo "$dirty"
+        return 1
+    fi
+}
+
+check "test-manage.py" python3 -B "$td/test-manage.py"
+check "test-update.py" python3 -B "$td/test-update.py"
+check "play-card/test-launch.sh" bash "$td/play-card/test-launch.sh"
+check "play-card/test-recovery.sh" bash "$td/play-card/test-recovery.sh"
+check "r22/test-launcher.sh" launcher
+check "launcher scripts parse (sh -n)" shell_syntax
+check "play-card/test-renderer.c" renderer
+check "play-card/test-rec-avi.c" rec_avi
+check "play-card/test-rec.c" rec
+check "r22/menu-test.cpp" menu
+check "checkout left clean" clean_tree
+finish "Host checks"
