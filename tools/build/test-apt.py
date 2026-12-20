@@ -155,6 +155,12 @@ class AptTests(unittest.TestCase):
                 (name, "Types: deb\nArchitectures-Remove: i386\n" + rest, "Types: deb\nArchitectures-Remove: arm64 i386\n" + rest),
                 (name, "Types: deb\narchitectures-remove:\n i386\n armhf\n" + rest,
                  "Types: deb\narchitectures-remove: arm64\n i386\n armhf\n" + rest),
+                # No space after the colon.
+                (name, "Types: deb\nArchitectures-Remove:i386\n" + rest, "Types: deb\nArchitectures-Remove: arm64 i386\n" + rest),
+                (name, "Types: deb\nArchitectures-Remove:i386\n armhf\n" + rest,
+                 "Types: deb\nArchitectures-Remove: arm64 i386\n armhf\n" + rest),
+                (name, ("Types: deb\nArchitectures-Remove:i386\n" + rest).replace("\n", "\r\n"),
+                 ("Types: deb\nArchitectures-Remove: arm64 i386\n" + rest).replace("\n", "\r\n")),
                 (old, line % "arch-=i386", line % "arch-=i386,arm64"),
                 (old, line % "arch-=i386 trusted=yes", line % "arch-=i386,arm64 trusted=yes"),
                 (old, line % "arch-=armhf arch-=i386", line % "arch-=armhf arch-=i386,arm64"),

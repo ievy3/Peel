@@ -199,7 +199,9 @@ def make_plan(files, root=Path("/"), foreign=()):
                 lines.insert(entry.line, f"{field} arm64" + "\r" * lines[entry.line].endswith("\r"))
             else:
                 old = lines[entry.removed_line]
-                lines[entry.removed_line] = old[:len(field)] + " arm64" + old[len(field):]
+                value = old[len(field):]
+                space = " " if value and not value[0].isspace() else ""
+                lines[entry.removed_line] = f"{old[:len(field)]} arm64{space}{value}"
         else:
             line = lines[entry.line]
             match = LINE.match(line)
