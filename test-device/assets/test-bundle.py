@@ -110,6 +110,9 @@ class BundleTests(unittest.TestCase):
             "outside": swap(0, "vendor/NotoSansKR", "../NotoSansKR"),
             "absolute": swap(0, "vendor/NotoSansKR", "/vendor/NotoSansKR"),
             "app path outside": swap(3, "\tprobe.3dsx\t", "\t../probe.3dsx\t"),
+            "app path with a dot": swap(0, "\tNotoSansKR-600.ttf\t", "\t./NotoSansKR-600.ttf\t"),
+            "dot inside": swap(4, "\truntime/licenses/", "\truntime/./licenses/"),
+            "source with a dot": swap(0, "\tvendor/", "\tvendor/./"),
         }
         for name, changed in cases.items():
             self.lock.write_text("\n".join(head + changed) + "\n", encoding="utf-8")
@@ -126,6 +129,15 @@ class BundleTests(unittest.TestCase):
                              encoding="utf-8")
         b.load(None, self.assets)
         self.refused("bundle SHA-256")
+
+    def test_paths(self):
+        for text in ("a", "a/b.txt", ".hidden", "a..b/c", "Peel-3DS_1.png"):
+            self.assertEqual(b.path(text), text)
+        # The updater refuses these in a package, so the list must not hold them.
+        for text in ("", ".", "..", "./a", "a/.", "a/./b", "../a", "a/../b", "a/..", "/a", "a/", "a//b", "a\\b", "a b",
+                     "C:/a", "a\n"):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "has the path"):
+                b.path(text)
 
     def test_command(self):
         run = lambda: subprocess.run([sys.executable, "-B", str(self.assets / "bundle.py")], capture_output=True, text=True)

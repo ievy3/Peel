@@ -18,8 +18,9 @@ def sha(data):
 
 
 def path(text):
-    """A plain relative path: no root, no dots, no backslash."""
-    if not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", text) or {".", ".."} & set(PurePosixPath(text).parts):
+    """A plain relative path: no root, no "." or "..", no backslash."""
+    # Split the text itself. PurePosixPath drops "." and would hide it.
+    if not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", text) or {".", ".."} & set(text.split("/")):
         raise ValueError(f"assets.lock has the path {text!r}")
     return text
 

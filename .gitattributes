@@ -9,5 +9,6 @@ cheats/additions/*.txt text eol=lf
 cheats/metadata/* text eol=lf
 test-device/mesa/patches/*.patch -text
 test-device/assets/files/** -text
+test-device/assets/files/licenses/** -text -whitespace
 test-device/assets/assets.lock text eol=lf
 test-device/package-files.txt text eol=lf
