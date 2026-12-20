@@ -414,7 +414,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 ### PEEL_GL_GENERAL_FS
 
 - **Purpose:** Draws with a general shader while the exact one compiles
-- **Values:** 1 on, 2 always, 3 and 4 compare
+- **Values:** 1 on, 2 always, 3 compare with the general shader, 4 compare with a shared shader
 - **Read in:** `video_core/peel_gles.h:31`, `video_core/peel_gles.h:38`, `video_core/peel_gles.h:46`, `video_core/peel_gles.h:53`
 - **First seen in:** `test-device/r24u/core-r22.1-to-r24u.patch`
 - **Applies:** Always
@@ -438,7 +438,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Diagnosis only. Cost not measured.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needs `PEEL_GL_GENERAL_FS=3` or 4 and everything that switch needs
+- **Depends on:** Needs `AZAHAR_GL_ASYNC_SHADERS=2` and `PEEL_GL_GENERAL_FS=3` or 4. Mode 3 also needs a general shader for the draw. Mode 4 needs a shared shader instead, which can exist for draws that cannot use a general one.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep for diagnosis
@@ -896,7 +896,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes, three runs each: 74.5 to 75.0 and 83.2 to 83.8 % of full speed, both within noise. Upload time did not drop on another screen.
 - **Memory:** Source comment: 1376 bytes per program
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1` and `PEEL_GL_FS_UNIFORM_READ=0`. With the default settings it has no effect. Its element count, change search and per-program records are shared with `PEEL_GL_FS_UNIFORM_READ` and must stay if it is removed.
+- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1` and `PEEL_GL_FS_UNIFORM_READ=0`. With the default settings it has no effect. A removal must keep the element count, the per-program records and the DirtyRun type, which `PEEL_GL_FS_UNIFORM_READ` also uses, and the DirtyRuns() helper, which `PEEL_GL_VS_DIRECT_UNIFORMS` also calls.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Removal candidate, replaced by `PEEL_GL_FS_UNIFORM_READ`
@@ -912,7 +912,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Source comment: 2 % less CPU time
 - **Memory:** Not measured
 - **Compatibility:** Device notes: check mode found no mismatch
-- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`. Takes precedence over `PEEL_GL_FS_UNIFORM_DELTA` and shares code with it.
+- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`. Takes precedence over `PEEL_GL_FS_UNIFORM_DELTA`. Both use the same element count and per-program records, but this switch finds changes in its own way.
 - **Recovery use:** Yes, for comparison
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -1141,7 +1141,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
 - **Memory:** Not measured
 - **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
-- **Depends on:** With 1 it answers before the state comparison of `PEEL_GL_DRAW_MEMO`, which then never runs
+- **Depends on:** With 1 it returns first when the state is the same. `PEEL_GL_DRAW_MEMO` then gets no state hits and cannot check them. When the state differs, that switch still compares and counts the call.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -1157,7 +1157,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
 - **Memory:** Not measured
 - **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
-- **Depends on:** Its state comparison runs only with `PEEL_GL_APPLY_LEAN` at 0 or 2
+- **Depends on:** State hits and their check need `PEEL_GL_APPLY_LEAN` at 0 or 2. With 1, the app default, the comparison runs only for states that differ.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Run check mode alone and explain the mismatches, then measure or remove
