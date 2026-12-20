@@ -43,15 +43,20 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends g++-aarch64-linux-gnu cmake ninja-build \
             pkg-config patch unzip python3 qemu-user \
-            bison flex glslang-tools python3-mako python3-packaging python3-pip python3-yaml \
+            bison flex glslang-tools python3-mako python3-packaging python3-venv python3-yaml \
             llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev libllvmspirvlib-18-dev \
             spirv-tools libdrm-dev zlib1g-dev libzstd-dev libelf-dev libexpat1-dev \
             libudev-dev:arm64 zlib1g-dev:arm64 \
             libdrm-dev:arm64 libasound2-dev:arm64 libpng-dev:arm64 libfreetype-dev:arm64 libzstd-dev:arm64
           aarch64-linux-gnu-gcc --version | head -1
           cmake --version | head -1
-          python3 -m pip install -q --break-system-packages --no-deps --require-hashes -r test-device/mesa/requirements.txt
-          meson --version
+      # The same steps as in test-device/mesa/README.md.
+      - name: Meson in a virtual environment
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/peel-meson"
+          "$RUNNER_TEMP/peel-meson/bin/pip" install -q --no-deps --require-hashes -r test-device/mesa/requirements.txt
+          "$RUNNER_TEMP/peel-meson/bin/meson" --version
+          echo "$RUNNER_TEMP/peel-meson/bin" >>"$GITHUB_PATH"
       - name: Pinned inputs
         run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
       - name: Build

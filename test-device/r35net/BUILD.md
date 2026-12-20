@@ -1,7 +1,9 @@
 # Peel 0.2.10 cores (r35net.1 with #43, #49 and the 0.2.10 fixes)
 
 Use the fixed and dynamic cores from the same build (c0210e) with the r29
-Mesa driver. SHA256SUMS pins all three runtime files.
+Mesa driver. SHA256SUMS pins all three runtime files of v0.2.10. Packages now
+take the driver from mesa/build.sh, pinned in mesa/SHA256SUMS. It is the same
+code with another build ID, so shader caches are filled again once.
 
 Run state/build-core.sh against the verified base. After the r34 patches,
 it applies the following patches in core/src with -p1 before the dynamic

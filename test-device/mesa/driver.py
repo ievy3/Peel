@@ -4,18 +4,22 @@
 
   driver.py record DIR HOST_TOOLS   write DIR/build.json after a build (used by build.sh)
   driver.py verify DIR              check DIR against its build.json and sources.lock
+  driver.py install DIR DEST        verify DIR and put a copy at DEST
   driver.py compare OLD NEW         compare two runtime/mesa directories
 
 compare fails when the architecture, SONAME, needed libraries, run path or exported symbols
-differ. Other byte differences are listed by section and do not fail. They are not proof that
+differ, or when either driver has a run path. Other byte differences are listed by section and do not fail. They are not proof that
 two drivers behave the same.
 """
 import hashlib
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 GALLIUM = "libgallium-26.3.1.so"
@@ -50,6 +54,12 @@ def lock():
     return pins
 
 
+def source():
+    """The source entry of build.json. Every key is required, and the patch order counts."""
+    pins = lock()
+    return {key: pins[key] for key in ("url", "tag", "commit", "tree", "patched", "patches")}
+
+
 class Elf:
     """The parts of a 64-bit little-endian ELF file that matter here."""
 
@@ -67,7 +77,7 @@ class Elf:
             self.sections[self.text(table + name)] = b"" if kind == 8 else data[start:start + length]
         strings = self.sections.get(".dynstr", b"")
         text = lambda at: strings[at:strings.index(b"\0", at)].decode()
-        self.needed, self.soname, self.runpath = [], None, None
+        self.needed, self.soname, self.runpaths = [], None, []
         for tag, value in struct.iter_unpack("<qQ", self.sections.get(".dynamic", b"")):
             if tag == 0:
                 break
@@ -76,7 +86,7 @@ class Elf:
             elif tag == 14:
                 self.soname = text(value)
             elif tag in (15, 29):
-                self.runpath = text(value)
+                self.runpaths.append(("RPATH " if tag == 15 else "RUNPATH ") + text(value))
         self.exports = set()
         for name, info, _, index, _, _ in struct.iter_unpack("<IBBHQQ", self.sections.get(".dynsym", b"")):
             if index and name:
@@ -106,8 +116,9 @@ def check(files):
             raise ValueError(name + " is not an AArch64 shared library")
         if elf.soname != SONAMES[name]:
             raise ValueError(f"{name} has SONAME {elf.soname}")
-        if elf.runpath and elf.runpath.strip("X"):
-            raise ValueError(f"{name} has the run path {elf.runpath}")
+        # Meson removes the tag when it installs and leaves the path as X in .dynstr. Only a tag counts.
+        if elf.runpaths:
+            raise ValueError(f"{name} has a run path: {', '.join(elf.runpaths)}")
         if elf.build_id is None:
             raise ValueError(name + " has no build ID")
     for name, soname in SONAMES.items():
@@ -118,7 +129,6 @@ def check(files):
 
 def record(folder, tools):
     files = read(folder)
-    pins = lock()
     line = lambda *cmd: subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.splitlines()[0]
     packages = {}
     for name in PACKAGES:
@@ -126,7 +136,7 @@ def record(folder, tools):
         packages[name] = done.stdout if done.returncode == 0 and done.stdout else None
     result = {
         "schema": 1,
-        "source": {k: pins[k] for k in ("url", "tag", "commit", "tree", "patched", "patches")},
+        "source": source(),
         "build_id": check(files),
         "tools": {"gcc": line("aarch64-linux-gnu-gcc", "--version"), "meson": line("meson", "--version"),
                   "ninja": line("ninja", "--version"), "packages": packages,
@@ -143,20 +153,44 @@ def verify(folder):
     """Return build.json if the folder is a complete build of the pinned sources."""
     info = json.loads((Path(folder) / "build.json").read_text(encoding="utf-8"))
     files = read(folder)
-    pins = lock()
-    if info["schema"] != 1 or info["source"] != {k: pins[k] for k in info["source"]} or "patched" not in info["source"]:
-        raise ValueError("the driver was built from other sources")
-    if info["files"] != {name: sha(data) for name, data in files.items()}:
+    if not isinstance(info, dict) or info.get("schema") != 1 or info.get("source") != source():
+        raise ValueError("build.json does not describe a build of the pinned sources")
+    if info.get("files") != {name: sha(data) for name, data in files.items()}:
         raise ValueError("the driver files differ from build.json")
-    if info["build_id"] != check(files):
+    if info.get("build_id") != check(files):
         raise ValueError("wrong build ID in build.json")
     return info
+
+
+def install(folder, dest):
+    """Verify a built driver and put a copy at dest. Never touch the input, and keep the old dest on failure."""
+    folder, dest = Path(folder).resolve(), Path(dest)
+    verify(folder)
+    place = dest.parent.resolve() / dest.name
+    if folder == place.resolve():
+        return
+    for target in (place, place.resolve()):
+        if folder in target.parents or target in folder.parents:
+            raise ValueError(f"{folder} and {target} are inside each other")
+    place.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".mesa-", dir=place.parent))
+    new, old = work / "new", work / "old"
+    try:
+        shutil.copytree(folder, new)
+        verify(new)
+        if os.path.lexists(place):
+            os.rename(place, old)
+        os.rename(new, place)
+    finally:
+        if os.path.lexists(old) and not os.path.lexists(place):
+            os.rename(old, place)
+        shutil.rmtree(work)
 
 
 def compare(old, new):
     old, new = read(old), read(new)
     broken = False
-    # One name per library. check() makes sure that the copies are equal.
+    # One name per library. check() makes sure that the copies are equal and that no file has a run path.
     check(old)
     check(new)
     for name in {soname: name for name, soname in SONAMES.items()}.values():
@@ -172,9 +206,6 @@ def compare(old, new):
                 broken = True
                 print(f"  DIFFERENT {what}: " + (f"missing {sorted(x - y)}, added {sorted(y - x)}"
                                                 if what == "exports" else f"{x} -> {y}"))
-        if (a.runpath or "").strip("X") != (b.runpath or "").strip("X"):
-            broken = True
-            print(f"  DIFFERENT run path: {a.runpath} -> {b.runpath}")
         for section in dict.fromkeys([*a.sections, *b.sections]):
             x, y = a.sections.get(section), b.sections.get(section)
             if x != y:
@@ -189,6 +220,8 @@ if __name__ == "__main__":
         record(*args)
     elif command == "verify" and len(args) == 1:
         print("verified, build ID", verify(args[0])["build_id"])
+    elif command == "install" and len(args) == 2:
+        install(*args)
     elif command == "compare" and len(args) == 2:
         sys.exit(compare(*args))
     else:

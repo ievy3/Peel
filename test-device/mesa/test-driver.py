@@ -32,7 +32,7 @@ d = load(HERE / "driver.py", "mesa_driver")
 p = load(HERE.parent / "package.py", "peel_package")
 
 
-def library(soname, code=b"code", machine=183, needed=("libc.so.6",), runpath=None, exports=("f",), build_id=b"\1" * 20):
+def library(soname, code=b"code", machine=183, needed=("libc.so.6",), runpath=None, rpath=None, cleared=None, exports=("f",), build_id=b"\1" * 20):
     """A minimal ELF file with the sections driver.py reads."""
     strings = bytearray(b"\0")
 
@@ -44,6 +44,10 @@ def library(soname, code=b"code", machine=183, needed=("libc.so.6",), runpath=No
     dynamic = [(1, text(n)) for n in needed] + [(14, text(soname))]
     if runpath is not None:
         dynamic.append((29, text(runpath)))
+    if rpath is not None:
+        dynamic.append((15, text(rpath)))
+    if cleared is not None:
+        text(cleared)  # What Meson leaves behind: the string without a tag.
     symbols = bytes(24) + b"".join(struct.pack("<IBBHQQ", text(n), 0x12, 0, 1, 0, 0) for n in exports)
     sections = {"": b"", ".text": code, ".dynsym": symbols, ".dynstr": bytes(strings),
                 ".dynamic": b"".join(struct.pack("<qQ", *x) for x in [*dynamic, (0, 0)])}
@@ -62,6 +66,9 @@ def library(soname, code=b"code", machine=183, needed=("libc.so.6",), runpath=No
     return bytes(body) + headers
 
 
+SOURCE = ("url", "tag", "commit", "tree", "patched", "patches")
+
+
 class Temp(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -76,7 +83,7 @@ class Temp(unittest.TestCase):
             (folder / file).write_bytes(library(soname, **changes.get(soname, {})))
         pins = d.lock()
         files = d.read(folder)
-        info = {"schema": 1, "source": {k: pins[k] for k in ("url", "tag", "commit", "tree", "patched", "patches")},
+        info = {"schema": 1, "source": {k: pins[k] for k in SOURCE},
                 "build_id": d.Elf(files[d.GALLIUM]).build_id, "files": {n: d.sha(b) for n, b in files.items()}}
         (folder / "build.json").write_text(json.dumps(info))
         return folder
@@ -95,21 +102,54 @@ class DriverTests(Temp):
     def test_verify(self):
         self.assertEqual(d.verify(self.driver())["build_id"], "01" * 20)
 
-    def test_verify_refuses(self):
-        def edit(folder, change):
-            path = folder / "build.json"
-            info = json.loads(path.read_text())
-            change(info)
-            path.write_text(json.dumps(info))
+    def edit(self, folder, change):
+        path = folder / "build.json"
+        info = json.loads(path.read_text())
+        change(info)
+        path.write_text(json.dumps(info))
 
+    def broken_sources(self):
+        """Every way to get the source entry wrong: each key missing or changed, the patches reordered."""
+        yield "no source", lambda i: i.pop("source")
+        yield "source is a list", lambda i: i.update(source=list(SOURCE))
+        yield "extra key", lambda i: i["source"].update(note="x")
+        for key in SOURCE:
+            yield "missing " + key, lambda i, key=key: i["source"].pop(key)
+            yield "empty " + key, lambda i, key=key: i["source"].update({key: None})
+        for key in SOURCE[:-1]:
+            yield "changed " + key, lambda i, key=key: i["source"].update({key: i["source"][key][:-1] + "x"})
+        yield "only patched", lambda i: i.update(source={"patched": i["source"]["patched"]})
+        yield "patch missing", lambda i: i["source"]["patches"].pop()
+        yield "patches reordered", lambda i: i["source"]["patches"].reverse()
+        yield "patch hash", lambda i: i["source"]["patches"][3].update(sha256="0" * 64)
+        yield "patch path", lambda i: i["source"]["patches"][3].update(path="other.patch")
+
+    def test_verify_needs_the_whole_source_entry(self):
+        folder = self.driver()
+        good = (folder / "build.json").read_text()
+        for name, change in self.broken_sources():
+            (folder / "build.json").write_text(good)
+            self.edit(folder, change)
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "pinned sources"):
+                d.verify(folder)
+            # The packager applies the same rule to a release and to a local build.
+            for rebuilt in (False, True):
+                with self.subTest(name, rebuilt=rebuilt), self.assertRaisesRegex(SystemExit, "pinned sources"):
+                    p.mesa_driver(folder, rebuilt)
+        (folder / "build.json").write_text("[]")
+        with self.assertRaises(ValueError):
+            d.verify(folder)
+
+    def test_verify_refuses(self):
+        edit = self.edit
         cases = {
             "changed file": lambda f: (f / "libgbm.so").write_bytes(library("libgbm.so.1", b"other")),
             "missing file": lambda f: (f / "gbm/dri_gbm.so").unlink(),
             "extra file": lambda f: (f / "libvulkan.so").write_bytes(b"x"),
             "no record": lambda f: (f / "build.json").unlink(),
-            "other commit": lambda f: edit(f, lambda i: i["source"].update(commit="0" * 40)),
-            "other patch": lambda f: edit(f, lambda i: i["source"]["patches"].pop()),
-            "empty source": lambda f: edit(f, lambda i: i["source"].clear()),
+            "no file list": lambda f: edit(f, lambda i: i.pop("files")),
+            "no build ID": lambda f: edit(f, lambda i: i.pop("build_id")),
+            "other schema": lambda f: edit(f, lambda i: i.update(schema=2)),
             "other build ID": lambda f: edit(f, lambda i: i.update(build_id="02" * 20)),
         }
         for number, (name, change) in enumerate(cases.items()):
@@ -120,7 +160,8 @@ class DriverTests(Temp):
 
     def test_elf_rules(self):
         for number, change in enumerate((dict(machine=62), dict(soname="libother.so"), dict(build_id=None),
-                                         dict(runpath="$ORIGIN/../gallium"))):
+                                         dict(runpath="$ORIGIN/../gallium"), dict(rpath="/usr/lib"),
+                                         dict(runpath="XXXX"), dict(rpath="XXXX"), dict(runpath=""))):
             values = dict(change)
             soname = values.pop("soname", "libEGL.so.1")
             files = d.read(self.driver(f"e{number}"))
@@ -128,8 +169,17 @@ class DriverTests(Temp):
                 files[name] = library(soname, **values)
             with self.subTest(change), self.assertRaises(ValueError):
                 d.check(files)
-        # Meson overwrites a build run path with X when it installs.
-        d.check(d.read(self.driver("cleared", **{"libEGL.so.1": dict(runpath="XXXX")})))
+        # Meson removes the tag when it installs. The X string that stays in .dynstr is not a run path.
+        d.check(d.read(self.driver("cleared", **{"libEGL.so.1": dict(cleared="XXXX")})))
+
+    def test_compare_refuses_run_paths(self):
+        clean = self.driver("clean", **{"libEGL.so.1": dict(cleared="XXXX")})
+        for number, change in enumerate((dict(runpath="XXXX"), dict(rpath="XXXX"), dict(runpath="/build/src/gallium"))):
+            tagged = self.driver(f"t{number}", **{"libEGL.so.1": change})
+            for old, new in ((clean, tagged), (tagged, clean), (tagged, tagged)):
+                with self.subTest(change), contextlib.redirect_stdout(io.StringIO()), \
+                        self.assertRaisesRegex(ValueError, "run path"):
+                    d.compare(old, new)
 
     def test_compare(self):
         old = self.driver("old")
@@ -153,6 +203,172 @@ class DriverTests(Temp):
             broken, text = run(**changes)
             self.assertTrue(broken, changes)
             self.assertIn("DIFFERENT", text)
+
+
+class InstallTests(Temp):
+    def content(self, folder):
+        return {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob("*") if f.is_file()}
+
+    def setUp(self):
+        super().setUp()
+        self.new = self.driver("input", **{d.GALLIUM: dict(code=b"new")})
+        self.dest = self.root / "build/runtime/mesa"
+
+    def old(self):
+        self.dest.parent.mkdir(parents=True)
+        self.driver("build/runtime/mesa")
+        return self.content(self.dest)
+
+    def clean(self):
+        self.assertEqual([f.name for f in self.dest.parent.iterdir()], ["mesa"])
+
+    def test_install(self):
+        want = self.content(self.new)
+        d.install(self.new, self.dest)
+        self.assertEqual(self.content(self.dest), want)
+        self.driver("input2")
+        d.install(self.root / "input2", self.dest)
+        self.assertEqual(self.content(self.dest), self.content(self.root / "input2"))
+        self.assertEqual(self.content(self.new), want)
+        self.clean()
+
+    def test_input_is_the_destination(self):
+        want = self.old()
+        (self.root / "link").symlink_to(self.dest, target_is_directory=True)
+        for name in (self.dest, self.dest / "../mesa", self.root / "link"):
+            d.install(name, self.dest)
+            self.assertEqual(self.content(self.dest), want)
+        self.clean()
+
+    def test_destination_is_a_link(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.symlink_to(self.new, target_is_directory=True)
+        want = self.content(self.new)
+        d.install(self.new, self.dest)
+        self.assertEqual(self.content(self.new), want)
+        # A link to another folder is replaced. The folder behind it stays.
+        other = self.driver("other")
+        d.install(other, self.dest)
+        self.assertFalse(self.dest.is_symlink())
+        self.assertEqual(self.content(self.new), want)
+        self.clean()
+
+    def test_nested_paths(self):
+        inner = self.new / "inner/mesa"
+        with self.assertRaisesRegex(ValueError, "inside each other"):
+            d.install(self.new, inner)
+        self.assertFalse(inner.parent.exists())
+        self.dest.mkdir(parents=True)
+        nested = self.driver("build/runtime/mesa/nested")
+        want = self.content(self.dest)
+        with self.assertRaisesRegex(ValueError, "inside each other"):
+            d.install(nested, self.dest)
+        self.assertEqual(self.content(self.dest), want)
+
+    def test_failures_keep_the_old_driver(self):
+        want = self.old()
+        copytree, rename = shutil.copytree, os.rename
+
+        def half(source, target, *args, **kwargs):
+            copytree(source, target, *args, **kwargs)
+            if Path(target).name == "new":  # copytree calls itself for gbm/.
+                (target / "libEGL.so").write_bytes(b"cut off")
+
+        def full(source, target):
+            target.mkdir()
+            raise OSError("disk full")
+
+        def second(source, target):
+            if Path(source).name == "new":
+                raise OSError("no rename")
+            rename(source, target)
+
+        for name, where, what, error in (("copytree", d.shutil, half, ValueError), ("copytree", d.shutil, full, OSError),
+                                         ("rename", d.os, second, OSError)):
+            with self.subTest(what.__name__), patch.object(where, name, what), self.assertRaises(error):
+                d.install(self.new, self.dest)
+            self.assertEqual(self.content(self.dest), want)
+            self.clean()
+        (self.new / "libgbm.so").unlink()
+        with self.assertRaises(ValueError):
+            d.install(self.new, self.dest)
+        self.assertEqual(self.content(self.dest), want)
+
+    def test_build_script(self):
+        # Run the step of build.sh itself, with MESA_DRIVER set to the folder it installs to.
+        script = (HERE.parent / "build.sh").read_text(encoding="utf-8")
+        self.assertNotIn("rm -rf build/runtime/mesa", script)
+        step, = [line for line in script.splitlines() if "driver.py install" in line]
+        want = self.old()
+        (self.root / "standalone").symlink_to(HERE.parent, target_is_directory=True)
+        for driver in (self.dest, self.new):
+            subprocess.run(["bash", "-euc", step], cwd=self.root, env={**os.environ, "driver": str(driver)}, check=True)
+            self.assertEqual(self.content(self.dest), want if driver == self.dest else self.content(self.new))
+        self.clean()
+
+
+class BuildTests(Temp):
+    """build.sh of this folder with stand-ins for the compiler tools."""
+
+    def setUp(self):
+        super().setUp()
+        self.td, tools = self.root / "test-device", self.root / "tools"
+        shutil.copytree(HERE.parent / "r24u", self.td / "r24u", ignore=lambda _, names: [n for n in names if not n.endswith(".ini")])
+        (self.td / "mesa").mkdir()
+        shutil.copy(HERE / "build.sh", self.td / "mesa")
+        (self.td / "mesa/source.sh").write_text('mkdir "$1"\n')
+        (self.td / "mesa/driver.py").write_text("import os, sys\nsys.exit(int(os.environ.get('FAIL', 0)))\n")
+        tools.mkdir()
+        for name, text in {
+            "meson": """case $1 in --version) echo 1.12.1 ;; setup) mkdir -p "$2" ;;
+install) p=$DESTDIR/data/3ds-dev/mesa26/lib; mkdir -p "$p/gbm"
+for f in libgallium-26.3.1.so libEGL.so.1.0.0 libGLESv2.so.2.0.0 libgbm.so.1.0.0 gbm/dri_gbm.so; do echo "$f" >"$p/$f"; done ;; esac""",
+            "ninja": """[ "$2" = host-build ] || exit 0; shift 4; for f; do mkdir -p "host-build/${f%/*}"; echo x >"host-build/$f"; done""",
+            "aarch64-linux-gnu-strip": ":",
+        }.items():
+            (tools / name).write_text("#!/bin/sh\nset -e\n" + text + "\n")
+            (tools / name).chmod(0o755)
+        (self.root / "tmp").mkdir()
+        self.env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "TMPDIR": str(self.root / "tmp")}
+        self.env.pop("MESA_WORK", None)
+        self.place = self.root / "place"
+        # Folders of someone else next to the output.
+        for name in ("out.part", ".mesa-build.mine"):
+            (self.place / name).mkdir(parents=True)
+            (self.place / name / "keep").write_text("x")
+
+    def build(self, **env):
+        return subprocess.run(["bash", str(self.td / "mesa/build.sh"), str(self.place / "out")],
+                              env={**self.env, **env}, capture_output=True, text=True)
+
+    def left(self):
+        self.assertEqual(list((self.root / "tmp").iterdir()), [])
+        for name in ("out.part", ".mesa-build.mine"):
+            self.assertTrue((self.place / name / "keep").exists(), name)
+        return sorted(f.name for f in self.place.iterdir())
+
+    def test_output(self):
+        done = self.build()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.left(), [".mesa-build.mine", "out", "out.part"])
+        self.assertEqual(set(d.SONAMES), {f.relative_to(self.place / "out").as_posix()
+                                          for f in (self.place / "out").rglob("*") if f.is_file()})
+        self.assertNotEqual(self.build().returncode, 0)
+        self.assertTrue((self.place / "out/libEGL.so").exists())
+
+    def test_failure_removes_only_its_own_folders(self):
+        self.assertNotEqual(self.build(FAIL="1").returncode, 0)
+        self.assertEqual(self.left(), [".mesa-build.mine", "out.part"])
+        (self.td / "mesa/source.sh").write_text("exit 1\n")
+        self.assertNotEqual(self.build().returncode, 0)
+        self.assertEqual(self.left(), [".mesa-build.mine", "out.part"])
+
+    def test_work_folder_is_kept(self):
+        work = self.root / "work"
+        done = self.build(MESA_WORK=str(work))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue((work / "mesa/build-gl").is_dir())
+        self.left()
 
 
 class PackageTests(Temp):

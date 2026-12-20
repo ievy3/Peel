@@ -2,7 +2,7 @@
 
 This pair adds [per-game shared fonts](shared-font.patch) after the r29 patch. [XJChan's original contribution](https://github.com/ievy3/Peel-3DS/pull/20) introduced the priority change. Peel opts in from a single game profile and validates the font with [shared-font.h](shared-font.h) before relocation. The pinned Mesa binary is unchanged. For the earlier binaries use [the v0.2.2 checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.2/test-device/r29/SHA256SUMS).
 
-The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores reuse compiled vertex shaders across programs. Mesa skips unnecessary file lookups and spends less CPU time compressing new records. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged.
+The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores reuse compiled vertex shaders across programs. Mesa skips unnecessary file lookups and spends less CPU time compressing new records. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged. A driver built from source keeps the same format but has another build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).
 
 ## Package the pinned binaries
 
@@ -26,7 +26,7 @@ Follow the [build guide](../README.md#build-from-pinned-inputs). The core build 
 
 Build Mesa with [mesa/build.sh](../mesa/README.md). It starts from upstream Mesa 26.3.1 and applies all ten Peel patches, including six from before r24u that the v0.1.4 source archive already contains. The SHA256SUMS file in this directory lists the driver shipped up to v0.2.10, which had the build ID of the v0.1.2 driver. Local core rebuilds are marked +local.
 
-The driver probes the in-memory index before opening each cache part. Entries added by another process may become visible only at the next start. A missed entry can be recompiled. The default zlib compression level for new writes is 1. Existing entries remain readable. Each compiler thread retains at most four vertex shaders and drops them when trimming below 200 MiB of available memory.
+The driver probes the in-memory index before opening each cache part. Entries added by another process may become visible only at the next start. A missed entry can be recompiled. The default zlib compression level for new writes is 1. Entries written by a driver with the same build ID remain readable. Each compiler thread retains at most four vertex shaders and drops them when trimming below 200 MiB of available memory.
 
 For comparisons only, PEEL_GL_KEEP_VS=0 disables this reuse, RGDS_DB_PROBE=0 disables the index check and RGDS_ZLIB_LEVEL=9 restores the previous compression level. Keep the experimental PEEL_GL_GENERAL_SHADOW switch off. Normal launches need no new variables.
 

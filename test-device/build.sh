@@ -15,10 +15,8 @@ if [[ -z $driver ]]; then
     driver=$tmp/mesa
     bash standalone/mesa/build.sh "$driver"
 fi
-python3 standalone/mesa/driver.py verify "$driver"
-mkdir -p build/runtime
-rm -rf build/runtime/mesa
-cp -R "$driver" build/runtime/mesa
+# MESA_DRIVER may already be build/runtime/mesa. The input is never removed.
+python3 standalone/mesa/driver.py install "$driver" build/runtime/mesa
 bash standalone/state/build-core.sh "$src" "$tmp/cores"
 mkdir -p build/bin/Release
 cp "$tmp/cores/azahar_libretro.so" build/bin/Release/

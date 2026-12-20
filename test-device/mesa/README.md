@@ -25,10 +25,12 @@ Patches 1 to 6 are unchanged copies from the [PeeledOS v8.6 tree](https://github
 
 ## Build
 
-On Ubuntu 24.04 install the packages that [cross-build.yml](../../.github/workflows/cross-build.yml) lists, then Meson 1.12.1. Ubuntu's own Meson is too old for this Mesa.
+On Ubuntu 24.04 run the package step of [cross-build.yml](../../.github/workflows/cross-build.yml). It adds Ubuntu's arm64 package source and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
+
+Then install Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails.
 
 ```sh
-python3 -m venv ~/peel-meson
+python3 -m venv --system-site-packages ~/peel-meson
 ~/peel-meson/bin/pip install --no-deps --require-hashes -r test-device/mesa/requirements.txt
 PATH="$HOME/peel-meson/bin:$PATH" bash test-device/mesa/build.sh /path/to/new-mesa
 ```
@@ -44,9 +46,9 @@ python3 test-device/mesa/driver.py verify /path/to/new-mesa
 python3 test-device/mesa/driver.py compare /path/to/old/runtime/mesa /path/to/new-mesa
 ```
 
-`verify` is also run by `build.sh`, `build-updater.sh` and `package.py` in test-device. A release must match [SHA256SUMS](SHA256SUMS) exactly. A local `--rebuilt` package accepts other bytes, but only with a complete `build.json` for the pinned sources.
+`verify` is also run by `build.sh`, `build-updater.sh` and `package.py` in test-device. It compares the whole source entry of `build.json` with [sources.lock](sources.lock), for a release and for a local build. A release must match [SHA256SUMS](SHA256SUMS) exactly. A local `--rebuilt` package accepts other bytes, but only with a complete `build.json` for the pinned sources.
 
-`compare` fails on a different architecture, SONAME, library list, run path or exported symbol. It lists other differences by section. Those need an explanation and a test on the device.
+`compare` fails on a different architecture, SONAME, library list or exported symbol, and when either driver has an RPATH or RUNPATH tag. Meson removes the tags when it installs. A string of X that stays in `.dynstr` is not a run path. It lists other differences by section. Those need an explanation and a test on the device.
 
 ## Build ID and shader cache
 

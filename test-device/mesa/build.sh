@@ -13,12 +13,19 @@ meson=$(meson --version) || { echo "Install Meson first: see $here/README.md" >&
 # Flags come only from the files in this repository.
 unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH DESTDIR
 jobs=${JOBS:-$(nproc)}
+# Collect the result next to the output, so that the last step is a rename. Only directories made
+# by this run are removed.
+own=()
+trap '((${#own[@]} == 0)) || rm -rf -- "${own[@]}"' EXIT
+mkdir -p "$(dirname "$out")"
+stage=$(mktemp -d "$(dirname "$out")/.mesa-build.XXXXXX")
+own+=("$stage")
 if [[ -n ${MESA_WORK:-} ]]; then
     work=$(realpath -m "$MESA_WORK")
     mkdir -p "$work"
 else
     work=$(mktemp -d)
-    trap 'rm -rf -- "$work"' EXIT
+    own+=("$work")
 fi
 bash "$here/source.sh" "$work/mesa"
 cd "$work"
@@ -42,8 +49,7 @@ DESTDIR="$work/install" meson install -C mesa/build-gl --no-rebuild --quiet
 prefix=$(awk '$1 == "prefix" { print $3 }' "$td/r24u/mesa-settings.ini")
 lib=$work/install$prefix/lib
 
-tmp=$out.part
-rm -rf -- "$tmp"
+tmp=$stage/mesa
 mkdir -p "$tmp/gbm"
 # The app folder is on exFAT, which has no symbolic links, so every name is a full copy.
 copy() {
@@ -59,4 +65,5 @@ copy libGLESv2.so.2.0.0 libGLESv2.so libGLESv2.so.2 libGLESv2.so.2.0.0
 copy libgbm.so.1.0.0 libgbm.so libgbm.so.1 libgbm.so.1.0.0
 copy gbm/dri_gbm.so gbm/dri_gbm.so
 python3 "$here/driver.py" record "$tmp" "$work/host/bin"
+[[ ! -e $out ]] || { echo "$out appeared during the build" >&2; exit 1; }
 mv -T -- "$tmp" "$out"

@@ -1,6 +1,6 @@
 # Peel 3DS 0.2.4 pre-release · r31
 
-Both [pinned cores](SHA256SUMS) include per-game shared fonts, 3GX support, the disabled shadow texture fix and GPU geometry shaders. Use the r29 Mesa driver listed in the same file. The r30 API, shader cache pin, save data and save state formats are unchanged. The built-in key blob remains disabled.
+Both [pinned cores](SHA256SUMS) include per-game shared fonts, 3GX support, the disabled shadow texture fix and GPU geometry shaders. v0.2.4 used them with the r29 Mesa driver listed in the same file. Current packages use the [source-built driver](../mesa/README.md). The r30 API, shader cache pin, save data and save state formats are unchanged. The built-in key blob remains disabled.
 
 ## Geometry shaders
 
