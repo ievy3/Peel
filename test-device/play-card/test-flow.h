@@ -10,8 +10,8 @@ static void simulate_press(void) {
         // Pause > display > align and reset > wireless > media > back twice.
         static const uint16_t commands[]={0,32,32,256,32,32,256,256,2048,2048,1,1};
         assert(event_i<sizeof commands/sizeof commands[0]);
-        if(event_i==7) assert(top_edge);
-        if(event_i==8) assert(!top_edge);
+        if(event_i==7) assert(top_edge==EDGE_TOP);
+        if(event_i==8) assert(top_edge==EDGE_BOTTOM);
         if(event_i==9 && PW==640) {
             FILE* f=fopen("wireless-en.rgb","wb");
             assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480 && !fclose(f));
@@ -28,16 +28,24 @@ static void simulate_press(void) {
         pad_hit=seq[event_i++];
         return;
     }
+    if(map_check>=4) {
+        // Input > mapping > D-pad > down to C-Stick. Cancel, apply, then reset.
+        static const uint16_t choose[]={0,2048,2048,2048,16,256,32,256,32,256,8,8};
+        static const uint16_t reset[]={0,2048,2048,2048,16,256,32,512,8,8};
+        assert(event_i<(map_check==6?10:12));
+        pad_hit=map_check==6?reset[event_i]:map_check==4 && event_i==10?1:choose[event_i];
+        event_i++;return;
+    }
     if(map_check) {
-        // Four right shoulders to Input, up to the last action, A to open,
+        // Three right shoulder presses to Controls, up to the last action, A to open,
         // up to Swap, preview, START to save or B to discard, then resume.
-        static const uint16_t seq[]={0,2048,2048,2048,2048,16,256,16,256,8,8};
+        static const uint16_t seq[]={0,2048,2048,2048,16,256,16,256,8,8};
         assert(event_i<sizeof seq/sizeof seq[0]);
-        if(event_i==9 && PW==640) {
+        if(event_i==8 && PW==640) {
             FILE* fp=fopen("mapping-pause.rgb","wb");
             assert(fp && m_pitch==PW && fwrite(m_px,4,PW*PH*2,fp)==PW*PH*2 && !fclose(fp));
         }
-        pad_hit=event_i==9 && map_check==2?1:seq[event_i];
+        pad_hit=event_i==8 && map_check==2?1:seq[event_i];
         event_i++;return;
     }
     if (fit_check) {
@@ -187,6 +195,7 @@ static int make_panel(int w,int h) {
 #define m_free() do { free(m_px); m_px=NULL; } while (0)
 #define audio_pause(on) do { if (on) pauses++; else resumes++; } while (0)
 #define commit_menu_hires(f) 0
+#define layout_apply(b) ((void)0)
 #define commit_game(b) ((void)0)
 #define commit_fb(b) ((void)0)
 #define input_poll() simulate_press()
@@ -301,7 +310,8 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==12 && !quit_req && !m_px && !top_edge);
+        assert(event_i==12 && !quit_req && !m_px && top_edge==EDGE_BOTTOM && layout_dirty);
+        assert(layout_save(EDGE_CENTER,BORDER_OFF,0));
     }
     tools_check=0;
     setenv("PEEL_MENU_LANGUAGE","ko",1);
@@ -402,13 +412,29 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         PW=map_check==2?1024:640;PH=PW*3/4;
         event_i=0;t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==11 && map_controls.wait_neutral);
+        assert(event_i==10 && map_controls.wait_neutral);
         struct button_map saved;
         map_read_profile(card_profile,&saved);
         assert(saved.target[0]==(map_check==3?MAP_STICK:MAP_DPAD));
         assert(!memcmp(&saved,&map_controls.config,sizeof saved));
     }
+    PW=1024;PH=768;
+    map_controls.right_disabled=1;
+    refresh_stick_role();
+    bool updated=false;
+    env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated);
+    for(map_check=4;map_check<=6;map_check++){
+        event_i=0;t_down=menu_touch_block=0;
+        simulate_menu();
+        struct button_map saved;
+        map_read_profile(card_profile,&saved);
+        assert(saved.target[0]==MAP_STICK && saved.target[1]==(map_check==5?MAP_CSTICK:MAP_DPAD));
+        assert(!memcmp(&saved,&map_controls.config,sizeof saved));
+        assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && updated==(map_check!=4));
+        assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && !updated);
+    }
     map_check=0;
+    puts("PASS in-game D-pad C-Stick cancel, save, reopen and reset");
     puts("PASS in-game mapping via physical buttons, apply, cancel and reopen at both sizes");
     puts("PASS 10 simulated pause cycles, pin, L/R, X, Select, B, touch and input suppression");
 }

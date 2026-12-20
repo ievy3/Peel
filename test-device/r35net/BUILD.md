@@ -1,13 +1,16 @@
-# Peel 0.2.10 cores (r35net.1 with #43, #49 and the 0.2.10 fixes)
+# Peel 0.2.11-dev cores (r35net.1)
 
-Use the fixed and dynamic cores from the same build (c0210e) with the r29
-Mesa driver. SHA256SUMS pins all three runtime files of v0.2.10. Packages now
-take the driver from mesa/build.sh, pinned in mesa/SHA256SUMS. It is the same
-code with another build ID, so shader caches are filled again once.
+Run [build.sh](../../build.sh) from the repository root to build the fixed
+and dynamic cores together. The [build guide](../../docs/build.md) describes
+the toolchain and inputs. Use the default PGO and LTO mode for the pair in
+[SHA256SUMS](SHA256SUMS). [mesa/SHA256SUMS](../mesa/SHA256SUMS) covers the
+complete driver. Its build ID differs from the driver shipped through
+v0.2.10, so shader caches are filled again once.
 
-Run state/build-core.sh against the verified base. After the r34 patches,
-it applies the following patches in core/src with -p1 before the dynamic
-build diverges.
+After the r34 patches, [build-core.sh](../state/build-core.sh) applies
+patches 1–6 in `core/src` and patches 7–8 in `core`, all with `-p1` and
+zero fuzz. Both variants share these changes. Only the second build
+applies the dynamic scaling patch.
 
 1. core-r35net.patch adds local wireless rooms, image camera and amiibo APIs.
 2. core-r35net.1-state-guard.patch rejects state loads while joining or in a
@@ -26,7 +29,8 @@ build diverges.
    in peel-gpugs-slow.txt in the shader folder. After three sessions without
    finishing it stays on the CPU path. Set PEEL_GL_GPU_GS_BACKGROUND=0
    before launch to compile where the core draws, as before 0.2.9.
-6. core-0210-stability.patch collects the 0.2.10 core fixes. Each has an
+
+6. core-0210-stability.patch collects the 0.2.10 core fixes. Each has an
    environment switch that restores the old behaviour.
    - Waits that could hang are bounded and logged: OpenGL fences
      (PEEL_GL_FENCE_WAIT_LIMIT), shader cache writes on exit
@@ -49,5 +53,17 @@ build diverges.
    peel_api.h in this folder is the public API header after this patch. It
    adds peel_stall_report_v1.
 
-The state format, shader cache pin and public API remain unchanged from
-r35net. The experimental extra input poll is excluded.
+7. core-0211-memgrowth.patch reclaims memory after modules are unloaded.
+   - When at most half the compiled code is live, the JIT can clear its
+     cache and return unused pages. `PEEL_JIT_RECLAIM_MB` sets the minimum
+     size in MiB. The default is 12 and 0 disables this reclamation.
+   - OpenGL ES skips stale bindings for deleted textures.
+   - The Dynarmic changes cause the CPU code cache to rebuild once.
+8. core-0211-dlp.patch improves Download Play group discovery (#53).
+   - If no virtual cartridge is inserted, the host looks for the child
+     program in the registered game card file.
+   - The service reuses the read buffer for distribution and releases it
+     on shutdown.
+
+The save state format, shader cache pin and public API are unchanged
+from 0.2.10. The experimental extra input poll is excluded.

@@ -288,6 +288,103 @@ static void test_stick_pairs(void) {
     tilt_event(fds[0][1],BTN_THUMBR,1);
     game_input_poll();
     assert(mapped.x==32767 && !mapped.rx && !mapped.ry && !(mapped.buttons&0x8000));
+    map_controls.config.target[1]=MAP_CSTICK;
+    refresh_stick_role();
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && !strcmp(role.value,"c_stick"));
+    assert(map_controls.right_disabled && !map_controls.pointer.enabled);
+    t_down=1;
+    for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++){
+        inject_axis(fds[0][1],ABS_HAT0X,dx);
+        inject_axis(fds[0][1],ABS_HAT0Y,dy);
+        game_input_poll();
+        int mag=dx && dy?23169:32767;
+        assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==32767);
+        assert(input_state(0,RETRO_DEVICE_ANALOG,1,0)==dx*mag);
+        assert(input_state(0,RETRO_DEVICE_ANALOG,1,1)==dy*mag);
+        assert(input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+        assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&240));
+    }
+    inject_axis(fds[0][1],ABS_HAT0X,0);
+    inject_axis(fds[0][1],ABS_HAT0Y,0);
+    game_input_poll();
+    assert(!mapped.rx && !mapped.ry);
+    struct mapped_input neutral=map_sticks(&map_controls,240|256,0,0,0,32000,32000);
+    assert(!neutral.rx && !neutral.ry && neutral.buttons==256);
+    t_down=0;
+    map_controls.config.target[1]=MAP_DPAD;
+    refresh_stick_role();
+    bool updated=false;
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && updated);
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && !updated);
+    assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && !strcmp(role.value,"touchscreen_pointer"));
+    puts("PASS Plus D-pad C-Stick, eight directions, Circle Pad, touch, neutral and unbind");
+    {
+        // L2 as a modifier: A/B/X/Y move the C-Stick, everything else keeps working.
+        struct map_state kept=map_controls;
+        for(int row=MAP_L2_ROW;row<=MAP_R2_ROW;row++) {
+            int key=1<<map_sources[row];
+            map_controls=kept;map_controls.config.target[row]=MAP_CAMERA;
+            refresh_stick_role();updated=false;
+            assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && updated);
+            assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&role) && !strcmp(role.value,"c_stick"));
+            assert(map_controls.right_disabled && !map_controls.pointer.enabled);
+            struct map_state *m=&map_controls;
+            static const int face[4]={256,2,1,512}; // A right, Y left, B down, X up
+            for(int set=0;set<16;set++) {
+                int bits=0;
+                for(int i=0;i<4;i++)if(set>>i&1)bits|=face[i];
+                int cx=(set&1)-(set>>1&1),cy=(set>>2&1)-(set>>3&1),mag=cx && cy?23169:32767;
+                struct mapped_input in=map_sticks(m,0,0,0,0,0,0);
+                assert(!in.buttons && !in.rx && !in.ry && !m->camera);
+                in=map_sticks(m,bits,0,0,0,0,0);
+                assert(in.buttons==bits && !in.rx && !in.ry);           // no modifier, plain buttons
+                in=map_sticks(m,key|bits|64|1024,30000,0,0,9000,9000);
+                assert(in.rx==cx*mag && in.ry==cy*mag && in.x==30000);  // walk and turn together
+                assert(in.buttons==(64|1024));                          // the modifier itself is not sent
+                in=map_sticks(m,bits,0,0,0,0,0);
+                assert(!in.buttons && !in.rx && !in.ry);                // still held after letting go of it
+                in=map_sticks(m,0,0,0,0,0,0);
+                in=map_sticks(m,bits,0,0,0,0,0);assert(in.buttons==bits);
+            }
+            // A remapped face button still counts by its physical place.
+            m->config.target[2]=0;
+            struct mapped_input in=map_sticks(m,key|256,0,0,0,0,0);assert(in.rx==32767 && !in.buttons);
+            map_sticks(m,0,0,0,0,0,0);
+            in=map_sticks(m,256,0,0,0,0,0);assert(in.buttons==1 && !in.rx);
+            map_sticks(m,0,0,0,0,0,0);
+            // The D-pad C-Stick can stay on at the same time, and rests while the face buttons turn.
+            m->config.target[1]=MAP_CSTICK;
+            in=map_sticks(m,key|64,0,0,0,0,0);assert(in.rx==-32767);
+            in=map_sticks(m,key|64|256,0,0,0,0,0);assert(in.rx==32767);
+            // Tilt owns its trigger and the left stick. The other trigger can turn the camera meanwhile.
+            map_sticks(m,0,0,0,0,0,0);m->config.target[1]=MAP_DPAD;
+            in=map_sticks(m,key|1,30000,0,key,0,0);assert(in.buttons==1 && !in.ry && !in.x);
+            map_sticks(m,0,0,0,0,0,0);
+            uint16_t other=key^MAP_R2_BIT^(1u<<12);
+            in=map_sticks(m,key|other|1,30000,0,other,0,0);assert(!in.buttons && in.ry==32767 && !in.x);
+            map_sticks(m,0,0,0,0,0,0);
+            // Going back to the plain layout hands the right stick role back.
+            map_controls=kept;refresh_stick_role();
+            assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && updated);
+        }
+        map_controls=kept;map_controls.config.target[MAP_L2_ROW]=MAP_CAMERA;refresh_stick_role();
+        env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated);
+        tilt_event(fds[0][1],BTN_TL2,1);tilt_event(fds[0][1],BTN_EAST,1);
+        t_down=1;game_input_poll();
+        assert(input_state(0,RETRO_DEVICE_ANALOG,1,0)==32767 && !input_state(0,RETRO_DEVICE_ANALOG,1,1));
+        assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&(256|4096)));
+        assert(input_state(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED));
+        tilt_event(fds[0][1],BTN_TL2,0);game_input_poll();
+        assert(!input_state(0,RETRO_DEVICE_ANALOG,1,0));
+        assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&256));
+        tilt_event(fds[0][1],BTN_EAST,0);game_input_poll();
+        tilt_event(fds[0][1],BTN_EAST,1);game_input_poll();
+        assert(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&256);
+        tilt_event(fds[0][1],BTN_EAST,0);game_input_poll();t_down=0;
+        map_controls=kept;refresh_stick_role();
+        assert(env_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE,&updated) && updated);
+        puts("PASS L2/R2 + A/B/X/Y C-Stick, 16 combinations, walking, touch, early release, tilt and unbind");
+    }
     snapshot_keys[0]=BTN_THUMBR;
     pad_snapshot(0);snapshot_keys[0]=0;
     assert(!(pad&0x8000) && !stick[2] && !stick[3]);
@@ -634,9 +731,9 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{13,14,15,16,17},
-        {18,19,20,21,22,23},{24,25,26,27,28,29,30,31},{3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={9,6,6,6,7,GFX_ROWS,4,6};
+    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{18,19,20,21,22,23},
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{3,7,8,10},{24,25,27,28,29,30}};
+    static const int count[]={9,6,6,7,6,GFX_ROWS,4,6};
     assert(display_advanced_count()==2 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
@@ -654,6 +751,8 @@ static void test_menu_icons(void) {
         }
         assert(card_mark(p,-1)==-1 && card_mark(p,count[p])==-1);
     }
+    assert(card_tools_row(PAGE_PAUSE,M_BRIGHT) && card_mark(PAGE_PAUSE,M_BRIGHT)==MARK_SCREENS);
+    assert(!card_tools_row(PAGE_QUICK,M_BRIGHT));
     assert(card_mark(PAGE_PAUSE,M_FIT)==MARK_FIT && card_mark(PAGE_PAUSE,M_FF)==MARK_FAST);
     assert(card_mark(PAGE_PAUSE,M_SAVE)==MARK_SAVE && card_mark(PAGE_PAUSE,M_LOAD)==MARK_LOAD);
     assert(card_mark(PAGE_QUICK,4)==MARK_AUTO);
@@ -667,7 +766,7 @@ static void test_menu_icons(void) {
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
-    return map_sticks(s,raw,x,y,tilted,0,0);
+    return map_sticks(s,raw,x,y,tilted?MAP_R2_BIT:0,0,0);
 }
 int main(int argc,char** argv) {
     test_menu_icons();
@@ -813,6 +912,15 @@ int main(int argc,char** argv) {
     assert(card_graphics_change(GFX_HALF,0)==0 && card_half_override(profile)==-1);
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
     assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
+    setenv("PEEL_GAME_HALF","1",1);
+    unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
+    assert(!picks[GFX_HALF] && !strcmp(getenv(gl_names[GFX_HALF]),"1"));
+    assert(!card_graphics_change(GFX_HALF,1) && !card_graphics_change(GFX_HALF,1) && card_half_override(profile)==0);
+    unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
+    assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
+    assert(!card_graphics_change(GFX_HALF,0) && card_half_override(profile)==-1);
+    unsetenv("PEEL_GAME_HALF"); unsetenv(gl_names[GFX_HALF]); gl_options_load(".");
+    assert(!strcmp(getenv(gl_names[GFX_HALF]),"0"));
     unsetenv("PEEL_GAME_SETTINGS");
     assert(card_sounds_enabled());
     FILE* cfg=fopen("data/banana/settings.conf","w");
@@ -936,7 +1044,7 @@ int main(int argc,char** argv) {
     assert(c.elapsed==29);
     assert(!card_commit(profile,0));
     assert(card_commit(profile,3600) && card_commit(profile,29));
-    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(285,52)==2 && card_tab(450,30)==3 && card_tab(530,30)==4);
+    assert(card_tab(30,30)==0 && card_tab(185,52)==1 && card_tab(285,52)==2 && card_tab(450,30)==PAGE_INPUT && card_tab(530,30)==PAGE_SYSTEM);
     assert(card_tab(621,26)==-1 && card_footer(355,452)==2);
     assert(card_footer(197,444)==1 && card_footer(501,454)==0);
     assert(card_adjust(0,1) && card_adjust(1,1) && fit_pick==FIT_STRETCH);
@@ -1002,6 +1110,7 @@ int main(int argc,char** argv) {
             assert(v.n==QUICK_COUNT && v.value[0][0]=='*');
             pm_draw(image,w,w,h,bg,&v);
             assert(image[w*h+pm_u(88)*w+pm_u(28)]==PM_ACCENT);
+            assert(image[w*h+pm_u(5)*w+pm_u(5)]==PM_HERO && image[2*w*h-1]==PM_HERO);
             assert(!memcmp(image,bg,w*h*4));
             for(int page=1;page<=tool_pages();page++) {
                 struct tool_view tools={.page=page};
@@ -1015,6 +1124,14 @@ int main(int argc,char** argv) {
                 snprintf(capture,sizeof capture,"tools-%d-%d-%d.rgb",page,w,l);
                 FILE *out=fopen(capture,"wb");
                 assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
+                for(int row=2;page==1 && row<tool_count(1);row++) {
+                    tools.row=row;
+                    tools_draw(&tools,l);
+                    assert(image[w*h+pm_u(88+tool_step(1)*row)*w+pm_u(28)]==PM_ACCENT);
+                    snprintf(capture,sizeof capture,"display-%d-%d-%d.rgb",row,w,l);
+                    out=fopen(capture,"wb");
+                    assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
+                }
             }
             for(int i=0;i<MARK_COUNT;i++){
                 const char* guide=setting_guide(i,l);
@@ -1126,7 +1243,10 @@ int main(int argc,char** argv) {
                     v.sel=CONTROL_TILT-card_first(PAGE_INPUT);
                     assert(card_adjust(CONTROL_TILT,1) && tilt.enabled);
                     card_quick_view(&v);
-                    assert(v.n==7 && !strcmp(v.value[v.sel],"* 켜기"));
+                    assert(v.n==7 && !strcmp(v.value[v.sel],"* R2"));
+                    assert(card_adjust(CONTROL_TILT,1) && tilt_mode()==2);
+                    card_quick_view(&v);
+                    assert(!strcmp(v.value[v.sel],"* L2"));
                     pm_draw(image,w,w,h,bg,&v);
                     f=fopen("tilt-pause.rgb","wb");
                     assert(f && fwrite(image+w*h,4,w*h,f)==(size_t)w*h);

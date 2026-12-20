@@ -8,7 +8,7 @@ static void test_session_tools() {
         for(auto lang:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
             auto words=language(lang);
             View view(w,w*3/4,words.lang);
-            view.render(words,Item{},shown);
+            view.render(words,shown);
             if(w==640 && words.lang==peel::KO)for(int j=0;j<2;j++) {
                 std::ofstream out("session-"+name+std::to_string(j)+".rgb",std::ios::binary);
                 out.write(reinterpret_cast<char*>(view.panels[j].data()),w*w*3);
@@ -176,7 +176,7 @@ static void test_updates021() {
             auto l=language(tag);
             View v(w,w*3/4,l.lang);v.light=w==1024;
             if(c.editing)v.settings(l,items[0],p,false,&c);
-            else v.render(l,Item{},c);
+            else v.render(l,c);
             if(w==640 && l.lang==KO)for(int i=0;i<2;i++){
                 ofstream out("v021-"+name+to_string(i)+".rgb",ios::binary);
                 out.write((char*)v.panels[i].data(),w*w*3);
@@ -212,7 +212,7 @@ static void test_updates021() {
         v.animate(1000,area);
         assert(!v.nextTick && v.tabSlide.fromX==v.tabSlide.toX && !v.strips[0].overflow);
     }
-    c.tap(520,SettingsLayout::list+9*p.pitch()+10);assert(p.animations());
+    c.tap(520,SettingsLayout::list+3*p.pitch()+10);assert(p.animations());
     c.key(Key::LEFT);assert(!p.animations());
     c.key(Key::X);assert(p.animations() && original==p.global);
     puts("PASS animation toggle, immediate tabs, static titles, touch, persistence and reset");
@@ -229,7 +229,7 @@ static void test_updates021() {
     assert(p.menuVolume()==0);
     for(int i=0;i<21;i++)c.key(Key::RIGHT);
     assert(p.menuVolume()==100);
-    c.tap(370,SettingsLayout::list+7*p.pitch()+10);
+    c.tap(370,SettingsLayout::list+1*p.pitch()+10);
     assert(p.menuVolume()==95);
     c.key(Key::X);assert(p.global==original && p.game.empty());
     take("sound");

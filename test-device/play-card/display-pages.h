@@ -11,6 +11,18 @@ enum {
     DISPLAY_TABS=5, DISPLAY_TAB_WIDTH=120,
     DISPLAY_GRAPHICS_FIRST=24, DISPLAY_MODS=31
 };
+// Library slots 0..3 are also the in-game slots 1..4, after Pause.
+enum { TAB_GENERAL, TAB_GRAPHICS, TAB_CONTROLS, TAB_SYSTEM, TAB_MANAGE };
+static inline const char *display_tab_title(int tab,int lang) {
+    static const char *const titles[DISPLAY_TABS][4]={
+        {"General","공통","通用","一般"},
+        {"Graphics","그래픽","图形","圖形"},
+        {"Controls","입력","输入","輸入"},
+        {"System","시스템","系统","系統"},
+        {"Manage","관리","管理","管理"}
+    };
+    return titles[tab][lang];
+}
 static inline int display_advanced_count(void) {
     return display_renderer()->page_count-1;
 }

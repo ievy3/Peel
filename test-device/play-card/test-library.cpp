@@ -9,6 +9,7 @@
 #include "test-learning.h"
 #include "test-session-tools.h"
 #include "test-fonts.h"
+#include "test-console.h"
 // Compare actual glyph ink with layout advances so a fallback scale mismatch
 // fails even when the entire string still fits inside its label.
 static void checkChineseSpacing(const View& v, const char* label, int size) {
@@ -224,7 +225,7 @@ int main() {
         fs::create_directories(profiles/"A");
         std::ofstream(profiles/"A"/"code.bps")<<"BPS1";
         std::ofstream(profiles/"A"/"exheader.bin")<<"test";
-        cfg.tap(533,75);
+        cfg.tap(533,258);
         assert(cfg.mods.active && cfg.mods.names.size()==12 && cfg.mods.cursor==1);
         cfg.key(Key::DOWN);
         assert(cfg.mods.header && cfg.mods.code && !cfg.mods.rom);
@@ -381,7 +382,7 @@ int main() {
             for(int i=0;i<3;++i) {
                 int64_t time=1000+i*200;
                 assert(guide.guidePage==i && !guide.launch);
-                v.render(words,games[0],guide);
+                v.render(words,guide);
                 v.changeScene(View::sceneFor(guide),time);
                 banana::Damage area{};
                 auto frame=v.lowerFrame(time,area);
@@ -430,14 +431,25 @@ int main() {
         assert(ui.resume==0 && !ui.launch);
         ui.key(Key::B);
         assert(ui.resume<0);
-        ui.tap(495,372);
+        ui.tap(177,372);ui.tap(384,372);
+        assert(ui.resume<0 && !ui.launch && !ui.editing);
+        ui.key(Key::MENU);assert(ui.cardOpen);
+        ui.tap(282,415);assert(ui.resume==4 && !ui.launch);
+        ui.key(Key::B);assert(ui.cardOpen && ui.resume<0);
+        ui.tap(76,415);assert(!ui.cardOpen && !ui.editing);
+        ui.tap(282,372);
         assert(ui.resume==4);
         ui.tap(447,427);
         assert(ui.launch && ui.resume==4);
+        Catalog play(games);
+        play.slots.latest=4;play.slots.item[4].bytes=1;
+        play.tap(495,372);
+        assert(play.launch && play.resume<0);
+        puts("PASS Play stays on the right and manual slots in the middle in the library and play card");
     }
     {
         Catalog menu(games);
-        menu.key(Key::X); menu.key(Key::R); menu.key(Key::R);
+        menu.key(Key::X); menu.key(Key::R); menu.key(Key::R); menu.key(Key::R);
         assert(menu.editing && menu.prefs.section()==2);
         menu.key(Key::START);
         auto& u=menu.updates;
@@ -688,15 +700,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.2.10-dev";
+        u.current="v0.2.11-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.10");
+        assert(std::getline(notesFile,row) && row=="v0.2.11");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.11").items.size());
-        assert(!ReleaseNotes::parse("v0.2.10\nnew\tshort","v0.2.10").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.12").items.size());
+        assert(!ReleaseNotes::parse("v0.2.11\nnew\tshort","v0.2.11").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -712,10 +724,10 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.10"; again.showNewVersion();
+        a.current="v0.2.11"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
-        again.key(Key::X); again.key(Key::R); again.key(Key::R); again.key(Key::START);
+        again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
         assert(a.open);
         again.tap(208,436);
         assert(a.notesPage==Updates::Installed && a.notes().selected==0);
@@ -735,7 +747,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.10 123 digest");
+        a.message("available v0.2.11 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -755,11 +767,11 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.10" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.2.11" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.10");
+        assert(a.worker<0 && a.notes().tag=="v0.2.11");
         again.key(Key::B);
-        a.message("available v0.2.11 123 digest");
+        a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
         waitForNotes();
         assert(a.notes().items.empty() && a.notesPage==Updates::Preview);
@@ -836,7 +848,7 @@ int main() {
     {
         auto& p=m.prefs;
         p.row=peel::themeRow;
-        assert(!p.light() && p.pitch()==peel::SettingsLayout::pitch(7+p.systemExtras()));
+        assert(!p.light() && p.paged() && p.pitch()==peel::SettingsLayout::pitch(peel::SettingsLayout::pageRows));
         m.editing=true;
         m.tap(530,peel::SettingsLayout::list+p.pitch()+14);
         assert(p.row==peel::themeRow && p.light() && peel::Preferences().light());
@@ -873,16 +885,37 @@ int main() {
         m.key(Key::SELECT); assert(m.credits);
         m.key(Key::B); assert(!m.credits && m.editing);
         puts("PASS Credits navigation, touch and back");
-        m.tap(180,peel::SettingsLayout::list+p.pitch()*6+14);
-        assert(p.row==peel::sections[3]-1);
+        // The pager turns both ways and Up / Down walk across the page break.
+        m.tap(300,75); assert(p.pageStart(m.appRow)==6 && p.row==peel::sections[3]-1 && !m.appRow);
+        m.tap(50,75); assert(p.pageStart(m.appRow)==0 && p.row==peel::interfaceRow);
+        m.tap(50,75); assert(p.pageStart(m.appRow)==6);
+        m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==5);
+        m.key(Key::DOWN); assert(p.pageStart(m.appRow)==6 && p.position()==6);
+        m.tap(180,peel::SettingsLayout::list+p.pitch()*5+14); assert(m.appRow==5);
+        m.key(Key::DOWN); assert(!m.appRow && p.row==peel::interfaceRow);
+        m.tap(180,peel::SettingsLayout::list+p.pitch()*6+2); assert(p.row==peel::interfaceRow);
+        m.key(Key::UP); assert(m.appRow==5);
+        m.tap(180,peel::SettingsLayout::list+14);
+        assert(p.row==peel::sections[3]-1 && !m.appRow);
         p.row=peel::themeRow; p.toggleScope();
         assert(p.row==peel::themeRow+1 && p.pitch()==53);
         p.toggleScope(); p.row=peel::themeRow; p.change(0);
         assert(!p.light() && !peel::Preferences().light());
-        for (int section=0;section<4;section++) {
-            p.row=p.first(section);
-            m.tap(80+120*(section+1),30); assert(m.settingsPage()==peel::settingsGroup(section+1));
-            m.tap(80+120*section,30); assert(p.section()==section);
+        const int order[]={DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_INPUT,DISPLAY_SYSTEM,DISPLAY_MANAGE};
+        m.changePage(DISPLAY_COMMON);
+        for(int tab=0;tab<DISPLAY_TABS;tab++){
+            assert(m.settingsPage()==order[tab] && peel::settingsTab(m.settingsPage())==tab);
+            m.key(Key::R);
+        }
+        assert(m.settingsPage()==DISPLAY_COMMON);
+        for(int tab=DISPLAY_TABS-1;tab>=0;--tab) {
+            m.key(Key::L);
+            assert(m.settingsPage()==order[tab]);
+        }
+        for(int tab=0;tab<DISPLAY_TABS-1;++tab) {
+            int section=order[tab];
+            m.tap(80+120*(tab+1),30); assert(m.settingsPage()==order[tab+1]);
+            m.tap(80+120*tab,30); assert(p.section()==section && !m.hub);
             for (auto tag:{"ko","en"}) {
                 auto words=language(tag);
                 View view(640,480,words.lang);
@@ -930,7 +963,7 @@ int main() {
         assert(m.lab.open && m.lab.page==3 && !m.editing);
         m.key(Key::B);assert(m.editing && p.local && m.settingAction==DISPLAY_SCALE);
         m.changePage(DISPLAY_COMMON);m.key(Key::Y);assert(!p.local);
-        puts("PASS General and OpenGL ES cover every graphics key once, tab and section navigation");
+        puts("PASS General and Graphics cover every graphics key once, tab and section navigation");
         puts("PASS settings tab order, centered pager and consistent footer touch bounds");
         m.editing=false; p.row=0;
     }
@@ -944,6 +977,7 @@ int main() {
             for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
                 int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
+                if(p.paged()){layout.tap(300,75);count=S::pageRows;}
                 int end=S::list+count*p.pitch()-p.rowGap();
                 assert(end+display_action_count(group)*p.pitch()+S::footerGap<=S::top);
                 assert(end+S::footerGap<=S::top);
@@ -1015,9 +1049,11 @@ int main() {
                             f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
                         }
                     }
+                    layout.key(Key::RIGHT);
+                    assert(p.index(p.row,local)==2 && p.value(p.row,peel::KO).find("L2")!=string::npos);
                     layout.key(Key::X);
                     assert(!p.index(p.row,local));
-                    puts("PASS R2 tilt settings toggle and reset, localized help and controls");
+                    puts("PASS tilt button off, R2 and L2 and reset, localized help and controls");
                 }
                 if(group!=DISPLAY_DETAIL)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
@@ -1053,10 +1089,9 @@ int main() {
     m.tap(331,146);
     assert(m.cardOpen && open.after(m)==peel::Cue::Select);
     auto words=language("ko");
-    Item probe{};
     for (int w:{640,1024}) {
         View v(w,w*3/4,words.lang);
-        v.render(words,probe,m);
+        v.render(words,m);
         assert(v.panels[0][w*(v.px(49))]>>16==32);
         assert(v.panels[1][w*v.px(100)+v.px(51)]>>16==112);
         if (w==640) {
@@ -1067,17 +1102,17 @@ int main() {
         assert(m.index()==1 && m.prefs.index(0,true)==1);
         auto other=m.prefs.path;
         assert(!fs::exists(other.replace_extension(".play")));
-        v.render(words,probe,m);
+        v.render(words,m);
         m.key(Key::L);
     }
     {
         View light(640,480,words.lang);
         light.light=true;
-        light.render(words,probe,m);
+        light.render(words,m);
         assert(light.panels[0][640*49]>>16==32);
         assert(light.panels[1][640*100+51]>>16==112);
         Catalog example(games);
-        light.render(words,probe,example);
+        light.render(words,example);
         for(int i=0;i<2;++i) {
             std::ofstream f("library-light"+std::to_string(i)+".rgb",std::ios::binary);
             f.write(reinterpret_cast<char*>(light.panels[i].data()),640*480*4);
@@ -1086,6 +1121,7 @@ int main() {
     test_session_tools();
     test_updates021();
     test_game_fonts();
+    test_console_info();
     test_lab(m);
     test_advice();
     test_learning();
@@ -1124,8 +1160,8 @@ int main() {
             for(auto tag:{"ko","en","zh-cn","zh-hant"}) for(int width:{640,1024}) {
                 auto l=language(tag); View v(width,width*3/4,l.lang);
                 if(c.editing)v.settings(l,games[0],c.prefs,false,&c);
-                else v.render(l,probe,c);
-                if(width==640 || name=="mapping" || name.find("cheat")==0)for(int i=0;i<2;i++) {
+                else v.render(l,c);
+                if(width==640 || name.find("mapping")==0 || name.find("cheat")==0)for(int i=0;i<2;i++) {
                     std::ofstream out(string(width==640?"new-":"wide-")+name+tag+std::to_string(i)+".rgb",std::ios::binary);
                     out.write((char*)v.panels[i].data(),width*width*3);
                 }
@@ -1156,7 +1192,30 @@ int main() {
                 assert(pixel(537,282)==(width==640?0x79dfc2u:0x222328u));
                 edit.rx=0;
             }
-            c.tap(50,128);assert(edit.page==peel::ButtonEditor::Choices && edit.count()==4);
+            c.tap(50,128);assert(edit.page==peel::ButtonEditor::Choices && edit.count()==5);
+            assert(edit.option(2)==MAP_CSTICK && edit.option(3)==MAP_RIGHT && edit.option(4)==MAP_OFF);
+            c.tap(50,200);
+            assert(edit.draft.target[1]==MAP_CSTICK && edit.draft.target[0]==MAP_STICK);
+            c.key(Key::START);
+            auto camera=peel::read(c.prefs.path);
+            assert(camera.at("peel_map_dpad")=="c_stick" && !camera.count("peel_map_circle"));
+            assert(peel::resolveMap(c.prefs.global,camera).target[1]==MAP_CSTICK);
+            assert(peel::resolveMap(c.prefs.global).target[1]==MAP_DPAD);
+            assert(peel::resolveMap(camera,{{"peel_map_dpad","off"}}).target[1]==MAP_OFF);
+            assert(peel::resolveMap({{"peel_map_circle","c_stick"}}).target[0]==MAP_STICK);
+            c.key(Key::A);assert(edit.draft.target[1]==MAP_CSTICK);
+            c.tap(50,128);assert(edit.option(edit.cursor)==MAP_CSTICK);
+            // With the physical right stick disabled the Plus layout has four choices.
+            auto dualLayout=edit;
+            edit.rightMode=3;
+            edit.activate(c.prefs);
+            assert(edit.count()==4 && edit.cursor==2 && edit.option(2)==MAP_CSTICK && edit.option(3)==MAP_OFF);
+            capture(c,"mapping-cstick");
+            c.tap(50,250);
+            assert(edit.draft.target[1]==MAP_OFF);
+            c.tap(50,128);
+            assert(edit.cursor==3 && edit.option(edit.cursor)==MAP_OFF);
+            edit=dualLayout;
             c.tap(50,250);assert(edit.draft.target[1]==MAP_RIGHT && edit.draft.target[0]==MAP_STICK);
             c.key(Key::START);
             assert(peel::read(c.prefs.path).at("peel_map_dpad")=="right_swap");
@@ -1166,10 +1225,44 @@ int main() {
                 disabled.rightMode=3;
                 disabled.row=1;
                 disabled.activate(c.prefs);
-                assert(disabled.count()==3 && disabled.option(disabled.cursor)==MAP_DPAD);
+                assert(disabled.count()==4 && disabled.option(disabled.cursor)==MAP_DPAD);
                 assert(disabled.activeTarget(1)==MAP_DPAD && disabled.draft.target[1]==MAP_RIGHT);
+                assert(disabled.option(2)==MAP_CSTICK && disabled.option(3)==MAP_OFF);
                 disabled.rightMode=2;
-                assert(disabled.activeTarget(1)==MAP_RIGHT && disabled.count()==4);
+                assert(disabled.activeTarget(1)==MAP_RIGHT && disabled.count()==5);
+            }
+            {
+                // L2 and R2 alone offer the face-button C-Stick, first in the list.
+                auto kept=edit;
+                for(int row:{MAP_L2_ROW,MAP_R2_ROW}) {
+                    edit.row=row;edit.activate(c.prefs);
+                    assert(edit.count()==16 && edit.option(0)==MAP_CAMERA && edit.option(1)==8 && edit.option(15)==MAP_OFF);
+                    assert(edit.option(edit.cursor)==map_sources[row]);
+                    edit.cursor=0;
+                    if(row==MAP_L2_ROW)capture(c,"mapping-camera-list");
+                    c.key(Key::A);
+                    assert(edit.page==peel::ButtonEditor::Grid && edit.draft.target[row]==MAP_CAMERA && !edit.duplicate(row));
+                }
+                edit.row=6;edit.activate(c.prefs);assert(edit.count()==15 && edit.option(0)==8);c.key(Key::B);
+                edit.row=MAP_L2_ROW;capture(c,"mapping-camera");
+                // Tilt on L2 and camera on R2, then the other way round.
+                for(int mode:{2,1}) {
+                    edit.tilt=mode;edit.row=edit.tiltRow();
+                    assert(edit.row==(mode==2?MAP_L2_ROW:MAP_R2_ROW));
+                    capture(c,mode==2?"mapping-tilt-l2":"mapping-tilt-r2");
+                }
+                edit.tilt=0;edit.row=MAP_L2_ROW;
+                c.key(Key::START);assert(!edit.open);
+                auto saved=peel::read(c.prefs.path);
+                assert(saved.at("peel_map_zl")=="c_stick_face" && saved.at("peel_map_zr")=="c_stick_face");
+                auto m=peel::resolveMap(c.prefs.global,saved);
+                assert(m.target[MAP_L2_ROW]==MAP_CAMERA && m.target[MAP_R2_ROW]==MAP_CAMERA && map_virtual_cstick(&m));
+                m=peel::resolveMap({{"peel_map_l","c_stick_face"},{"peel_map_a","c_stick_face"},{"peel_map_dpad","c_stick_face"}});
+                assert(m.target[6]==10 && m.target[2]==8 && m.target[1]==MAP_DPAD && !map_virtual_cstick(&m));
+                c.key(Key::A);
+                for(int row:{MAP_L2_ROW,MAP_R2_ROW}){edit.row=row;c.key(Key::X);}
+                c.key(Key::START);assert(!peel::read(c.prefs.path).count("peel_map_zl"));
+                c.key(Key::A);assert(edit.open && edit.draft.target[MAP_L2_ROW]==12 && kept.draft.target[1]==edit.draft.target[1]);
             }
             c.tap(55,365);assert(edit.draft.target[0]==MAP_DPAD);
             c.tap(66,165);assert(edit.page==peel::ButtonEditor::Choices);
@@ -1261,6 +1354,73 @@ for i in range(5):
             fs::remove("runtime/peel-cia");
             puts("PASS installed content, empty, 5 entries, pagination, cancel, double tap and repeat guards");
         }
+        // ROM trash (#60) through the real subprocess, with disposable files only.
+        {
+            const auto base=fs::canonical(".")/"data/roms/3ds";
+            fs::create_directories(base/"RPG");
+            for(auto f:{"RPG/First Game.3ds","Second Game.cci","Third Game.3dsx"})std::ofstream(base/f)<<string(5000,'x');
+            auto reload=[&]{
+                vector<Item> items;scan(items,fs::path(base),"SD 1");
+                std::sort(items.begin(),items.end(),[](auto& a,auto& b){return a.title<b.title;});return items;
+            };
+            auto items=reload();assert(items.size()==3);
+            auto wait=[](Catalog& c){
+                while(c.tools.busy()){pollfd e{c.tools.fd,POLLIN,0};assert(poll(&e,1,10000)>0);c.tools.drain();}
+                c.toolsDone();
+            };
+            {
+                Catalog c(items);auto& t=c.tools;
+                c.manage();wait(c);
+                assert(t.page==0 && t.canTrash() && t.count()==3 && t.trashRow()==2);
+                capture(c,"trash-details");
+                c.key(Key::UP);assert(t.row==2);
+                c.key(Key::A);assert(t.page==6 && t.armed && !t.busy());
+                capture(c,"trash-confirm");
+                for(auto k:{Key::A,Key::A,Key::START,Key::Y,Key::DOWN})c.key(k);
+                assert(t.page==6 && !t.busy());
+                c.tap(500,440);assert(!t.busy() && !c.namesChanged);
+                c.key(Key::B);assert(t.open && t.page==0 && t.row==2 && !t.armed && fs::exists(items[0].file));
+                c.tap(200,88+2*62+10);assert(t.page==6);
+                c.tap(280,440);assert(t.busy());wait(c);
+                assert(c.namesChanged && !t.open && c.reloadKey()==c.keys[1]);
+                assert(!fs::exists(items[0].file) && reload().size()==2);
+            }
+            auto empties=vector<Item>{};
+            Catalog c(empties);auto& t=c.tools;
+            c.key(Key::X);c.changePage(5);c.key(Key::SELECT);wait(c);
+            assert(t.page==7 && t.visibleTrash()==1 && t.trashed[0].path=="RPG/First Game.3ds" && t.trashed[0].bytes==5000);
+            capture(c,"trash-list");
+            c.key(Key::Y);assert(!t.busy());
+            c.key(Key::X);c.key(Key::X);c.key(Key::A);assert(!t.busy() && !t.armed);
+            c.tap(280,440);c.tap(280,440);assert(t.armed && !t.busy());
+            capture(c,"trash-erase");
+            c.key(Key::B);assert(t.open && !t.armed);
+            // Something else took the place: the copy in the trash and the new file both stay.
+            std::ofstream(items[0].file)<<"new";
+            c.key(Key::A);wait(c);
+            assert(t.notice=="error" && t.reason=="exists" && t.visibleTrash()==1 && fs::file_size(items[0].file)==3);
+            capture(c,"trash-conflict");
+            fs::remove(items[0].file);
+            c.key(Key::A);wait(c);
+            assert(t.notice=="restored" && !t.visibleTrash() && fs::file_size(items[0].file)==5000 && !c.namesChanged);
+            capture(c,"trash-empty");
+            c.key(Key::B);
+            assert(!t.open && c.namesChanged && c.reloadKey()==peel::profile(items[0].source).stem().string());
+            assert(reload().size()==3);
+            // Permanent deletion: X asks, only Y confirms.
+            LibraryTools direct;slot_set none{};
+            auto run=[&]{while(direct.busy()){pollfd e{direct.fd,POLLIN,0};assert(poll(&e,1,10000)>0);direct.drain();}};
+            direct.show(&items[1],none);run();direct.row=direct.trashRow();
+            direct.press(Key::A,c.prefs);direct.press(Key::X,c.prefs);run();assert(direct.removed);
+            direct.show(nullptr,none,7);run();assert(direct.total==1);
+            direct.press(Key::X,c.prefs);direct.press(Key::Y,c.prefs);run();
+            assert(direct.notice=="erased" && !direct.total && direct.restoredKey.empty() && reload().size()==2);
+            LibraryTools other;
+            other.file="x.cia";other.package=true;assert(!other.canTrash());
+            other.package=false;other.file="00000001.app";assert(!other.canTrash() && other.trashRow()==-1);
+            fs::remove_all("data/roms");
+            puts("PASS ROM trash: review, cancel, move, reload, conflict, restore, permanent delete and repeat guards");
+        }
         vector<Item> mixed=installed;
         auto makePackage=[&](string name,int type,bool encrypted=false){
             unsigned char hdr[0x20c0]={};
@@ -1281,7 +1441,8 @@ for i in range(5):
         Catalog shelf(mixed);
         assert(shelf.playable==1 && shelf.visible.size()==1 && !shelf.package());
         shelf.history["fav."+shelf.keys[1]]="1";shelf.history["run."+shelf.keys[1]]="1";
-        for(int tab:{1,2}) {shelf.filter(tab);assert(shelf.empty());}
+        assert(shelf.homebrew.empty());
+        for(int tab:{1,2,3}) {shelf.filter(tab);assert(shelf.empty());}
         shelf.filter(0);shelf.query="PACKAGE";shelf.filter(0);assert(shelf.empty());
         shelf.tap(495,44);
         assert(shelf.installing() && shelf.visible.size()==6 && shelf.query.empty());
@@ -1294,7 +1455,7 @@ for i in range(5):
         shelf.key(Key::LEFT);assert(!shelf.cursor);
         shelf.key(Key::Y);shelf.key(Key::SELECT);shelf.key(Key::X);
         assert(!shelf.searching && !shelf.editing && !shelf.launch);
-        shelf.key(Key::B);shelf.key(Key::X);shelf.tap(440,28);
+        shelf.key(Key::B);shelf.key(Key::X);shelf.tap(320,28);
         assert(shelf.calFocus);
         input_absinfo sample[2]{};
         for(auto& axis:sample){axis.minimum=-1800;axis.maximum=1800;}
@@ -1310,7 +1471,21 @@ for i in range(5):
             shelf.key(key);
             assert(step.after(shelf)==peel::Cue::Move);
         }
-        assert(shelf.tile==0);
+        using H=Catalog::Hub;
+        assert(shelf.tile==H::Installer);
+        shelf.key(Key::DOWN);assert(shelf.tile==H::Details);
+        shelf.key(Key::RIGHT);assert(shelf.tile==H::Cheats);
+        shelf.key(Key::RIGHT);assert(shelf.tile==H::Saves);
+        shelf.key(Key::UP);assert(shelf.tile==H::Console);
+        shelf.key(Key::LEFT);assert(shelf.tile==H::Diagnostics);
+        shelf.key(Key::LEFT);
+        for(int j=0;j<H::Count;++j) {
+            int x=H::left+j%H::cols*H::pitch,y=H::top+j/H::cols*H::step;
+            assert(H::hit(x,y)==j && H::hit(x+H::width-1,y+H::height-1)==j);
+            assert(H::hit(x+H::width,y)==-1 && H::hit(x,y+H::height)==-1);
+        }
+        assert(H::hit(530,258)==-1 && H::hit(100,80)==-1);
+        assert(shelf.tile==H::Installer);
         Feedback idle(shelf);
         shelf.tap(220,145);
         assert(idle.after(shelf)==peel::Cue::Silent);
@@ -1376,6 +1551,19 @@ for i in range(5):
             assert(banana::read3dsProgramId("Region.cci")==0x0004000000123400ULL);
             uint64_t program=0;
             assert(banana::readProductCode("Region.cci",&program)=="CTR-P-ABCE" && program==0x0004000000123400ULL);
+            {
+                // Only Luigi's Mansion 2 starts with half-scale targets on, whatever its region.
+                peel::Preferences pick;
+                pick.prepare("Region.cci");assert(!pick.gameHalf && !pick.index(peel::halfRow,true));
+                memcpy(cci.data()+0x350,"CTR-P-AGGK",10);
+                std::ofstream("Mansion.cci",std::ios::binary).write((char*)cci.data(),cci.size());
+                pick.prepare("Mansion.cci");
+                assert(pick.gameHalf && pick.shared.titleId=="0004000000123400");
+                assert(pick.index(peel::halfRow,true)==1 && !pick.index(peel::halfRow,false));
+                pick.game[peel::options[peel::halfRow].key]="off";assert(!pick.index(peel::halfRow,true));
+                pick.prepare({});assert(!pick.gameHalf);
+                fs::remove("Mansion.cci");
+            }
             // Space padding is trimmed like NUL padding.
             memset(cxi+0x15a,' ',6);
             std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);
@@ -1385,6 +1573,73 @@ for i in range(5):
             cxi[0x153]=0x01;
             std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);
             assert(banana::readProductCode("Region.cxi").empty() && banana::readProductCode("Vault.3dsx").empty());
+            {
+                // The Homebrew shelf lists .3dsx files and headers that only homebrew uses.
+                using T=LibraryTools;
+                const uint64_t retail=0x0004000000123400ULL;
+                for(auto c:{"CTR-P-ABCE","KTR-N-ABCJ","CTR-N-AB1D","CTR-M-ABCE","CTR-U-ABCE","000-0-0000","CTR-P-ABC","MYAPP",""})assert(!T::homebrewCode(c,retail));
+                for(auto c:{"CTR-P-CTAP","CTR-H-ABCD"})assert(T::homebrewCode(c,retail));
+                assert(T::homebrewCode("CTR-P-ABCE",0x000400000FF3FF00ULL) && !T::homebrewCode("CTR-P-ABCE",0x000400000F7FFF00ULL));
+                assert(!T::homebrewCode("",0));
+                auto write=[&](const char* name,const char* code){
+                    memcpy(cxi+0x150,code,10);std::ofstream(name,std::ios::binary).write((char*)cxi,sizeof cxi);
+                };
+                write("HbRetail.cxi","CTR-P-ABCE");write("HbApp.cxi","CTR-P-CTAP");
+                std::ofstream("HbBroken.cci")<<"short";
+                vector<Item> set={{"HbApp.cxi","App","SD 1  /  HbApp.cxi"},{"HbBroken.cci","Broken","SD 1  /  HbBroken.cci"},
+                    {"HbRetail.cxi","Retail","SD 1  /  HbRetail.cxi"},{"Vault.3dsx","Vault","SD 1  /  Vault.3dsx"}};
+                Catalog hb(set);
+                assert(hb.visible.size()==4 && hb.homebrew.empty());
+                hb.tap(Catalog::tabLeft+3*Catalog::tabStep+5,44);
+                assert(hb.tab==Catalog::homebrews && hb.visible.size()==2 && hb.visible[0]==0 && hb.visible[1]==3);
+                capture(hb,"homebrew");
+                hb.favorite();assert(hb.star(0) && hb.visible.size()==2);hb.favorite();
+                hb.key(Key::R);assert(hb.installing());hb.key(Key::L);assert(hb.tab==Catalog::homebrews);
+                hb.key(Key::L);assert(hb.tab==2 && hb.empty());
+                hb.restore(Catalog::homebrews,hb.keys[3],"");assert(hb.tab==Catalog::homebrews && hb.index()==3);
+                hb.tap(551,44);assert(hb.installing());hb.tap(95,44);assert(hb.tab==0 && hb.visible.size()==4);
+                auto keep=x.tools;
+                for(int i:{0,2,3}) {x.tools.show(&set[i],x.slots);wait();assert(x.tools.homebrew==(i!=2));if(!i)capture(x,"homebrew-info");}
+                x.tools=keep;
+                vector<Item> none={set[2]};
+                Catalog empty(none);empty.filter(Catalog::homebrews);assert(empty.empty());capture(empty,"homebrew-empty");
+                // A user file with the same filename is still a normal homebrew title.
+                vector<Item> mixed={{"roms/3ds/probe.3dsx","My probe","SD 1  /  probe.3dsx"},inputTest(language("ko"))};
+                Catalog library(mixed);
+                assert(library.playable==1 && library.packages==0 && library.visible==vector<int>{0});
+                capture(library,"all-user");
+                library.history["run."+library.keys[1]]="9";
+                library.history["fav."+library.keys[1]]="1";
+                for(int tab:{1,2}) {library.filter(tab);assert(library.empty());}
+                library.filter(Catalog::homebrews);
+                assert(library.visible.size()==2 && !library.star(1));
+                library.select(1);
+                assert(library.builtIn());
+                capture(library,"homebrew-user");
+                library.query="My probe";library.filter(Catalog::homebrews);
+                assert(library.visible==vector<int>{0});
+                library.query="화면";library.filter(Catalog::homebrews);
+                assert(library.visible.size()==1 && library.builtIn());
+                library.query.clear();library.filter(Catalog::homebrews);
+                auto previous=library.history;
+                library.favorite();library.markLaunch();assert(previous==library.history);
+                library.manage();assert(!library.tools.canTrash());library.tools.open=false;
+                library.restore(Catalog::homebrews,library.keys[1],"");
+                assert(library.builtIn());library.key(Key::A);assert(library.launch);
+                vector<Item> builtinOnly={mixed.back()};
+                Catalog blank(builtinOnly);
+                assert(blank.tab==0 && blank.empty() && !blank.playable);
+                capture(blank,"all-empty");
+                blank.key(Key::A);
+                assert(!blank.launch && blank.tab==Catalog::homebrews && blank.builtIn());
+                capture(blank,"homebrew-test");
+                blank.tap(380,376);assert(blank.launch);
+                vector<Item> installer={{"test.cia","Test","SD 1  /  test.cia"},mixed.back()};
+                Catalog ciaOnly(installer);
+                assert(ciaOnly.installing() && ciaOnly.packages==1 && ciaOnly.visible.size()==1);
+                for(auto f:{"HbApp.cxi","HbBroken.cci","HbRetail.cxi"})fs::remove(f);
+                puts("PASS Homebrew shelf: file types, product codes, Title ID range, touch, restore, details and empty state");
+            }
             auto app="0004000000123400";
             for(auto c:std::initializer_list<std::pair<const char*,const char*>>{
                     {"CTR-P-ABCE","US"},{"KTR-N-ABCJ","JP"},{"CTR-P-ABCP","EU"},{"CTR-N-AB1D","EU"},
@@ -1449,7 +1704,7 @@ for i in range(5):
             View v(width,width*3/4,l.lang);
             auto actual=x.tools.cheatPath;
             x.tools.cheatPath=actual.substr(actual.find("/data/peel/save/"));
-            v.render(l,probe,x);
+            v.render(l,x);
             x.tools.cheatPath=actual;
             if(width==640) for(int s=0;s<2;++s) {
                 std::ofstream f("cheats"+string(lang)+std::to_string(s)+".rgb",std::ios::binary);
@@ -1631,7 +1886,7 @@ for i in range(5):
             for(int width:{640,1024}) {
                 // Nothing between the ID, enabled count and detail card on the top screen.
                 View v(width,width*3/4,peel::KO);
-                v.render(language("ko"),probe,x);
+                v.render(language("ko"),x);
                 for(auto band:{std::pair<int,int>{144,150},{192,198}})
                     for(int y=v.px(band.first)+1;y<v.px(band.second)-1;++y)
                         for(int i=0;i<width;++i) assert(v.panels[0][y*width+i]==v.ui(ink));
@@ -1750,7 +2005,7 @@ for i in range(5):
         assert(!x.tools.finding.empty());
         for(int w:{640,1024}) {
             View v(w,w*3/4,words.lang);
-            v.render(words,probe,x);
+            v.render(words,x);
             for(int s=0;s<2;++s) {
                 std::ofstream f("qr"+std::to_string(w)+"-"+std::to_string(s)+".rgb",std::ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[s].data()),w*w*3);
@@ -1762,7 +2017,7 @@ for i in range(5):
         for(auto lang:{"ko","en","zh-cn","zh-hant"}) {
             auto label=language(lang);
             View v(640,480,label.lang);
-            v.render(label,probe,x);
+            v.render(label,x);
         }
         x.tap(430,440);assert(!x.tools.showingReport() && x.tools.open);
         x.tap(240,230);assert(x.tools.armed && !x.tools.busy());
@@ -1782,7 +2037,7 @@ for i in range(5):
         moveStick(0,1450);x.key(Key::A);assert(cal.active && cal.complete());
         for(auto lang:{"en","ko","zh-cn","zh-hant"}) {
             auto l=language(lang);
-            View v(640,480,l.lang);v.render(l,probe,x);
+            View v(640,480,l.lang);v.render(l,x);
             std::ofstream screen(string("stick-")+lang+".rgb",std::ios::binary);
             screen.write(reinterpret_cast<char*>(v.panels[1].data()),640*480*4);
         }
@@ -1803,14 +2058,14 @@ for i in range(5):
         std::ofstream(PEEL_STICK_PATH)<<"x = -1800 1800 0 -1650 1650\ny = -1800 1800 0 -1760 0\n";
         assert(!stick_load(PEEL_STICK_PATH,axes));fs::remove(PEEL_STICK_PATH);
         puts("PASS DSP install, calibration, preview, reset, asymmetric travel and range checks");
-        x.key(Key::B);x.key(Key::B);x.key(Key::X);x.key(Key::L);x.key(Key::L);
+        x.key(Key::B);x.key(Key::B);x.key(Key::X);x.key(Key::R);x.key(Key::R);
         assert(x.settingsPage()==DISPLAY_INPUT);
         x.key(Key::START);assert(x.tools.open && !x.editing);
         for(int page=0;page<3;++page) {
             for(auto lang:{"en","ko","zh-cn","zh-hant"}) for(int width:{640,1024}) {
                 auto l=language(lang);
                 View v(width,width*3/4,l.lang);
-                v.render(l,probe,x);
+                v.render(l,x);
                 if(width==640) for(int s=0;s<2;++s) {
                     std::ofstream f("tool"+std::to_string(page)+lang+std::to_string(s)+".rgb",std::ios::binary);
                     f.write(reinterpret_cast<char*>(v.panels[s].data()),640*480*4);
@@ -1842,17 +2097,17 @@ for i in range(5):
             c.tools.gate="encrypted_tmd";
             c.key(Key::A);c.key(Key::A);
             assert(!c.tools.armed && !c.tools.busy() && !c.launch);
-            v.render(l,probe,c);
+            v.render(l,c);
             auto tmdPanel=v.panels[1];
             c.tools.gate="encrypted_ncch";
             c.key(Key::A);c.key(Key::A);
             assert(!c.tools.armed && !c.tools.busy() && !c.launch);
-            v.render(l,probe,c);
+            v.render(l,c);
             assert(tmdPanel!=v.panels[1]);
             c.tools.gate="ready";
             for(bool armed:{false,true}) {
                 c.tools.armed=armed;
-                v.render(l,probe,c);
+                v.render(l,c);
                 if(!armed && width==640) {
                     std::ofstream f("install-"+std::string(lang)+".rgb",std::ios::binary);
                     f.write(reinterpret_cast<char*>(v.panels[1].data()),640*480*4);

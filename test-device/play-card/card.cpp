@@ -34,6 +34,12 @@ extern "C" void card_cue(struct _snd_pcm* handle,int cue) {
     }catch(...) {}
 }
 
+// The library passes this on for a game that starts with half-scale targets on.
+extern "C" int card_half_default() {
+    auto flag=getenv("PEEL_GAME_HALF");
+    return flag && strcmp(flag,"1")==0;
+}
+
 extern "C" int card_open(const char* profile) {
     pauseAudio.reset();
     menu.reset();
@@ -43,6 +49,7 @@ extern "C" int card_open(const char* profile) {
         p->path=profile;
         p->game=peel::read(p->path);
         p->local=true;
+        p->gameHalf=card_half_default();
         menu=std::move(p);
         return 1;
     } catch (...) { return 0; }

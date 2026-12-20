@@ -129,10 +129,12 @@ echo 'peel_deadzone = 0' >> "$PEEL_GAME_SETTINGS"
 expected_zone=0 sh ./run-peel Demo.3dsx
 echo 'peel_r2_tilt = on' >> "$PEEL_GAME_SETTINGS"
 expected_tilt=1 expected_zone=0 sh ./run-peel Demo.3dsx
+echo 'peel_r2_tilt = l2' >> "$PEEL_GAME_SETTINGS"
+expected_tilt=2 expected_zone=0 sh ./run-peel Demo.3dsx
 unset expected_zone
 cp defaults.conf data/peel/settings.conf
 cp saved.conf "$PEEL_GAME_SETTINGS"
-echo "PASS R2 tilt off by default, global and per-title precedence, motion options and stick dead zone"
+echo "PASS tilt off by default, R2 or L2, global and per-title precedence, motion options and stick dead zone"
 cmp "$td/runtime/core-options.cfg" runtime/core-options.cfg
 echo "PASS English to Spanish, region, per-game priority, invalid legacy value and reset"
 

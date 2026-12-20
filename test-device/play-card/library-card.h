@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Keep the keycap, label and touch area together, as in the pause footer.
 void cardButton(int x,int y,int w,int h,const string& key,const string& label,bool primary=false) {
-    const int cap=key=="↓"?25:key.size()>1?63:25;
+    const int cap=key=="↓" || key=="↑"?25:key.size()>1?63:25;
     int size=primary && w>=185?int(PEEL_ACTION):16;
     int width=int(fitLine(label,size,w-cap-30).width/scale);
     int left=x+std::max(9,(w-width-cap-10)/2);
@@ -9,6 +9,17 @@ void cardButton(int x,int y,int w,int h,const string& key,const string& label,bo
     box(1,left,y+(h-24)/2,cap,24,6,primary?ink:0xe6e7ea);
     rowText(1,key,left,y+(h-24)/2,24,13,primary?gold:ink,cap,1);
     rowText(1,label,left+cap+10,y,h,size,primary?ink:paper,x+w-left-cap-18);
+}
+void launchRow(const Labels& words,const Catalog& m,const char* action) {
+    using R=Catalog::LaunchRow;
+    auto tr=[&](peel::Text t){return t.get(words.lang);};
+    const int y=m.cardOpen?R::card:R::shelf;
+    const bool saved=m.hasSlots();
+    const int play=saved?R::play:R::single;
+    cardButton(R::left,y,(saved?R::slots:play)-R::gap-R::left,R::height,m.cardOpen?"B":"X",
+        m.cardOpen?tr({"Back","뒤로","返回","返回"}):tr({"Settings","설정","设置","設定"}));
+    if(saved)cardButton(R::slots,y,play-R::gap-R::slots,R::height,"START",tr({"Save slots","저장 슬롯","存档位","存檔位"}));
+    cardButton(play,y,R::end-play,R::height,"A",action,true);
 }
 #include "lab-view.h"
 
@@ -50,7 +61,7 @@ void playCard(const Labels& words,const Catalog& m) {
     }
     constexpr uint32_t tile=0x24252d;
     textAt(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,21,21,gold,155);
-    cardButton(184,12,135,48,"UP",tr({"Tools","관리","管理","管理"}));
+    cardButton(184,12,135,50,"↑",tr({"Tools","관리","管理","管理"}));
     cardButton(325,12,179,50,"↓",tr({"Game tools","게임 도구","游戏工具","遊戲工具"}));
     textAt(1,"L / R",510,26,16,muted,100,2);
     box(1,22,72,330,250,16,tile);
@@ -76,9 +87,5 @@ void playCard(const Labels& words,const Catalog& m) {
     cardButton(22,330,196,49,"X",tr({"History & A/B","기록 · 비교","记录与对比","記錄與比較"}));
     cardButton(226,330,182,49,"Y",tr({"Advice","게임별 추천","游戏建议","遊戲建議"}));
     cardButton(416,330,202,49,"SELECT",tr({"Auto scale","자동 배율","动态分辨率","動態解析度"}));
-    cardButton(22,388,204,68,"B",tr({"Back","뒤로","返回","返回"}));
-    if (m.hasSlots()) {
-        cardButton(238,388,144,68,"A",tr({"Play","실행","启动","啟動"}));
-        cardButton(390,388,228,68,"START",tr({"Continue","이어하기","继续","繼續"}),true);
-    } else cardButton(238,388,380,68,"A",tr({"Play","게임 실행","启动游戏","啟動遊戲"}),true);
+    launchRow(words,m,tr({"Play","게임 실행","启动游戏","啟動遊戲"}));
 }

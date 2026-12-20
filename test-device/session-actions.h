@@ -103,7 +103,7 @@ void sessionKey(Key k) {
             } else if(s.row==3){
                 if(empty() || package())return;
                 keyboard_name_start(language(prefs.interfaceLanguage()).lang);
-                renaming=true;s.notice=0;
+                typing=0;renaming=true;s.notice=0;
             } else {
                 lab.start(prefs,games[index()].file);
                 lab.go(2,prefs);s.show(S::Closed);

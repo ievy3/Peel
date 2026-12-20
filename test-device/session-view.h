@@ -3,17 +3,28 @@ void renameView(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     const auto* v=keyboard_display(words.lang);
     if(!v)return;
-    auto& game=m.games[m.index()];
-    auto titleText=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
+    auto titleText=m.typing==1?tr({"Console name","본체 이름","主机名称","主機名稱"}):
+        m.typing==2?tr({"Play Coins","플레이 코인","游戏币","遊戲幣"}):tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
     for(auto& p:panels)std::fill(p.begin(),p.end(),ui(ink));
     resetTitles(-1);
     textAt(0,titleText,PEEL_EDGE,20,PEEL_HEADING,gold,PEEL_INNER);
     box(0,20,76,600,235,18,0x222328);
+    if(m.typing) {
+        const auto& c=m.tools.console;
+        mark(0,272,106,96,m.typing==1?MARK_CONSOLE:MARK_COIN,gold);
+        titleBlock(m.typing==1?c.name:std::to_string(c.coins),218,572,PEEL_HEADING);
+        textAt(0,m.typing==1?tr({"Up to 10 characters","최대 10글자","最多 10 个字符","最多 10 個字元"}):
+            tr({"0 to 300","0부터 300까지","0 到 300","0 到 300"}),30,344,19,paper,580,1);
+        textAt(0,m.typing==1?tr({"Restore uses AZAHAR.","기본 이름을 선택하면 AZAHAR로 돌아갑니다.","恢复原名将使用 AZAHAR。","還原原名會使用 AZAHAR。"}):
+            tr({"Applies to all games.","모든 게임에 적용됩니다.","适用于所有游戏。","套用至所有遊戲。"}),30,389,17,muted,580,1);
+    } else {
+    auto& game=m.games[m.index()];
     picture(0,artwork.get(m.index(),game,m.keys[m.index()]),276,94,88,16);
     titleBlock(game.title,218,572,PEEL_HEADING);
     textAt(0,game.source,34,260,PEEL_HINT,muted,572,1);
     textAt(0,tr({"Changes the name in Peel only.","Peel에 표시되는 이름만 변경됩니다.","仅更改 Peel 中的名称。","只變更 Peel 中的名稱。"}),30,344,19,paper,580,1);
     textAt(0,tr({"Restore uses the original name.","기본 이름을 선택하면 원래 이름으로 돌아갑니다.","恢复原名可清除自定义名称。","還原原名會清除自訂名稱。"}),30,389,17,muted,580,1);
+    }
     textAt(1,*v->error?v->error:titleText,22,6,18,*v->error?0xff8270:paper,358);
     textAt(1,v->page,390,7,16,gold,94,2);
     textAt(1,std::to_string(v->used)+" / "+std::to_string(v->limit),498,7,16,muted,118,2);
@@ -28,8 +39,8 @@ void renameView(const Labels& words,const Catalog& m) {
     auto keycap=[&](const keyboard_key& k,bool active){
         box(1,k.x,k.y,k.w,k.h,9,active?gold:0x292a33);
         const char* caption=k.label;
-        if(k.action==KB_BUTTON && k.value==1)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
-        if(k.action==KB_BUTTON && k.value==2)caption=tr({"Save","저장","保存","儲存"});
+        if(k.action==KB_BUTTON && k.value==1 && m.typing!=2)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
+        if(k.action==KB_BUTTON && k.value==(m.typing==2?1:2))caption=tr({"Save","저장","保存","儲存"});
         textAt(1,caption,k.x+3,k.y+(k.h-28)/2,19,active?ink:k.action==KB_BUTTON?gold:paper,k.w-6,1);
     };
     if(v->picker){

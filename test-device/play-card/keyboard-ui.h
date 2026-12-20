@@ -90,8 +90,8 @@ static void keyboard_paint(uint32_t* pixels,int width,int height,int lang) {
 static int keyboard_plane(void) {
     drmModeAtomicReq* r=drmModeAtomicAlloc();
     if(!r)return -1;
-    int fb=drmModeAtomicAddProperty(r,scr[1].plane,scr[1].p_fb,m_fb);
-    native_panel_at(r,1,0);
+    int fb=drmModeAtomicAddProperty(r,scr[1^screens_swapped].plane,scr[1^screens_swapped].p_fb,m_fb);
+    native_panel_at(r,1^screens_swapped,0);
     int err=fb<0?fb:drmModeAtomicCommit(drm_fd,r,0,NULL);
     drmModeAtomicFree(r);
     return err;
@@ -153,7 +153,7 @@ cleanup:
     if(visible && !quit_req)commit_game(src);
     pthread_mutex_lock(&mx);scr[0].have_seq=scr[1].have_seq=0;pthread_mutex_unlock(&mx);
     pm_fonts_close();m_free();free(pixels);
-    resume_mask=pad_raw();menu_touch_block=t_down;
+    resume_mask=pad_raw();touch_hold();
     menu_req=state_shortcut=pad_hit=t_tap=0;
     // A prompt that never appears would hold the game forever. Give up after about ten seconds
     // and stop like earlier releases did. The core still writes the game's own saves on exit.

@@ -41,6 +41,26 @@ def checked(p):
 DSP_SHA256 = "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500"
 
 
+def rename_new(source, path):
+    """Rename without replacing an existing file."""
+    code = errno.ENOSYS
+    try:
+        import ctypes
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        if not rename(-100, os.fsencode(source), -100, os.fsencode(path), 1):
+            return
+        code = ctypes.get_errno()
+    except (ImportError, AttributeError, OSError):
+        pass
+    if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EPERM):
+        raise OSError(code, os.strerror(code), path)
+    # The primitive does not exist on this card or runtime. Accept a brief
+    # window after the check.
+    if os.path.lexists(path):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+    os.rename(source, path)
+
+
 def publish_dsp(staged, path):
     # A user may supply a file while the temporary copy is being written.
     # Use RENAME_NOREPLACE on cards that cannot create hard links (exFAT).
@@ -49,22 +69,7 @@ def publish_dsp(staged, path):
     except OSError as exc:
         if exc.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS):
             raise
-        code = errno.ENOSYS
-        try:
-            import ctypes
-            rename = ctypes.CDLL(None, use_errno=True).renameat2
-            if not rename(-100, os.fsencode(staged), -100, os.fsencode(path), 1):
-                return
-            code = ctypes.get_errno()
-        except (ImportError, AttributeError, OSError):
-            pass
-        if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EPERM):
-            raise OSError(code, os.strerror(code), path)
-        # Neither primitive exists on this card or runtime. The verified file
-        # must still be installed, so accept a brief window after the check.
-        if os.path.lexists(path):
-            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
-        os.rename(staged, path)
+        rename_new(staged, path)
 
 
 def install_dsp():
@@ -194,7 +199,7 @@ def installed(title):
 CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
               8: "space", 9: "busy"}
 REASONS = {*CIA_ERRORS.values(), "invalid", "empty", "install", "missing", "changed", "hash", "duplicate",
-           "limit", "managed", "db", "inmine"}
+           "limit", "managed", "db", "inmine", "exists", "readonly"}
 
 
 def describe(path, install=False, expected=""):
@@ -370,6 +375,160 @@ def card_root():
     primary = ROOT.parent/"roms"
     require(not primary.exists() or not path.samefile(primary), "missing")
     return path.resolve(strict=True)
+
+
+# ROM trash (#60). A game moves to a hidden folder on its own card, so neither this
+# library nor a rescan lists it. Saves, states, settings, cheats and installed titles are
+# keyed by the original path or the title and are never touched here.
+TRASH = ".peel-trash"
+TRASH_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{12}")
+TRASH_NOTE = "origin.json"
+TRASH_PAGE = 4
+ROM_TYPES = {".3ds", ".cci", ".cxi", ".3dsx", ".zcci"}
+
+
+def rom_base(card):
+    """The library folder as the picker spells it. Only the card mount may be a link."""
+    require(card in (1, 2))
+    if card == 2:
+        card_root()
+        base = Path(SD2_INDEX.read_text().strip())
+    else:
+        base = ROOT.parent/"roms"
+    require((base/"3ds").is_dir(), "missing")
+    return base/"3ds"
+
+
+def rom_relative(rel):
+    """Accept only names that the library scan itself would list."""
+    parts = rel.parts
+    require(parts and not rel.is_absolute() and len(parts) <= 8 and rel.suffix.lower() in ROM_TYPES)
+    require(not any(p.startswith(".") for p in parts))
+    name = rel.as_posix().encode("utf8")  # refuses names that cannot be recorded
+    require(all(c >= 32 and c != 127 for c in name))
+    return rel
+
+
+def plain_size(path):
+    info = checked(path).lstat()
+    require(stat.S_ISREG(info.st_mode))
+    return info.st_size
+
+
+def trash_move(path, expected):
+    for card in (1, 2):
+        try:
+            base = rom_base(card)
+            rel = rom_relative(path.relative_to(base))
+            break
+        except (ValueError, OSError):
+            continue
+    else:
+        # Say "missing" when the card went away, "invalid" for a path outside the library.
+        require(os.path.lexists(path), "missing")
+        raise ValueError("invalid")
+    base = base.resolve(strict=True)
+    rom = base/rel
+    require(str(plain_size(rom)) == expected, "changed")
+    folder = checked(base/TRASH)
+    folder.mkdir(exist_ok=True)
+    entry = folder/(time.strftime("%Y%m%d-%H%M%S-")+os.urandom(6).hex())
+    entry.mkdir()
+    try:
+        # The record reaches the card before the game leaves its place.
+        with (entry/TRASH_NOTE).open("x", encoding="utf8") as out:
+            json.dump({"path": rel.as_posix()}, out)
+            out.flush()
+            os.fsync(out.fileno())
+        sync_dir(entry)
+        rename_new(rom, entry/rel.name)
+    except BaseException:
+        trash_drop(entry)
+        raise
+    sync_dir(entry)
+    sync_dir(rom.parent)
+    emit("trashed")
+
+
+def trash_drop(entry):
+    """Remove an entry that holds no game. Anything unexpected inside keeps it."""
+    try:
+        if {p.name for p in entry.iterdir()} <= {TRASH_NOTE}:
+            (entry/TRASH_NOTE).unlink(missing_ok=True)
+            entry.rmdir()
+    except OSError:
+        pass
+
+
+def trash_entry(base, name):
+    require(TRASH_ID.fullmatch(name))
+    entry = checked(base/TRASH/name)
+    note = entry/TRASH_NOTE
+    require(0 < plain_size(note) <= 16384)
+    try:
+        rel = rom_relative(Path(json.loads(note.read_text(encoding="utf8"))["path"]))
+    except (KeyError, TypeError):
+        raise ValueError("invalid")
+    return entry, rel, plain_size(entry/rel.name)
+
+
+def trash_list(offset):
+    rows = []
+    for card in (1, 2):
+        try:
+            base = rom_base(card).resolve(strict=True)
+            folder = checked(base/TRASH)
+            names = [p.name for p in folder.iterdir()] if folder.is_dir() else []
+        except (ValueError, OSError):
+            continue  # one missing or unreadable card must not hide the other
+        for name in names:
+            try:
+                _, rel, size = trash_entry(base, name)
+                rows.append((name, card, size, rel.as_posix()))
+            except (ValueError, OSError):
+                # Left by a power cut between the rename and the cleanup.
+                if TRASH_ID.fullmatch(name) and not (folder/name).is_symlink():
+                    trash_drop(folder/name)
+    rows.sort(reverse=True)
+    require(offset >= 0 and offset % TRASH_PAGE == 0)
+    offset = min(offset, max(0, (len(rows)-1)//TRASH_PAGE*TRASH_PAGE))
+    emit("trash", len(rows), offset)
+    for name, card, size, rel in rows[offset:offset+TRASH_PAGE]:
+        emit(card, name, size, rel)
+
+
+def trash_action(op, card, name, offset, path, expected):
+    try:
+        if op == "trash-move":
+            trash_move(Path(path), expected)
+            return
+        if op == "trash-list":
+            trash_list(offset)
+            return
+        base = rom_base(int(card)).resolve(strict=True)
+        entry, rel, _ = trash_entry(base, name)
+        if op == "trash-restore":
+            folder = base
+            for part in rel.parts[:-1]:
+                folder = checked(folder/part)
+                folder.mkdir(exist_ok=True)
+            rename_new(entry/rel.name, checked(folder/rel.name))
+            sync_dir(folder)
+        else:
+            require(op == "trash-erase")
+            (entry/rel.name).unlink()
+        sync_dir(entry)
+        trash_drop(entry)
+        sync_dir(base/TRASH)
+        emit("restored" if op == "trash-restore" else "erased")
+    except FileExistsError:
+        raise ValueError("exists")
+    except (FileNotFoundError, NotADirectoryError):
+        raise ValueError("missing")
+    except OSError as e:
+        if e.errno == errno.EROFS:
+            raise ValueError("readonly")
+        raise
 
 
 def card_vault(vault):
@@ -1779,6 +1938,8 @@ def main(args):
     op, title, key, slot, path, expected = args
     if op in ("contents", "uninstall"):
         manage_content(op, title, int(slot), expected)
+    elif op in ("trash-move", "trash-list", "trash-restore", "trash-erase"):
+        trash_action(op, title, key, int(slot), path, expected)
     elif op == "cheat-add":
         add_cheat(title, int(slot), path, expected)
     elif op in ("cheats", "cheat-toggle", "cheats-off"):

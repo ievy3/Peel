@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build v0.2.10 with the verified r35net cores and the pinned driver from mesa/build.sh.
+# Build a package with the verified r35net cores and the pinned driver from mesa/build.sh.
 set -euo pipefail
 td=$(cd "$(dirname "$0")" && pwd)
 (($# == 3)) || { echo "Usage: build-updater.sh <v0.1.4 source directory> <new ZIP> <input directory>" >&2; exit 2; }

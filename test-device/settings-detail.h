@@ -183,8 +183,7 @@ void profileList(const Labels& words,const Catalog& m) {
     int pages=(int(list.names.size())+List::rows-1)/List::rows;
     textAt(1,heading,108,25,23,paper,424,1);
     if(pages>1) {
-        textAt(1,"‹ L",22,22,24,gold,86,1);
-        textAt(1,"R ›",532,22,24,gold,86,1);
+        pageBoxes();
     }
     for(int i=list.first();i<std::min(list.first()+List::rows,int(list.names.size()));i++) {
         bool focus=i==list.cursor;

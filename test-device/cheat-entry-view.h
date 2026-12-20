@@ -46,7 +46,7 @@ void cheatEntry(const Labels& words,const LibraryTools& t) {
     if(!e.naming)textAt(1,tr({"Spaces and line breaks are automatic.","공백과 줄바꿈은 자동으로 입력됩니다.","自动添加空格和换行。","自動加入空格與換行。"}),22,60,17,muted,596,1);
     string keys=e.keys();
     for(int i=0;i<int(keys.size());i++){
-        int pitch=590/e.cols(),w=pitch-5,h=e.height(),x=25+i%e.cols()*pitch,y=e.top()+i/e.cols()*e.pitch();
+        int w=e.keyW(i%e.cols()),h=e.height(),x=e.keyX(i%e.cols()),y=e.top()+i/e.cols()*e.pitch();
         bool on=i==e.cursor;
         box(1,x,y,w,h,10,on?gold:0x292b33);
         textAt(1,keys[i]==' '?"SP":keys.substr(i,1),x,y+(h-32)/2,22,on?ink:paper,w,1);

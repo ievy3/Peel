@@ -12,7 +12,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 ### New options in 0.2.4
 
-- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **OpenGL ES → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
+- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **Graphics → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
 - **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
 - **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
 - **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them.
@@ -23,7 +23,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 **v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos-070) first. Use these steps for later releases.
 
 1. Save in your game and press **F + START** to return to the library. Connect to Wi-Fi.
-2. Press **X** for settings, then press the **R** shoulder button twice to reach [System (3/5)](../assets/screenshots/system-en.png). Press **START** or tap **Updates** at the bottom.
+2. Press **X** for settings, then press the **L** shoulder button twice to reach [System (4/5)](../assets/screenshots/system-en.png). Press **START** or tap **Updates** at the bottom.
 3. Highlight **Check for updates** and press **A**. Compare **Installed** and **Latest release** on the top screen. **No newer version** means there is no eligible upgrade with your current filters.
 4. When **Update available** appears, check the size beside **Download and install**. Select it with **A**, review the version and press **A** again to confirm. **B** cancels the prompt.
 5. Keep the device powered on and the SD card inserted while Peel downloads, verifies and installs the files. When the library reopens, check **Installed** in the same menu.
@@ -43,7 +43,7 @@ Starting with 0.1.7, notes open once per version after an in-app or manual insta
 
 ### Restore a previous version
 
-1. Press **X → R twice → START** from the library. Highlight **Restore previous version**. The top screen now shows **Backup** in place of **Latest release**.
+1. Press **X → L twice → START** from the library. Highlight **Restore previous version**. The top screen now shows **Backup** in place of **Latest release**.
 2. Check the backup version and press **A**. At **Restore and restart?**, press **A** again to proceed or **B** to cancel. The backup is local, so you can restore offline.
 3. When the library reopens, check **Installed**. The build you just left becomes the backup. If both builds support the updater, you can use the same menu to switch back.
 
@@ -74,17 +74,19 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 | In the library | Action |
 | --- | --- |
 | D-pad or swipe left/right | Move between games |
-| L / R | Switch between All games, Recent, Favorites and Install |
+| L / R | Switch between All, Recent, Favorites, Homebrew and Install |
 | Y or the star | Add or remove a favorite |
 | Select | [Search the current tab](../assets/screenshots/search-en.png) |
 | X | Open settings for all games. Press Y there for the selected game |
 | A | Play, or confirm Quick Resume if available |
-| START | Compare five manual slots and timestamps if a save exists. Otherwise launch the selection |
+| START | When manual saves exist, use **Save slots** in the middle to compare five slots and timestamps. Otherwise launch the selection |
 | B | Clear an active filter, then exit to BananaOS |
+
+**Homebrew.** Your homebrew appears in both **All** and **Homebrew**. The built-in **Display & input test** appears only in **Homebrew**. Press **A** on an empty **All** tab to open **Homebrew**.
 
 **Menu animations.** Open **X → System → Menu animations** in the library and select **Off** for instant menu and tab changes, including in the pause menu. Long titles stop scrolling. This setting applies to all games and defaults to **On**.
 
-**Menu volume and sorting.** In **X → System**, change menu sounds from 0% to 100% in 5% steps. The default is 75%. Set 0% to mute both menus. Game audio is independent. BananaOS can also disable menu sounds. During play, open **F → System** to change the same volume for all games. Library order affects All games and Favorites.
+**Menu volume and sorting.** In **X → System**, change menu sounds from 0% to 100% in 5% steps. The default is 75%. Set 0% to mute both menus. Game audio is independent. BananaOS can also disable menu sounds. During play, open **F → System** to change the same volume for all games. Library order affects the All and Favorites tabs.
 
 **Game overrides.** Open **F → Down → Game overrides** in the library. Compare settings with the global values, press A to review one change, then X to reset it or B to cancel. Button mapping highlights held buttons and shows conflicts before you assign an action.
 
@@ -116,7 +118,7 @@ Select a game and press **F**. Use **X** for history, **Y** for advice or **Sele
 
 Two audio recoveries or 100 ms of dropped audio prompt a recheck at normal speed. These counters cannot measure subtitle sync. You choose whether to test and save a suggested setting. Turn off **X → System → Run diagnostics** to hide automatic diagnoses. **Export diagnostics** shows the last game run on the device regardless of your current selection.
 
-From the library, open **Performance data** with **F → Y → START** or **X → OpenGL ES → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
+From the library, open **Performance data** with **F → Y → START** or **X → Graphics → START**. Browse settings with Left and Right to compare speed, FPS and holds on both displays, and temperature. Recommendations require at least three consistent runs with the same settings. Different scenes can produce different results. Press **A** to review and confirm changes to this game's resolution, SGSR or auto frame skip. Use **Undo learned settings** to revert them.
 
 On a clean exit, Peel updates a 128-byte summary and weights recent results more heavily. The file holds up to 32 combinations per game and stays under 10 MB in total. Older, weaker results are replaced first. Select the reset option for one game or all games and press **A → X** to confirm. Saves, settings and A/B results are kept.
 
@@ -144,7 +146,7 @@ You can save while connected. To load, undo a load or use **F + L1**, leave the 
 
 ## Display and media
 
-Open **F → Display & tools**. Adjust the two brightness levels independently for this session. Exiting the game restores the original levels. Move the top image up if there is space above it. For a border, put a PNG up to 2 megapixels and 8 MiB at `/data/peel/background.png`, turn on **Border image** and restart the game.
+Open **F → Display & tools**. Adjust the two brightness levels independently for this session. Exiting the game restores the original levels. When there are bars, **Top image position** places the image at the top, center or bottom. **Border** sets the color of the bars: black, gray, navy, cream or orange. Any color other than black makes backlight glow less visible. Put a PNG up to 2 megapixels and 8 MiB at `/data/peel/background.png` to choose **PNG** as well. **Swap screens** shows the touch screen of the game on the upper panel. The RG DS has a touchscreen there, so touch it directly. On the RG DS Plus, touch the same spot on the lower panel. Menus stay in place. These three settings apply to all games as soon as you resume.
 
 In **Media**, enable **Allow recording** for this session and choose **Start recording**. Stop from the same menu. AVI files go to `/data/recordings/`. Press **F + L2** to cycle through PNGs in `/data/peel/camera/`. The next press after the last image turns the camera off. When a game requests a tag, **F + B** cycles through your own BIN files in `/data/peel/amiibo/`.
 
@@ -154,6 +156,8 @@ Only your own dumps are supported. Encrypted files cannot be installed. Put the 
 
 **Remove installed content (0.1.7)** · In the library press **X → L** to reach Manage, then **X** for Installed content. Select the game, update or DLC and check its title ID, version, size and folder on the upper screen. Press **A** to review, then **X** to remove that item. **B** cancels. Removing a game leaves updates and DLC available here, even with an empty library. They can also affect cartridge dumps. Save files, save states and the original CIA stay on the card. Save in-game before changing installed content because old states may fail to load.
 
+**Delete a game file (0.2.11)** · Select a game and open **X → Manage → Game details → Move to Trash**. Check the card, size, folder and file name on the upper screen, then press **X**. Only that file moves, to a hidden `.peel-trash` folder inside `roms/3ds` on the same card. Saves, save states, game settings, cheats, installed updates and DLC stay. Press **Select** in Manage to open Trash, even with an empty library. **A** restores the file to its original folder and never replaces a file that is already there. **X**, then **Y**, deletes it for good. Free space grows only after that. CIA files and installed titles are not handled here.
+
 ## Tune one game or the whole library
 
 Press **X** in the library for defaults. Press **Y** inside settings to switch to the selected game. L/R changes pages. Up/Down selects a row and Left/Right or A changes its value. Changes save immediately and game options apply at the next launch. An asterisk marks a game override. **X** on that row restores the global value. **B** returns to the library.
@@ -161,11 +165,11 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | Page | What to adjust |
 | --- | --- |
 | General | Internal resolution, top-screen fit, FPS counter, Game Mods, Auto scale and Performance advice |
-| OpenGL ES | Upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution and Advanced |
-| OpenGL ES → Advanced | Auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
+| Graphics | Upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution and Advanced |
+| Graphics → Advanced | Auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
+| Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and tilt button |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
-| Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and R2 tilt |
-| Manage | Installation, save data, device tools and diagnostics |
+| Manage | Top row for CIA installation, diagnostics and console info. Bottom row for the selected game’s details, cheats and saves |
 
 **0.2.8 layout** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
 
@@ -184,15 +188,21 @@ To disable the right stick for one game, open **X → Controls → Right stick**
 
 Highlight a game and open **X → Controls**. Highlight **Button mapping** and press **Y** to choose the scope before opening it with **A**. **Swap stick / pad** gives the D-pad eight-way movement at full strength. The left stick takes over D-pad actions. Menu buttons and F shortcuts keep their physical assignments.
 
-In **This game**, choose **Copy from game** to preview another layout. **X** resets one assignment. **Reset all** restores inheritance from global controls. **START** applies changes and **B** cancels. After editing during play, release the buttons and center the stick. Turn off R2 tilt to use another R2 assignment.
+**D-pad camera control (0.2.11)** · In **This game**, choose **Button mapping → D-pad → C-Stick** and press **START**. Leave **Left stick** on **Circle Pad** to move while using the D-pad for eight-way camera control. This also works on RG DS Plus with no right stick. The D-pad takes over the C-Stick axes and stops sending normal D-pad presses. Direct touch still works. Choose **D-pad** again to restore normal input.
+
+**Trigger + A/B/X/Y camera control (0.2.11)** · Made for first-person games where you move and turn at the same time. In **This game**, choose **Button mapping → L2** (or **R2**) **→ ABXY → C-Stick** and press **START**. While you hold that trigger, **X** moves the C-Stick up, **B** down, **Y** left and **A** right; press two for a diagonal. Let go of the trigger and the buttons are normal again. The chosen trigger no longer works as ZL or ZR in that game. The trigger chosen as **Tilt button** tilts first. To have both, use one trigger for tilt and the other for the camera.
+
+In **This game**, choose **Copy from game** to preview another layout. **X** resets one assignment. **Reset all** restores inheritance from global controls. **START** applies changes and **B** cancels. After editing during play, release the buttons and center the stick. To give the tilt trigger another job, change **Tilt button** or turn it off.
 
 Press **F → Down → Rename game** to enter up to 56 characters. Restore the original name from the same screen. Files and saves stay in place.
 
-**R2 tilt** · Select a game, open **X → Controls**, press **Y** to switch to this game and turn on **R2 tilt**. From 0.1.10, changes in the pause menu take effect when you resume. If you held R2 in the menu, release it first. On 0.1.9, exit and relaunch the game. Hold **R2** and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release R2 to return to level. This option replaces ZR and is off by default. For fast-forward, hold **F** first and then press **R2**.
+**Tilt button** · Select a game, open **X → Controls**, press **Y** to switch to this game and set **Tilt button** to **R2** or **L2**. Up to 0.2.10 only R2 is available and the setting is called **R2 tilt**. From 0.1.10, changes in the pause menu take effect when you resume. If you held that button in the menu, release it first. On 0.1.9, exit and relaunch the game. Hold the chosen button and move the left stick to tilt. Push farther for a steeper angle. While held, the stick stops moving your character. Release it to return to level. R2 replaces ZR, L2 replaces ZL, and the option is off by default. For fast-forward, hold **F** first and then press **R2**.
 
 **Stick dead zone (0.2.5)** · In **X → Controls**, the default 15% filters small movements on each axis after calibration. If a game drifts, raise the setting for that game and relaunch. Set 0% for unfiltered analog movement. The calibration screen still shows the unfiltered values.
 
 **Left stick** · Open **X → Controls → SELECT** in the library. Release the stick, press A and slowly trace the full outer edge. Release and press A to save. Reopen to check the corrected percentages. X then A resets calibration.
+
+**Console name and Play Coins (0.2.11)** · Open **X → Manage → Console info**. Press **A** on Console name to type up to 10 characters, or **X** to go back to AZAHAR. On Play Coins, Left and Right change the count by 10 and **A** lets you type a number from 0 to 300. Both apply to every game from the next launch. Start any game once before the first change. A name already stored in a game save stays as it is, and a resumed game shows the new name after a normal start.
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
@@ -205,7 +215,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
 - **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
-- **Language.** Press **X → R → R → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
+- **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
@@ -227,14 +237,14 @@ The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel us
 
 **3DS language.** Check the next launch language and region in System. When a per-game setting takes priority, press **Y** from the global row, then **X** to clear just that override. Fully close and relaunch the game. Its own language preference may take priority.
 
-Press **X → OpenGL ES → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
+Press **X → Graphics → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
 
 Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution and the first four options on page 2 of Advanced apply to all games. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
-- **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
+- **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.
 
 ## Cheats
@@ -263,7 +273,7 @@ If Peel can match a reported crash address to a known executable module, the rep
 | --- | --- |
 | Missing saves | Back up `peel/save/` and `peel/system/`. If `3ds-dev/save/` or `3ds-dev/system/` already exists, the launcher uses that legacy folder for the corresponding data. |
 | A setting changed or a favorite vanished | Check `peel/settings.conf`, `peel/games/` and `peel/library.conf`. Profiles and favorites use the card slot and relative path. Moving or renaming a file changes its identity. |
-| Empty list | Return to All games, clear the filter with B, check the folder and extension, then reopen Peel to rescan. |
+| Empty list | Return to the All tab, clear the filter with B, check the folder and extension, then reopen Peel to rescan. |
 | A game closes unexpectedly | Check `peel/standalone.log` for the launch path, `peel/last.log` for runtime messages and `peel/guard.log` for low-memory exits. Recent records launch attempts, including failures. |
 
 **Memory on stock BananaOS.** The library releases its memory before starting a game. The launcher also has the BananaOS menu return memory it has freed but still holds. The launcher monitors available memory and can stop the game to protect the system. Stock BananaOS 0.7.0 on RG DS Plus [disables swap and zram](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/buildroot/board/rgds/linux-banana.fragment#L177-L180). Stock [0.8.0 also disables swap](https://github.com/Bananalinux/BananaLinux/blob/v0.8.0/buildroot/board/rgds/linux-banana.fragment#L204). Installing Peel leaves that unchanged. Memory-intensive games may close during longer sessions. Save frequently.

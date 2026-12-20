@@ -23,6 +23,12 @@ static string regionText(const Labels& words,const string& release,uint32_t mask
     return made+" · "+lock;
 }
 
+// The same pair of boxes on every page that turns with L / R.
+void pageBoxes(const char* left="L",const char* right="R") {
+    box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
+    rowText(1,left,22,14,56,20,paper,74,1);rowText(1,right,544,14,56,20,paper,74,1);
+}
+
 // Both cheat tabs share the header: two halves between the side boxes, the page counter in the active one.
 void cheatTabs(const Labels& words,const LibraryTools& t,int index,int pages) {
     namespace C=peel::cheats;
@@ -68,7 +74,7 @@ void builtinCheats(const Labels& words,const Catalog& m) {
     const auto* sel=ready?&t.dbRows[t.row]:nullptr;
     constexpr uint32_t red=0xff8270,green=0x79dfc2,amber=0xffc44d;
     // Top screen: the release region next to the Title ID (3.6), then the installed update.
-    string made=t.release.empty()?tr({"Unknown","알 수 없음","未知","未知"}):
+    string made=t.homebrew?tr({"Homebrew","홈브루","自制软件","自製軟體"}):t.release.empty()?tr({"Unknown","알 수 없음","未知","未知"}):
         t.release=="ALL"?tr({"All regions","전 지역","全区","全區"}):t.release;
     box(0,22,98,596,46,12,0x22232b);
     rowText(0,"Title ID   "+t.id,38,98,46,17,paper,329);
@@ -307,8 +313,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         };
         textAt(1,title,105,21,24,gold,430,1);
         if(t.total>4) {
-            textAt(1,"< L",25,24,19,muted,70,1);
-            textAt(1,"R >",545,24,19,muted,70,1);
+            pageBoxes();
         }
         bool ready=t.visibleContent() && t.notice!="error" && !t.busy();
         if(ready) {
@@ -341,6 +346,118 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!t.busy())cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         return;
     }
+    if(t.page==8) {
+        const auto& c=t.console;
+        auto title=tr({"Console info","본체 정보","主机信息","主機資訊"});
+        auto nameText=tr({"Console name","본체 이름","主机名称","主機名稱"});
+        auto coinText=tr({"Play Coins","플레이 코인","游戏币","遊戲幣"});
+        const string values[]={c.name.empty()?"—":c.name,c.coins<0?"—":std::to_string(c.coins)};
+        mark(0,276,34,88,t.row?MARK_COIN:MARK_CONSOLE,gold);
+        textAt(0,t.row?coinText:nameText,22,140,20,muted,596,1);
+        titleBlock(values[t.row],192,572,34);
+        textAt(0,t.row?tr({"Some games let you spend these coins.","일부 게임에서 쓸 수 있는 코인입니다.","可在部分游戏中使用。","可在部分遊戲中使用。"}):
+            tr({"Shown to games and other players in local rooms.","게임과 로컬 방의 다른 사람에게 보이는 이름입니다.","显示给游戏和本地房间中的其他玩家。","顯示給遊戲和本機房間中的其他玩家。"}),24,300,18,paper,592,1);
+        textAt(0,t.row?tr({"Games can also add or spend coins.","게임에서도 코인이 늘거나 줄어듭니다.","游戏也会增加或消耗游戏币。","遊戲也會增加或消耗遊戲幣。"}):
+            tr({"A save may keep the old name.","게임 세이브에 이미 저장된 이름은 바뀌지 않습니다.","游戏存档可能保留旧名称。","遊戲存檔可能保留舊名稱。"}),24,344,17,muted,592,1);
+        if(!t.row)textAt(0,tr({"Resumed games change after a normal start.","이어하기로 켠 게임에는 새로 시작한 뒤 적용됩니다.","继续游戏时，需正常启动后才生效。","繼續遊戲時，需正常啟動後才生效。"}),24,384,17,muted,592,1);
+        textAt(1,title,22,21,24,gold,596,1);
+        for(int i=0;i<2;i++) {
+            bool active=t.row==i;
+            int y=88+i*104;
+            box(1,22,y,596,94,15,active?gold:0x24252d);
+            mark(1,42,y+31,32,i?MARK_COIN:MARK_CONSOLE,active?ink:gold);
+            rowText(1,i?coinText:nameText,92,y,94,20,active?ink:paper,i?286:210);
+            if(i) {
+                if(c.coins>=0) {arrow(416,y+38,18,false,active?ink:gold);arrow(574,y+38,18,true,active?ink:gold);}
+                rowText(1,values[i],444,y,94,26,active?ink:gold,120,1);
+            } else rowText(1,values[i],306,y,94,23,active?ink:gold,294,2);
+        }
+        const bool ready=t.consoleReady(),bad=t.notice=="error";
+        textAt(1,bad?tr({"Could not save. Check storage.","저장하지 못했습니다. 저장 공간을 확인하세요.","无法保存，请检查存储。","無法儲存，請檢查儲存空間。"}):
+            !ready?tr({"Start any game once first.","게임을 한 번 실행한 뒤 바꿀 수 있습니다.","请先启动一次任意游戏。","請先啟動一次任意遊戲。"}):
+            t.notice=="ok"?tr({"Saved · Applies on next launch","저장했습니다 · 다음 실행부터 적용","已保存 · 下次启动生效","已儲存 · 下次啟動生效"}):
+            t.row?tr({"Left / Right   ± 10   ·   A   Enter a number","좌우   10개씩   ·   A   숫자 입력","左右   ± 10   ·   A   输入数字","左右   ± 10   ·   A   輸入數字"}):
+            tr({"All games · Applies on next launch","모든 게임 · 다음 실행부터 적용","所有游戏 · 下次启动生效","所有遊戲 · 下次啟動生效"}),
+            22,330,18,bad?0xff8270:!ready?gold:t.notice=="ok"?0x79dfc2:muted,596,1);
+        cardButton(22,416,181,56,"B",tr({"Back","뒤로","返回","返回"}));
+        if(ready) {
+            if(!t.row)cardButton(209,416,160,56,"X",tr({"Default","기본값","默认","預設"}));
+            cardButton(375,416,243,56,"A",tr({"Change","변경","更改","變更"}),true);
+        }
+        return;
+    }
+    if(t.page>=6) {
+        const bool list=t.page==7;
+        auto title=list?tr({"Trash","휴지통","回收站","資源回收筒"}):tr({"Move to Trash","휴지통으로 이동","移到回收站","移至資源回收筒"});
+        textAt(1,title,105,21,24,gold,430,1);
+        const auto* sel=list && t.trashReady()?&t.trashed[t.row]:nullptr;
+        auto describe=[&](const string& name,const string& source,uint64_t bytes) {
+            // source is "SD n  /  folder/file"
+            fs::path path=source.substr(std::min(source.size(),size_t(9)));
+            auto folder=path.parent_path().string();
+            textAt(0,name,24,24,24,paper,592,1);
+            info(0,tr({"Card","카드","存储卡","記憶卡"}),source.substr(0,4));
+            info(1,tr({"Size","용량","大小","大小"}),size(bytes));
+            info(2,tr({"Folder","폴더","文件夹","資料夾"}),"roms/3ds"+(folder.empty()?"":"/"+folder));
+            info(3,tr({"File","파일","文件","檔案"}),path.filename().string());
+        };
+        if(!list) {
+            const auto& game=m.games[m.index()];
+            describe(game.title,game.source,t.bytes);
+            textAt(0,tr({"Only this file moves. It stays on the same card.","이 파일 하나만 같은 카드의 휴지통으로 옮깁니다.","仅移动此文件，仍在同一张卡上。","僅移動此檔案，仍在同一張卡上。"}),24,346,19,gold,592,1);
+            textAt(0,tr({"Saves, states, game settings and cheats are kept.","세이브, 스테이트, 게임별 설정, 치트는 유지됩니다.","保留存档、即时存档、游戏设置和金手指。","保留存檔、即時存檔、遊戲設定和金手指。"}),24,388,17,paper,592,1);
+            textAt(0,tr({"Installed updates and DLC stay on the device.","설치한 업데이트와 DLC도 그대로 남습니다.","已安装的更新和 DLC 也会保留。","已安裝的更新和 DLC 也會保留。"}),24,426,16,muted,592,1);
+            box(1,22,104,596,190,15,0x24252d);
+            textAt(1,tr({"Move this game to Trash?","이 게임을 휴지통으로 옮길까요?","将此游戏移到回收站？","將此遊戲移至資源回收筒？"}),35,128,21,paper,570,1);
+            textAt(1,tr({"You can restore it from Trash in Manage.","관리의 휴지통에서 되돌릴 수 있습니다.","可在“管理”的回收站中恢复。","可在「管理」的回收筒中還原。"}),35,184,17,muted,570,1);
+            textAt(1,tr({"Moving it does not free space.","옮겨도 여유 공간은 늘지 않습니다.","移动不会释放空间。","移動不會釋放空間。"}),35,228,17,gold,570,1);
+        } else if(sel) {
+            describe(sel->name,sel->source(),sel->bytes);
+            textAt(0,tr({"Moved on","옮긴 날짜","移动时间","移動時間"})+"   "+sel->date(),24,346,18,muted,592,1);
+            textAt(0,tr({"Restores to the same folder on the same card.","복원하면 같은 카드의 원래 폴더로 돌아갑니다.","将恢复到同一张卡的原文件夹。","將還原至同一張卡的原資料夾。"}),24,388,17,paper,592,1);
+            textAt(0,tr({"Saves and settings are kept even after deletion.","영구 삭제해도 세이브와 설정은 남습니다.","永久删除后仍保留存档和设置。","永久刪除後仍保留存檔和設定。"}),24,426,16,muted,592,1);
+            if(t.total>4) {
+                pageBoxes();
+            }
+            for(int i=0;i<t.visibleTrash();i++) {
+                auto& e=t.trashed[i];
+                option(i,-1,e.name,"SD"+std::to_string(e.card)+"  "+size(e.bytes));
+            }
+        } else {
+            textAt(0,title,22,215,26,gold,596,1);
+            if(!t.busy() && t.notice!="error")
+                textAt(1,tr({"Trash is empty","휴지통이 비어 있습니다.","回收站是空的。","資源回收筒是空的。"}),22,210,19,paper,596,1);
+        }
+        string note;
+        auto tint=muted;
+        if(t.busy())note=tr({"Working…","처리 중…","处理中…","處理中…"});
+        else if(t.notice=="error") {
+            tint=0xff8270;
+            note=t.reason=="exists"?tr({"A file already exists there. Nothing was replaced.","원래 자리에 같은 이름의 파일이 있어 복원하지 않았습니다.","原位置已有同名文件，未恢复。","原位置已有同名檔案，未還原。"}):
+                t.reason=="missing"?tr({"Card or file not found. Check the SD card.","카드나 파일을 찾을 수 없습니다. SD 카드를 확인하세요.","找不到存储卡或文件，请检查 SD 卡。","找不到記憶卡或檔案，請檢查 SD 卡。"}):
+                t.reason=="readonly"?tr({"The SD card is read-only.","SD 카드가 읽기 전용이라 변경할 수 없습니다.","SD 卡为只读。","SD 卡為唯讀。"}):
+                t.reason=="space"?tr({"The SD card is full.","SD 카드에 남은 공간이 없습니다.","SD 卡空间不足。","SD 卡空間不足。"}):
+                t.reason=="changed"?tr({"The file changed. Open this page again.","파일이 바뀌었습니다. 이 화면을 다시 열어 주세요.","文件已更改，请重新打开。","檔案已變更，請重新開啟。"}):
+                tr({"Could not finish. Check storage and files.","완료하지 못했습니다. 저장 공간과 파일을 확인하세요.","操作失败，请检查存储。","操作失敗，請檢查儲存空間。"});
+        } else if(list && t.armed) {
+            tint=gold;
+            note=tr({"Delete this file forever? This cannot be undone.","이 파일을 영구 삭제할까요? 되돌릴 수 없습니다.","永久删除此文件？此操作无法撤销。","永久刪除此檔案？此操作無法復原。"});
+        } else if(!t.notice.empty()) {
+            tint=0x79dfc2;
+            note=t.notice=="restored"?tr({"Restored to its original folder","원래 폴더로 복원했습니다","已恢复到原文件夹","已還原至原資料夾"}):tr({"Deleted","영구 삭제했습니다","已永久删除","已永久刪除"});
+        } else if(sel)note=std::to_string(t.offset+t.row+1)+" / "+std::to_string(t.total);
+        textAt(1,note,22,359,18,tint,596,1);
+        if(!t.busy()) {
+            cardButton(22,416,181,56,"B",t.armed?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
+            if(!list && t.armed)cardButton(209,416,160,56,"X",tr({"Move","이동","移动","移動"}),true);
+            if(sel && t.armed)cardButton(375,416,243,56,"Y",tr({"Delete forever","영구 삭제","永久删除","永久刪除"}),true);
+            else if(sel) {
+                cardButton(209,416,160,56,"X",tr({"Delete","영구 삭제","删除","刪除"}));
+                cardButton(375,416,243,56,"A",tr({"Restore","복원","恢复","還原"}),true);
+            }
+        }
+        return;
+    }
     namespace C=peel::cheats;
     string head=t.dbList()?tr(C::header):t.cheatList()?tr({"Cheats","치트","金手指","金手指"}):t.page==2?tr({"Device & diagnostics","기기 및 진단","设备与诊断","裝置與診斷"}):
                 (t.page==1 || t.page==5)?tr({"Save manager","세이브 관리","存档管理","存檔管理"}):
@@ -351,8 +468,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     // With two cheat tabs the side boxes page and L/R switch the tab, so they show arrows.
     const bool tabs=t.cheatList() && t.dbPresent;
     if(!t.file.empty() && !t.package && !t.dbSearching) {
-        box(1,22,14,74,56,14,0x292b33);box(1,544,14,74,56,14,0x292b33);
-        rowText(1,tabs?"←":"L",22,14,56,20,paper,74,1);rowText(1,tabs?"→":"R",544,14,56,20,paper,74,1);
+        pageBoxes(tabs?"←":"L",tabs?"→":"R");
     }
     auto numText=[](int n){return std::to_string(n);};
     if(t.dbList()) {builtinCheats(words,m);return;}
@@ -503,7 +619,8 @@ void toolsView(const Labels& words,const Catalog& m) {
             info(2,tr({"Package","패키지","安装包","安裝包"}),type+(t.version.empty()?"":"    v"+t.version));
             info(3,tr({"Content / Free","콘텐츠 / 여유 공간","内容 / 可用","內容 / 可用"}),t.gate.empty()?"—":size(t.needed)+" / "+size(t.freeBytes));
         } else {
-            info(2,regionName(words),regionText(words,t.release,t.regionMask));
+            if(t.homebrew)info(2,tr({"Type","종류","类型","類型"}),tr({"Homebrew","홈브루","自制软件","自製軟體"}));
+            else info(2,regionName(words),regionText(words,t.release,t.regionMask));
             info(3,tr({"Format","형식","格式","格式"}),t.file.extension().string());
         }
         info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
@@ -530,11 +647,15 @@ void toolsView(const Labels& words,const Catalog& m) {
                     tr({"Compatibility preset","호환성 설정 적용","兼容设置","相容設定"}),"1×");
             option(1,MARK_STYLUS,tr({"Stick stylus","스틱 터치 포인터","摇杆触控","搖桿觸控"}),peel::options[peel::stickRow].choices[m.prefs.index(peel::stickRow,true)].title.get(words.lang));
             if(t.canCheat()) option(2,MARK_CHEATS,tr({"Cheats","치트","金手指","金手指"}),t.errMarker?tr(C::attention):"Gateway   ›");
-            hint=t.row==2?tr(C::detailsHint):
+            const bool trash=t.row==t.trashRow();
+            if(t.canTrash())option(t.trashRow(),MARK_ERASE,tr({"Move to Trash","휴지통으로 이동","移到回收站","移至資源回收筒"}),"›");
+            hint=trash?tr({"Removes the game from the library. Saves are kept.","게임을 목록에서 뺍니다. 세이브와 설정은 유지됩니다.","从列表移除游戏，保留存档。","從清單移除遊戲，保留存檔。"}):
+                t.row==2?tr(C::detailsHint):
                 t.row?tr({"Toggle stick pointer. Touch stays enabled.","스틱 포인터만 전환합니다. 화면 터치는 유지됩니다.","切换摇杆指针，保留触控。","切換搖桿指標，保留觸控。"}):
                 preset?tr({"Restore previous values, keeping later edits.","이후 변경한 항목은 유지합니다.","保留之后的更改。","保留後續變更。"}):
                 tr({"1× · No SGSR · Wait for shaders · Default sampling","1배 · SGSR 끔 · 셰이더 대기 · 기본 샘플링","1倍 · 关闭 SGSR · 等待着色器 · 默认采样","1倍 · 關閉 SGSR · 等待著色器 · 預設取樣"});
-            sub=tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
+            sub=trash?tr({"You can review it before moving.","옮기기 전에 확인 화면이 나옵니다.","移动前会再次确认。","移動前會再次確認。"}):
+                tr({"This game · Next launch","이 게임만 · 다음 실행 시 적용","仅此游戏 · 下次启动生效","僅此遊戲 · 下次啟動生效"});
         }
     }
     auto color=muted;

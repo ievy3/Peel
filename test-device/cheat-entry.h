@@ -12,6 +12,9 @@ struct CheatEntry {
     string keys() const {return naming?"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_":"0123456789ABCDEF";}
     int cols() const {return naming?10:8;}
     int pitch() const {return naming?57:88;}
+    // Keys span the same 596 units as the buttons below them.
+    int keyX(int col) const {return 22+col*601/cols();}
+    int keyW(int col) const {return keyX(col+1)-keyX(col)-5;}
     int top() const {return naming?84:110;}
     int height() const {return naming?51:79;}
     bool valid() const {return !code.empty() && code.size()%16==0;}
@@ -65,10 +68,11 @@ struct CheatEntry {
         }
         if(review || discard)return Key::NONE;
         if(y>=325 && y<380 && !naming && x>=22 && x<618)return x<320?Key::L:Key::R;
-        int w=590/cols();
-        if(x>=25 && x<25+cols()*w && y>=top() && y<top()+pitch()*(naming?4:2)
-            && (y-top())%pitch()<height() && (x-25)%w<w-5) {
-            int i=(y-top())/pitch()*cols()+(x-25)/w;
+        int col=cols()-1;
+        while(col>0 && x<keyX(col))--col;
+        if(x>=keyX(col) && x<keyX(col)+keyW(col) && y>=top() && y<top()+pitch()*(naming?4:2)
+            && (y-top())%pitch()<height()) {
+            int i=(y-top())/pitch()*cols()+col;
             if(i<int(keys().size())) {cursor=i;return Key::A;}
         }
         return Key::NONE;

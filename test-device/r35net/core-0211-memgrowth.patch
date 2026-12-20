@@ -1,0 +1,327 @@
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -9,6 +9,7 @@
+ #include <array>
+ #include <chrono>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <string>
+ 
+@@ -367,6 +368,39 @@
+         }
+     }
+     InvalidateBasicBlocks(gone);
++    ReclaimInvalidated();
++}
++
++void A32AddressSpace::ReclaimInvalidated() {
++    // PEEL_JIT_RECLAIM_MB: not before there is this much code (0: never)
++    static const size_t least = [] {
++        const char* const value = std::getenv("PEEL_JIT_RECLAIM_MB");
++        return (value && *value ? std::strtoul(value, nullptr, 10) : 12ul) * 1024 * 1024;
++    }();
++    constexpr size_t LOOK_EVERY = 2 * 1024 * 1024;
++    const size_t prelude = static_cast<size_t>(prelude_info.end_of_prelude);
++    const size_t used = static_cast<size_t>(code.offset()) - prelude;
++    if (least == 0 || used < least || used < reclaim_look_at) {
++        return;
++    }
++    size_t live = 0;
++    for (const PlacedCode& placed : placed_code) {
++        const CodePtr current = Get(placed.location);
++        if (current && placed.info->Holds(current)) {
++            live += placed.info->size + placed.info->cold_size;
++        }
++    }
++    if (live > used / 2) {
++        reclaim_look_at = used + LOOK_EVERY;
++        return;
++    }
++    ClearCache();
++    mem.ReleaseFrom(prelude);
++    if (conf.translated_ahead) {
++        auto& ahead = conf.translated_ahead->GetImpl();
++        ahead.reclaims++;
++        ahead.reclaimed_bytes += used;
++    }
+ }
+ 
+ void A32AddressSpace::EmitPrelude() {
+@@ -849,6 +883,7 @@
+ }
+ 
+ void A32AddressSpace::ForgetAllEntries() {
++    reclaim_look_at = 0;
+     jumps_to_thumb.clear();
+     for (auto& [mode, table] : entry_tables) {
+         table->Clear();
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h
+@@ -48,6 +48,14 @@
+ protected:
+     friend class A32Core;
+ 
++    /// Code that was invalidated stays where it is, with all that is known of it, until
++    /// everything goes. A program that loads and unloads modules all the time fills the memory
++    /// for code with it: then everything goes early, at a time when the program changes its code
++    /// anyway. Only to be called while no code runs.
++    void ReclaimInvalidated();
++    /// How much there has to be before it is worth a look again
++    size_t reclaim_look_at = 0;
++
+     void EmitPrelude();
+     EmitConfig GetEmitConfig() override;
+     bool LooksUpBlocksInPlace() const;
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
+@@ -210,6 +210,8 @@
+         .faults = impl->faults.load(),
+         .checked = impl->checked.load(),
+         .not_open = impl->not_open.load(),
++        .reclaims = impl->reclaims.load(),
++        .reclaimed_bytes = impl->reclaimed_bytes.load(),
+         .placing_ns = impl->placing_ns.load(),
+         .translating_ns = impl->translating_ns.load(),
+     };
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.h b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.h
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.h
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.h
+@@ -140,7 +140,7 @@
+     /// Not more than this
+     static constexpr size_t MOST_HOST_BYTES = 24 * 1024 * 1024;
+ 
+-    std::atomic<size_t> taken{0}, stale{0}, missed{0}, refused{0}, along{0}, faults{0}, checked{0}, not_open{0};
++    std::atomic<size_t> taken{0}, stale{0}, missed{0}, refused{0}, along{0}, faults{0}, checked{0}, not_open{0}, reclaims{0}, reclaimed_bytes{0};
+     std::atomic<u64> placing_ns{0}, translating_ns{0};
+ 
+     /// Of the thread that translates ahead: for one kind of code
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.cpp
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.cpp
+@@ -37,6 +37,14 @@
+     }
+ }
+ 
++void CodeMemory::ReleaseFrom(size_t offset) {
++    constexpr size_t PAGE = 64 * 1024;
++    const size_t from = (offset + PAGE - 1) & ~(PAGE - 1);
++    if (from < m_size) {
++        madvise(reinterpret_cast<u8*>(m_memory) + from, m_size - from, MADV_DONTNEED);
++    }
++}
++
+ EntryTable::EntryTable() {
+     void* const reserved = mmap(nullptr, SIZE, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE, -1, 0);
+     if (reserved != MAP_FAILED) {
+diff -ruN a/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.h b/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.h
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.h
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/entry_table.h
+@@ -19,6 +19,9 @@
+ public:
+     CodeMemory(size_t size, bool low);
+     bool IsLow() const;
++    /// The pages that lie wholly behind this place go back to the system. They can be written
++    /// again at any time, and hold nothing until then.
++    void ReleaseFrom(size_t offset);
+ 
+     /// These words are code that has changed
+     static void InvalidateWords(std::span<u32* const> words);
+diff -ruN a/externals/dynarmic/src/dynarmic/interface/A32/translated_ahead.h b/externals/dynarmic/src/dynarmic/interface/A32/translated_ahead.h
+--- a/externals/dynarmic/src/dynarmic/interface/A32/translated_ahead.h
++++ b/externals/dynarmic/src/dynarmic/interface/A32/translated_ahead.h
+@@ -84,6 +84,10 @@
+         std::size_t faults = 0;
+         std::size_t checked = 0;
+         std::size_t not_open = 0;
++        /// How often a JIT gave its memory for code back, as most of it was invalidated, and how
++        /// much that was
++        std::size_t reclaims = 0;
++        std::size_t reclaimed_bytes = 0;
+         /// The time the JITs took for putting what they found into their code, and for
+         /// translating themselves
+         std::uint64_t placing_ns = 0;
+diff -ruN a/src/core/arm/dynarmic/ahead_translation.cpp b/src/core/arm/dynarmic/ahead_translation.cpp
+--- a/src/core/arm/dynarmic/ahead_translation.cpp
++++ b/src/core/arm/dynarmic/ahead_translation.cpp
+@@ -587,6 +587,12 @@
+              ms(s.placing_ns - last_statistics.placing_ns), s.faults - last_statistics.faults,
+              s.checked, s.not_open - last_statistics.not_open, s.regions, s.locations,
+              s.host_bytes / 1024, entries.size());
++    if (s.reclaims != last_statistics.reclaims) {
++        LOG_INFO(Core_ARM11,
++                 "Recompiled code of modules that are gone given back: {} times so far, {} MB in "
++                 "all",
++                 s.reclaims, s.reclaimed_bytes >> 20);
++    }
+     made = made_instructions = 0;
+     worked = {};
+     last_statistics = s;
+diff -ruN a/src/video_core/renderer_opengl/gl_blit_helper.cpp b/src/video_core/renderer_opengl/gl_blit_helper.cpp
+--- a/src/video_core/renderer_opengl/gl_blit_helper.cpp
++++ b/src/video_core/renderer_opengl/gl_blit_helper.cpp
+@@ -228,6 +228,8 @@
+ 
+     if (use_texture_view) {
+         temp_tex.Release();
++        // (Other conversions apply this state without setting the unit)
++        state.texture_units[1].texture_2d = 0;
+     }
+ 
+     // Restore the sampler handles
+diff -ruN a/src/video_core/renderer_opengl/gl_resource_manager.cpp b/src/video_core/renderer_opengl/gl_resource_manager.cpp
+--- a/src/video_core/renderer_opengl/gl_resource_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_resource_manager.cpp
+@@ -44,6 +44,7 @@
+ 
+     MICROPROFILE_SCOPE(OpenGL_ResourceCreation);
+     glGenTextures(1, &handle);
++    OpenGLState::NoteTexture(handle, false);
+ }
+ 
+ void OGLTexture::Release() {
+@@ -53,6 +54,7 @@
+ 
+     MICROPROFILE_SCOPE(OpenGL_ResourceDeletion);
+     glDeleteTextures(1, &handle);
++    OpenGLState::NoteTexture(handle, true);
+     OpenGLState::GetCurState().ResetTexture(handle).Apply();
+     handle = 0;
+ }
+diff -ruN a/src/video_core/renderer_opengl/gl_state.cpp b/src/video_core/renderer_opengl/gl_state.cpp
+--- a/src/video_core/renderer_opengl/gl_state.cpp
++++ b/src/video_core/renderer_opengl/gl_state.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <bit>
++#include <vector>
+ #include <cstddef>
+ #include <cstring>
+ #include <type_traits>
+@@ -184,6 +186,27 @@
+     return same;
+ }
+ 
++namespace {
++/// By name, whether it was deleted and not made again (the thread that draws only)
++std::vector<u8>& DeletedTextures() {
++    static auto* const names = new std::vector<u8>;
++    return *names;
++}
++
++/// The texture, or 0 if it was deleted
++GLuint NotDeleted(GLuint handle) {
++    const auto& names = DeletedTextures();
++    if (handle >= names.size() || names[handle] == 0) [[likely]] {
++        return handle;
++    }
++    static u64 left_out = 0;
++    if (std::has_single_bit(++left_out)) {
++        LOG_INFO(Render_OpenGL, "Deleted textures that were not bound again: {} so far", left_out);
++    }
++    return 0;
++}
++} // Anonymous namespace
++
+ void OpenGLState::Apply() const {
+     // pd-20261211, PEEL_GL_APPLY_LEAN: nothing differs (byte for byte, so every field the code
+     // below compares is the same, and the copy at the end would change nothing)
+@@ -343,10 +366,17 @@
+     }
+ 
+     // Textures
++    u32 deleted_units = 0;
+     for (u32 i = 0; i < texture_units.size(); ++i) {
+         if (texture_units[i].texture_2d != cur_state.texture_units[i].texture_2d) {
+-            glActiveTexture(TextureUnits::PicaTexture(i).Enum());
+-            glBindTexture(texture_units[i].target, texture_units[i].texture_2d);
++            const GLuint texture = NotDeleted(texture_units[i].texture_2d);
++            if (texture != texture_units[i].texture_2d) [[unlikely]] {
++                deleted_units |= 1u << i;
++            }
++            if (texture != cur_state.texture_units[i].texture_2d) {
++                glActiveTexture(TextureUnits::PicaTexture(i).Enum());
++                glBindTexture(texture_units[i].target, texture);
++            }
+         }
+         if (texture_units[i].sampler != cur_state.texture_units[i].sampler) {
+             glBindSampler(i, texture_units[i].sampler);
+@@ -374,8 +404,12 @@
+ 
+     // Color buffer
+     if (color_buffer.texture_2d != cur_state.color_buffer.texture_2d) {
++        const GLuint texture = NotDeleted(color_buffer.texture_2d);
++        if (texture != color_buffer.texture_2d) [[unlikely]] {
++            deleted_units |= 1u << texture_units.size();
++        }
+         glActiveTexture(TextureUnits::TextureColorBuffer.Enum());
+-        glBindTexture(GL_TEXTURE_2D, color_buffer.texture_2d);
++        glBindTexture(GL_TEXTURE_2D, texture);
+     }
+ 
+     // Shadow Images
+@@ -488,9 +522,20 @@
+         // (All bytes, padding included: the next memcmp against this state can find it equal)
+         std::memcpy(static_cast<void*>(&cur_state), static_cast<const void*>(this),
+                     sizeof(OpenGLState));
+-        return;
++    } else {
++        cur_state = *this;
++    }
++    if (deleted_units != 0) [[unlikely]] {
++        // Nothing is bound there
++        for (std::size_t i = 0; i < texture_units.size(); ++i) {
++            if (deleted_units & (1u << i)) {
++                cur_state.texture_units[i].texture_2d = 0;
++            }
++        }
++        if (deleted_units & (1u << texture_units.size())) {
++            cur_state.color_buffer.texture_2d = 0;
++        }
+     }
+-    cur_state = *this;
+ }
+ 
+ bool OpenGLState::ApplyLeanPart(std::size_t off, std::size_t len, int which) const {
+@@ -569,7 +614,21 @@
+     }
+ }
+ 
++void OpenGLState::NoteTexture(GLuint handle, bool deleted) {
++    auto& names = DeletedTextures();
++    if (handle >= names.size()) {
++        if (!deleted) {
++            return;
++        }
++        names.resize(std::size_t{handle} + 256);
++    }
++    names[handle] = deleted;
++}
++
+ OpenGLState& OpenGLState::ResetTexture(GLuint handle) {
++    if (color_buffer.texture_2d == handle) {
++        color_buffer.texture_2d = 0;
++    }
+     for (auto& unit : texture_units) {
+         if (unit.texture_2d == handle) {
+             unit.texture_2d = 0;
+diff -ruN a/src/video_core/renderer_opengl/gl_state.h b/src/video_core/renderer_opengl/gl_state.h
+--- a/src/video_core/renderer_opengl/gl_state.h
++++ b/src/video_core/renderer_opengl/gl_state.h
+@@ -176,6 +176,11 @@
+     /// Apply this state as the current OpenGL state
+     void Apply() const;
+ 
++    /// A texture name was made, or deleted. States that are kept may still hold a deleted one:
++    /// Apply binds nothing in its place. (Binding it would make a new texture of that name in
++    /// OpenGL ES, which nobody deletes.)
++    static void NoteTexture(GLuint handle, bool deleted);
++
+     /// PEEL_GL_DRAW_MEMO=2: whether Apply would find nothing to change against `other` (the
+     /// same fields Apply compares, compared the same way)
+     bool SameAs(const OpenGLState& other) const;

@@ -87,6 +87,159 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.save_action("restore-selected",self.title,self.key,0,"../escape","1")
 
+    def cards(self):
+        """Disposable games only: both cards, with one identical name."""
+        home = m.ROOT/"home"
+        m.ROOT = home/"peel"
+        m.ROOT.mkdir(parents=True)
+        sd1, sd2 = home/"roms/3ds", home/"sd2/3ds"
+        for base in (sd1, sd2):
+            (base/"RPG").mkdir(parents=True)
+            (base/"RPG/Same Name.3ds").write_bytes(base.parent.name.encode()*100)
+        self.addCleanup(setattr, m, "SD2_INDEX", m.SD2_INDEX)
+        m.SD2_INDEX = home/"card-path"
+        m.SD2_INDEX.write_text(str(sd2.parent)+"\n")
+        return sd1, sd2
+
+    def trash(self, op, card="", name="", offset=0, path="-", expected=""):
+        start = len(self.text.getvalue())
+        m.main([op, str(card), name, str(offset), str(path), str(expected)])
+        return self.text.getvalue()[start:].splitlines()
+
+    def test_trash_round_trip(self):
+        sd1, sd2 = self.cards()
+        keep = {m.ROOT/"states/a.ps1": b"state", m.ROOT/"games/1.conf": b"peel_resolution = 2",
+                m.ROOT/"save/title/data": b"save", sd1/"RPG/Other.cci": b"other"}
+        for f, data in keep.items():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+        self.assertEqual(self.trash("trash-list"), ["trash 0 0"])
+        self.assertFalse((sd1/m.TRASH).exists())
+        before = {}
+        for base in (sd1, sd2):
+            rom = base/"RPG/Same Name.3ds"
+            before[base] = (rom.read_bytes(), rom.stat().st_mtime_ns)
+            self.assertEqual(self.trash("trash-move", path=rom, expected=rom.stat().st_size), ["trashed"])
+            self.assertFalse(rom.exists())
+            # Everything moved stays on its own card, below a name every scan skips.
+            self.assertEqual(len(list((base/m.TRASH).rglob("Same Name.3ds"))), 1)
+        rows = self.trash("trash-list")
+        self.assertEqual(rows[0], "trash 2 0")
+        self.assertEqual({r.split()[0] for r in rows[1:]}, {"1", "2"})
+        self.assertTrue(all(r.endswith(" RPG/Same Name.3ds") for r in rows[1:]))
+        ids = {r.split()[0]: r.split()[1] for r in rows[1:]}
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.trash("trash-restore", 1, ids["2"])
+        # A new file at the old place is never replaced, whichever card it is on.
+        rom = sd1/"RPG/Same Name.3ds"
+        rom.write_bytes(b"new")
+        with self.assertRaisesRegex(ValueError, "exists"):
+            self.trash("trash-restore", 1, ids["1"])
+        self.assertEqual(rom.read_bytes(), b"new")
+        self.assertEqual(self.trash("trash-list")[0], "trash 2 0")
+        rom.unlink()
+        rom.parent.joinpath("Other.cci").rename(sd1/"Other.cci")
+        rom.parent.rmdir()
+        self.assertEqual(self.trash("trash-restore", 1, ids["1"]), ["restored"])
+        self.assertEqual((rom.read_bytes(), rom.stat().st_mtime_ns), before[sd1])
+        (sd1/"Other.cci").rename(sd1/"RPG/Other.cci")
+        self.assertEqual(self.trash("trash-erase", 2, ids["2"]), ["erased"])
+        self.assertEqual(self.trash("trash-list"), ["trash 0 0"])
+        self.assertFalse((sd2/"RPG/Same Name.3ds").exists())
+        self.assertFalse(list((sd2/m.TRASH).iterdir()) + list((sd1/m.TRASH).iterdir()))
+        for f, data in keep.items():
+            self.assertEqual(f.read_bytes(), data)
+
+    def test_trash_refuses_unsafe_paths(self):
+        sd1, sd2 = self.cards()
+        rom = sd1/"RPG/Same Name.3ds"
+        size = rom.stat().st_size
+        outside = m.ROOT/"outside.3ds"
+        outside.write_bytes(b"x"*size)
+        (sd1/"link.3ds").symlink_to(outside)
+        (sd1/"folder").symlink_to(sd1/"RPG")
+        (sd1/"dir.3ds").mkdir()
+        (sd1/".hidden.3ds").write_bytes(b"x"*size)
+        (sd1/"game.cia").write_bytes(b"x"*size)
+        (sd1/"notes.txt").write_bytes(b"x"*size)
+        for bad in (outside, sd1/"link.3ds", sd1/"folder/Same Name.3ds", sd1/"dir.3ds", sd1/".hidden.3ds",
+                    sd1/"game.cia", sd1/"notes.txt", sd1/"../3ds/RPG/Same Name.3ds", Path("RPG/Same Name.3ds")):
+            with self.assertRaises(ValueError, msg=bad):
+                self.trash("trash-move", path=bad, expected=size)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.trash("trash-move", path=rom, expected=size+1)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.trash("trash-move", path=sd1/"gone.3ds", expected=1)
+        self.assertFalse((sd1/m.TRASH).exists())
+        self.trash("trash-move", path=rom, expected=size)
+        name = self.trash("trash-list")[1].split()[1]
+        for bad in ("..", "../RPG", "", "x", name+"/"):
+            with self.assertRaises(ValueError, msg=bad):
+                self.trash("trash-erase", 1, bad)
+        with self.assertRaises(ValueError):
+            self.trash("trash-restore", 3, name)
+        # An edited record cannot send a file outside the library.
+        note = sd1/m.TRASH/name/m.TRASH_NOTE
+        good = note.read_text()
+        for path in ("../../escape/Same Name.3ds", "/tmp/Same Name.3ds", ".x/Same Name.3ds", "Same Name.txt", 5):
+            note.write_text(json.dumps({"path": path}))
+            with self.assertRaises(ValueError, msg=path):
+                self.trash("trash-restore", 1, name)
+            self.assertEqual(self.trash("trash-list"), ["trash 0 0"])
+        note.write_text(good)
+        self.assertTrue((note.parent/"Same Name.3ds").is_file())
+        # The way back must not pass through a link either.
+        (sd1/"RPG").rename(sd1/"RPG2")
+        (sd1/"RPG").symlink_to(m.ROOT)
+        with self.assertRaises(ValueError):
+            self.trash("trash-restore", 1, name)
+        self.assertFalse((m.ROOT/"Same Name.3ds").exists())
+        self.assertTrue(outside.exists())
+
+    def test_trash_cards_and_failures(self):
+        sd1, sd2 = self.cards()
+        one, two = (base/"RPG/Same Name.3ds" for base in (sd1, sd2))
+        self.trash("trash-move", path=two, expected=two.stat().st_size)
+        name = self.trash("trash-list")[1].split()[1]
+        index = m.SD2_INDEX.read_text()
+        for change in (lambda: m.SD2_INDEX.unlink(), lambda: m.SD2_INDEX.write_text(str(m.ROOT/"no-card"))):
+            change()
+            # A card that is gone hides its own items and nothing else.
+            self.assertEqual(self.trash("trash-list"), ["trash 0 0"])
+            with self.assertRaisesRegex(ValueError, "missing"):
+                self.trash("trash-restore", 2, name)
+            self.trash("trash-move", path=one, expected=one.stat().st_size)
+            self.trash("trash-restore", 1, self.trash("trash-list")[1].split()[1])
+            m.SD2_INDEX.write_text(index)
+        self.assertEqual(self.trash("trash-list")[1].split()[:2], ["2", name])
+        # A read-only or full card leaves the game where it was, with no debris.
+        for code, reason in ((m.errno.EROFS, "readonly"), (m.errno.ENOSPC, "space"), (m.errno.EIO, "storage")):
+            with patch.object(m, "rename_new", side_effect=OSError(code, "x")):
+                with self.assertRaises((ValueError, OSError)) as caught:
+                    self.trash("trash-move", path=one, expected=one.stat().st_size)
+            self.assertEqual(m.error_reason(caught.exception), reason)
+            self.assertTrue(one.is_file())
+            self.assertFalse(list((sd1/m.TRASH).iterdir()))
+        # Power cut after the record and before the move, or after the way back.
+        stale = sd1/m.TRASH/"20261219-000000-0123456789ab"
+        stale.mkdir()
+        (stale/m.TRASH_NOTE).write_text(json.dumps({"path": "RPG/Same Name.3ds"}))
+        self.assertEqual(self.trash("trash-list")[0], "trash 1 0")
+        self.assertFalse(stale.exists())
+        self.assertTrue(one.is_file())
+        # Anything unexpected in the folder is left alone.
+        stale.mkdir()
+        (stale/"mine.txt").write_text("keep")
+        self.trash("trash-list")
+        self.assertTrue((stale/"mine.txt").exists())
+        for i in range(6):
+            extra = sd1/f"Game {i}.cci"
+            extra.write_bytes(b"1")
+            self.trash("trash-move", path=extra, expected=1)
+        self.assertEqual(len(self.trash("trash-list")), 5)
+        last = self.trash("trash-list", offset=8)  # clamped to the last page
+        self.assertEqual((last[0], len(last)), ("trash 7 4", 4))
+
     def test_card_probe_privacy(self):
         self.assertEqual(m.session_summary("[input] sd2 readable")["input_header"],"sd2 readable")
         self.assertIsNone(m.session_summary("[input] sd2 readable private.cci")["input_header"])
