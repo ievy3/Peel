@@ -28,7 +28,7 @@ It builds the Mesa driver from the pinned upstream commit with `test-device/mesa
 
 The v0.2.10 app ZIP is downloaded only after the build, to compare its driver with the new one. The step fails if the architecture, SONAME, needed libraries, run path or exports differ. Other differences and a mismatch with `mesa/SHA256SUMS` are reported, because package updates on the runner can change the bytes. `package.py` always enforces `mesa/SHA256SUMS` for a release.
 
-The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` runs its `validate()` and the current one on the new package, with the library's self-test under qemu-user. The old ZIP is only a reference and is never a build input.
+The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` runs its `validate()` and the current one on the new package, with the library's self-test under qemu-user and two of the BananaOS fonts below in their usual place. The old ZIP is only a reference and is never a build input.
 
 ## Pinned inputs
 

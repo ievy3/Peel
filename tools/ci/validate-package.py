@@ -4,7 +4,7 @@
 Usage: validate-package.py PACKAGE.zip UPDATE.py...
 
 Each update.py unpacks the ZIP and runs its own validate(). The library's self-test is an AArch64
-program, so it runs under qemu-user. Download, signature and installation are not part of this.
+program, so it runs under qemu-user. It needs the BananaOS fonts in /usr/share/banana. Download, signature and installation are not part of this.
 """
 import importlib.util
 import json
