@@ -14,7 +14,7 @@ import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
 ASSETS_SHA256 = "f3008aeeec9de918bc9258973f484445243c825edb9076a4008bfebd86b61771"
-RELEASE = "v0.2.11-dev"
+RELEASE = "v0.2.11"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -109,6 +109,7 @@ def package(src, dest, rebuilt=False):
         ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"), ("r31", "v0.2.5"), ("r31", "v0.2.6"), ("r34", "v0.2.7"),
         ("r35net.1-43.1", "v0.2.8"), ("r35net.1-49", "v0.2.9"),
         ("r35net.1-0210", "v0.2.10"),
+        ("r35net.1-0211", "v0.2.11"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base manifest or key blob configuration")

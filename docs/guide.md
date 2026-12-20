@@ -1,6 +1,6 @@
 # Peel 3DS · User guide
 
-[Installation](../README.md#install-on-bananaos-070) · **English** · [한국어](guide.ko.md) · [简体中文](guide.zh-CN.md)
+[Installation](../README.md#install-on-bananaos) · **English** · [한국어](guide.ko.md) · [简体中文](guide.zh-CN.md)
 
 ## Start here
 
@@ -8,7 +8,7 @@ Open **Apps → Peel 3DS**. Browse on the upper screen and use the lower screen 
 
 If you see `store/store/`, extract the ZIP one level higher. The launcher should be at `store/tiles/Peel 3DS.sh`.
 
-**Try it without a game.** Leave the library empty and choose **Test controls**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
+**Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
 ### New options in 0.2.4
 
@@ -20,7 +20,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 ## In-app updates
 
-**v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos-070) first. Use these steps for later releases.
+**v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos) first. Use these steps for later releases.
 
 1. Save in your game and press **F + START** to return to the library. Connect to Wi-Fi.
 2. Press **X** for settings, then press the **L** shoulder button twice to reach [System (4/5)](../assets/screenshots/system-en.png). Press **START** or tap **Updates** at the bottom.

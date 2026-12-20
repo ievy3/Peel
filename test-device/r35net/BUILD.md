@@ -1,4 +1,4 @@
-# Peel 0.2.11-dev cores (r35net.1)
+# Peel 0.2.11 cores (r35net.1)
 
 Run [build.sh](../../build.sh) from the repository root to build the fixed
 and dynamic cores together. The [build guide](../../docs/build.md) describes
