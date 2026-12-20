@@ -54,7 +54,7 @@ jobs:
       - name: Meson in a virtual environment
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/peel-meson"
-          "$RUNNER_TEMP/peel-meson/bin/pip" install -q --no-deps --require-hashes -r test-device/mesa/requirements.txt
+          "$RUNNER_TEMP/peel-meson/bin/pip" install -q --ignore-installed --no-deps --require-hashes -r test-device/mesa/requirements.txt
           "$RUNNER_TEMP/peel-meson/bin/meson" --version
           echo "$RUNNER_TEMP/peel-meson/bin" >>"$GITHUB_PATH"
       - name: Pinned inputs

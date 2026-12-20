@@ -27,11 +27,11 @@ Patches 1 to 6 are unchanged copies from the [PeeledOS v8.6 tree](https://github
 
 On Ubuntu 24.04 run the package step of [cross-build.yml](../../.github/workflows/cross-build.yml). It adds Ubuntu's arm64 package source and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
 
-Then install Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails.
+Then install Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails. `--ignore-installed` puts the pinned Meson into the environment even if the system has one.
 
 ```sh
 python3 -m venv --system-site-packages ~/peel-meson
-~/peel-meson/bin/pip install --no-deps --require-hashes -r test-device/mesa/requirements.txt
+~/peel-meson/bin/pip install --ignore-installed --no-deps --require-hashes -r test-device/mesa/requirements.txt
 PATH="$HOME/peel-meson/bin:$PATH" bash test-device/mesa/build.sh /path/to/new-mesa
 ```
 
