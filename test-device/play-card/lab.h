@@ -119,6 +119,11 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
     for (auto& path:files) { add(path); stamp(path); }
     for (int i=0;i<modRow;++i) if (i!=themeRow && !(learning && i==3) && find(begin(rows),end(rows),i)==end(rows))
         add(to_string(p.index(i,true)));
+    // Preserve existing comparison histories when both effects are disabled.
+    if (p.index(FILTER_MODE,true) || p.index(FILTER_COLOR,true)) {
+        add("lcd");
+        for (int i=FILTER_MODE;i<FILTER_END;++i) add(to_string(p.index(i,true)));
+    }
     add(p.shared.profile);
     auto plugin=field(p.game,"peel_3gx");
     if(!plugin.empty()) {

@@ -135,6 +135,12 @@ if [ -r "$settings" ]; then
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
     resolution=$(peel_setting peel_resolution)
     upscaling=$(peel_setting peel_upscaling)
+    # Both renderers read these once when compiling the presentation shaders.
+    PEEL_SCREEN_FILTER=$(peel_setting peel_screen_filter '^(off|soft|classic|rgb)$')
+    PEEL_FILTER_STRENGTH=$(peel_setting peel_filter_strength '^(25|50|75|100)$')
+    PEEL_FILTER_SCREEN=$(peel_setting peel_filter_screen '^(both|top|bottom)$')
+    PEEL_COLOR_CORRECTION=$(peel_setting peel_color_correction '^(off|on)$')
+    export PEEL_SCREEN_FILTER PEEL_FILTER_STRENGTH PEEL_FILTER_SCREEN PEEL_COLOR_CORRECTION
     # Invalid old overrides must not mask a valid global console setting.
     language=$(peel_setting peel_language '^(English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|Traditional Chinese|Simplified Chinese)$')
     sharpness=$(peel_setting peel_sharpness)
@@ -178,6 +184,8 @@ $1 = \"$2\""
     esac
     [ -z "$language" ] || add_override citra_language_value "$language"
     [ -z "$upscaling" ] || add_override citra_screen_upscaling "$upscaling"
+    # Two presentation pixels per guest pixel, independent of internal 3D scale.
+    case "$PEEL_SCREEN_FILTER" in soft|classic|rgb) add_override citra_output_resolution_factor 2 ;; esac
     [ -z "$sharpness" ] || add_override citra_screen_upscaling_sharpness "$sharpness"
     [ -z "$region" ] || add_override citra_region_value "$region"
     case "$model" in

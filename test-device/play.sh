@@ -52,6 +52,8 @@ launch() {
 peel_resolution = 1
 peel_dynamic_scale = off
 peel_upscaling = off
+peel_screen_filter = off
+peel_color_correction = off
 peel_shader_freeze = wait
 peel_accurate_mul = on
 peel_texture_sampling = GameControlled

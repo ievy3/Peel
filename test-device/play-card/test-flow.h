@@ -119,21 +119,22 @@ static void simulate_press(void) {
         return;
     }
     if (renderer_check) {
-        // Quality has a shared bottom scale followed by Advanced. Crossing a page
+        // The first advanced page ends with shared bottom scale. Crossing a page
         // must not change a neighbouring game override or an advanced switch.
         switch(event_i) {
         case 1: return;
         case 2: t_x=320; t_y=30; t_tap=1; return;
-        case 3: assert(picks[2]==5); t_x=580; t_y=288; t_tap=1; return;
-        case 4: assert(picks[2]==1); pad_hit=32; return;
-        case 5: pad_hit=16; return;
-        case 6: pad_hit=64; return;
-        case 7: assert(picks[2]==5); t_x=520; t_y=335; t_tap=1; return;
-        case 8: t_x=520; t_y=85; t_tap=1; return;
-        case 9: assert(picks[0]); pad_hit=256; return;
-        case 10: assert(!picks[0]); pad_hit=256; return;
-        case 11: assert(picks[0]); pad_hit=1; return;
-        case 12: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
+        case 3: t_x=520; t_y=335; t_tap=1; return;
+        case 4: assert(picks[2]==5); t_x=580; t_y=310; t_tap=1; return;
+        case 5: assert(picks[2]==1); pad_hit=32; return;
+        case 6: pad_hit=16; return;
+        case 7: pad_hit=64; return;
+        case 8: assert(picks[2]==5); pad_hit=32; return;
+        case 9: t_x=520; t_y=85; t_tap=1; return;
+        case 10: assert(picks[0]); pad_hit=256; return;
+        case 11: assert(!picks[0]); pad_hit=256; return;
+        case 12: assert(picks[0]); pad_hit=1; return;
+        case 13: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
         default: assert(0);
         }
     }
@@ -393,7 +394,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==12 && !quit_req && card_half_override(profile)==-1);
+        assert(event_i==13 && !quit_req && card_half_override(profile)==-1);
     }
     renderer_check=0;
     puts("PASS GLES tap, cross-section D-pad navigation and shared option isolation");

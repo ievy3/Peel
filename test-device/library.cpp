@@ -341,7 +341,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?noSelection:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || peel::gameGraphics(prefs.row)) && prefs.local)) ? "game" : "global",
+                if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || (!peel::sharedGraphics(prefs.row) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {

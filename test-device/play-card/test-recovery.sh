@@ -14,7 +14,7 @@ export PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf" BANANA_DATA="$tmp/data
 export PEEL_MOD_DIR="$tmp/data/peel/save/Azahar/load/mods/0004000000123400/peel"
 mkdir -p "$PEEL_MOD_DIR"
 echo custom > "$PEEL_MOD_DIR/.active"
-printf '%s\n' 'peel_resolution = 2' 'peel_fps = detail' 'peel_dynamic_scale = dual' > "$PEEL_GAME_SETTINGS"
+printf '%s\n' 'peel_resolution = 2' 'peel_fps = detail' 'peel_dynamic_scale = dual' 'peel_screen_filter = classic' 'peel_color_correction = on' > "$PEEL_GAME_SETTINGS"
 cp "$PEEL_GAME_SETTINGS" original
 echo 'Session.3dsx = off' > "$BANANA_DATA/peel-per-game-accmul.conf"
 cat > runtime/peel <<'GAME'
@@ -40,6 +40,7 @@ case "${PEEL_RETRY:-}" in
         echo last > ran ;;
     safe)
         test "$PEEL_GL_GPU_GS" = 0
+        test "$PEEL_SCREEN_FILTER:$PEEL_COLOR_CORRECTION" = off:off
         grep -Fxq 'citra_resolution_factor = "1"' "$PEEL_OPTS"
         grep -Fxq 'citra_shaders_accurate_mul = "enabled"' "$PEEL_OPTS"
         test -z "${PEEL_QUICK_SAVE:-}"

@@ -130,7 +130,8 @@ def package(src, dest, rebuilt=False):
                   "standalone/r35net/core-49-gpugs-background.patch",
                   "standalone/r35net/core-0210-stability.patch",
                   "standalone/r35net/core-0211-memgrowth.patch",
-                  "standalone/r35net/core-0211-dlp.patch"):
+                  "standalone/r35net/core-0211-dlp.patch",
+                  "standalone/lcd/core-lcd.patch"):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
@@ -185,6 +186,10 @@ def package(src, dest, rebuilt=False):
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
+        "PEEL_SCREEN_FILTER": "off (default), soft, classic or rgb",
+        "PEEL_FILTER_STRENGTH": "25, 50 (default), 75 or 100 percent",
+        "PEEL_FILTER_SCREEN": "both (default), top or bottom game screen",
+        "PEEL_COLOR_CORRECTION": "off (default) or on, independent of LCD pattern",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
     pins = {n:h for h,n in (line.split() for line in (HERE / "r35net/SHA256SUMS").read_text().splitlines())}
@@ -247,6 +252,8 @@ def package(src, dest, rebuilt=False):
         raise SystemExit("Missing save state support")
     if not all(b"PEEL_GL_GPU_GS\0" in blob for blob in (fixed, dynamic)) or b"peel_gpu_gs" not in files[APP+"run-peel"]:
         raise SystemExit("Expected GPU geometry shader support in both cores and the launcher")
+    if not all(b"PEEL_SCREEN_FILTER\0" in blob for blob in (fixed, dynamic)):
+        raise SystemExit("Expected LCD filter support in both cores")
     if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (fixed, dynamic)):
         raise SystemExit("Expected per-game font support in both cores")
     for blob in (fixed, dynamic):
