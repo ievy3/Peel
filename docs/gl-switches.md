@@ -25,7 +25,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 | Switch | Reason |
 | --- | --- |
 | [`PEEL_GL_PIPELINE_RELAX`](#peel_gl_pipeline_relax) | Slower on the device |
-| [`PEEL_GL_PACE_EVERY_IMAGE`](#peel_gl_pace_every_image) | Test aid without a recorded purpose |
+| [`PEEL_GL_PACE_EVERY_IMAGE`](#peel_gl_pace_every_image) | Pacing test that found no improvement on the device |
 | [`PEEL_GL_GENERAL_SHADOW`](#peel_gl_general_shadow) | No better than the default on the device |
 | [`AZAHAR_GL_HALF_COMBINERS`](#azahar_gl_half_combiners) | Almost no gain, and colours change |
 | [`PEEL_GL_FS_UBO_SKIP`](#peel_gl_fs_ubo_skip) | No gain on the device |
@@ -38,12 +38,12 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 | --- | --- |
 | [`PEEL_GL_SKIP_UNCHANGED_PRESENT`](#peel_gl_skip_unchanged_present) | Find the timing change before any use |
 | [`PEEL_GL_NO_PRELOAD_FULL_OVERWRITE`](#peel_gl_no_preload_full_overwrite) | Measure in a GPU-bound scene, or remove |
-| [`AZAHAR_GL_INLINE_BRANCHES`](#azahar_gl_inline_branches) | Compare with `PEEL_GL_VS_STRAIGHT_JUMPS`, then decide |
-| [`PEEL_GL_VERTEX_STREAM_COPY`](#peel_gl_vertex_stream_copy) | Measure on the device, or remove |
-| [`PEEL_GL_DRAW_MEMO`](#peel_gl_draw_memo) | Explain the mismatches, then measure or remove |
-| [`PEEL_GL_DRAW_MEMO_SURF`](#peel_gl_draw_memo_surf) | Explain the mismatches, then measure or remove |
-| [`PEEL_GL_DRAW_MEMO_VTX`](#peel_gl_draw_memo_vtx) | Explain the mismatches, then measure or remove |
-| [`PEEL_GL_GPU_GS_SLOTS`](#peel_gl_gpu_gs_slots) | Measure before changing |
+| [`AZAHAR_GL_INLINE_BRANCHES`](#azahar_gl_inline_branches) | Compare all four on and off combinations with `PEEL_GL_VS_STRAIGHT_JUMPS`, then decide |
+| [`PEEL_GL_VERTEX_STREAM_COPY`](#peel_gl_vertex_stream_copy) | Measure game speed on its own on the device, then decide |
+| [`PEEL_GL_DRAW_MEMO`](#peel_gl_draw_memo) | Run check mode alone and explain the mismatches, then measure or remove |
+| [`PEEL_GL_DRAW_MEMO_SURF`](#peel_gl_draw_memo_surf) | Run check mode alone, then measure or remove |
+| [`PEEL_GL_DRAW_MEMO_VTX`](#peel_gl_draw_memo_vtx) | Run check mode alone with fixed index and page tracking settings, then measure or remove |
+| [`PEEL_GL_GPU_GS_SLOTS`](#peel_gl_gpu_gs_slots) | Keep 1. Compare with 2 in a scene that often changes render targets |
 | [`PEEL_GL_GPU_GS_NANMUL`](#peel_gl_gpu_gs_nanmul) | Keep until a game shows a need, or remove |
 
 ## Things to know before changing a switch
@@ -51,7 +51,8 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **The process reads each value once.** Most are read at start and some at first use. Set them before launch.
 - **Values are parsed differently.** Some switches accept only `1`, some treat anything except `0` as on, and two are on when the variable exists at all, even as `0`: `AZAHAR_GL_RT_NOFAST` and `PEEL_GL_PACE_EVERY_IMAGE`.
 - **`run-peel` does not pass every value.** Check modes of `PEEL_GL_VS_DIRECT_UNIFORMS`, `PEEL_GL_KEEP_ATTACHMENTS`, `PEEL_GL_VERTEX_CACHE` and `PEEL_GL_FRAMESKIP` are dropped. It also clears `PEEL_GL_VERTEX_CACHE_LOG`, so the method in the [r28 notes](../test-device/r28/README.md) works only when the app is started without `run-peel`.
-- **The general shader has hidden requirements.** With `PEEL_GL_DIRECT_FS_UNIFORMS` or `PEEL_GL_LIGHT_BOUNDS` off, or `AZAHAR_GL_HALF_COMBINERS` on, `PEEL_GL_GENERAL_FS` does nothing. First visits can then pause longer.
+- **The general shader has hidden requirements.** `PEEL_GL_GENERAL_FS` needs `AZAHAR_GL_ASYNC_SHADERS=2`, `PEEL_GL_DIRECT_FS_UNIFORMS` and `PEEL_GL_LIGHT_BOUNDS` on, and `AZAHAR_GL_HALF_COMBINERS` off. Otherwise no draw uses the general shader. The switch still affects the shader cache file and a memory limit for compiler threads.
+- **Some switches turn others off.** Check the "Depends on" line before comparing a switch with the app defaults, because the comparison may change two things.
 - **Some switches select another shader cache file.** Changing one fills a new cache, so first visits pause again. The old file stays on the card. The entries below say which ones do this.
 - **The packager looks for some names in the cores.** Removing `PEEL_GL_GPU_GS`, `PEEL_GL_KEEP_VS` or `PEEL_GL_VERTEX_CACHE_LOG` also needs a change in [package.py](../test-device/package.py).
 
@@ -163,16 +164,16 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 
 ### PEEL_GL_PACE_EVERY_IMAGE
 
-- **Purpose:** Paces every image that goes to another buffer than the one before. The source has no comment on its purpose, so the original reason was not confirmed.
+- **Purpose:** Test for whether holding every top-screen image until the VBlank improves pacing. The early-completion path holds only an image in another buffer than the one before. The transfer path can also hold one in the same buffer.
 - **Values:** Set to anything, even 0: on
 - **Read in:** `video_core/gpu.cpp:71`
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Completion of top-screen images
-- **Performance:** Not measured
+- **Performance:** Device notes: no improvement on the tested controls screen
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** None found
+- **Depends on:** Not needed by `PEEL_GL_RENDER_PACE`. The experiment script describes using it with `PEEL_GL_RENDER_PACE=2`.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Removal candidate
@@ -325,7 +326,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes: mode 3 cut the longest first-visit pause from 7.8 to 7.9 s down to 0.64 to 1.1 s in one scene
 - **Memory:** Not measured
 - **Compatibility:** Mode 3 shows objects late while their programs compile. `run-peel` does not pass 1.
-- **Depends on:** Needs the render thread, non-separable programs and a driver without geometry shaders
+- **Depends on:** Needs the render thread, non-separable programs and a driver without geometry shaders. `PEEL_GL_GENERAL_FS` draws with general shaders only in mode 2.
 - **Recovery use:** None recorded
 - **Tests:** `test-device/play-card/test-lab.h`
 - **Suggested action:** Keep, user setting
@@ -421,7 +422,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes: the general shader is slow. One game ran at 25 to 32 fps for about 80 s after entering a new place.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
-- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`, `PEEL_GL_LIGHT_BOUNDS` on and `AZAHAR_GL_HALF_COMBINERS` off. Otherwise no draw gets the general shader, without a log line. Lowers the default of `AZAHAR_GL_ASYNC_WORKER3_FLOOR_MB`.
+- **Depends on:** Drawing with a general shader needs `AZAHAR_GL_ASYNC_SHADERS=2`, `PEEL_GL_DIRECT_FS_UNIFORMS=1`, `PEEL_GL_LIGHT_BOUNDS` on and `AZAHAR_GL_HALF_COMBINERS` off. The switch still selects the shader cache file without them. It also lowers the default of `AZAHAR_GL_ASYNC_WORKER3_FLOOR_MB`.
 - **Recovery use:** None recorded
 - **Tests:** `test-device/play-card/test-launch.sh`, `test-device/smoke-vm.sh`
 - **Suggested action:** Keep
@@ -437,7 +438,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Diagnosis only. Cost not measured.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needs `PEEL_GL_GENERAL_FS=3` or 4
+- **Depends on:** Needs `PEEL_GL_GENERAL_FS=3` or 4 and everything that switch needs
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep for diagnosis
@@ -453,7 +454,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes, three pairs: no better than the default, and the longest pause grew to 1.03 to 1.05 s
 - **Memory:** Not measured
 - **Compatibility:** The r29 notes say to keep it off
-- **Depends on:** Needs `PEEL_GL_GENERAL_FS`
+- **Depends on:** Needs `PEEL_GL_GENERAL_FS` and everything that switch needs, including `AZAHAR_GL_ASYNC_SHADERS=2`
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Removal candidate
@@ -727,10 +728,10 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes: linking four shaders was 4.4 to 9.0 % faster. Game speed not recorded.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
-- **Depends on:** None found
+- **Depends on:** Works on the same shader code as `PEEL_GL_VS_STRAIGHT_JUMPS`. Both can be on.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Compare with `PEEL_GL_VS_STRAIGHT_JUMPS`, then decide
+- **Suggested action:** Compare all four on and off combinations with `PEEL_GL_VS_STRAIGHT_JUMPS`, then decide
 
 ### PEEL_GL_LIGHT_BOUNDS
 
@@ -807,7 +808,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes, three runs each in four scenes: no change, +3.5, +2.0 and +16.9 points of full speed
 - **Memory:** Not measured
 - **Compatibility:** Device notes: picture differences stayed within run-to-run noise. Selects another shader cache file.
-- **Depends on:** None found
+- **Depends on:** Works on the same shader code as `AZAHAR_GL_INLINE_BRANCHES`. Both can be on.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -892,10 +893,10 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Fragment uniforms
-- **Performance:** Device notes: no drop in upload time on one screen
+- **Performance:** Device notes, three runs each: 74.5 to 75.0 and 83.2 to 83.8 % of full speed, both within noise. Upload time did not drop on another screen.
 - **Memory:** Source comment: 1376 bytes per program
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1` and `PEEL_GL_FS_UNIFORM_READ=0`. With the default settings it has no effect.
+- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1` and `PEEL_GL_FS_UNIFORM_READ=0`. With the default settings it has no effect. Its element count, change search and per-program records are shared with `PEEL_GL_FS_UNIFORM_READ` and must stay if it is removed.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Removal candidate, replaced by `PEEL_GL_FS_UNIFORM_READ`
@@ -911,7 +912,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Source comment: 2 % less CPU time
 - **Memory:** Not measured
 - **Compatibility:** Device notes: check mode found no mismatch
-- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`. Takes precedence over `PEEL_GL_FS_UNIFORM_DELTA`.
+- **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`. Takes precedence over `PEEL_GL_FS_UNIFORM_DELTA` and shares code with it.
 - **Recovery use:** Yes, for comparison
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -980,7 +981,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes: +6.0, +0.7 and +3.0 points of full speed in three scenes and no change in two
 - **Memory:** Uses the buffer set by `PEEL_GL_VERTEX_CACHE_MB`. Also adds page tracking in core memory.
 - **Compatibility:** Device notes: check mode found no mismatch
-- **Depends on:** `run-peel` passes only 1
+- **Depends on:** Reuse is off while `PEEL_GL_VERTEX_COPY_FAST` is 1 or 2. Its page tracking is needed by `PEEL_GL_DRAW_MEMO_VTX`. The measuring mode m turns off `PEEL_GL_INDEX_ONE_PASS`. `run-peel` passes only 1.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -1028,7 +1029,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Device notes: 75.8 against 75.3 % of full speed, no gain
 - **Memory:** Keeps up to 1 MiB of copies
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** None found
+- **Depends on:** Values 1 and 2 both turn off the reuse of `PEEL_GL_VERTEX_CACHE=1` or 2. A comparison with the app defaults therefore also measures the loss of that cache.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Removal candidate, similar to `PEEL_GL_VERTEX_CACHE`
@@ -1041,13 +1042,13 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Vertex and index copies
-- **Performance:** PC notes: copies were 2 to 3 % faster. No device result on its own.
+- **Performance:** Device notes: copies of 4 KiB and more were 2.9 and 2.1 % faster in two scenes, timed in mode 2. That is copy speed, not game speed. The separate game-speed comparison was skipped because the gain was below the 10 % target.
 - **Memory:** Not measured
-- **Compatibility:** None known from the code. Not tested separately.
+- **Compatibility:** Device notes: mode 2 found no copy mismatch
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Measure on the device, or remove
+- **Suggested action:** Measure game speed on its own on the device, then decide
 
 ### PEEL_GL_VERTEX_BINDING
 
@@ -1076,7 +1077,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Not measured
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needed by `PEEL_GL_INDEX_ONE_PASS`
+- **Depends on:** Needed by `PEEL_GL_INDEX_ONE_PASS` and for a hit in `PEEL_GL_DRAW_MEMO_VTX`
 - **Recovery use:** Yes. 0 restores two reads.
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -1092,7 +1093,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
 - **Memory:** Not measured
 - **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
-- **Depends on:** Needs `PEEL_GL_INDEX_SINGLE_READ`
+- **Depends on:** Needs `PEEL_GL_INDEX_SINGLE_READ`. Off while `PEEL_GL_DRAW_MEMO_VTX`, `PEEL_GL_CHECK_INDEX=1` or `PEEL_GL_VERTEX_CACHE=m` is set.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
@@ -1108,7 +1109,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Diagnosis only. Cost not measured.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** None found
+- **Depends on:** Turns off `PEEL_GL_INDEX_ONE_PASS`, so it does not check that path
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep for diagnosis
@@ -1140,26 +1141,26 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
 - **Memory:** Not measured
 - **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
-- **Depends on:** None found
+- **Depends on:** With 1 it answers before the state comparison of `PEEL_GL_DRAW_MEMO`, which then never runs
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep
 
 ### PEEL_GL_DRAW_MEMO
 
-- **Purpose:** Reuses the shader configuration and program found for an earlier draw with the same inputs
+- **Purpose:** Reuses the shader configuration and program found for an earlier draw with the same inputs. Also skips state changes when nothing differs.
 - **Values:** 1 on, 2 check
 - **Read in:** `video_core/renderer_opengl/gl_draw_memo.h:45`
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
-- **Affects:** Shader selection per draw
+- **Affects:** Shader selection and OpenGL state per draw
 - **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
 - **Memory:** Not measured
-- **Compatibility:** Device notes: check mode found no mismatch in the last window but logged 2197 earlier in the run. The cause is not recorded.
-- **Depends on:** None found
+- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
+- **Depends on:** Its state comparison runs only with `PEEL_GL_APPLY_LEAN` at 0 or 2
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Explain the mismatches, then measure or remove
+- **Suggested action:** Run check mode alone and explain the mismatches, then measure or remove
 
 ### PEEL_GL_DRAW_MEMO_SURF
 
@@ -1171,15 +1172,15 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Affects:** Texture setup per draw
 - **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
 - **Memory:** Not measured
-- **Compatibility:** Device notes: check mode found no mismatch in the last window but logged 2197 earlier in the run. The cause is not recorded.
+- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Explain the mismatches, then measure or remove
+- **Suggested action:** Run check mode alone, then measure or remove
 
 ### PEEL_GL_DRAW_MEMO_VTX
 
-- **Purpose:** Reuses the index range found for an earlier draw with the same inputs
+- **Purpose:** Reuses the index range found for an earlier draw with the same indices
 - **Values:** 1 on, 2 check
 - **Read in:** `video_core/renderer_opengl/gl_draw_memo.h:55`
 - **First seen in:** Already in the base source, before the public patches
@@ -1187,11 +1188,11 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Affects:** Index setup per draw
 - **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
 - **Memory:** Not measured
-- **Compatibility:** Device notes: check mode found no mismatch in the last window but logged 2197 earlier in the run. The cause is not recorded.
-- **Depends on:** None found
+- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
+- **Depends on:** A hit needs the index copy of `PEEL_GL_INDEX_SINGLE_READ` and valid page stamps from `PEEL_GL_VERTEX_CACHE`. Without either it analyses the indices as usual. Values 1 and 2 both turn off `PEEL_GL_INDEX_ONE_PASS`, even on a miss.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Explain the mismatches, then measure or remove
+- **Suggested action:** Run check mode alone with fixed index and page tracking settings, then measure or remove
 
 ## Surfaces and render targets
 
@@ -1617,7 +1618,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Depends on:** Needs `PEEL_GL_GPU_GS` on
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
-- **Suggested action:** Measure before changing
+- **Suggested action:** Keep 1. Compare with 2 in a scene that often changes render targets.
 
 ### PEEL_GL_GPU_GS_EXACT
 
@@ -1653,16 +1654,16 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 
 ### PEEL_GL_GPU_GS_NANMUL
 
-- **Purpose:** Changes how products with NaN are treated
+- **Purpose:** Turns every NaN product into 0, also when a factor is already NaN
 - **Values:** 1 on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1067`, `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1175`
 - **First seen in:** `test-device/r31/core-r31.patch`
-- **Applies:** ARM64 only
+- **Applies:** ARM64 builds only
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
 - **Memory:** Not measured
-- **Compatibility:** None known from the code. Not tested separately.
-- **Depends on:** Needs `PEEL_GL_GPU_GS_EXACT` and the shader JIT
+- **Compatibility:** The default turns only 0 times infinity into 0, as the interpreter and the JIT do. With 1, results differ from the CPU path when a factor is NaN.
+- **Depends on:** Needs `PEEL_GL_GPU_GS_EXACT` and the shader JIT setting on
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
 - **Suggested action:** Keep until a game shows a need, or remove
