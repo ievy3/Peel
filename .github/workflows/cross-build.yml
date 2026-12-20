@@ -76,3 +76,8 @@ jobs:
             echo "::warning title=Mesa hashes::This build differs from test-device/mesa/SHA256SUMS. Compare the tool versions in build.json."
             cat "$RUNNER_TEMP/out/mesa/build.json"
           fi
+      - name: Validate the package with the v0.2.10 updater and the current one
+        run: |
+          unzip -q "$RUNNER_TEMP/reference/peel-app-v0.2.10" store/apps/peel3ds/update.py -d "$RUNNER_TEMP/updater"
+          python3 -B tools/ci/validate-package.py "$RUNNER_TEMP/out/Peel-3DS-ci.zip" \
+            "$RUNNER_TEMP/updater/store/apps/peel3ds/update.py" test-device/update.py

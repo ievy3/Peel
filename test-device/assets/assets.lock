@@ -1,0 +1,19 @@
+# Files of the app that no build step makes. Tab-separated:
+# sha256, size, path in the app folder, path below test-device, licence, origin
+# package.py pins the SHA-256 of all entries. See README.md for how to change one.
+e6542ed6d4decde87ca2e8a9bddefe45626efae93cf2c2083a7988c16f7d500e	3135256	NotoSansKR-600.ttf	vendor/NotoSansKR-600.ttf	OFL-1.1	Noto Sans KR by Adobe, static weight 600 subset made for Peel 3DS
+eaf44016dbc83280d73ce90c0fbbc5d796f7d4cd8f566370d975baebfa41fc8b	3379	icon.png	assets/files/icon.png	Peel-artwork	Noctil Patchworks, same file as assets/icon.png
+664308c056dd0a7e527306b70d1ec452dc5a74c031958e52679734ac468e284c	2179479	logo.png	assets/files/logo.png	Peel-artwork	Noctil Patchworks, same file as assets/logo.png
+442646a802868217210ebda742e169501f24bf1259a264323ce5aea9d50dba28	110820	probe.3dsx	assets/files/probe.3dsx	see-notices	Built from test-device/probe.c by assets/build-probe.sh. Links libctru and Newlib
+52b66866c785f554207a4685d3d6f5f067938050f61c4cdc0a05b4bf20c6e037	36597	runtime/licenses/Azahar.txt	assets/files/licenses/Azahar.txt	notice	GPL-3.0 text, LICENSE.txt of the Azahar RF core
+642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401	1114	runtime/licenses/BananaLinux.txt	vendor/PeeledOS-LICENSE.txt	notice	MIT, LICENSE of BananaLinux v0.7.0
+0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615	1816	runtime/licenses/Mesa-license.rst	assets/files/licenses/Mesa-license.rst	notice	docs/license.rst of Mesa 26.3.1
+a8d3d8ce8cf767c9b69894ebe2596747201215f2c6bae33af67094f90f02da2d	4442	runtime/licenses/NotoSansKR-OFL.txt	vendor/NotoSansKR-OFL.txt	notice	OFL-1.1, Adobe
+6f713c0f530bc82d54f033abdc67d6963ccd4dcefe6737b236053013f1068e4e	1093	runtime/licenses/PeeledOS-LICENSE	assets/files/licenses/PeeledOS-LICENSE	notice	MIT, Peel r20 runtime in PeeledOS v8.6
+642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401	1114	runtime/licenses/PeeledOS-LICENSE.txt	vendor/PeeledOS-LICENSE.txt	notice	MIT, LICENSE of PeeledOS v8.6
+7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8	1549	runtime/licenses/ZSTD-LICENSE.txt	vendor/ZSTD-LICENSE.txt	notice	BSD-3-Clause, Zstandard
+bc518cf64b8032c07690f33cc270c35c179255a6ac8efa7c165ebae7e8f76a63	4418	runtime/licenses/fusion-pixel-licenses/OFL.txt	assets/files/licenses/fusion-pixel-licenses/OFL.txt	notice	https://github.com/ievy3/PeeledOS/tree/v8.6/ui/assets/rnds/fonts/fusion-pixel-licenses
+3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee	4412	runtime/licenses/fusion-pixel-licenses/ark-pixel-OFL.txt	assets/files/licenses/fusion-pixel-licenses/ark-pixel-OFL.txt	notice	https://github.com/ievy3/PeeledOS/tree/v8.6/ui/assets/rnds/fonts/fusion-pixel-licenses
+2b6e5938e5cffa0b9e183bd05f8c363e174e7ebed1a0556e2855fd1707fa2188	5364	runtime/licenses/fusion-pixel-licenses/cubic-11-OFL.txt	assets/files/licenses/fusion-pixel-licenses/cubic-11-OFL.txt	notice	https://github.com/ievy3/PeeledOS/tree/v8.6/ui/assets/rnds/fonts/fusion-pixel-licenses
+86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1	4360	runtime/licenses/fusion-pixel-licenses/galmuri-LICENSE.txt	assets/files/licenses/fusion-pixel-licenses/galmuri-LICENSE.txt	notice	https://github.com/ievy3/PeeledOS/tree/v8.6/ui/assets/rnds/fonts/fusion-pixel-licenses
+b8f17877a797d7ffd850eb56d7a228c1645171f0aa904fe43fdd9e4cae5c7531	1557	runtime/licenses/snapdragon-gsr.txt	assets/files/licenses/snapdragon-gsr.txt	notice	BSD-3-Clause, Qualcomm SGSR 1

@@ -3,7 +3,8 @@
 # the Mesa driver, both cores (no PGO, no LTO), the game frontend, the library, peel-cia and menutrim.
 # This proves that the sources build. The results are not the release binaries: the release
 # cores use PGO and LTO. Mesa comes from the pinned upstream commit and the patches in this
-# checkout (test-device/mesa). No release ZIP is an input.
+# checkout (test-device/mesa). The last step packages these files with package.py --rebuilt.
+# No release ZIP is an input.
 # Usage: cross-build.sh <source.tar.gz> <output-dir>
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -46,6 +47,17 @@ exports() {
     grep -E '^peel_dynamic_status [TW] ' "$work/azahar_dynamic_libretro.so.exports"
 }
 loading() { bash "$(dirname "$ci_td")/tools/ci/mesa-load.sh" "$out/mesa" "$out"; }
+package() {
+    # The layout that test-device/build.sh makes, from the files built above.
+    local dir=$work/package
+    mkdir -p "$dir/build/bin/Release" "$dir/build/runtime"
+    ln -s "$src/standalone" "$src/r24u" "$src/licenses" "$src/peel-runtime.json" "$dir/"
+    python3 "$td/mesa/driver.py" install "$out/mesa" "$dir/build/runtime/mesa"
+    cp -- "$out/azahar_libretro.so" "$dir/build/bin/Release/"
+    cp -- "$out/azahar_dynamic_libretro.so" "$out/peel" "$out/library" "$out/peel-cia" "$out/menutrim" "$dir/build/"
+    python3 -B "$td/package.py" --rebuilt "$dir" "$out/Peel-3DS-ci.zip"
+    python3 -m zipfile -l "$out/Peel-3DS-ci.zip"
+}
 hashes() {
     (cd "$out" && sha256sum -- mesa/libgallium-26.3.1.so mesa/libEGL.so.1 mesa/libGLESv2.so.2 mesa/libgbm.so.1 mesa/gbm/dri_gbm.so \
         azahar_libretro.so azahar_dynamic_libretro.so peel library peel-cia menutrim) \
@@ -66,5 +78,6 @@ check "peel-cia (r25.2/build-cli.sh)" installer
 check "menutrim" menutrim
 check "core exports" exports
 check "driver, frontend and cores load (qemu-user)" loading
+check "package without a release ZIP (package.py --rebuilt)" package
 check "output hashes" hashes
 finish "AArch64 cross build"

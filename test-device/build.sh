@@ -2,10 +2,9 @@
 # Rebuild the Mesa driver, both cores and menus in a fresh extraction.
 # MESA_DRIVER=<directory> takes a finished mesa/build.sh output instead of building the driver again.
 set -euo pipefail
-(($# == 3)) || { echo "Usage: build.sh <v0.1.0 or v0.2.0 ZIP> <source directory> <new ZIP>" >&2; exit 2; }
-base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")
-src=$(realpath "${2:?extracted source directory with current standalone files}")
-output=$(realpath -m "${3:?new ZIP path}")
+(($# == 2)) || { echo "Usage: build.sh <source directory> <new ZIP>" >&2; exit 2; }
+src=$(realpath "${1:?extracted source directory with current standalone files}")
+output=$(realpath -m "${2:?new ZIP path}")
 driver=${MESA_DRIVER:+$(realpath "$MESA_DRIVER")}
 cd "$src"
 python3 r22/build.py --check-only
@@ -30,4 +29,4 @@ bash r22/test-launcher.sh
 bash standalone/play-card/test-launch.sh
 bash standalone/play-card/test-loader.sh "$src"
 bash standalone/r25.2/build-cli.sh build/peel-cia
-python3 standalone/package.py --rebuilt "$base" "$src" "$output"
+python3 standalone/package.py --rebuilt "$src" "$output"

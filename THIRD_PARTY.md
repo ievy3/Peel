@@ -26,7 +26,7 @@ The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/do
 
 ## Historical package · v0.1.0
 
-The original standalone BananaOS AArch64 package used Peel r20. The [original ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) contains 12 notice files under `store/apps/peel3ds/runtime/licenses/`. Read them together with the supplemental notices above. The original ZIP predates that supplement. The current [packaging script](test-device/build.sh) includes it in the same folder.
+The original standalone BananaOS AArch64 package used Peel r20. The [original ZIP](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.0/Peel-3DS-v0.1.0-BananaOS-aarch64.zip) contains 12 notice files under `store/apps/peel3ds/runtime/licenses/`. Read them together with the supplemental notices above. The original ZIP predates that supplement. The current [packaging script](test-device/build.sh) includes it in the same folder. Packages no longer copy files from this ZIP. The same font, artwork, input test and 12 notices come from the [pinned asset list](test-device/assets/README.md), with the origin of each file.
 
 **Correction to the original manifest.** The `core_upstream` field in the original `peel-runtime.json` says `GPL-2.0-or-later`. The archived `core/src/core/core.cpp` header specifies GPL version 3 or later. The archived `core/LICENSE.txt` and the ZIP’s `Azahar.txt` contain identical GPLv3 text. Current packaging points to the source headers and notices. Each component retains its own terms.
 
@@ -69,7 +69,7 @@ Noctil Patchworks adapted [Azahar RF `249b6c58e719dddc5a4aad1b5d2d432047e42320`]
 | Graphics | [Mesa](https://www.mesa3d.org/) and Panfrost contributors. The private 26.3.1 build includes Gallium, EGL, GBM and OpenGL ES libraries. See `Mesa-license.rst` and the individual driver source files. [Snapdragon Game Super Resolution 1](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos/sgsr) is adapted from Qualcomm Innovation Center, Inc. See `snapdragon-gsr.txt`. |
 | Frame generation | [Zest Light](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos/zest) is Peel’s top-screen interpolation implementation. Its design was inspired by Lossless Scaling. |
 | Icons and compression | [Zstandard](https://github.com/facebook/zstd), Meta Platforms, Inc. and affiliates. The picker statically links libzstd for compressed icons. See `ZSTD-LICENSE.txt`. |
-| Homebrew input test | [probe.c](test-device/probe.c) uses [devkitPro](https://devkitpro.org/), devkitARM, [Newlib 4.6.0](https://github.com/devkitPro/newlib/blob/57bd8e1ade3cf46d2e61a72516ac8bfaf8fdfd62/COPYING.NEWLIB), [libctru](https://github.com/devkitPro/libctru/tree/v2.7.0) and [3dsxtool](https://github.com/devkitPro/3dstools). |
+| Homebrew input test | [probe.c](test-device/probe.c), built with [build-probe.sh](test-device/assets/build-probe.sh), uses [devkitPro](https://devkitpro.org/), devkitARM, [Newlib 4.6.0](https://github.com/devkitPro/newlib/blob/57bd8e1ade3cf46d2e61a72516ac8bfaf8fdfd62/COPYING.NEWLIB), [libctru](https://github.com/devkitPro/libctru/tree/v2.7.0) and [3dsxtool](https://github.com/devkitPro/3dstools). |
 | System dependencies | BananaOS provides FreeType, libpng, libdrm, ALSA, zlib, the system loader and the C, C++ and GCC runtime libraries. See [BananaLinux’s component credits](https://github.com/Bananalinux/BananaLinux/blob/v0.7.0/THIRD_PARTY.md) for the host OS. |
 
 ### Fonts
