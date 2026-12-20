@@ -187,7 +187,7 @@ def package(src, dest, rebuilt=False):
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
     pins = {n:h for h,n in (line.split() for line in (HERE / "r35net/SHA256SUMS").read_text().splitlines())}
-    # r35net/SHA256SUMS also lists the driver v0.2.10 shipped. mesa/SHA256SUMS pins the current one.
+    # The runtime manifest also names libgallium. mesa_driver checks the complete driver set.
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
     if pins.pop(driver_name, None) is None or set(pins) != {"runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
         raise SystemExit("Incomplete r35net runtime manifest")

@@ -56,7 +56,7 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The cores in v0.2.10 have other hashes than a build from this repository. They were compiled before some comments, one function name with its log line and the amiibo series names were reworded for the published sources. The other C and C++ code is the same, and from the earlier sources this build gives the fixed v0.2.10 core byte for byte. `r35net/SHA256SUMS` still pins the v0.2.10 cores, and a release package accepts only those.
+The v0.2.10 archive supplies the base sources. This checkout adds the [0.2.11-dev core patches](../test-device/r35net/BUILD.md) before building either variant. A local package reports `v0.2.11-dev+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) identify the matching PGO and LTO pair. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 

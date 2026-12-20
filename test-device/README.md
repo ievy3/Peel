@@ -1,4 +1,4 @@
-# Peel 3DS · v0.2.10 · BananaOS
+# Peel 3DS · v0.2.11-dev · BananaOS
 
 Both [r35net cores](r35net/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
@@ -34,7 +34,7 @@ When preparing a release, update [whats-new.tsv](whats-new.tsv) before tagging. 
 
 Packages must use a numeric tag such as `v0.1.4` and an asset named `Peel-3DS-v0.1.4-BananaOS-aarch64.zip` with a GitHub SHA-256 digest. The release also needs the matching `.zip.sig` file. See [release signing](../docs/release-signing.md). The worker rechecks the selected release, checks its signature, validates the archive and staged app, then replaces only the app directory. Settings live at `/data/peel/updates.conf` (`check_on_start`, `prereleases` and `channel`; `prereleases` stays the deciding key so older versions read the same choice). On this manual install, the tile recovers the prior copy if the updated library fails before presenting its first frame. After a successful in-app update, **Restore previous version** uses the backup in `/data/peel/updates/previous`. Starting with v0.1.9, the incoming app removes the older backup after presenting its first frame. Restoring swaps the two versions. Installing the ZIP manually does not create this backup.
 
-The v0.2.10 package includes both r35net cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
+The development package includes both r35net cores and the matching CIA helper. See [CIA integration](LIBRARY-TOOLS.md#cia-integration) and the [build steps](#build-from-pinned-inputs).
 
 ## Try it on a handheld
 
