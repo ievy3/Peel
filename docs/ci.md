@@ -16,7 +16,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 
 | Job | Inputs | Checks |
 |---|---|---|
-| Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `assets/test-bundle.py`, `tools/build/test-build.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
+| Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `assets/test-bundle.py`, `tools/build/test-build.py`, `tools/build/test-apt.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
 | Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` with every `peel_api.h` comparison (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch; refusal of a changed PGO profile; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
 | Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
@@ -62,7 +62,7 @@ This section covers `ci.yml`, `cross-build.yml` and `reproduce.yml`. `release-ba
 
 - Triggers are `pull_request`, `push` and `workflow_dispatch`. `pull_request_target` is not used.
 - The token is read-only (`contents: read`). No secrets are used. `actions/checkout` is pinned to a commit and does not keep credentials.
-- Pinned inputs are downloaded over HTTPS only and must match the size and SHA-256 in `inputs.lock`. Mesa is fetched by commit and must match the commit, tree and patched source hash in `sources.lock`. Meson must match the SHA-256 in `requirements.txt`. Ubuntu packages, including the arm64 ports source that `setup-ubuntu.sh` adds, are checked by apt signatures.
+- Pinned inputs are downloaded over HTTPS only and must match the size and SHA-256 in `inputs.lock`. Mesa is fetched by commit and must match the commit, tree and patched source hash in `sources.lock`. Meson must match the SHA-256 in `requirements.txt`. Ubuntu packages, including those from the arm64 source that `setup-ubuntu.sh` adds, are checked by apt signatures.
 - The pinned archives are the project's own release assets. Their sources and build scripts are compiled and run on the runner, and the shipped AArch64 binaries run under qemu-user, which does not isolate them. Trust in them rests on the SHA-256 pin.
 - Pushes by `release-badges.yml` use `GITHUB_TOKEN`, which does not start other workflows. The `assets/**` filter only skips other pushes that change nothing else.
 

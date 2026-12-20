@@ -7,7 +7,14 @@ bash tools/setup-ubuntu.sh          # once, installs packages with sudo
 bash build.sh /path/to/new-output
 ```
 
-`setup-ubuntu.sh` adds Ubuntu's arm64 package source, installs the packages in [toolchain.lock](../tools/build/toolchain.lock) and puts the pinned Meson into `~/.local/share/peel-3ds/meson`. Set `PEEL_MESON` for both commands to use another directory.
+`setup-ubuntu.sh` sets up apt for arm64 packages, installs the packages in [toolchain.lock](../tools/build/toolchain.lock) and puts the pinned Meson into `~/.local/share/peel-3ds/meson`. Set `PEEL_MESON` for both commands to use another directory.
+
+Ubuntu serves arm64 packages from another server than the usual ones. The script therefore makes two changes to the apt sources. `python3 tools/build/apt_arm64.py plan` shows them without changing anything.
+
+- Entries for Ubuntu's own archive (`archive.ubuntu.com`, `security.ubuntu.com` and the country servers) get `Architectures-Remove: arm64`, or `arch-=arm64` in a `.list` file. To undo it, delete that line or option.
+- `/etc/apt/sources.list.d/peel-3ds-arm64.sources` is added, unless a source for arm64 is there already. An own arm64 mirror is used as it is.
+
+No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. Running it again changes nothing.
 
 `build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
@@ -23,22 +30,34 @@ bash build.sh /path/to/new-output
 | `--fast` | cores without PGO and LTO, to check that the sources build. CI uses it |
 | `--source <file>` | a local copy of the source archive. It must have the pinned hash |
 | `--strict` | stop if a build tool has another version than the lock |
+
+`build.sh` takes these settings from the environment and drops all others, such as `CC`, `CMAKE_CXX_COMPILER_LAUNCHER`, `PKG_CONFIG_PATH` and `SOURCE_DATE_EPOCH`. Programs come from Ubuntu's own directories, and the build sees an empty home directory.
+
+| Variable | Use |
+| --- | --- |
 | `JOBS=4` | limit the load |
-| `MESA_DRIVER=<directory>` | reuse a finished `test-device/mesa/build.sh` output |
+| `MESA_DRIVER=<directory>` | reuse a finished `test-device/mesa/build.sh` output. It is taken as it is |
+| `PEEL_MESON` | directory of the pinned Meson, as for `setup-ubuntu.sh` |
+| `PEEL_MESA_GIT` | another server for the pinned Mesa commit |
+| `PEEL_CI_CACHE` | directory with downloaded inputs. They must have the pinned hashes |
+| `TMPDIR` | place for the temporary files, about 3 GB |
+| `HOME` | only to find Meson |
+| `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` | network access, in lower or upper case |
 
 A local package is not a release. A release needs the pinned cores and driver and a [signature](release-signing.md).
 
 ## Same input, same output
 
-The same commit and tool versions give the same files in any directory. `SHA256SUMS` of two builds can be compared directly.
+The same commit and tool versions give the same files in any directory, also inside the checkout. `build.json` notes whether the checkout had changes before the build started. An output of an earlier build in it counts as one. `SHA256SUMS` of two builds can be compared directly.
 
 - The cores are compiled at the path of the release build, `/root/build/peel-r22-9467905`. GCC matches part of the PGO profile by source path, so another path gives a different, less optimized core. `state/release-path.sh` shows the temporary build directory there in a mount namespace that only the compiler sees. This needs unprivileged user namespaces, root or sudo. With `--fast` only the path inside error messages is fixed, which needs none of them.
 - The build time in the core is fixed in `state/build-core.sh`.
-- Flags and build settings from the caller's environment are dropped, and Ubuntu's own tools come first in `PATH`.
+- Settings from the caller's environment are dropped, except those listed above.
+- Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
 The cores in v0.2.10 have other hashes than a build from this repository. They were compiled before some comments, one function name with its log line and the amiibo series names were reworded for the published sources. The other C and C++ code is the same, and from the earlier sources this build gives the fixed v0.2.10 core byte for byte. `r35net/SHA256SUMS` still pins the v0.2.10 cores, and a release package accepts only those.
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
-The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners in directories of different length and compares every file. Start it by hand before a release or after a change to the build.
+The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.

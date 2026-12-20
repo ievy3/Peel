@@ -25,7 +25,7 @@ Patches 1 to 6 are unchanged copies from the [PeeledOS v8.6 tree](https://github
 
 ## Build
 
-The [build command](../../docs/build.md) for the whole app includes the driver. To build only the driver, run `bash tools/setup-ubuntu.sh` from the repository root on Ubuntu 24.04. It adds Ubuntu's arm64 package source and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
+The [build command](../../docs/build.md) for the whole app includes the driver. To build only the driver, run `bash tools/setup-ubuntu.sh` from the repository root on Ubuntu 24.04. It [sets up apt](../../docs/build.md) for arm64 packages and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
 
 It also installs Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails. `--ignore-installed` puts the pinned Meson into the environment even if the system has one.
 

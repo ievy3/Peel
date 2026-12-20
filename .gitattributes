@@ -1,3 +1,8 @@
+# Git for Windows turns line ends into CRLF (core.autocrlf), which breaks the scripts in WSL and the
+# pinned hashes. Keep LF in every text file. The rules below and in subdirectories come first.
+* text=auto eol=lf
+*.sh text eol=lf
+tools/ci/inputs.lock text eol=lf
 cheats/upstream/** -text
 cheats/LICENSE -text
 cheats/tools/fixtures/** -text

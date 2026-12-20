@@ -29,7 +29,13 @@ jobs:
           persist-credentials: false
       # The same steps as on a PC. See docs/build.md.
       - name: Packages and Meson
-        run: bash tools/setup-ubuntu.sh qemu-user unzip
+        run: |
+          bash tools/setup-ubuntu.sh qemu-user unzip
+          # Running it again must not change the apt sources.
+          before=$(cat /etc/apt/sources.list.d/* | sha256sum)
+          sudo python3 -B tools/build/apt_arm64.py apply
+          [[ $before == "$(cat /etc/apt/sources.list.d/* | sha256sum)" ]]
+          head -50 /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/peel-3ds-arm64.sources
       - name: Pinned inputs
         run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
       - name: Build

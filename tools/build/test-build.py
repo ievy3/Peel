@@ -24,6 +24,7 @@ INNER = r'''set -e
 mkdir -p "$1/build/bin/Release" "$1/build/runtime/mesa/gbm"
 cat "$1/core.txt" "$1/cheats/new.txt" >"$2"
 echo "${PEEL_PGO:-none} ${CFLAGS:-none} ${PEEL_CHECK_ONLY:-none} $TZ" >"$1/build/bin/Release/azahar_libretro.so"
+[ ! -e "$(dirname "$0")/log" ] || { env; echo "git: $(git config --global user.name)"; type python3; } >"$(cat "$(dirname "$0")/log")"
 for f in azahar_dynamic_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
 [ ! -e "$1/cheats/old.txt" ]
 '''
@@ -105,6 +106,103 @@ class BuildTests(unittest.TestCase):
         other = self.place / "another/place"
         self.assertEqual(self.build("--source", self.archive, other).returncode, 0)
         self.assertEqual((other / "SHA256SUMS").read_bytes(), (self.out / "SHA256SUMS").read_bytes())
+
+    def git(self, *args, cwd=None):
+        done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                              cwd=cwd or self.repo, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def commit(self):
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "test")
+        return self.git("rev-parse", "HEAD")
+
+    def test_place_of_output(self):
+        """A clean checkout gives the same record for an output and a TMPDIR inside and outside of it."""
+        commit = self.commit()
+        results = []
+        for out, temp in ((self.out, self.temp), (self.repo / "out", self.temp), (self.repo / "new/out", self.repo)):
+            done = self.build("--source", self.archive, out, TMPDIR=str(temp))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            results.append([(out / name).read_bytes() for name in ("build.json", "SHA256SUMS")])
+            if out != self.out:
+                self.assertEqual(self.git("status", "--porcelain"), f"?? {out.relative_to(self.repo).parts[0]}/")
+                shutil.rmtree(self.repo / out.relative_to(self.repo).parts[0])
+        self.assertEqual(results[1:], results[:1] * 2)
+        record = json.loads(results[0][0])
+        self.assertEqual((record["commit"], record["changed"]), (commit, False))
+        # A real change is still noted: a new file, then an edited one.
+        (self.repo / "cheats/more.txt").touch()
+        for number in range(2):
+            out = self.place / f"changed{number}"
+            self.assertEqual(self.build("--source", self.archive, out).returncode, 0)
+            self.assertTrue(json.loads((out / "build.json").read_text())["changed"])
+            (self.repo / "cheats/more.txt").unlink(missing_ok=True)
+            (self.repo / "cheats/new.txt").write_text("edited\n")
+
+    def test_environment(self):
+        log = self.place / "log"
+        home = self.place / "home"
+        home.mkdir()
+        (home / ".gitconfig").write_text("[user]\nname = caller\n")
+        (self.repo / "test-device/log").write_text(str(log))
+        dropped = {"CC": "false", "CXX": "false", "CMAKE_CXX_COMPILER_LAUNCHER": "false", "CMAKE_PREFIX_PATH": "/x",
+                   "PKG_CONFIG_PATH": "/x", "SOURCE_DATE_EPOCH": "5", "CCACHE_DIR": "/x", "MAKEFLAGS": "-k", "LD_PRELOAD": "",
+                   "PYTHONPATH": "/x", "GIT_DIR": "/x", "MESA_WORK": "/x", "PEEL_CONFIGURE_ONLY": "1", "SHELLOPTS": "braceexpand",
+                   "BASH_FUNC_python3%%": "() { false; }",
+                   # Names that build.sh uses itself.
+                   "out": "/x", "root": "/x", "work": "/x", "fast": "1", "state": "x", "name": "x"}
+        kept = {"HOME": str(home), "JOBS": "3", "PEEL_MESA_GIT": "/mesa", "https_proxy": "http://proxy.invalid:1"}
+        done = self.build("--source", self.archive, self.out, PATH=f"{self.place}/mine:{os.environ['PATH']}", **dropped, **kept)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = log.read_text().splitlines()
+        seen = dict(line.split("=", 1) for line in lines if "=" in line)
+        self.assertEqual(set(seen) - {"PWD", "OLDPWD", "SHLVL", "_"},
+                         {"HOME", "JOBS", "LC_ALL", "PATH", "PEEL_MESA_GIT", "PEEL_MESON", "PEEL_PGO", "TMPDIR", "TZ", "https_proxy"})
+        self.assertEqual(seen["PATH"], f"{self.tools}/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        self.assertEqual((seen["JOBS"], seen["PEEL_MESA_GIT"], seen["PEEL_PGO"]), ("3", "/mesa", "1"))
+        # The home directory is an empty one.
+        self.assertNotEqual(seen["HOME"], str(home))
+        self.assertIn("git: ", lines)
+        self.assertIn("python3 is /usr/bin/python3", lines)
+        (self.repo / "test-device/log").unlink()
+        # The caller's settings change no byte.
+        other = self.place / "plain"
+        self.assertEqual(self.build("--source", self.archive, other).returncode, 0)
+        self.assertEqual((other / "SHA256SUMS").read_bytes(), (self.out / "SHA256SUMS").read_bytes())
+
+    def test_failed_mktemp(self):
+        count = self.place / "count"
+        fake = self.tools / "bin/mktemp"
+        for failing in (1, 2):
+            fake.write_text(f'#!/bin/sh\necho x >>{count}\n[ $(wc -l <{count}) -ne {failing} ] || {{ echo "no space" >&2; exit 1; }}\n'
+                            'exec /usr/bin/mktemp "$@"\n')
+            fake.chmod(0o755)
+            count.write_text("")
+            with self.subTest(failing):
+                self.refuse("no space", "--source", self.archive, self.out)
+                self.assertEqual(len(count.read_text().splitlines()), failing)
+
+    @unittest.skipUnless((ROOT / ".git").exists(), "needs a git checkout")
+    def test_windows_checkout(self):
+        """Git for Windows sets core.autocrlf. Its checkout must have the same bytes as any other."""
+        places = {}
+        for crlf in ("true", "false"):
+            places[crlf] = self.place / f"checkout-{crlf}"
+            self.git("-c", "safe.directory=*", "-c", f"core.autocrlf={crlf}", "checkout-index", "-a",
+                     f"--prefix={places[crlf]}/", cwd=ROOT)
+        names = [p.relative_to(places["true"]) for p in places["true"].rglob("*") if p.is_file()]
+        self.assertGreater(len(names), 100)
+        differ = [str(n) for n in names if (places["true"] / n).read_bytes() != (places["false"] / n).read_bytes()]
+        self.assertEqual(differ, [])
+        scripts = [places["true"] / n for n in names if n.suffix == ".sh"]
+        for script in scripts:
+            self.assertNotIn(b"\r", script.read_bytes(), script)
+            # Some scripts here are for the shell of the device.
+            shell = "sh" if script.read_bytes().startswith(b"#!/bin/sh") else "bash"
+            self.assertEqual(subprocess.run([shell, "-n", script]).returncode, 0, script)
 
     def test_fast(self):
         self.assertEqual(self.build("--fast", "--source", self.archive, self.out, PEEL_PGO="1").returncode, 0)

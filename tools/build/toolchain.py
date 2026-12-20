@@ -2,7 +2,10 @@
 """The tool versions and the record of a build.
 
   toolchain.py check [--strict]            compare the installed packages with toolchain.lock
-  toolchain.py record ROOT OUT fast|release  write OUT/build.json and OUT/SHA256SUMS (used by build.sh)
+  toolchain.py state ROOT                  print the commit of a checkout and whether it has changes
+  toolchain.py record ROOT OUT fast|release STATE
+                                           write OUT/build.json and OUT/SHA256SUMS
+build.sh asks for the state before it makes any file, because the output can be inside the checkout.
 """
 import hashlib
 import json
@@ -63,24 +66,33 @@ def sha(path):
 
 
 def git(root, *args):
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else None
+    # In WSL a checkout on a Windows drive belongs to another user, which git refuses by default.
+    done = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(root), *args], capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"git cannot read {root}: {done.stderr.strip()}")
+    return done.stdout.strip()
 
 
-def record(root, out, mode):
+def state(root):
+    if not (Path(root) / ".git").exists():
+        return {"commit": None, "changed": None}  # not a git checkout
+    return {"commit": git(root, "rev-parse", "HEAD"),
+            "changed": bool(git(root, "status", "--porcelain", "--untracked-files=normal"))}
+
+
+def record(root, out, mode, before):
     if mode not in ("fast", "release"):
         raise SystemExit("The mode is fast or release")
     root, out = Path(root), Path(out)
     pins, found = lock(), installed(lock())
     source = next(line.split() for line in (root / "tools/ci/inputs.lock").read_text(encoding="utf-8").splitlines()
                   if line.startswith(SOURCE + " "))
-    commit, status = git(root, "rev-parse", "HEAD"), git(root, "status", "--porcelain")
+    before = json.loads(before)
     files = {p.relative_to(out).as_posix(): sha(p) for p in sorted(out.rglob("*")) if p.is_file()}
     result = {
         "schema": 1,
-        "commit": commit,
-        # None when this is not a git checkout.
-        "changed": None if status is None else bool(status),
+        "commit": before["commit"],
+        "changed": before["changed"],
         "cores": "PGO and LTO" if mode == "release" else "no PGO, no LTO",
         "source_archive": {"name": source[0], "sha256": source[2]},
         "toolchain": {"matches_lock": found == pins, "packages": found},
@@ -94,7 +106,9 @@ def record(root, out, mode):
 def main(args):
     if args in (["check"], ["check", "--strict"]):
         check(strict=len(args) == 2)
-    elif len(args) == 4 and args[0] == "record":
+    elif len(args) == 2 and args[0] == "state":
+        print(json.dumps(state(args[1])))
+    elif len(args) == 5 and args[0] == "record":
         record(*args[1:])
     else:
         raise SystemExit(__doc__)
