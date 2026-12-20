@@ -18,7 +18,7 @@ static inline int card_mark(int page,int row) {
     if(page==PAGE_PAUSE)return row<9 ? actions[row] : -1;
     if(page==PAGE_GRAPHICS) {
         int start=CONTROL_TILT+2;
-        int count=(int)(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks))-start;
+        int count=DISPLAY_MODS+1-start;
         return row<count ? peel_setting_marks[start+row] : row==count ? MARK_BACK : -1;
     }
     if(row>=card_count(page))return -1;

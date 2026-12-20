@@ -732,8 +732,8 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={9,6,6,7,6,GFX_ROWS,4,6};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{32,3,7,8,10},{24,25,27,28,29,30}};
+    static const int count[]={9,6,6,7,6,GFX_ROWS,5,6};
     assert(display_advanced_count()==2 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
@@ -763,6 +763,13 @@ static void test_menu_icons(void) {
     assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
     assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
+    // The API row is an ordinary per-game setting, not one of the stored GLES switches.
+    assert(card_key(PAGE_DETAIL,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
+    setenv("PEEL_VK_DIRECT","1",1);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==1 && card_count(PAGE_DETAIL)==5);
+    assert(!display_has_pager(1) && card_key(PAGE_DETAIL,0)==CARD_API && card_gfx_row(PAGE_DETAIL,4)==GFX_HALF);
+    unsetenv("PEEL_VK_DIRECT");
+    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==2);
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {

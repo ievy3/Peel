@@ -186,7 +186,7 @@ static int make_panel(int w,int h) {
     return 0;
 }
 #define glBindFramebuffer(...) ((void)0)
-#define glReadPixels(x,y,w,h,fmt,type,target) memcpy(target,source,(size_t)(w)*(h)*4)
+#define read_frame(slot,target) memcpy(target,source,(size_t)FW*FH*4)
 #define volume(x) 50
 #define bright(x) 50
 #define battery_pct() 70

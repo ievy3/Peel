@@ -538,6 +538,32 @@ class Tests(unittest.TestCase):
         for schema in (1, 0, "2", True):
             with self.assertRaisesRegex(u.Failure, "invalid"):
                 check(lambda d: (resign(d), d["cheat_db"].update(schema=schema)))
+        # The Vulkan core and its driver helper are checked when a release has them.
+        (app / "runtime/azahar_vulkan_libretro.so").write_bytes(b"core")
+        (app / "runtime/vulkan.sh").write_bytes(b"helper")
+        def vulkan(d):
+            resign(d)
+            d["cheat_db"]["schema"] = 2
+            d["vulkan_core"] = {"sha256": u.sha(app / "runtime/azahar_vulkan_libretro.so")}
+            d["standalone_sha256"]["vulkan.sh"] = u.sha(app / "runtime/vulkan.sh")
+        check(vulkan)
+        for change in (lambda d: d["vulkan_core"].update(sha256="0"*64), lambda d: d["vulkan_core"].clear(),
+                       lambda d: d["standalone_sha256"].pop("vulkan.sh")):
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                check(lambda d: (vulkan(d), change(d)))
+        # So is every file of the GPU driver.
+        module = app / "runtime/vulkan/d/mali_kbase.ko"
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b"module")
+        def driver(d):
+            vulkan(d)
+            d["vulkan_driver"] = {"path": "vulkan/d/", "sha256": {"mali_kbase.ko": u.sha(module)}}
+        check(driver)
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"lib/libmali.so.1": "0"*64})))
+        module.write_bytes(b"damaged")
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
         # Releases without a cheat DB keep validating as before.
         db.unlink()
         check(lambda d: d.pop("cheat_db"))

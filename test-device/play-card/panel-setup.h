@@ -24,6 +24,7 @@ static int panels_make(struct buf *set,int want) {
 }
 static void panels_setup(void) {
     screens_set(want_swap);
+    if(vk_direct) { fixed_top=fixed_low=0; return; }   // these copies are made with GL
     int fixed=use_fixed_top(PW,PH,getenv("PEEL_FIXED_TOP"));
     fixed_top=panels_make(top_panel,fixed || border_on());
     fixed_low=panels_make(low_panel,fixed && screens_swapped);
@@ -34,6 +35,10 @@ static void panels_setup(void) {
 static void layout_apply(int b) {
     if(!layout_dirty) return;
     layout_dirty=0;
+    if(vk_direct) {
+        pthread_mutex_lock(&mx); panels_setup(); panel_fit[b]=-1; need_rects=1; pthread_mutex_unlock(&mx);
+        return;
+    }
     int view[4],mask[4],tex,read,draw,scissor=glIsEnabled(0x0C11);
     glGetIntegerv(0x0BA2,view); glGetIntegerv(0x0C23,mask); glGetIntegerv(0x8069,&tex);
     glGetIntegerv(0x8CAA,&read); glGetIntegerv(0x8CA6,&draw);

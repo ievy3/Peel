@@ -32,7 +32,7 @@ static inline void card_pause(struct play_clock* c,double now) {
     if (c->running && now>c->start) c->elapsed+=now-c->start;
     c->running=0;
 }
-enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22 };
+enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22, CARD_API=31 };
 // L/R and touch use these page IDs directly as positions in the pause bar.
 enum { PAGE_PAUSE=0, PAGE_QUICK=1+TAB_GENERAL, PAGE_VIDEO=1+TAB_GRAPHICS,
        PAGE_INPUT=1+TAB_CONTROLS, PAGE_SYSTEM=1+TAB_SYSTEM, PAGE_GRAPHICS, PAGE_DETAIL };
@@ -83,7 +83,7 @@ static inline int card_mapping_row(int page,int row) {
 }
 static inline int card_gfx_row(int page,int row) {
     const struct DisplayPage *d=display_page(card_group(page));
-    if(!d || row<0 || row>=d->count || d->ids[row]<DISPLAY_GRAPHICS_FIRST)return -1;
+    if(!d || row<0 || row>=d->count || d->ids[row]<DISPLAY_GRAPHICS_FIRST || d->ids[row]>DISPLAY_MODS)return -1;
     return d->ids[row]-DISPLAY_GRAPHICS_FIRST;
 }
 static inline int card_key(int page,int row) {
@@ -92,6 +92,7 @@ static inline int card_key(int page,int row) {
     if(d) {
         if(row>=d->count)return card_action(page,row)==DISPLAY_SCALE?QUICK_SCALE:-1;
         int id=d->ids[row];
+        if(id==DISPLAY_API)return CARD_API;
         return id>=DISPLAY_GRAPHICS_FIRST?-1:id<QUICK_SCALE?id:id+1;
     }
     return page==PAGE_SYSTEM && row==5?CARD_MENU_VOLUME:card_first(page)+row;

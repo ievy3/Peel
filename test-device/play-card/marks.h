@@ -96,6 +96,7 @@ enum PeelMark {
     MARK_MEMBER, MARK_HOST, MARK_JOIN, MARK_RECORD, MARK_VIDEO, MARK_CAMERA, MARK_TAG,
     MARK_COIN,
     MARK_SWAP_SCREENS,
+    MARK_API,
     MARK_COUNT
 };
 
@@ -106,6 +107,7 @@ static const unsigned char peel_setting_marks[]={
     MARK_UI_LANG, MARK_THEME, MARK_LANGUAGE, MARK_REGION, MARK_CONSOLE, MARK_CPU, MARK_RECLAIM,
     MARK_STICK, MARK_DEADZONE, MARK_MIC, MARK_FAST, MARK_FF_AUDIO, MARK_TILT,
     MARK_DEDUP, MARK_DEPTH, MARK_BOTTOM, MARK_REUSE, MARK_LOG, MARK_HALF, MARK_GEOMETRY, MARK_MODS,
+    MARK_API,
 };
 
 // An 8 KiB coverage tile keeps the stroke even where segments join.
@@ -444,6 +446,11 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         PEEL_PATH(12,2,21,7,21,17,12,22,3,17,3,7,12,2);
         PEEL_PATH(3,7,12,12,21,7);
         PEEL_PATH(12,12,12,22);
+        break;
+    case MARK_API:
+        PEEL_PATH(12,3,22,8,12,13,2,8,12,3);
+        PEEL_PATH(2,12,12,17,22,12);
+        PEEL_PATH(2,16,12,21,22,16);
         break;
     case MARK_CHIP:
         PEEL_BOX(5,5,19,19,2);

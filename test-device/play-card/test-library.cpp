@@ -700,15 +700,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.2.11-dev";
+        u.current="v0.3.0-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.11");
+        assert(std::getline(notesFile,row) && row=="v0.3.0");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.12").items.size());
-        assert(!ReleaseNotes::parse("v0.2.11\nnew\tshort","v0.2.11").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.1").items.size());
+        assert(!ReleaseNotes::parse("v0.3.0\nnew\tshort","v0.3.0").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -724,7 +724,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.11"; again.showNewVersion();
+        a.current="v0.3.0"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
@@ -747,7 +747,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.11 123 digest");
+        a.message("available v0.3.0 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -767,9 +767,9 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.11" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.3.0" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.11");
+        assert(a.worker<0 && a.notes().tag=="v0.3.0");
         again.key(Key::B);
         a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
@@ -926,19 +926,19 @@ int main() {
             m.tap(131,440); assert(!m.editing);
             m.editing=true;
         }
-        bool seen[32]={};
+        bool seen[33]={};
         assert(display_advanced_count()==2);
         for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1}) {
             const auto& page=*display_page(group);
             assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
                 int id=page.ids[j];
-                assert(id<32 && !seen[id]);seen[id]=true;
+                assert(id<33 && !seen[id]);seen[id]=true;
                 p.row=id;
                 assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
             }
         }
-        for(int i=0;i<32;i++)assert(seen[i]==(i<11 || i>=24));
+        for(int i=0;i<33;i++)assert(seen[i]==(i<11 || i>=24));
         m.editing=true;m.changePage(DISPLAY_RENDERER);
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
         m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
@@ -1056,6 +1056,40 @@ int main() {
                     puts("PASS tilt button off, R2 and L2 and reset, localized help and controls");
                 }
                 if(group!=DISPLAY_DETAIL)continue;
+                {
+                    // Graphics API: first on its page, OpenGL unless chosen, for all games or for one.
+                    const int row=p.row;
+                    p.row=p.first(group);
+                    assert(p.row==peel::rendererRow && !p.index(p.row,local) && p.value(p.row,peel::EN)=="OpenGL");
+                    std::ofstream(peel::rendererMark)<<"old failure";
+                    layout.key(Key::RIGHT);
+                    assert(!p.failed && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    assert(!fs::exists(peel::rendererMark));
+                    assert((local?p.game:p.global).at("peel_renderer")=="vulkan");
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.settings(words,games[0],p,false,&layout);
+                        rnds::TextStyle style{v.font,float(v.px(18))};
+                        char lines[3][HELP_BYTES];
+                        int n=help_wrap(peel::options[p.row].help.get(words.lang),v.px(514),lines,3,[](const char* text,void* ctx) {
+                            auto& st=*static_cast<rnds::TextStyle*>(ctx);
+                            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
+                        },&style);
+                        assert(n>0 && !strstr(lines[n-1],"…"));
+                        if(w==640)for(int j=0;j<2;j++) {
+                            std::ofstream f("api-"+string(tag)+(local?"-game":"")+std::to_string(j)+".rgb",std::ios::binary);
+                            f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+                        }
+                    }
+                    (local?p.game:p.global)["peel_renderer"]="something else";
+                    assert(!p.index(p.row,local));
+                    (local?p.game:p.global)["peel_renderer"]="vulkan";
+                    layout.key(Key::X);
+                    assert(!p.failed && !p.index(p.row,local) && !(local?p.game:p.global).count("peel_renderer"));
+                    p.row=row;
+                    puts("PASS graphics API off by default, global and per game, retry after a failure, four languages");
+                }
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
                 layout.tap(580,end);

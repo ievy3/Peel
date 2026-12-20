@@ -11,7 +11,7 @@
 namespace {
 std::unique_ptr<peel::Preferences> menu;
 static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
-              peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2, "Check shared menu mapping");
+              peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2 && peel::rendererRow==CARD_API+1, "Check shared menu mapping");
 }
 
 // The pause menu borrows the game PCM. Its worker stops before the game
@@ -103,7 +103,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
         *row={peel::menuVolumeLabel.get(l),peel::menuVolumeHelp.get(l),level,n,0};
         return 1;
     }
-    if (!menu || !row || i<0 || i>CONTROL_TILT) return 0;
+    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API)) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
@@ -126,7 +126,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     return 1;
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME) || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API) || step < -1 || step > 1) return 0;
     try {
         if(i==CARD_MENU_VOLUME)return menu->changeApp(peel::AppVolume,step);
         if (i==QUICK_SCALE) {

@@ -1,0 +1,48 @@
+# Vulkan core and driver helper (0.3.0, experimental)
+
+The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
+The two OpenGL cores are the 0.2.11 files, byte for byte.
+
+`core-0300-vulkan.patch` applies in core/ with -p1 after the r35net patches and
+before the dynamic patch. state/build-core.sh builds it in a copy of the tree
+with ENABLE_VULKAN=ON. Every other option is the same as for the fixed core.
+
+## How a picture gets to the panels
+
+The frontend owns the KMS buffers. With PEEL_VK_DIRECT=1 it makes dumb buffers
+and no EGL or GL context. The core finds these functions in the frontend:
+
+- `peel_vk_scanout_acquire_v2`, `peel_vk_scanout_submit_v2`: a buffer to copy the
+  finished frame into, and the fence that says when the copy is done.
+- `peel_vk_overlay_v1`: the FPS label and notices, written on the GPU.
+- `peel_vk_failed_v1`: Vulkan cannot start. The frontend ends with an error so
+  that run-peel can start the game on OpenGL.
+
+PEEL_VK_DECODER=1 decodes and draws the previous frame on its own thread while
+the game runs the next one. run-peel sets both.
+
+## Driver
+
+The app package has Arm's driver for the BananaOS 0.8.0 kernel in
+runtime/vulkan/g29p1-7.2.7-banana: libmali unchanged, the Khronos loader and a
+mali_kbase.ko built for that kernel. This repository has the pins, the licences
+and the list of origins (`driver/`), not the binaries. package.py takes those
+from build/vulkan-driver and refuses any other file. For a local build, name
+their directory in GPU_DRIVER, or leave the driver out. The source archive has the
+source of the module and the loader with the build scripts in vulkan-driver/.
+Every release with the driver needs that archive next to it (GPL-2.0).
+
+libmali is a Vulkan driver by itself, so Rockchip's GPL libmali-hook and the
+wrapper libraries, which only matter for GBM and EGL, are left out.
+`vulkan.sh` takes a driver only when its kernel module was built for the running
+kernel. A new BananaOS kernel needs a new module. Until then it uses the driver
+of an installed EasyPSP (a separate app) if that one matches, or OpenGL.
+panfrost is unloaded for the game and
+loaded again afterwards. A watcher does it if the launcher is killed.
+
+run-peel writes one line to last.log when the player chose Vulkan:
+`[renderer] requested=vulkan used=opengl reason=no_driver`. The log of a Vulkan
+start without a picture is kept as vulkan.log.
+
+Auto scale needs the dynamic OpenGL core, so those games start on OpenGL.
+Recording and the border color or picture use GL and are not available.

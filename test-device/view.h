@@ -350,7 +350,7 @@ struct View {
         bool buttons=model && model->mapFocus && prefs.section()==3;
         bool calibration=model && model->calFocus && prefs.section()==3;
         const auto& opt = peel::options[prefs.row];
-        const bool shared=prefs.row>=peel::graphicsRow && !peel::gameGraphics(prefs.row), mods=prefs.row==peel::modRow;
+        const bool shared=peel::sharedGraphics(prefs.row), mods=prefs.row==peel::modRow;
         const bool perGame=action?action!=DISPLAY_MORE:shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
@@ -545,7 +545,7 @@ struct View {
             auto& o = peel::options[i];
             bool active = !action && i == prefs.row && !calibration && !buttons && !appRow;
             bool custom = prefs.local && (peel::consoleLocale(i) ? prefs.customLocale(i) :
-                (i<peel::graphicsRow || peel::gameGraphics(i)) && prefs.game.count(o.key));
+                !peel::sharedGraphics(i) && prefs.game.count(o.key));
             int top=S::list+(line-from+shift)*pitch;
             if(active)draw(1,row,px(22),px(top),gold);
             mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);

@@ -119,6 +119,8 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
     for (auto& path:files) { add(path); stamp(path); }
     for (int i=0;i<modRow;++i) if (i!=themeRow && !(learning && i==3) && find(begin(rows),end(rows),i)==end(rows))
         add(to_string(p.index(i,true)));
+    // Measurements on another renderer never mix. OpenGL keeps the records of earlier versions.
+    if(p.index(rendererRow,true)) { add("vulkan"); stamp("runtime/azahar_vulkan_libretro.so"); }
     add(p.shared.profile);
     auto plugin=field(p.game,"peel_3gx");
     if(!plugin.empty()) {
