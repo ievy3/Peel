@@ -7,3 +7,4 @@ cheats/**/*.tsv text eol=lf
 cheats/overrides/*.txt text eol=lf
 cheats/additions/*.txt text eol=lf
 cheats/metadata/* text eol=lf
+test-device/mesa/patches/*.patch -text

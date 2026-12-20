@@ -27,7 +27,7 @@ The installer tests use synthetic packages and disposable save directories. They
 
 ## Driver sources
 
-The normal app build takes the r26 driver from the v0.1.8 installation ZIP. To rebuild it separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.8 source archive run
+The v0.1.8 app build took the r26 driver from the v0.1.8 installation ZIP. Current builds use [mesa/build.sh](../mesa/README.md). To rebuild the r26 driver separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.8 source archive run
 
 ```sh
 python3 standalone/r25.2/mesa-source.py /path/to/Peel-3DS-v0.1.4-source.tar.gz

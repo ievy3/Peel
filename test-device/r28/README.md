@@ -4,6 +4,8 @@ The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA
 
 ## Package the pinned binaries
 
+These steps belong to the v0.1.10 checkout. Current packages use the driver from [mesa/build.sh](../mesa/README.md), which keeps its own build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).
+
 Use a fresh input directory with these paths. The driver belongs under Mesa in the app.
 
 ```text

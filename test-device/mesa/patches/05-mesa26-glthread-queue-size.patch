@@ -1,0 +1,277 @@
+diff -ruN a/src/mesa/main/glthread.c b/src/mesa/main/glthread.c
+--- a/src/mesa/main/glthread.c	2026-12-11 13:15:30.688318059 +0900
++++ b/src/mesa/main/glthread.c	2026-12-11 13:15:30.688485488 +0900
+@@ -41,6 +41,11 @@
+ #include "util/u_thread.h"
+ #include "util/u_cpu_detect.h"
+ #include "util/thread_sched.h"
++#include "util/os_time.h"
++#include "util/u_debug.h"
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdlib.h>
+ 
+ #include "state_tracker/st_context.h"
+ 
+@@ -207,6 +212,23 @@
+    _mesa_glthread_init_dispatch7(ctx, table);
+ }
+ 
++/* PEEL: read a size variable; unset, not a number or outside lo..hi -> def. */
++static unsigned
++peel_glthread_env(const char *name, unsigned def, unsigned lo, unsigned hi)
++{
++   const char *s = os_get_option(name);
++   if (!s || !*s)
++      return def;
++   char *end;
++   long v = strtol(s, &end, 10);
++   if (*end || v < (long)lo || v > (long)hi) {
++      fprintf(stderr, "glthread: %s=%s ignored (allowed %u..%u), using %u\n",
++              name, s, lo, hi, def);
++      return def;
++   }
++   return (unsigned)v;
++}
++
+ void
+ _mesa_glthread_init(struct gl_context *ctx)
+ {
+@@ -218,8 +240,45 @@
+        !screen->caps.allow_mapped_buffers_during_execution)
+       return;
+ 
+-   if (!util_queue_init(&glthread->queue, "gl", MARSHAL_MAX_BATCHES - 2,
++   /* PEEL: size the batch ring. With no variables set this is 8 batches of
++    * 8 KiB, the same ring as upstream (only now heap-allocated). */
++   unsigned num_batches = peel_glthread_env("PEEL_GLTHREAD_BATCHES",
++                                            MARSHAL_MAX_BATCHES, 3,
++                                            MARSHAL_ARRAY_BATCHES);
++   unsigned batch_kb = peel_glthread_env("PEEL_GLTHREAD_BATCH_KB",
++                                         MARSHAL_MAX_CMD_BUFFER_SIZE / 1024,
++                                         MARSHAL_MAX_CMD_BUFFER_SIZE / 1024,
++                                         MARSHAL_MAX_BATCH_KB);
++   if ((size_t)num_batches * batch_kb * 1024 > MARSHAL_MAX_RING_BYTES) {
++      fprintf(stderr, "glthread: %u batches x %u KiB is over %u KiB, using the defaults\n",
++              num_batches, batch_kb, MARSHAL_MAX_RING_BYTES / 1024);
++      num_batches = MARSHAL_MAX_BATCHES;
++      batch_kb = MARSHAL_MAX_CMD_BUFFER_SIZE / 1024;
++   }
++   glthread->num_batches = num_batches;
++   glthread->batch_elems = batch_kb * 1024 / 8;
++   glthread->batch_max_used = glthread->batch_elems - 1;
++   assert(glthread->batch_max_used >= MARSHAL_MAX_CMD_SIZE / 8);
++   glthread->batch_storage =
++      malloc((size_t)num_batches * glthread->batch_elems * sizeof(uint64_t));
++   if (!glthread->batch_storage)
++      return;
++
++   glthread->stats_every = peel_glthread_env("PEEL_GLTHREAD_STATS", 0, 0, 1000000);
++   if (glthread->stats_every == 1)
++      glthread->stats_every = 2000;
++   glthread->stats_peak = 0;
++   glthread->stats_flushes = glthread->stats_full = glthread->stats_wait_ns = 0;
++   glthread->stats_finish = glthread->stats_finish_ns = 0;
++   if (num_batches != MARSHAL_MAX_BATCHES ||
++       batch_kb != MARSHAL_MAX_CMD_BUFFER_SIZE / 1024 || glthread->stats_every)
++      fprintf(stderr, "glthread: %u batches x %u KiB (queue depth %u)\n",
++              num_batches, batch_kb, num_batches - 2);
++
++   if (!util_queue_init(&glthread->queue, "gl", num_batches - 2,
+                         1, UTIL_QUEUE_INIT_WAKE_AT_HALF_EMPTY, NULL)) {
++      free(glthread->batch_storage);
++      glthread->batch_storage = NULL;
+       return;
+    }
+ 
+@@ -231,14 +290,18 @@
+    if (!ctx->MarshalExec) {
+       _mesa_DeinitHashTable(&glthread->VAOs, NULL, NULL);
+       util_queue_destroy(&glthread->queue);
++      free(glthread->batch_storage);
++      glthread->batch_storage = NULL;
+       return;
+    }
+ 
+    _mesa_glthread_init_dispatch(ctx, ctx->MarshalExec);
+    _mesa_init_pixelstore_attrib(ctx, &glthread->Unpack);
+ 
+-   for (unsigned i = 0; i < MARSHAL_MAX_BATCHES; i++) {
++   for (unsigned i = 0; i < glthread->num_batches; i++) {
+       glthread->batches[i].ctx = ctx;
++      glthread->batches[i].buffer =
++         glthread->batch_storage + (size_t)i * glthread->batch_elems;
+       util_queue_fence_init(&glthread->batches[i].fence);
+    }
+    glthread->next_batch = &glthread->batches[glthread->next];
+@@ -280,9 +343,15 @@
+    if (util_queue_is_initialized(&glthread->queue)) {
+       util_queue_destroy(&glthread->queue);
+ 
+-      for (unsigned i = 0; i < MARSHAL_MAX_BATCHES; i++)
++      for (unsigned i = 0; i < glthread->num_batches; i++)
+          util_queue_fence_destroy(&glthread->batches[i].fence);
+ 
++      if (glthread->stats_every)
++         fprintf(stderr, "glthread stats: end, %" PRIu64 " finish waits (%.2f ms)\n",
++                 glthread->stats_finish, (double)glthread->stats_finish_ns / 1e6);
++      free(glthread->batch_storage);
++      glthread->batch_storage = NULL;
++
+       _mesa_DeinitHashTable(&glthread->VAOs, free_vao, NULL);
+       _mesa_glthread_release_upload_buffer(ctx, false);
+    }
+@@ -373,10 +442,37 @@
+ 
+    struct glthread_batch *next = glthread->next_batch;
+ 
+-   util_queue_add_job(&glthread->queue, next, &next->fence,
+-                      glthread_unmarshal_batch, NULL, 0);
++   if (unlikely(glthread->stats_every)) {
++      /* num_queued is read without the queue's lock: a counter, not a decision. */
++      const unsigned queued = *(volatile int *)&glthread->queue.num_queued;
++      const bool full = (int)queued >= glthread->queue.max_jobs;
++      const int64_t t0 = full ? os_time_get_nano() : 0;
++      util_queue_add_job(&glthread->queue, next, &next->fence,
++                         glthread_unmarshal_batch, NULL, 0);
++      if (full) {
++         glthread->stats_full++;
++         glthread->stats_wait_ns += os_time_get_nano() - t0;
++      }
++      if (queued > glthread->stats_peak)
++         glthread->stats_peak = queued;
++      if (++glthread->stats_flushes >= glthread->stats_every) {
++         fprintf(stderr, "glthread stats: %u x %u KiB, %" PRIu64 " batches, %" PRIu64
++                 " into a full queue (waited %.2f ms), peak %u waiting, "
++                 "%" PRIu64 " finish waits (%.2f ms)\n",
++                 glthread->num_batches, glthread->batch_elems * 8 / 1024,
++                 glthread->stats_flushes, glthread->stats_full,
++                 (double)glthread->stats_wait_ns / 1e6, glthread->stats_peak,
++                 glthread->stats_finish, (double)glthread->stats_finish_ns / 1e6);
++         glthread->stats_flushes = glthread->stats_full = glthread->stats_wait_ns = 0;
++         glthread->stats_finish = glthread->stats_finish_ns = 0;
++         glthread->stats_peak = 0;
++      }
++   } else {
++      util_queue_add_job(&glthread->queue, next, &next->fence,
++                         glthread_unmarshal_batch, NULL, 0);
++   }
+    glthread->last = glthread->next;
+-   glthread->next = (glthread->next + 1) % MARSHAL_MAX_BATCHES;
++   glthread->next = (glthread->next + 1) % glthread->num_batches;
+    glthread->next_batch = &glthread->batches[glthread->next];
+ }
+ 
+@@ -406,7 +502,14 @@
+    bool synced = false;
+ 
+    if (!util_queue_fence_is_signalled(&last->fence)) {
+-      util_queue_fence_wait(&last->fence);
++      if (unlikely(glthread->stats_every)) {
++         const int64_t t0 = os_time_get_nano();
++         util_queue_fence_wait(&last->fence);
++         glthread->stats_finish++;
++         glthread->stats_finish_ns += os_time_get_nano() - t0;
++      } else {
++         util_queue_fence_wait(&last->fence);
++      }
+       synced = true;
+    }
+ 
+diff -ruN a/src/mesa/main/glthread.h b/src/mesa/main/glthread.h
+--- a/src/mesa/main/glthread.h	2026-12-11 13:15:01.736679619 +0900
++++ b/src/mesa/main/glthread.h	2026-12-11 13:15:01.736824865 +0900
+@@ -48,6 +48,24 @@
+  */
+ #define MARSHAL_MAX_BATCHES 8
+ 
++/* PEEL: the batch ring is sized at run time (see _mesa_glthread_init):
++ *   PEEL_GLTHREAD_BATCHES   batch slots, 3..MARSHAL_ARRAY_BATCHES (default
++ *                           MARSHAL_MAX_BATCHES = 8, the upstream value). The
++ *                           queue holds slots - 2 batches waiting for the worker.
++ *   PEEL_GLTHREAD_BATCH_KB  size of one batch in KiB, 8..64 (default 8 =
++ *                           MARSHAL_MAX_CMD_BUFFER_SIZE, the upstream value).
++ *   PEEL_GLTHREAD_STATS     1: print queue counters to stderr every 2000 batches
++ *                           (N > 1: every N batches).
++ * A value that is unset, not a number or out of range means the default for
++ * that variable, so with nothing set the ring is exactly the upstream one.
++ * The largest single command stays MARSHAL_MAX_CMD_SIZE whatever the batch
++ * size, so which calls are queued and which run synchronously, and their
++ * order, do not change; only how many commands go into one batch and how
++ * many batches may wait. */
++#define MARSHAL_ARRAY_BATCHES 64
++#define MARSHAL_MAX_BATCH_KB 64
++#define MARSHAL_MAX_RING_BYTES (4 * 1024 * 1024)
++
+ /* Special value for glEnableClientState(GL_PRIMITIVE_RESTART_NV). */
+ #define VERT_ATTRIB_PRIMITIVE_RESTART_NV -1
+ 
+@@ -156,8 +174,9 @@
+     */
+    unsigned used;
+ 
+-   /** Data contained in the command buffer. */
+-   uint64_t buffer[MARSHAL_MAX_CMD_BUFFER_SIZE / 8];
++   /** Data contained in the command buffer (glthread_state::batch_elems
++    * uint64_t elements, allocated in _mesa_glthread_init). */
++   uint64_t *buffer;
+ };
+ 
+ struct glthread_client_attrib {
+@@ -217,8 +236,30 @@
+    unsigned pin_thread_counter;
+    unsigned thread_sched_state;
+ 
+-   /** The ring of batches in memory. */
+-   struct glthread_batch batches[MARSHAL_MAX_BATCHES];
++   /** The ring of batches in memory (num_batches of them are used). */
++   struct glthread_batch batches[MARSHAL_ARRAY_BATCHES];
++
++   /** PEEL: batch slots in use, 3..MARSHAL_ARRAY_BATCHES (PEEL_GLTHREAD_BATCHES). */
++   unsigned num_batches;
++
++   /** PEEL: uint64_t elements in one batch buffer (PEEL_GLTHREAD_BATCH_KB * 128). */
++   unsigned batch_elems;
++
++   /** PEEL: most elements commands may fill in one batch; one element stays
++    * free for the end marker. Upstream: MARSHAL_MAX_CMD_SIZE / 8. */
++   unsigned batch_max_used;
++
++   /** PEEL: one allocation holding every batch buffer. */
++   uint64_t *batch_storage;
++
++   /** PEEL: PEEL_GLTHREAD_STATS counters (application thread only). */
++   unsigned stats_every;         /* 0 = off, else a line every this many batches */
++   unsigned stats_peak;          /* most jobs seen waiting when a batch was queued */
++   uint64_t stats_flushes;       /* batches queued since the last line */
++   uint64_t stats_full;          /* of them, queued into a full queue (it waited) */
++   uint64_t stats_wait_ns;       /* time spent in util_queue_add_job for those */
++   uint64_t stats_finish;        /* _mesa_glthread_finish calls that had to wait */
++   uint64_t stats_finish_ns;     /* time spent waiting in them */
+ 
+    /** Pointer to the batch currently being filled. */
+    struct glthread_batch *next_batch;
+diff -ruN a/src/mesa/main/glthread_list.c b/src/mesa/main/glthread_list.c
+--- a/src/mesa/main/glthread_list.c	2026-12-11 13:15:56.212456340 +0900
++++ b/src/mesa/main/glthread_list.c	2026-12-11 13:15:56.212544635 +0900
+@@ -61,7 +61,7 @@
+    /* If the last call is CallList and there is enough space to append another list... */
+    if (last &&
+        _mesa_glthread_call_is_last(glthread, &last->cmd_base, last->num_slots) &&
+-       glthread->used + 1 <= MARSHAL_MAX_CMD_SIZE / 8) {
++       glthread->used + 1 <= glthread->batch_max_used) {
+       STATIC_ASSERT(sizeof(*last) == 8);
+ 
+       /* Add the list to the last call. */
+diff -ruN a/src/mesa/main/glthread_marshal.h b/src/mesa/main/glthread_marshal.h
+--- a/src/mesa/main/glthread_marshal.h	2026-12-11 13:15:48.004730408 +0900
++++ b/src/mesa/main/glthread_marshal.h	2026-12-11 13:15:48.004868685 +0900
+@@ -98,7 +98,7 @@
+ 
+    assert (num_elements <= MARSHAL_MAX_CMD_SIZE / 8);
+ 
+-   if (unlikely(glthread->used + num_elements > MARSHAL_MAX_CMD_SIZE / 8))
++   if (unlikely(glthread->used + num_elements > glthread->batch_max_used))
+       _mesa_glthread_flush_batch(ctx);
+ 
+    struct glthread_batch *next = glthread->next_batch;

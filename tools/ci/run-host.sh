@@ -53,6 +53,7 @@ clean_tree() {
 
 check "test-manage.py" python3 -B "$td/test-manage.py"
 check "test-update.py" python3 -B "$td/test-update.py"
+check "mesa/test-driver.py" python3 -B "$td/mesa/test-driver.py"
 check "play-card/test-launch.sh" bash "$td/play-card/test-launch.sh"
 check "play-card/test-recovery.sh" bash "$td/play-card/test-recovery.sh"
 check "r22/test-launcher.sh" launcher

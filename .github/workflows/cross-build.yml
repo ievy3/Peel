@@ -1,5 +1,5 @@
-# AArch64 cross build of both cores (no PGO, no LTO), the frontend, the library, peel-cia and
-# menutrim. Slow, so it runs only when the app sources or the CI tools change, or by hand.
+# AArch64 cross build of the Mesa driver, both cores (no PGO, no LTO), the frontend, the library,
+# peel-cia and menutrim. Slow, so it runs only when the app sources or the CI tools change, or by hand.
 # It proves that the sources build; it does not reproduce the release binaries. See docs/ci.md.
 name: Cross build
 on:
@@ -42,13 +42,37 @@ jobs:
           EOT
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends g++-aarch64-linux-gnu cmake ninja-build \
-            pkg-config patch unzip python3 \
+            pkg-config patch unzip python3 qemu-user \
+            bison flex glslang-tools python3-mako python3-packaging python3-venv python3-yaml \
+            llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev libllvmspirvlib-18-dev \
+            spirv-tools libdrm-dev zlib1g-dev libzstd-dev libelf-dev libexpat1-dev \
+            libudev-dev:arm64 zlib1g-dev:arm64 \
             libdrm-dev:arm64 libasound2-dev:arm64 libpng-dev:arm64 libfreetype-dev:arm64 libzstd-dev:arm64
           aarch64-linux-gnu-gcc --version | head -1
           cmake --version | head -1
+      # The same steps as in test-device/mesa/README.md.
+      - name: Meson in a virtual environment
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/peel-meson"
+          "$RUNNER_TEMP/peel-meson/bin/pip" install -q --ignore-installed --no-deps --require-hashes -r test-device/mesa/requirements.txt
+          "$RUNNER_TEMP/peel-meson/bin/meson" --version
+          echo "$RUNNER_TEMP/peel-meson/bin" >>"$GITHUB_PATH"
       - name: Pinned inputs
-        run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10 peel-app-v0.2.10
+        run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
       - name: Build
         run: >-
           bash tools/ci/cross-build.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10"
-          "$RUNNER_TEMP/inputs/peel-app-v0.2.10" "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/out"
+      # The shipped driver is fetched only after the build, as a reference.
+      - name: Compare Mesa with the driver in v0.2.10
+        run: |
+          bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/reference" peel-app-v0.2.10
+          unzip -q "$RUNNER_TEMP/reference/peel-app-v0.2.10" 'store/apps/peel3ds/runtime/mesa/*' -d "$RUNNER_TEMP/reference/app"
+          python3 test-device/mesa/driver.py compare "$RUNNER_TEMP/reference/app/store/apps/peel3ds/runtime/mesa" \
+            "$RUNNER_TEMP/out/mesa"
+          if (cd "$RUNNER_TEMP/out/mesa" && sha256sum -c "$GITHUB_WORKSPACE/test-device/mesa/SHA256SUMS"); then
+            echo "This build matches test-device/mesa/SHA256SUMS."
+          else
+            echo "::warning title=Mesa hashes::This build differs from test-device/mesa/SHA256SUMS. Compare the tool versions in build.json."
+            cat "$RUNNER_TEMP/out/mesa/build.json"
+          fi

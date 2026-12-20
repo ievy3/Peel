@@ -1,0 +1,506 @@
+diff --git a/src/gallium/drivers/panfrost/pan_bo.c b/src/gallium/drivers/panfrost/pan_bo.c
+index 995224a..8e7f4c9 100644
+--- a/src/gallium/drivers/panfrost/pan_bo.c
++++ b/src/gallium/drivers/panfrost/pan_bo.c
+@@ -7,6 +7,7 @@
+ #include <fcntl.h>
+ #include <pthread.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <xf86drm.h>
+ 
+ #include "pan_bo.h"
+@@ -35,6 +36,115 @@
+  * around the linked list.
+  */
+ 
++/* PeeledOS (perf/mesa-cpu/INVESTIGATE.md): two opt-in BO cache CPU savings.
++ *
++ * PAN_BO_KEEP_MAP=1: a BO that goes back into the BO cache keeps its CPU
++ * mapping. Reusing it then needs no DRM_IOCTL_PANFROST_MMAP_BO, no mmap() and
++ * no page faults on the first CPU writes, and putting it back needs no
++ * munmap(). The mapping is dropped when the BO is really freed (stale-BO
++ * eviction, evict-all, a BO the kernel purged, or a BO that cannot be cached).
++ *
++ * Memory bound: a live user mapping holds a pages_use_count reference on the
++ * shmem object, so if the kernel shrinker purges a cached BO that is still
++ * mapped (drm_gem_shmem_purge_locked() zaps the PTEs and marks it purged),
++ * the pages are only really released once we munmap. To keep the amount of
++ * cache memory the shrinker cannot give back small on a ~1 GB device, only
++ * PAN_BO_KEEP_MAP_MB (default 16) MiB of cached BOs keep their mapping, and a
++ * single BO larger than a quarter of that is always unmapped. Purged BOs are
++ * detected on reuse (pan_kmod_bo_make_unevictable() fails) and freed, and
++ * stale-BO eviction frees everything older than ~2 s anyway.
++ *
++ * PAN_BO_CACHE_NO_LABEL=1: no kernel BO label ioctl when a BO goes into the
++ * cache or comes out of it. Kernel labels are only visible in debugfs. Fresh
++ * allocations are still labelled, and the userspace label is always kept.
++ *
++ * Both are off unless set, and both are forced off while a PAN_MESA_DEBUG
++ * mode that traces, dumps or guards BOs is active.
++ */
++static int
++pan_bo_env_flag(const char *name, int *cached)
++{
++   int v = p_atomic_read(cached);
++   if (v < 0) {
++      const char *e = getenv(name);
++      v = (e && atoi(e) > 0) ? 1 : 0;
++      p_atomic_set(cached, v);
++   }
++   return v;
++}
++
++#ifdef PAN_DBG_OVERFLOW
++#define PAN_BO_DEBUG_MODES                                                     \
++   (PAN_DBG_TRACE | PAN_DBG_SYNC | PAN_DBG_DUMP | PAN_DBG_OVERFLOW)
++#else
++#define PAN_BO_DEBUG_MODES (PAN_DBG_TRACE | PAN_DBG_SYNC | PAN_DBG_DUMP)
++#endif
++
++static bool
++pan_bo_keep_map(const struct panfrost_device *dev)
++{
++   static int keep_map = -1;
++   return pan_bo_env_flag("PAN_BO_KEEP_MAP", &keep_map) &&
++          !(dev->debug & PAN_BO_DEBUG_MODES);
++}
++
++static bool
++pan_bo_relabel_on_reuse(const struct panfrost_device *dev)
++{
++   static int no_label = -1;
++   return !pan_bo_env_flag("PAN_BO_CACHE_NO_LABEL", &no_label) ||
++          (dev->debug & PAN_BO_DEBUG_MODES);
++}
++
++static void panfrost_bo_munmap(struct panfrost_bo *bo);
++
++static size_t
++pan_bo_keep_map_cap(void)
++{
++   static int cap_mb = -1;
++   int v = p_atomic_read(&cap_mb);
++   if (v < 0) {
++      const char *e = getenv("PAN_BO_KEEP_MAP_MB");
++      v = e ? atoi(e) : 16;
++      v = CLAMP(v, 0, 256);
++      p_atomic_set(&cap_mb, v);
++   }
++   return (size_t)v << 20;
++}
++
++/* Called with bo_cache.lock held when a BO goes into the cache. Without
++ * PAN_BO_KEEP_MAP the BO was already unmapped by panfrost_bo_unreference(). */
++static void
++pan_bo_cache_keep_or_unmap(struct panfrost_bo *bo)
++{
++   struct panfrost_device *dev = bo->dev;
++
++   if (!bo->ptr.cpu)
++      return;
++
++   size_t size = panfrost_bo_size(bo);
++   size_t cap = pan_bo_keep_map_cap();
++
++   if (pan_bo_keep_map(dev) && size <= cap / 4 &&
++       dev->bo_cache.kept_map_bytes + size <= cap) {
++      dev->bo_cache.kept_map_bytes += size;
++   } else {
++      panfrost_bo_munmap(bo);
++   }
++}
++
++/* Called with bo_cache.lock held when a BO leaves the cache (reused or
++ * freed). Every cached BO that is still mapped was counted on the way in. */
++static void
++pan_bo_cache_unkeep(struct panfrost_bo *bo)
++{
++   if (bo->ptr.cpu) {
++      size_t size = panfrost_bo_size(bo);
++      assert(bo->dev->bo_cache.kept_map_bytes >= size);
++      bo->dev->bo_cache.kept_map_bytes -= size;
++   }
++}
++
+ static uint32_t
+ to_kmod_bo_flags(uint32_t flags)
+ {
+@@ -129,6 +239,12 @@ panfrost_bo_free(struct panfrost_bo *bo)
+    struct pan_kmod_vm *vm = bo->dev->kmod.vm;
+    uint64_t gpu_va = bo->ptr.gpu;
+ 
++   /* With PAN_BO_KEEP_MAP a cached BO may still be CPU-mapped. Without it
++    * ptr.cpu is already NULL here and this does nothing. Must run before
++    * reset_bo_slot(), which clears ptr.
++    */
++   panfrost_bo_munmap(bo);
++
+    /* reset_bo_slot() will undo the poisoning done in simple_mtx_destroy(), but
+     * we need it for the valgrind annotation.
+     */
+@@ -203,6 +319,7 @@ panfrost_bo_cache_fetch(struct panfrost_device *dev, size_t size,
+       /* This one works, splice it out of the cache */
+       list_del(&entry->bucket_link);
+       list_del(&entry->lru_link);
++      pan_bo_cache_unkeep(entry);
+ 
+       if (!pan_kmod_bo_make_unevictable(entry->kmod_bo)) {
+          panfrost_bo_free(entry);
+@@ -238,6 +355,7 @@ panfrost_bo_cache_evict_stale_bos(struct panfrost_device *dev)
+ 
+       list_del(&entry->bucket_link);
+       list_del(&entry->lru_link);
++      pan_bo_cache_unkeep(entry);
+       panfrost_bo_free(entry);
+    }
+ }
+@@ -274,8 +392,15 @@ panfrost_bo_cache_put(struct panfrost_bo *bo)
+     */
+    panfrost_bo_cache_evict_stale_bos(dev);
+ 
++   /* PAN_BO_KEEP_MAP: keep the CPU mapping if the budget allows, otherwise
++    * drop it now. Done after stale eviction so freed budget is reusable. */
++   pan_bo_cache_keep_or_unmap(bo);
++
+    /* Update the label to help debug BO cache memory usage issues */
+-   panfrost_bo_set_label(bo, "Unused (BO cache)");
++   if (pan_bo_relabel_on_reuse(dev))
++      panfrost_bo_set_label(bo, "Unused (BO cache)");
++   else
++      panfrost_bo_replace_label(bo, "Unused (BO cache)", false);
+ 
+    /* Must be last */
+    pthread_mutex_unlock(&dev->bo_cache.lock);
+@@ -298,6 +423,7 @@ panfrost_bo_cache_evict_all(struct panfrost_device *dev)
+       list_for_each_entry_safe(struct panfrost_bo, entry, bucket, bucket_link) {
+          list_del(&entry->bucket_link);
+          list_del(&entry->lru_link);
++         pan_bo_cache_unkeep(entry);
+          panfrost_bo_free(entry);
+       }
+    }
+@@ -309,6 +435,28 @@ panfrost_bo_mmap(struct panfrost_bo *bo)
+ {
+    PAN_TRACE_FUNC(PAN_TRACE_GL_BO);
+ 
++   if (bo->dev && bo->dev->glthread_safe) {
++      /* PAN_GLTHREAD_SAFE: the application thread (glthread upload buffers)
++       * and the gl thread may lazily map the same BO at the same time.
++       * Publish the mapping with a compare-and-swap; the loser drops its own
++       * mapping and uses the winner's. munmap only happens at refcnt 0, when
++       * no thread can be mapping the BO.
++       */
++      if (p_atomic_read(&bo->ptr.cpu))
++         return 0;
++
++      void *cpu =
++         pan_kmod_bo_mmap(bo->kmod_bo, PROT_READ | PROT_WRITE, MAP_SHARED, NULL);
++      if (cpu == MAP_FAILED)
++         return p_atomic_read(&bo->ptr.cpu) ? 0 : -1;
++
++      void *old = p_atomic_cmpxchg_ptr(&bo->ptr.cpu, NULL, cpu);
++      if (old != NULL)
++         os_munmap(cpu, panfrost_bo_size(bo));
++
++      return 0;
++   }
++
+    if (bo->ptr.cpu)
+       return 0;
+ 
+@@ -347,6 +495,7 @@ panfrost_bo_create(struct panfrost_device *dev, size_t size, uint32_t flags,
+                    size, label);
+ 
+    struct panfrost_bo *bo;
++   bool from_cache = true;
+ 
+    if (dev->debug & PAN_DBG_DUMP) {
+       /* Make sure to CPU-map all BOs except growable ones, so that
+@@ -372,8 +521,10 @@ panfrost_bo_create(struct panfrost_device *dev, size_t size, uint32_t flags,
+     * to make space for the new allocation.
+     */
+    bo = panfrost_bo_cache_fetch(dev, size, flags, label, true);
+-   if (!bo)
++   if (!bo) {
+       bo = panfrost_bo_alloc(dev, size, flags, label);
++      from_cache = false;
++   }
+    if (!bo)
+       bo = panfrost_bo_cache_fetch(dev, size, flags, label, false);
+    if (!bo) {
+@@ -406,7 +557,10 @@ panfrost_bo_create(struct panfrost_device *dev, size_t size, uint32_t flags,
+                                panfrost_bo_size(bo), NULL);
+    }
+ 
+-   panfrost_bo_set_label(bo, label);
++   /* A BO taken from the cache already had a kernel label; skip the ioctl
++    * when PAN_BO_CACHE_NO_LABEL is set. */
++   panfrost_bo_replace_label(bo, label,
++                             !from_cache || pan_bo_relabel_on_reuse(dev));
+    bo->seqno++;
+ 
+    return bo;
+@@ -444,8 +598,11 @@ panfrost_bo_unreference(struct panfrost_bo *bo)
+     * the slot has been returned already.
+     */
+    if (bo->dev && p_atomic_read(&bo->refcnt) == 0) {
+-      /* When the reference count goes to zero, we need to cleanup */
+-      panfrost_bo_munmap(bo);
++      /* When the reference count goes to zero, we need to cleanup. With
++       * PAN_BO_KEEP_MAP, panfrost_bo_cache_put() decides whether the
++       * mapping stays (within budget) and panfrost_bo_free() drops it. */
++      if (!pan_bo_keep_map(dev))
++         panfrost_bo_munmap(bo);
+ 
+       if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC))
+          pandecode_inject_free(dev->decode_ctx, bo->ptr.gpu,
+diff --git a/src/gallium/drivers/panfrost/pan_device.h b/src/gallium/drivers/panfrost/pan_device.h
+index 3512273..88e2383 100644
+--- a/src/gallium/drivers/panfrost/pan_device.h
++++ b/src/gallium/drivers/panfrost/pan_device.h
+@@ -108,6 +108,14 @@ struct panfrost_device {
+    /* debug flags, see pan_util.h how to interpret */
+    unsigned debug;
+ 
++   /* PeeledOS PAN_GLTHREAD_SAFE=1 (perf/mesa-cpu/GLTHREAD-STEP1.md): the
++    * screen advertises map_unsynchronized_thread_safe so Mesa glthread can be
++    * enabled (mesa_glthread=true), and the driver paths glthread reaches from
++    * the application thread use their thread-safe variants. Set once at
++    * screen creation, false unless the env var is set.
++    */
++   bool glthread_safe;
++
+    /* The GPU fault injection rate. If zero, no faults are injected. */
+    unsigned fault_injection_rate;
+ 
+@@ -131,6 +139,10 @@ struct panfrost_device {
+        * Each bucket is a linked list of free panfrost_bo objects. */
+ 
+       struct list_head buckets[NR_BO_CACHE_BUCKETS];
++
++      /* PeeledOS PAN_BO_KEEP_MAP: bytes of cached (refcnt 0) BOs that kept
++       * their CPU mapping. Protected by lock. Always 0 with the toggle off. */
++      size_t kept_map_bytes;
+    } bo_cache;
+ 
+    struct pan_fb_preload_cache fb_preload_cache;
+diff --git a/src/gallium/drivers/panfrost/pan_helpers.c b/src/gallium/drivers/panfrost/pan_helpers.c
+index c4b0c16..0ab7a8b 100644
+--- a/src/gallium/drivers/panfrost/pan_helpers.c
++++ b/src/gallium/drivers/panfrost/pan_helpers.c
+@@ -114,6 +114,7 @@ panfrost_get_index_buffer_bounded(struct panfrost_batch *batch,
+ {
+    struct panfrost_resource *rsrc = pan_resource(info->index.resource);
+    struct panfrost_context *ctx = batch->ctx;
++   struct panfrost_device *dev = pan_device(ctx->base.screen);
+    bool needs_indices = true;
+ 
+    /* Note: if index_bounds_valid is set but the bounds are wrong, page faults
+@@ -128,18 +129,23 @@ panfrost_get_index_buffer_bounded(struct panfrost_batch *batch,
+       needs_indices = false;
+    } else if (!info->has_user_indices) {
+       /* Check the cache */
++      panfrost_index_cache_lock(dev);
+       needs_indices =
+          !pan_minmax_cache_get(rsrc->index_cache, info->index_size, draw->start,
+                                draw->count, min_index, max_index);
++      panfrost_index_cache_unlock(dev);
+    }
+ 
+    if (needs_indices) {
+       /* Fallback */
+       u_vbuf_get_minmax_index(&ctx->base, info, draw, min_index, max_index);
+ 
+-      if (!info->has_user_indices)
++      if (!info->has_user_indices) {
++         panfrost_index_cache_lock(dev);
+          pan_minmax_cache_add(rsrc->index_cache, info->index_size, draw->start,
+                               draw->count, *min_index, *max_index);
++         panfrost_index_cache_unlock(dev);
++      }
+    }
+ 
+    return panfrost_get_index_buffer(batch, info, draw);
+diff --git a/src/gallium/drivers/panfrost/pan_resource.c b/src/gallium/drivers/panfrost/pan_resource.c
+index bc3f251..73691a7 100644
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1544,6 +1544,36 @@ panfrost_can_discard(struct pipe_resource *resource, const struct pipe_box *box,
+            !(rsrc->bo->flags & PAN_BO_SHARED));
+ }
+ 
++static simple_mtx_t pan_index_cache_mtx = SIMPLE_MTX_INITIALIZER;
++
++void
++panfrost_index_cache_lock(const struct panfrost_device *dev)
++{
++   if (dev->glthread_safe)
++      simple_mtx_lock(&pan_index_cache_mtx);
++}
++
++void
++panfrost_index_cache_unlock(const struct panfrost_device *dev)
++{
++   if (dev->glthread_safe)
++      simple_mtx_unlock(&pan_index_cache_mtx);
++}
++
++/* PAN_GLTHREAD_SAFE: undo the allocation of a heap transfer on a failed map.
++ * Context-ralloc'ed transfers keep the original behaviour (freed with the
++ * context).
++ */
++static void
++panfrost_ptr_map_failed(struct panfrost_transfer *transfer)
++{
++   if (!transfer->heap_alloc)
++      return;
++
++   pipe_resource_reference(&transfer->base.resource, NULL);
++   FREE(transfer);
++}
++
+ static void *
+ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+                  unsigned level,
+@@ -1565,7 +1595,24 @@ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+        rsrc->modifier != DRM_FORMAT_MOD_LINEAR)
+       return NULL;
+ 
+-   struct panfrost_transfer *transfer = rzalloc(pctx, struct panfrost_transfer);
++   /* PAN_GLTHREAD_SAFE: glthread maps its upload buffers from the
++    * application thread with WRITE | UNSYNCHRONIZED | THREAD_SAFE while the
++    * gl thread uses this context. Such a map must not touch the context: it
++    * never flushes or waits (UNSYNCHRONIZED), and its transfer comes from the
++    * heap instead of the context's ralloc tree.
++    */
++   bool thread_safe_map = dev->glthread_safe &&
++                          (usage & PIPE_MAP_THREAD_SAFE) &&
++                          (usage & PIPE_MAP_UNSYNCHRONIZED) &&
++                          resource->target == PIPE_BUFFER &&
++                          rsrc->modifier == DRM_FORMAT_MOD_LINEAR;
++
++   struct panfrost_transfer *transfer =
++      thread_safe_map ? CALLOC_STRUCT(panfrost_transfer)
++                      : rzalloc(pctx, struct panfrost_transfer);
++   if (thread_safe_map && !transfer)
++      return NULL;
++   transfer->heap_alloc = thread_safe_map;
+    transfer->base.level = level;
+    transfer->base.usage = usage;
+    transfer->base.box = *box;
+@@ -1620,8 +1667,10 @@ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+    bool already_mapped = bo->ptr.cpu != NULL;
+ 
+    /* If we haven't already mmaped, now's the time */
+-   if (panfrost_bo_mmap(bo))
++   if (panfrost_bo_mmap(bo)) {
++      panfrost_ptr_map_failed(transfer);
+       return NULL;
++   }
+ 
+    if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC)) {
+       pandecode_inject_mmap(dev->decode_ctx, bo->ptr.gpu, bo->ptr.cpu,
+@@ -1763,8 +1812,10 @@ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+ 
+       unsigned dpw = PIPE_MAP_DIRECTLY | PIPE_MAP_WRITE | PIPE_MAP_PERSISTENT;
+ 
+-      if ((usage & dpw) == dpw && rsrc->index_cache)
++      if ((usage & dpw) == dpw && rsrc->index_cache) {
++         panfrost_ptr_map_failed(transfer);
+          return NULL;
++      }
+ 
+       transfer->base.stride =
+          rsrc->plane.layout.slices[level].tiled_or_linear.row_stride_B;
+@@ -1778,9 +1829,11 @@ panfrost_ptr_map(struct pipe_context *pctx, struct pipe_resource *resource,
+ 
+       if (usage & PIPE_MAP_WRITE) {
+          BITSET_SET(rsrc->valid.data, level);
++         panfrost_index_cache_lock(dev);
+          pan_minmax_cache_invalidate(
+             rsrc->index_cache, util_format_get_blocksize(rsrc->base.format),
+             transfer->base.box.x, transfer->base.box.width);
++         panfrost_index_cache_unlock(dev);
+       }
+ 
+       return bo->ptr.cpu + rsrc->plane.layout.slices[level].offset_B +
+@@ -2422,16 +2475,22 @@ panfrost_ptr_unmap(struct pipe_context *pctx, struct pipe_transfer *transfer)
+                   transfer->box.x + transfer->box.width);
+ 
+    if (transfer->usage & PIPE_MAP_WRITE) {
++      panfrost_index_cache_lock(dev);
+       pan_minmax_cache_invalidate(prsrc->index_cache,
+                                   util_format_get_blocksize(prsrc->base.format),
+                                   transfer->box.x, transfer->box.width);
++      panfrost_index_cache_unlock(dev);
+    }
+ 
+    /* Derefence the resource */
+    pipe_resource_reference(&transfer->resource, NULL);
+ 
+-   /* Transfer itself is RALLOCed at the moment */
+-   ralloc_free(transfer);
++   /* Transfer itself is RALLOCed, except PAN_GLTHREAD_SAFE thread-safe
++    * buffer maps, which are heap-allocated. */
++   if (trans->heap_alloc)
++      FREE(trans);
++   else
++      ralloc_free(transfer);
+ }
+ 
+ static void
+diff --git a/src/gallium/drivers/panfrost/pan_resource.h b/src/gallium/drivers/panfrost/pan_resource.h
+index 8ee8b42..e6d516d 100644
+--- a/src/gallium/drivers/panfrost/pan_resource.h
++++ b/src/gallium/drivers/panfrost/pan_resource.h
+@@ -129,8 +129,22 @@ struct panfrost_transfer {
+       struct pipe_resource *rsrc;
+       struct pipe_box box;
+    } staging;
++
++   /* PeeledOS PAN_GLTHREAD_SAFE: allocated with calloc() instead of being
++    * ralloc'ed on the context (thread-safe buffer maps from glthread's
++    * application thread must not touch the context's ralloc tree).
++    */
++   bool heap_alloc;
+ };
+ 
++struct panfrost_device;
++
++/* PeeledOS PAN_GLTHREAD_SAFE: serialize pan_minmax_cache accesses between the
++ * gl thread (draws) and thread-safe buffer maps. No-ops with the toggle off.
++ */
++void panfrost_index_cache_lock(const struct panfrost_device *dev);
++void panfrost_index_cache_unlock(const struct panfrost_device *dev);
++
+ static inline struct panfrost_transfer *
+ pan_transfer(struct pipe_transfer *p)
+ {
+diff --git a/src/gallium/drivers/panfrost/pan_screen.c b/src/gallium/drivers/panfrost/pan_screen.c
+index e123749..9bd94ae 100644
+--- a/src/gallium/drivers/panfrost/pan_screen.c
++++ b/src/gallium/drivers/panfrost/pan_screen.c
+@@ -682,6 +682,22 @@ panfrost_init_screen_caps(struct panfrost_screen *screen)
+ 
+    struct panfrost_device *dev = &screen->dev;
+ 
++   /* PeeledOS PAN_GLTHREAD_SAFE=1: allow Mesa glthread. glthread only maps
++    * its own upload buffers from the application thread
++    * (WRITE | UNSYNCHRONIZED | THREAD_SAFE); pan_resource.c, pan_bo.c and
++    * pan_helpers.c make those paths safe while the toggle is on. Forced off
++    * in PAN_MESA_DEBUG modes that decode or dump BOs (pandecode is not
++    * thread-safe). allow_mapped_buffers_during_execution is already true from
++    * u_init_pipe_screen_caps(); it is set again here only for clarity.
++    */
++   dev->glthread_safe =
++      debug_get_bool_option("PAN_GLTHREAD_SAFE", false) &&
++      !(dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC | PAN_DBG_DUMP));
++   if (dev->glthread_safe) {
++      caps->map_unsynchronized_thread_safe = true;
++      caps->allow_mapped_buffers_during_execution = true;
++   }
++
+    /* Our GL 3.x implementation is WIP */
+    bool is_gl3 = dev->debug & PAN_DBG_GL3;
+ 

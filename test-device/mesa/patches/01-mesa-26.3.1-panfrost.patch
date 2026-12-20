@@ -1,0 +1,318 @@
+diff --git a/src/gallium/drivers/panfrost/pan_context.c b/src/gallium/drivers/panfrost/pan_context.c
+index b2eb81a..60c4375 100644
+--- a/src/gallium/drivers/panfrost/pan_context.c
++++ b/src/gallium/drivers/panfrost/pan_context.c
+@@ -615,6 +615,16 @@ panfrost_destroy(struct pipe_context *pipe)
+    if (panfrost->writers)
+       _mesa_hash_table_destroy(panfrost->writers, NULL);
+
++   /* rgds-plus */
++   if (getenv("PAN_SHADER_STATS"))
++      fprintf(stderr,
++              "panfrost: vertex shaders %u made, %u times one that was there; "
++              "prepared NIR %u from the disk cache, %u made\n",
++              panfrost->live_vs_misses, panfrost->live_vs_hits,
++              panfrost->nir_cache_hits, panfrost->nir_cache_misses);
++   if (panfrost->live_vs)
++      _mesa_hash_table_destroy(panfrost->live_vs, NULL);
++
+    if (panfrost->blitter)
+       util_blitter_destroy(panfrost->blitter);
+
+diff --git a/src/gallium/drivers/panfrost/pan_context.h b/src/gallium/drivers/panfrost/pan_context.h
+index fdb750b..adff782 100644
+--- a/src/gallium/drivers/panfrost/pan_context.h
++++ b/src/gallium/drivers/panfrost/pan_context.h
+@@ -269,6 +269,10 @@ struct panfrost_context {
+     * detect stale entries when a BO or its handle is recycled.
+     */
+    struct util_dynarray bo_access;
++
++   /* rgds-plus: the vertex shaders that are there, by the hash of their NIR */
++   struct hash_table *live_vs;
++   unsigned live_vs_hits, live_vs_misses, nir_cache_hits, nir_cache_misses;
+ };
+
+ /* Corresponds to the CSO */
+@@ -465,6 +469,10 @@ struct panfrost_uncompiled_shader {
+
+    /* If gl_FragColor was lowered, we need to optimize the stores later */
+    bool fragcolor_lowered;
++
++   /* rgds-plus: how many CSOs of the state tracker this vertex shader stands
++    * for (see panfrost_create_shader_state); 0 if it is not shared. */
++   unsigned live_refcnt;
+ };
+
+ /* The binary artefacts of compiling a shader. This differs from
+@@ -517,6 +525,17 @@ bool panfrost_disk_cache_retrieve(
+
+ void panfrost_disk_cache_init(struct panfrost_screen *screen);
+
++/* rgds-plus: the NIR of a shader as panfrost_create_shader_state leaves it,
++ * kept in the disk cache under the hash of the NIR it was made of */
++void panfrost_disk_cache_store_nir(struct disk_cache *cache,
++                                   const struct panfrost_uncompiled_shader *uncompiled,
++                                   const nir_shader *nir);
++nir_shader *panfrost_disk_cache_retrieve_nir(
++   struct disk_cache *cache,
++   const struct panfrost_uncompiled_shader *uncompiled,
++   const struct nir_shader_compiler_options *options,
++   uint32_t *noperspective_varyings);
++
+ bool panfrost_nir_remove_fragcolor_stores(nir_shader *s, unsigned nr_cbufs);
+
+ bool panfrost_nir_lower_sysvals(nir_shader *s, unsigned arch,
+diff --git a/src/gallium/drivers/panfrost/pan_disk_cache.c b/src/gallium/drivers/panfrost/pan_disk_cache.c
+index da71cdf..776dfd6 100644
+--- a/src/gallium/drivers/panfrost/pan_disk_cache.c
++++ b/src/gallium/drivers/panfrost/pan_disk_cache.c
+@@ -10,6 +10,7 @@
+ #include <string.h>
+
+ #include "compiler/nir/nir.h"
++#include "compiler/nir/nir_serialize.h"
+ #include "util/blob.h"
+ #include "util/build_id.h"
+ #include "util/disk_cache.h"
+@@ -139,6 +140,84 @@ panfrost_disk_cache_retrieve(struct disk_cache *cache,
+ #endif
+ }
+
++/* rgds-plus. What panfrost_create_shader_state makes of a shader's NIR
++ * (pan_preprocess_nir and what follows it) depends on that NIR alone, and
++ * making it is nine tenths of what a program costs that is loaded with
++ * glProgramBinary, the compiled shaders coming from this cache already. So
++ * the result is kept here as well.
++ */
++#define PAN_NIR_CACHE_TAG "rgds-preprocessed-nir-1"
++
++static void
++panfrost_disk_cache_compute_nir_key(
++   struct disk_cache *cache,
++   const struct panfrost_uncompiled_shader *uncompiled, cache_key cache_key)
++{
++   uint8_t data[sizeof(uncompiled->nir_blake3) + sizeof(PAN_NIR_CACHE_TAG)];
++
++   memcpy(data, uncompiled->nir_blake3, sizeof(uncompiled->nir_blake3));
++   memcpy(data + sizeof(uncompiled->nir_blake3), PAN_NIR_CACHE_TAG,
++          sizeof(PAN_NIR_CACHE_TAG));
++
++   disk_cache_compute_key(cache, data, sizeof(data), cache_key);
++}
++
++void
++panfrost_disk_cache_store_nir(struct disk_cache *cache,
++                              const struct panfrost_uncompiled_shader *uncompiled,
++                              const nir_shader *nir)
++{
++#ifdef ENABLE_SHADER_CACHE
++   if (!cache)
++      return;
++
++   cache_key cache_key;
++   panfrost_disk_cache_compute_nir_key(cache, uncompiled, cache_key);
++
++   struct blob blob;
++   blob_init(&blob);
++   blob_write_uint32(&blob, uncompiled->noperspective_varyings);
++   nir_serialize(&blob, nir, true);
++   if (!blob.out_of_memory)
++      disk_cache_put(cache, cache_key, blob.data, blob.size, NULL);
++   blob_finish(&blob);
++#endif
++}
++
++nir_shader *
++panfrost_disk_cache_retrieve_nir(
++   struct disk_cache *cache,
++   const struct panfrost_uncompiled_shader *uncompiled,
++   const struct nir_shader_compiler_options *options,
++   uint32_t *noperspective_varyings)
++{
++#ifdef ENABLE_SHADER_CACHE
++   if (!cache)
++      return NULL;
++
++   cache_key cache_key;
++   panfrost_disk_cache_compute_nir_key(cache, uncompiled, cache_key);
++
++   size_t size;
++   void *buffer = disk_cache_get(cache, cache_key, &size);
++   if (!buffer)
++      return NULL;
++
++   struct blob_reader blob;
++   blob_reader_init(&blob, buffer, size);
++   *noperspective_varyings = blob_read_uint32(&blob);
++   nir_shader *nir = nir_deserialize(NULL, options, &blob);
++   if (blob.overrun && nir) {
++      ralloc_free(nir);
++      nir = NULL;
++   }
++   free(buffer);
++   return nir;
++#else
++   return NULL;
++#endif
++}
++
+ /**
+  * Initialize the on-disk shader cache.
+  */
+diff --git a/src/gallium/drivers/panfrost/pan_shader.c b/src/gallium/drivers/panfrost/pan_shader.c
+index 65a782c..84b5b7c 100644
+--- a/src/gallium/drivers/panfrost/pan_shader.c
++++ b/src/gallium/drivers/panfrost/pan_shader.c
+@@ -11,6 +11,7 @@
+ #include "nir/tgsi_to_nir.h"
+ #include "util/u_memory.h"
+ #include "util/u_prim.h"
++#include "util/hash_table.h"
+ #include "nir_builder.h"
+ #include "nir_serialize.h"
+ #include "pan_bo.h"
+@@ -22,6 +23,18 @@
+ #include "panfrost/compiler/midgard/midgard_quirks.h"
+ #include "shader_enums.h"
+
++static uint32_t
++rgds_live_vs_hash(const void *key)
++{
++   return *(const uint32_t *)key;
++}
++
++static bool
++rgds_live_vs_equals(const void *a, const void *b)
++{
++   return memcmp(a, b, BLAKE3_KEY_LEN) == 0;
++}
++
+ static struct panfrost_uncompiled_shader *
+ panfrost_alloc_shader(const nir_shader *nir)
+ {
+@@ -505,6 +518,51 @@ panfrost_create_shader_state(struct pipe_context *pctx,
+                         : cso->ir.nir;
+
+    struct panfrost_uncompiled_shader *so = panfrost_alloc_shader(nir);
++   struct panfrost_context *rgds_ctx = pan_context(pctx);
++   struct panfrost_screen *rgds_screen = pan_screen(pctx->screen);
++
++   /* rgds-plus. A program object has its own copy of its vertex shader, and
++    * a game's hundreds of programs are a few dozen vertex shaders with many
++    * fragment shaders each: the same NIR comes here time and again, and each
++    * time took some 10 ms to prepare and held its own megabyte. One shader
++    * stands for all of them. A vertex shader has nothing of the program it is
++    * linked in (the fragment shader has: vs_varying_layout), and its variants
++    * are looked up by key whenever it is bound. Only within a context.
++    * PAN_SHARE_VS=0 turns it off.
++    */
++   static int rgds_share_vs = -1;
++   static int rgds_nir_cache = -1;
++   if (rgds_share_vs < 0) {
++      const char *env = getenv("PAN_SHARE_VS");
++      rgds_share_vs = !(env && env[0] == '0');
++      env = getenv("PAN_NIR_CACHE");
++      rgds_nir_cache = !(env && env[0] == '0');
++   }
++   const bool rgds_plain = cso->type == PIPE_SHADER_IR_NIR && !nir->xfb_info &&
++                           cso->stream_output.num_outputs == 0 &&
++                           pan_device(pctx->screen)->arch >= 6 &&
++                           !(nir->info.stage == MESA_SHADER_FRAGMENT &&
++                             nir->info.fs.accesses_pixel_local_storage);
++   const bool rgds_shared =
++      rgds_share_vs && rgds_plain && nir->info.stage == MESA_SHADER_VERTEX;
++   if (rgds_shared) {
++      if (!rgds_ctx->live_vs)
++         rgds_ctx->live_vs = _mesa_hash_table_create(NULL, rgds_live_vs_hash,
++                                                     rgds_live_vs_equals);
++      struct hash_entry *entry =
++         _mesa_hash_table_search(rgds_ctx->live_vs, so->nir_blake3);
++      if (entry) {
++         struct panfrost_uncompiled_shader *there = entry->data;
++         there->live_refcnt++;
++         rgds_ctx->live_vs_hits++;
++         simple_mtx_destroy(&so->lock);
++         ralloc_free(so);
++         ralloc_free(nir);
++         return there;
++      }
++      rgds_ctx->live_vs_misses++;
++      so->live_refcnt = 1;
++   }
+
+    /* The driver gets ownership of the nir_shader for graphics. The NIR is
+     * ralloc'd. Free the NIR when we free the uncompiled shader.
+@@ -556,6 +614,30 @@ panfrost_create_shader_state(struct pipe_context *pctx,
+    }
+
+    struct panfrost_device *dev = pan_device(pctx->screen);
++   struct panfrost_context *ctx = pan_context(pctx);
++
++   /* rgds-plus: the NIR as it is after all of the below, from the disk cache
++    * (see pan_disk_cache.c). PAN_NIR_CACHE=0 turns it off. */
++   const bool rgds_cached = rgds_nir_cache && rgds_plain;
++   if (rgds_cached) {
++      const bool fragcolor =
++         nir->info.stage == MESA_SHADER_FRAGMENT &&
++         (nir->info.outputs_written & BITFIELD_BIT(FRAG_RESULT_COLOR));
++      uint32_t noperspective = 0;
++      nir_shader *ready = panfrost_disk_cache_retrieve_nir(
++         rgds_screen->disk_cache, so, nir->options, &noperspective);
++      if (ready) {
++         rgds_ctx->nir_cache_hits++;
++         ralloc_free(nir);
++         nir = ready;
++         ralloc_steal(so, nir);
++         so->nir = nir;
++         so->fragcolor_lowered = fragcolor;
++         so->noperspective_varyings = noperspective;
++         goto rgds_preprocessed;
++      }
++      rgds_ctx->nir_cache_misses++;
++   }
+
+    if (nir->info.stage == MESA_SHADER_FRAGMENT &&
+        nir->info.outputs_written & BITFIELD_BIT(FRAG_RESULT_COLOR)) {
+@@ -598,6 +680,13 @@ panfrost_create_shader_state(struct pipe_context *pctx,
+          NIR_PASS(_, nir, panfrost_nir_lower_pls, pan_screen(pctx->screen));
+    }
+
++   if (rgds_cached)
++      panfrost_disk_cache_store_nir(rgds_screen->disk_cache, so, nir);
++
++rgds_preprocessed:
++   if (rgds_shared)
++      _mesa_hash_table_insert(rgds_ctx->live_vs, so->nir_blake3, so);
++
+    if (nir->info.stage == MESA_SHADER_VERTEX) {
+       struct pan_varying_layout *varying_layout = &so->vs_varying_layout;
+       pan_varying_collect_formats(varying_layout, nir, dev->arch);
+@@ -607,7 +696,6 @@ panfrost_create_shader_state(struct pipe_context *pctx,
+    /* If this shader uses transform feedback, compile the transform
+     * feedback program. This is a special shader variant.
+     */
+-   struct panfrost_context *ctx = pan_context(pctx);
+
+    if (so->nir->xfb_info) {
+       so->xfb = calloc(1, sizeof(struct panfrost_compiled_shader));
+@@ -652,6 +740,19 @@ panfrost_delete_shader_state(struct pipe_context *pctx, void *so)
+    struct panfrost_uncompiled_shader *cso =
+       (struct panfrost_uncompiled_shader *)so;
+
++   /* rgds-plus: one that stands for several, see panfrost_create_shader_state */
++   if (cso->live_refcnt) {
++      struct panfrost_context *ctx = pan_context(pctx);
++      if (--cso->live_refcnt)
++         return;
++      if (ctx->live_vs) {
++         struct hash_entry *entry =
++            _mesa_hash_table_search(ctx->live_vs, cso->nir_blake3);
++         if (entry && entry->data == cso)
++            _mesa_hash_table_remove(ctx->live_vs, entry);
++      }
++   }
++
+    util_dynarray_foreach(&cso->variants, struct panfrost_compiled_shader, so) {
+       panfrost_bo_unreference(so->bin.bo);
+       panfrost_bo_unreference(so->state.bo);

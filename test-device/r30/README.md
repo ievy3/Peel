@@ -10,7 +10,7 @@ Apply [shadow-image.patch](shadow-image.patch) after the r30 core patch for both
 
 The launcher passes a single absolute path in PEEL_3GX only when a plugin has been selected for that title. It reads the status after the first core call and checks for delayed checksum rejection every 15 frames. A saved state may restore a different plugin, so restart the game to use the current selection. No plugins are bundled.
 
-For a pinned build, use the [r29 packaging layout](../r29/README.md#package-the-pinned-binaries) with these three runtime files and the current build-updater.sh. For a source build, use the existing base source with standalone replaced by this revision and the v0.2.3 driver. Test the package on a separate save root before switching the installed app.
+For a pinned build of v0.2.4, use these three runtime files and build-updater.sh from the v0.2.4 checkout. Current packages follow the [r29 packaging layout](../r29/README.md#package-the-pinned-binaries) with the driver from [mesa/build.sh](../mesa/README.md), which has [another build ID](../mesa/README.md#build-id-and-shader-cache). For a source build, follow the [build guide](../README.md#build-from-pinned-inputs). Test the package on a separate save root before switching the installed app.
 
 ## Device checks on 2026-12-17
 

@@ -1,0 +1,641 @@
+--- a/src/gallium/drivers/panfrost/pan_bo.c
++++ b/src/gallium/drivers/panfrost/pan_bo.c
+@@ -327,6 +327,7 @@ panfrost_bo_cache_fetch(struct panfrost_
+       }
+       /* Let's go! */
+       bo = entry;
++      bo->frag_written = 0; /* every fence was waited for above */
+       break;
+    }
+    pthread_mutex_unlock(&dev->bo_cache.lock);
+--- a/src/gallium/drivers/panfrost/pan_bo.h
++++ b/src/gallium/drivers/panfrost/pan_bo.h
+@@ -79,6 +79,11 @@ struct panfrost_bo {
+ 
+    /* Lock used to protect concurrent access to flags and label. */
+    simple_mtx_t lock;
++
++   /* PAN_JM_OVERLAP: a fragment job has written this BO since it was last
++    * known idle. Sticky for as long as the BO stays in use.
++    */
++   uint8_t frag_written;
+ };
+ 
+ static inline size_t
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -3172,6 +3172,13 @@ panfrost_update_shader_state(struct panf
+    unsigned dirty_3d = ctx->dirty;
+    unsigned dirty = ctx->dirty_shader[st];
+ 
++   /* PAN_JM_OVERLAP: what the fragment stage binds here is not read by the
++    * vertex/tiler chain (the vertex stage adds its own uses separately).
++    */
++   bool saved_scope = batch->frag_only_scope;
++   if (frag)
++      batch->frag_only_scope = true;
++
+    if (ss->info.has_shader_clk_instr)
+       batch->need_job_req_cycle_count = true;
+ 
+@@ -3238,6 +3245,8 @@ panfrost_update_shader_state(struct panf
+          panfrost_emit_image_texbuf_attribs(batch, &batch->attrib_bufs[st], st);
+    }
+ #endif
++
++   batch->frag_only_scope = saved_scope;
+ }
+ 
+ static inline void
+@@ -4003,6 +4012,10 @@ panfrost_compute_copy_buffer(struct pipe
+     * panfrost_launch_grid_on_batch does). */
+    batch->compute_count++;
+ 
++   struct panfrost_device *dev = pan_device(pctx->screen);
++   if (dev->jm_overlap_stats_on)
++      p_atomic_inc(&dev->jm_overlap_stats.copy_buffer);
++
+    panfrost_flush_all_batches(ctx, "Compute buffer copy post-barrier");
+ }
+ #endif
+--- a/src/gallium/drivers/panfrost/pan_device.c
++++ b/src/gallium/drivers/panfrost/pan_device.c
+@@ -3,11 +3,16 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <xf86drm.h>
+ 
+ #include "drm-uapi/panfrost_drm.h"
+ #include "util/hash_table.h"
+ #include "util/macros.h"
++#include "util/u_atomic.h"
+ #include "util/u_math.h"
+ #include "util/u_thread.h"
+ #include "pan_bo.h"
+@@ -28,6 +33,71 @@ panfrost_supports_compressed_format(stru
+    return dev->compressed_formats & BITFIELD_BIT(texfeat_bit);
+ }
+ 
++static bool
++panfrost_env_on(const char *name)
++{
++   const char *e = getenv(name);
++
++   return e && !strcmp(e, "1");
++}
++
++static void
++panfrost_jm_overlap_init(struct panfrost_device *dev)
++{
++   if (!panfrost_env_on("PAN_JM_OVERLAP"))
++      return;
++
++   if (dev->arch != 6 && dev->arch != 7)
++      return;
++
++   if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC | PAN_DBG_DUMP)) {
++      fprintf(stderr, "PAN_JM_OVERLAP: off (PAN_MESA_DEBUG trace/sync/dump)\n");
++      return;
++   }
++
++   /* The polygon lists live in the tiler heap, so a tiler job running next to
++    * the previous batch's fragment job needs a heap of its own.
++    */
++   dev->tiler_heap2 = panfrost_bo_create(
++      dev, 128 * 1024 * 1024, PAN_BO_INVISIBLE | PAN_BO_GROWABLE,
++      "Tiler heap 2");
++   if (!dev->tiler_heap2) {
++      fprintf(stderr, "PAN_JM_OVERLAP: off (no second tiler heap)\n");
++      return;
++   }
++
++   dev->jm_overlap = true;
++   dev->jm_overlap_full_lists = panfrost_env_on("PAN_JM_OVERLAP_FULL");
++   dev->jm_overlap_stats_on = panfrost_env_on("PAN_JM_OVERLAP_STATS");
++
++   fprintf(stderr, "PAN_JM_OVERLAP: on (v%u%s%s)\n", dev->arch,
++           dev->jm_overlap_full_lists ? ", diagnostic full BO lists" : "",
++           dev->jm_overlap_stats_on ? ", stats" : "");
++}
++
++void
++panfrost_jm_overlap_print_stats(const struct panfrost_device *dev)
++{
++   const struct panfrost_jm_overlap_stats *s = &dev->jm_overlap_stats;
++   const uint64_t *f = s->full;
++
++   fprintf(stderr,
++           "PAN_JM_OVERLAP stats: batches=%" PRIu64 " reduced=%" PRIu64
++           " pending_reduced=%" PRIu64 " pending_full=%" PRIu64
++           " full[frag_only=%" PRIu64 " compute_only=%" PRIu64
++           " vt_only=%" PRIu64 " diag=%" PRIu64 " compute=%" PRIu64
++           " query=%" PRIu64 " vertex_write=%" PRIu64 " jm_ctx=%" PRIu64
++           " ext_fence=%" PRIu64 "] kept[frag_written=%" PRIu64
++           " shared=%" PRIu64 "] omitted=%" PRIu64 " copy_buffer=%u\n",
++           s->batches, s->reduced, s->pending_reduced, s->pending_full,
++           f[PAN_JM_FULL_FRAG_ONLY], f[PAN_JM_FULL_COMPUTE_ONLY],
++           f[PAN_JM_FULL_VT_ONLY], f[PAN_JM_FULL_DIAG],
++           f[PAN_JM_FULL_COMPUTE], f[PAN_JM_FULL_QUERY],
++           f[PAN_JM_FULL_VERTEX_WRITE], f[PAN_JM_FULL_JM_CTX],
++           f[PAN_JM_FULL_EXT_FENCE], s->kept_frag_written, s->kept_shared,
++           s->omitted, p_atomic_read(&s->copy_buffer));
++}
++
+ int
+ panfrost_open_device(void *memctx, int fd, struct panfrost_device *dev)
+ {
+@@ -108,6 +178,8 @@ panfrost_open_device(void *memctx, int f
+ 
+    pthread_mutex_init(&dev->submit_lock, NULL);
+ 
++   panfrost_jm_overlap_init(dev);
++
+    /* Done once on init */
+    dev->sample_positions = panfrost_bo_create(
+       dev, pan_sample_positions_buffer_size(), 0, "Sample positions");
+@@ -122,6 +194,7 @@ err_free_kmod_dev:
+       pandecode_destroy_context(dev->decode_ctx);
+ 
+    panfrost_bo_unreference(dev->tiler_heap);
++   panfrost_bo_unreference(dev->tiler_heap2);
+    panfrost_bo_unreference(dev->sample_positions);
+ 
+    if (dev->kmod.vm)
+@@ -139,8 +212,12 @@ panfrost_close_device(struct panfrost_de
+     * we will have early-exited the device open.
+     */
+    if (dev->model) {
++      if (dev->jm_overlap && dev->jm_overlap_stats_on)
++         panfrost_jm_overlap_print_stats(dev);
++
+       pthread_mutex_destroy(&dev->submit_lock);
+       panfrost_bo_unreference(dev->tiler_heap);
++      panfrost_bo_unreference(dev->tiler_heap2);
+       panfrost_bo_unreference(dev->sample_positions);
+       panfrost_bo_cache_evict_all(dev);
+       pthread_mutex_destroy(&dev->bo_cache.lock);
+--- a/src/gallium/drivers/panfrost/pan_device.h
++++ b/src/gallium/drivers/panfrost/pan_device.h
+@@ -60,6 +60,29 @@ extern "C" {
+ 
+ struct panfrost_precomp_cache;
+ 
++/* PeeledOS PAN_JM_OVERLAP: why a batch kept the full BO list */
++enum panfrost_jm_full_reason {
++   PAN_JM_FULL_FRAG_ONLY,    /* no vertex/tiler/compute chain at all */
++   PAN_JM_FULL_COMPUTE_ONLY, /* chain without a tiler job */
++   PAN_JM_FULL_VT_ONLY,      /* no fragment job */
++   PAN_JM_FULL_DIAG,         /* PAN_JM_OVERLAP_FULL=1 */
++   PAN_JM_FULL_COMPUTE,      /* compute/XFB jobs mixed with draws */
++   PAN_JM_FULL_QUERY,        /* time query or cycle count */
++   PAN_JM_FULL_VERTEX_WRITE, /* vertex stage writes something */
++   PAN_JM_FULL_JM_CTX,       /* a non-default JM context exists */
++   PAN_JM_FULL_EXT_FENCE,    /* external fence pending, or just consumed */
++   PAN_JM_FULL_COUNT,
++};
++
++/* All fields but copy_buffer are protected by submit_lock */
++struct panfrost_jm_overlap_stats {
++   uint64_t batches, reduced, full[PAN_JM_FULL_COUNT];
++   /* previous job of the context still unfinished when VT was queued */
++   uint64_t pending_reduced, pending_full;
++   uint64_t kept_frag_written, kept_shared, omitted;
++   uint32_t copy_buffer; /* atomic */
++};
++
+ struct panfrost_device {
+    /* For ralloc */
+    void *memctx;
+@@ -164,6 +187,18 @@ struct panfrost_device {
+     */
+    pthread_mutex_t submit_lock;
+ 
++   /* PeeledOS PAN_JM_OVERLAP=1 (JM, v6/v7 only): let the vertex/tiler job of
++    * a batch run while the fragment job of the previous one is still busy.
++    * Everything else below is unused while jm_overlap is false.
++    */
++   bool jm_overlap;
++   bool jm_overlap_full_lists; /* diagnostic: never reduce the VT list */
++   bool jm_overlap_stats_on;
++   bool jm_nondefault_ctx;     /* set once, never cleared */
++   struct panfrost_bo *tiler_heap2;
++   unsigned heap_next;         /* protected by submit_lock */
++   struct panfrost_jm_overlap_stats jm_overlap_stats;
++
+    /* Sample positions are preloaded into a write-once constant buffer,
+     * such that they can be referenced fore free later. Needed
+     * unconditionally on Bifrost, and useful for sharing with Midgard */
+@@ -173,6 +208,8 @@ struct panfrost_device {
+    struct panfrost_precomp_cache *precomp_cache;
+ };
+ 
++void panfrost_jm_overlap_print_stats(const struct panfrost_device *dev);
++
+ static inline int
+ panfrost_device_fd(const struct panfrost_device *dev)
+ {
+--- a/src/gallium/drivers/panfrost/pan_jm.c
++++ b/src/gallium/drivers/panfrost/pan_jm.c
+@@ -21,6 +21,21 @@
+ #include "pan_precomp.h"
+ #endif
+ 
++#include "util/u_atomic.h"
++
++#if PAN_ARCH >= 6
++static void
++jm_pack_tiler_heap(void *cpu, struct panfrost_bo *bo)
++{
++   pan_cast_and_pack(cpu, TILER_HEAP, heap) {
++      heap.size = panfrost_bo_size(bo);
++      heap.base = bo->ptr.gpu;
++      heap.bottom = bo->ptr.gpu;
++      heap.top = bo->ptr.gpu + panfrost_bo_size(bo);
++   }
++}
++#endif
++
+ #if PAN_ARCH >= 10
+ #error "JM helpers are only used for gen < 10"
+ #endif
+@@ -67,9 +82,13 @@ GENX(jm_init_batch)(struct panfrost_batc
+    return 0;
+ }
+ 
++/* reduced_vt, wait_sync and consumed_fence belong to PAN_JM_OVERLAP and are
++ * false/0 when it is off, apart from consumed_fence which is only reported.
++ */
+ static int
+ jm_submit_jc(struct panfrost_batch *batch, uint64_t first_job_desc,
+-             uint32_t reqs, uint32_t out_sync)
++             uint32_t reqs, uint32_t out_sync, bool reduced_vt,
++             uint32_t wait_sync, bool *consumed_fence)
+ {
+    struct panfrost_context *ctx = batch->ctx;
+    struct pipe_context *gallium = (struct pipe_context *)ctx;
+@@ -77,7 +96,7 @@ jm_submit_jc(struct panfrost_batch *batc
+    struct drm_panfrost_submit submit = {
+       .jm_ctx_handle = ctx->jm.handle,
+    };
+-   uint32_t in_syncs[1];
++   uint32_t in_syncs[2];
+    uint32_t *bo_handles;
+    int ret;
+ 
+@@ -101,8 +120,12 @@ jm_submit_jc(struct panfrost_batch *batc
+       in_syncs[submit.in_sync_count++] = ctx->in_sync_obj;
+       close(ctx->in_sync_fd);
+       ctx->in_sync_fd = -1;
++      *consumed_fence = true;
+    }
+ 
++   if (wait_sync)
++      in_syncs[submit.in_sync_count++] = wait_sync;
++
+    if (submit.in_sync_count)
+       submit.in_syncs = (uintptr_t)in_syncs;
+ 
+@@ -119,9 +142,38 @@ jm_submit_jc(struct panfrost_batch *batc
+       if (!flags[i])
+          continue;
+ 
++      struct panfrost_bo *bo = pan_lookup_bo(dev, i);
++
++      panfrost_context_report_bo_access(ctx, bo, flags[i]);
++
++      if (reduced_vt) {
++         /* Keep only what the chain may touch and an unfinished fragment job
++          * could be writing. The fragment job of this batch lists everything.
++          */
++         bool shared = bo->flags & PAN_BO_SHARED;
++
++         if (!(flags[i] & PAN_BO_ACCESS_VERTEX) ||
++             !(bo->frag_written || shared)) {
++            if (dev->jm_overlap_stats_on)
++               dev->jm_overlap_stats.omitted++;
++            continue;
++         }
++
++         if (dev->jm_overlap_stats_on) {
++            if (bo->frag_written)
++               dev->jm_overlap_stats.kept_frag_written++;
++            else
++               dev->jm_overlap_stats.kept_shared++;
++         }
++      }
++
++      /* Marked before the ioctl, so no later VT list can miss it */
++      if (dev->jm_overlap && (reqs & PANFROST_JD_REQ_FS) &&
++          (flags[i] & PAN_BO_ACCESS_WRITE))
++         bo->frag_written = 1;
++
+       assert(submit.bo_handle_count < batch->num_bos);
+       bo_handles[submit.bo_handle_count++] = i;
+-      panfrost_context_report_bo_access(ctx, pan_lookup_bo(dev, i), flags[i]);
+    }
+ 
+    panfrost_pool_get_bo_handles(&batch->pool,
+@@ -136,12 +188,16 @@ jm_submit_jc(struct panfrost_batch *batc
+     * by fragment jobs (the polygon list is coming from this heap).
+     */
+    if (batch->jm.jobs.vtc_jc.first_tiler)
+-      bo_handles[submit.bo_handle_count++] =
+-         panfrost_bo_handle(dev->tiler_heap);
++      bo_handles[submit.bo_handle_count++] = panfrost_bo_handle(
++         batch->jm.heap ? batch->jm.heap : dev->tiler_heap);
+ 
+-   /* Always used on Bifrost, occassionally used on Midgard */
+-   bo_handles[submit.bo_handle_count++] =
+-      panfrost_bo_handle(dev->sample_positions);
++   /* Always used on Bifrost, occassionally used on Midgard. It is written
++    * once at device creation and lives as long as the device, but listing it
++    * orders a job behind every earlier one, so a reduced VT list leaves it out.
++    */
++   if (!reduced_vt)
++      bo_handles[submit.bo_handle_count++] =
++         panfrost_bo_handle(dev->sample_positions);
+ 
+    submit.bo_handles = (uint64_t)(uintptr_t)bo_handles;
+    if (ctx->is_noop)
+@@ -174,6 +230,97 @@ jm_submit_jc(struct panfrost_batch *batc
+    return 0;
+ }
+ 
++#if PAN_ARCH == 6 || PAN_ARCH == 7
++/* Why this batch cannot use a reduced VT list, or PAN_JM_FULL_COUNT if it can.
++ * Called under submit_lock.
++ */
++static enum panfrost_jm_full_reason
++jm_overlap_classify(struct panfrost_batch *batch, bool has_draws,
++                    bool has_tiler, bool has_frag)
++{
++   struct panfrost_context *ctx = batch->ctx;
++   struct panfrost_device *dev = pan_device(ctx->base.screen);
++
++   if (!has_draws)
++      return PAN_JM_FULL_FRAG_ONLY;
++   if (!has_tiler)
++      return PAN_JM_FULL_COMPUTE_ONLY;
++
++   /* This batch is the "next tiler batch" a consumed fence asked for */
++   bool force_full = ctx->jm.force_full;
++   ctx->jm.force_full = false;
++
++   if (!has_frag)
++      return PAN_JM_FULL_VT_ONLY;
++   if (force_full || ctx->in_sync_fd >= 0)
++      return PAN_JM_FULL_EXT_FENCE;
++   if (dev->jm_overlap_full_lists)
++      return PAN_JM_FULL_DIAG;
++   if (batch->compute_count)
++      return PAN_JM_FULL_COMPUTE;
++   if (batch->has_time_query || batch->need_job_req_cycle_count)
++      return PAN_JM_FULL_QUERY;
++   if (ctx->jm.handle || p_atomic_read(&dev->jm_nondefault_ctx))
++      return PAN_JM_FULL_JM_CTX;
++   /* A batch whose heap could not be repointed must not run early */
++   if (!batch->jm.heap_desc)
++      return PAN_JM_FULL_DIAG;
++
++   const pan_bo_access both = PAN_BO_ACCESS_VERTEX | PAN_BO_ACCESS_WRITE;
++
++   util_dynarray_foreach(&batch->bos, pan_bo_access, flags) {
++      if ((*flags & both) == both)
++         return PAN_JM_FULL_VERTEX_WRITE;
++   }
++
++   return PAN_JM_FULL_COUNT;
++}
++
++/* Pick the tiler heap and decide whether the VT list may be reduced */
++static bool
++jm_overlap_prepare(struct panfrost_batch *batch, bool has_draws,
++                   bool has_tiler, bool has_frag)
++{
++   struct panfrost_context *ctx = batch->ctx;
++   struct panfrost_device *dev = pan_device(ctx->base.screen);
++   struct panfrost_jm_overlap_stats *stats = &dev->jm_overlap_stats;
++
++   if (has_tiler && batch->jm.heap_desc) {
++      dev->heap_next ^= 1;
++      batch->jm.heap = dev->heap_next ? dev->tiler_heap2 : dev->tiler_heap;
++      jm_pack_tiler_heap(batch->jm.heap_desc, batch->jm.heap);
++   }
++
++   enum panfrost_jm_full_reason reason =
++      jm_overlap_classify(batch, has_draws, has_tiler, has_frag);
++   bool reduced = reason == PAN_JM_FULL_COUNT;
++
++   if (!dev->jm_overlap_stats_on)
++      return reduced;
++
++   stats->batches++;
++   if (reduced)
++      stats->reduced++;
++   else
++      stats->full[reason]++;
++
++   /* Is the CPU far enough ahead for an overlap to be possible at all? */
++   if (has_draws && has_tiler &&
++       drmSyncobjWait(panfrost_device_fd(dev), &ctx->syncobj, 1, 0, 0,
++                      NULL) == -ETIME) {
++      if (reduced)
++         stats->pending_reduced++;
++      else
++         stats->pending_full++;
++   }
++
++   if (!(stats->batches % 5000))
++      panfrost_jm_overlap_print_stats(dev);
++
++   return reduced;
++}
++#endif
++
+ /* Submit both vertex/tiler and fragment jobs for a batch, possibly with an
+  * outsync corresponding to the later of the two (since there will be an
+  * implicit dep between them) */
+@@ -194,30 +341,56 @@ GENX(jm_submit_batch)(struct panfrost_ba
+    unsigned reqs =
+       batch->need_job_req_cycle_count ? PANFROST_JD_REQ_CYCLE_COUNT : 0;
+ 
++   /* PAN_JM_OVERLAP: every submit takes the lock, so no other context's
++    * fragment job can slip between a reduced VT job and its fragment job.
++    */
++   bool overlap = dev->jm_overlap;
++   bool lock = has_tiler || overlap;
++   bool reduced = false;
++   bool consumed_fence = false;
++
+    /* Take the submit lock to make sure no tiler jobs from other context
+     * are inserted between our tiler and fragment jobs, failing to do that
+     * might result in tiler heap corruption.
+     */
+-   if (has_tiler)
++   if (lock)
+       pthread_mutex_lock(&dev->submit_lock);
+ 
++#if PAN_ARCH == 6 || PAN_ARCH == 7
++   if (overlap)
++      reduced = jm_overlap_prepare(batch, has_draws, has_tiler, has_frag);
++#endif
++
+    if (has_draws) {
+       ret = jm_submit_jc(batch, batch->jm.jobs.vtc_jc.first_job, reqs,
+-                         has_frag ? 0 : out_sync);
++                         (has_frag && !reduced) ? 0 : out_sync, reduced, 0,
++                         &consumed_fence);
+ 
+       if (ret)
+          goto done;
+    }
+ 
+    if (has_frag) {
++      /* With a reduced list the VT->FRAG order is also stated explicitly:
++       * the kernel reads in_syncs before it replaces out_sync.
++       */
+       ret = jm_submit_jc(batch, batch->jm.jobs.frag, reqs | PANFROST_JD_REQ_FS,
+-                         out_sync);
+-      if (ret)
++                         out_sync, false, reduced ? out_sync : 0,
++                         &consumed_fence);
++      if (ret) {
++         /* The VT job was accepted but nothing else holds the omitted BOs */
++         if (reduced)
++            drmSyncobjWait(panfrost_device_fd(dev), &out_sync, 1, INT64_MAX,
++                           0, NULL);
+          goto done;
++      }
+    }
+ 
+ done:
+-   if (has_tiler)
++   if (overlap && consumed_fence)
++      batch->ctx->jm.force_full = true;
++
++   if (lock)
+       pthread_mutex_unlock(&dev->submit_lock);
+ 
+    return ret;
+@@ -412,12 +585,9 @@ jm_emit_tiler_desc(struct panfrost_batch
+ 
+    struct pan_ptr t = pan_pool_alloc_desc(&batch->pool.base, TILER_HEAP);
+ 
+-   pan_cast_and_pack(t.cpu, TILER_HEAP, heap) {
+-      heap.size = panfrost_bo_size(dev->tiler_heap);
+-      heap.base = dev->tiler_heap->ptr.gpu;
+-      heap.bottom = dev->tiler_heap->ptr.gpu;
+-      heap.top = dev->tiler_heap->ptr.gpu + panfrost_bo_size(dev->tiler_heap);
+-   }
++   /* PAN_JM_OVERLAP repoints this at submit time */
++   jm_pack_tiler_heap(t.cpu, dev->tiler_heap);
++   batch->jm.heap_desc = t.cpu;
+ 
+    uint64_t heap = t.gpu;
+    ASSERTED unsigned max_levels = dev->tiler_features.max_levels;
+@@ -546,7 +716,11 @@ jm_emit_tiler_draw(struct mali_draw_pack
+          struct panfrost_resource *rsrc =
+             pan_resource(ctx->occlusion_query->rsrc);
+          cfg.occlusion = rsrc->plane.base;
+-         panfrost_batch_write_rsrc(ctx->batch[PANFROST_BATCH_RENDER], rsrc);
++         struct panfrost_batch *render = ctx->batch[PANFROST_BATCH_RENDER];
++         bool saved_scope = render->frag_only_scope;
++         render->frag_only_scope = true;
++         panfrost_batch_write_rsrc(render, rsrc);
++         render->frag_only_scope = saved_scope;
+       }
+ 
+ #if PAN_ARCH >= 9
+@@ -1135,6 +1309,7 @@ GENX(jm_init_context)(struct panfrost_co
+       return -1;
+ 
+    ctx->jm.handle = args.handle;
++   p_atomic_set(&dev->jm_nondefault_ctx, true);
+    return 0;
+ }
+ 
+--- a/src/gallium/drivers/panfrost/pan_jm.h
++++ b/src/gallium/drivers/panfrost/pan_jm.h
+@@ -8,8 +8,15 @@
+ 
+ #include "pan_jc.h"
+ 
++struct panfrost_bo;
++
+ struct panfrost_jm_context {
+    uint32_t handle;
++
++   /* PAN_JM_OVERLAP: an external fence was consumed, so the next tiler batch
++    * keeps the full BO list.
++    */
++   bool force_full;
+ };
+ 
+ struct panfrost_jm_batch {
+@@ -21,6 +28,12 @@ struct panfrost_jm_batch {
+       /* Fragment job, only one per batch. */
+       uint64_t frag;
+    } jobs;
++
++   /* CPU address of the TILER_HEAP descriptor, if one was emitted */
++   void *heap_desc;
++
++   /* PAN_JM_OVERLAP: heap picked at submit time, NULL when the gate is off */
++   struct panfrost_bo *heap;
+ };
+ 
+ #if defined(PAN_ARCH) && PAN_ARCH < 10
+--- a/src/gallium/drivers/panfrost/pan_job.c
++++ b/src/gallium/drivers/panfrost/pan_job.c
+@@ -52,7 +52,11 @@ panfrost_batch_add_surface(struct panfro
+       struct panfrost_resource *rsrc = pan_resource(surf->texture);
+       pan_resource_modifier_legalize(batch->ctx, rsrc, surf->format, true,
+                                      false);
++
++      bool saved_scope = batch->frag_only_scope;
++      batch->frag_only_scope = true;
+       panfrost_batch_write_rsrc(batch, rsrc);
++      batch->frag_only_scope = saved_scope;
+    }
+ }
+ 
+@@ -350,6 +354,10 @@ panfrost_batch_add_bo_old(struct panfros
+    if (!bo)
+       return;
+ 
++   if (pan_device(batch->ctx->base.screen)->jm_overlap &&
++       !batch->frag_only_scope)
++      flags |= PAN_BO_ACCESS_VERTEX;
++
+    pan_bo_access *entry =
+       panfrost_batch_get_bo_access(batch, panfrost_bo_handle(bo));
+    pan_bo_access old_flags = *entry;
+--- a/src/gallium/drivers/panfrost/pan_job.h
++++ b/src/gallium/drivers/panfrost/pan_job.h
+@@ -27,6 +27,9 @@
+  */
+ #define PAN_BO_ACCESS_PER_CTX_TRACKING BITFIELD_BIT(2)
+ 
++/* PAN_JM_OVERLAP only: the vertex/tiler/compute chain may touch this BO */
++#define PAN_BO_ACCESS_VERTEX BITFIELD_BIT(3)
++
+ typedef uint8_t pan_bo_access;
+ 
+ /* Type of batches. */
+@@ -89,6 +92,11 @@ struct panfrost_batch {
+    /* Acts as a rasterizer discard */
+    bool scissor_culls_everything;
+ 
++   /* PAN_JM_OVERLAP: BOs added while set are used by the fragment job only.
++    * Anything added while clear counts as PAN_BO_ACCESS_VERTEX.
++    */
++   bool frag_only_scope;
++
+    /* BOs referenced not in the pool */
+    unsigned num_bos;
+    struct util_dynarray bos;

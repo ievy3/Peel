@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Rebuild both cores and menus in a fresh extraction. Keep the release driver byte for byte.
+# Rebuild the Mesa driver, both cores and menus in a fresh extraction.
+# MESA_DRIVER=<directory> takes a finished mesa/build.sh output instead of building the driver again.
 set -euo pipefail
+(($# == 3)) || { echo "Usage: build.sh <v0.1.0 or v0.2.0 ZIP> <source directory> <new ZIP>" >&2; exit 2; }
 base=$(realpath "${1:?v0.1.0 or v0.2.0 installation ZIP}")
 src=$(realpath "${2:?extracted source directory with current standalone files}")
-release=$(realpath "${3:?v0.2.3 installation ZIP with r29 Mesa}")
-output=$(realpath -m "${4:?new ZIP path}")
+output=$(realpath -m "${3:?new ZIP path}")
+driver=${MESA_DRIVER:+$(realpath "$MESA_DRIVER")}
 cd "$src"
 python3 r22/build.py --check-only
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-unzip -q "$release" 'store/apps/peel3ds/runtime/mesa/*' -d "$tmp"
-mkdir -p build/runtime
-cp -R "$tmp/store/apps/peel3ds/runtime/mesa" build/runtime/
-(cd build && grep '  runtime/mesa/' ../standalone/r35net/SHA256SUMS | sha256sum -c -)
+if [[ -z $driver ]]; then
+    driver=$tmp/mesa
+    bash standalone/mesa/build.sh "$driver"
+fi
+# MESA_DRIVER may already be build/runtime/mesa. The input is never removed.
+python3 standalone/mesa/driver.py install "$driver" build/runtime/mesa
 bash standalone/state/build-core.sh "$src" "$tmp/cores"
 mkdir -p build/bin/Release
 cp "$tmp/cores/azahar_libretro.so" build/bin/Release/

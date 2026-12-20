@@ -1,0 +1,18 @@
+# The Mesa source of the r29 driver: one upstream commit and ten Peel patches, applied in this order.
+# source.sh refuses anything that differs. Patch paths start in test-device.
+url https://gitlab.freedesktop.org/mesa/mesa.git
+tag mesa-26.3.1
+commit fec8830e9c94b1d67f3d8469467d5529fb2978cd
+tree b05971cf8123f93b5b6259ebeda3f87e0504f177
+# SHA-256 over the sorted "sha256  path" list of every patched file. See source.sh.
+patched 9196a262b884068b5778eafcb41f357c4e0e7cc0b72d4a7fe365c0069cec208f
+patch c315c096671f972db5987689b86dcac34090330463cd8b041a05102f7c53b1be mesa/patches/01-mesa-26.3.1-panfrost.patch
+patch 31d025dd56e862f43574ed309d7dc2344fa7ffbf38f347a713d9dec9b6190c90 mesa/patches/02-mesa-bocache-glthread.patch
+patch eb8801ab6b915216d114a76aa6067592393d52f57fdd1e89139475017f0354bd mesa/patches/03-mesa26-glthread-keep-index-range.patch
+patch 9e5f08cc30b7ed26347e2ff62d925e8ea7d470f4112d5ffa8acf2f258a3690c7 mesa/patches/04-mesa26-panfrost-jm-overlap.patch
+patch 1d8acc74325218ee6e5b1ee11434d1a511b91c100c5f4b8cf9863991f52f8055 mesa/patches/05-mesa26-glthread-queue-size.patch
+patch 1f1d3e495f9b6e9a0870d3206f65b13ba6f1671b666c62c0608ae5db73029500 mesa/patches/06-mesa26-glthread-async-fence-q2.patch
+patch 74a5211405d3f968bd46bff6882dc3c8379ffb531f567fce528123055280d1ab r24u/mesa-r22.1-to-r24u.patch
+patch dd611c5795419bd921be527e44b7e243d0d8c5d0f59c8896a1ffa49ec370fd04 r26/mesa-pool-r26.patch
+patch a465f93cbe75c0f08905e8c24e27f81316bceca9d080dab86424b69f3874d9bc r28/mesa-draw-link-r28.patch
+patch f9767ae5bf4e38656be1cffff5058d34ccfbed620c1b4c902d60073548b4ef33 r29/mesa-cache-r29.patch

@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Cross-compile the AArch64 programs from this checkout and the pinned source archive:
-# both cores (no PGO, no LTO), the game frontend, the library, peel-cia and menutrim.
+# the Mesa driver, both cores (no PGO, no LTO), the game frontend, the library, peel-cia and menutrim.
 # This proves that the sources build. The results are not the release binaries: the release
-# cores use PGO and LTO. Mesa is not built; the frontend links against the Mesa libraries in
-# the pinned app ZIP.
-# Usage: cross-build.sh <source.tar.gz> <app.zip> <output-dir>
+# cores use PGO and LTO. Mesa comes from the pinned upstream commit and the patches in this
+# checkout (test-device/mesa). No release ZIP is an input.
+# Usage: cross-build.sh <source.tar.gz> <output-dir>
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 archive=$(realpath "${1:?pinned source archive}")
-zip=$(realpath "${2:?pinned app ZIP}")
-out=$(realpath -m "${3:?new output directory}")
+out=$(realpath -m "${2:?new output directory}")
 td=$ci_td
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -18,11 +17,11 @@ export JOBS=${JOBS:-$(nproc)}
 
 unpack() {
     unpack_source "$archive" "$src"
-    mkdir -p "$work/app" "$out"
-    # The frontend links against the shipped Mesa libraries. The ZIP is pinned by SHA-256;
-    # this also compares libgallium with r35net/SHA256SUMS, as build.sh does.
-    unzip -q "$zip" 'store/apps/peel3ds/runtime/mesa/*' -d "$work/app"
-    (cd "$work/app/store/apps/peel3ds" && grep '  runtime/mesa/' "$td/r35net/SHA256SUMS" | sha256sum -c --quiet -)
+    mkdir -p "$out"
+}
+mesa() {
+    bash "$td/mesa/build.sh" "$out/mesa"
+    python3 "$td/mesa/driver.py" verify "$out/mesa"
 }
 cores() {
     unset PEEL_PGO
@@ -30,7 +29,7 @@ cores() {
     cp -- "$work/cores/azahar_libretro.so" "$work/cores/azahar_dynamic_libretro.so" "$out/"
 }
 frontend() {
-    bash "$src/standalone/play-card/build.sh" "$src" "$src/mesa" "$work/app/store/apps/peel3ds/runtime/mesa" "$work/ui"
+    bash "$src/standalone/play-card/build.sh" "$src" "$src/mesa" "$out/mesa" "$work/ui"
     cp -- "$work/ui/runtime/peel" "$work/ui/library" "$out/"
 }
 installer() { bash "$td/r25.2/build-cli.sh" "$out/peel-cia"; }
@@ -46,22 +45,26 @@ exports() {
     done
     grep -E '^peel_dynamic_status [TW] ' "$work/azahar_dynamic_libretro.so.exports"
 }
+loading() { bash "$(dirname "$ci_td")/tools/ci/mesa-load.sh" "$out/mesa" "$out"; }
 hashes() {
-    (cd "$out" && sha256sum -- azahar_libretro.so azahar_dynamic_libretro.so peel library peel-cia menutrim) \
+    (cd "$out" && sha256sum -- mesa/libgallium-26.3.1.so mesa/libEGL.so.1 mesa/libGLESv2.so.2 mesa/libgbm.so.1 mesa/gbm/dri_gbm.so \
+        azahar_libretro.so azahar_dynamic_libretro.so peel library peel-cia menutrim) \
         >"$work/sums"
     mv -- "$work/sums" "$out/SHA256SUMS.ci"
     cat -- "$out/SHA256SUMS.ci"
     if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-        printf '\nSHA-256 of this build (not comparable with the release, which uses PGO and LTO):\n\n```\n%s\n```\n' \
+        printf '\nSHA-256 of this build (the release cores use PGO and LTO, so theirs differ):\n\n```\n%s\n```\n' \
             "$(cat "$out/SHA256SUMS.ci")" >>"$GITHUB_STEP_SUMMARY"
     fi
 }
 
-check "unpack source archive and shipped Mesa" unpack
+check "unpack source archive" unpack
+check "Mesa driver from source (mesa/build.sh)" mesa
 check "fixed and dynamic cores (state/build-core.sh, no PGO)" cores
 check "game frontend and library (play-card/build.sh)" frontend
 check "peel-cia (r25.2/build-cli.sh)" installer
 check "menutrim" menutrim
 check "core exports" exports
+check "driver, frontend and cores load (qemu-user)" loading
 check "output hashes" hashes
 finish "AArch64 cross build"
