@@ -248,6 +248,9 @@ def package(src, dest, rebuilt=False):
         raise SystemExit("Expected GPU geometry shader support in both cores and the launcher")
     if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (fixed, dynamic)):
         raise SystemExit("Expected per-game font support in both cores")
+    for blob in (fixed, dynamic):
+        if b"PEEL_JIT_RECLAIM_MB\0" not in blob or b"DLP child is cut off" not in blob:
+            raise SystemExit("Expected both 0.2.11 core patches in each core")
     if rebuilt:
         # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
         if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
