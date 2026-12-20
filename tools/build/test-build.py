@@ -142,6 +142,36 @@ class BuildTests(unittest.TestCase):
             (self.repo / "cheats/more.txt").unlink(missing_ok=True)
             (self.repo / "cheats/new.txt").write_text("edited\n")
 
+    def test_git_settings(self):
+        """Settings of the user's git do not change the record, here those that hide or convert files."""
+        commit = self.commit()
+        (self.repo / "cheats/more.bak").touch()
+        homes = {name: self.place / f"home-{name}" for name in ("plain", "ignore", "default-ignore", "no-untracked", "crlf", "broken")}
+        for home in homes.values():
+            (home / ".config/git").mkdir(parents=True)
+        (homes["ignore"] / "ignored").write_text("*.bak\n")
+        (homes["ignore"] / ".gitconfig").write_text(f"[core]\nexcludesFile = {homes['ignore']}/ignored\n")
+        (homes["default-ignore"] / ".config/git/ignore").write_text("*.bak\n")
+        (homes["no-untracked"] / ".gitconfig").write_text("[status]\nshowUntrackedFiles = no\n")
+        (homes["crlf"] / ".gitconfig").write_text("[core]\nautocrlf = true\n")
+        (homes["broken"] / ".gitconfig").write_text("[core\n")
+        for changed in (True, False):
+            results = set()
+            for name, home in homes.items():
+                out = self.place / f"{name}-{changed}"
+                # With the home directory moved, Meson is still found by its own setting or in the old one.
+                meson = home / ".local/share/peel-3ds/meson"
+                if not meson.exists():
+                    meson.parent.mkdir(parents=True)
+                    meson.symlink_to(self.tools)
+                done = self.build("--source", self.archive, out, HOME=str(home), PEEL_MESON="", XDG_CONFIG_HOME=str(home / ".config"))
+                self.assertEqual(done.returncode, 0, done.stderr)
+                record = json.loads((out / "build.json").read_text())
+                self.assertEqual((name, record["commit"], record["changed"]), (name, commit, changed))
+                results.add((out / "SHA256SUMS").read_bytes())
+            self.assertEqual(len(results), 1)
+            (self.repo / "cheats/more.bak").unlink(missing_ok=True)
+
     def test_environment(self):
         log = self.place / "log"
         home = self.place / "home"

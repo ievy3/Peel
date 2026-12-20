@@ -78,7 +78,7 @@ class AptTests(unittest.TestCase):
         return (self.root / "etc/apt" / name).read_bytes().decode().splitlines(keepends=True)
 
     def asked(self):
-        """The (architecture, server) pairs apt would use, with index files made up for all of them."""
+        """The (architecture or "source", server) pairs of apt-get indextargets, with made-up index files for all."""
         files = apt.read(self.root / "etc/apt")
         with tempfile.TemporaryDirectory() as temp:
             apt.copy_to(Path(temp), files)
@@ -86,13 +86,112 @@ class AptTests(unittest.TestCase):
                 for uri in entry.uris:
                     for suite in entry.suites:
                         for part in entry.parts:
-                            for arch in ("amd64", "arm64"):
-                                name = uri.split("://")[1].rstrip("/").replace("/", "_")
-                                (Path(temp) / f"lists/{name}_dists_{suite}_{part}_binary-{arch}_Packages").touch()
-            done = subprocess.run(["apt-get", "indextargets", "--format", "$(ARCHITECTURE) $(REPO_URI)",
-                                   "Created-By: Packages", *apt.apt_options(temp)], capture_output=True, text=True)
+                            name = f"{uri.split('://')[1].rstrip('/').replace('/', '_')}_dists_{suite}_{part}"
+                            for kind in ("binary-amd64_Packages", "binary-i386_Packages", "binary-arm64_Packages", "source_Sources"):
+                                (Path(temp) / f"lists/{name}_{kind}").touch()
+            done = subprocess.run(["apt-get", "indextargets", "--format", "$(FILENAME) $(REPO_URI)", *apt.apt_options(temp)],
+                                  capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return {(arch, apt.host(uri)) for arch, uri in map(str.split, done.stdout.splitlines())}
+        return {(name.split("_")[-2].removeprefix("binary-"), apt.host(uri)) for name, uri in map(str.split, done.stdout.splitlines())}
+
+    def assert_read_as_apt(self, files):
+        """Our reading of the files against that of apt, for each server, suite, component and architecture."""
+        self.settings({})
+        for name, text in files.items():
+            (self.root / "etc/apt" / name).write_bytes(text.encode())
+        ours = {f"{uri.rstrip('/')}/dists/{suite}/{part}/binary-{arch}/"
+                for e in apt.entries(apt.read(self.root / "etc/apt")) for uri in e.uris for suite in e.suites for part in e.parts
+                for arch in ("amd64", "i386", "arm64") if (e.archs is None or arch in e.archs) and arch not in e.removed}
+        # All files, also those that our reader leaves out.
+        everything = {f"sources.list.d/{p.name}": p.read_text() for p in (self.root / "etc/apt/sources.list.d").iterdir()}
+        theirs = {uri.rsplit("/", 1)[0] + "/" for uri in apt.ask_apt({**files, **everything}, "files")
+                  if "/binary-" in uri and "/binary-all/" not in uri}
+        self.assertEqual(ours, theirs)
+        return theirs
+
+    def test_read_as_apt(self):
+        stanza = "Types: deb\nURIs: http://a.example/u\nSuites: noble\nComponents: main universe\n"
+        line = "deb http://a.example/u noble main\n"
+        for value in ("no", "No", "NO", "false", "False", "OFF", "Disable", "without", "0", "00", " no "):
+            with self.subTest(enabled=value):
+                self.assertEqual(self.assert_read_as_apt({"sources.list.d/a.sources": f"{stanza}Enabled: {value}\n"}), set())
+        for value in ("yes", "Yes", "true", "1", "", "maybe", "no # not really"):
+            with self.subTest(enabled=value):
+                self.assertTrue(self.assert_read_as_apt({"sources.list.d/a.sources": f"{stanza}Enabled: {value}\n"}))
+        for name, used in {".disabled.sources": 0, "my mirror.sources": 0, "a+b.sources": 0, "a.sources.bak": 0, "a.SOURCES": 0,
+                           ".x.list": 0, "my mirror.list": 0, "a~.list": 0, "\u00e4.list": 0,
+                           "a.disabled.sources": 1, "A_b-1.2:3.list": 1}.items():
+            with self.subTest(name=name):
+                text = line if name.endswith(".list") else stanza
+                self.assertEqual(bool(self.assert_read_as_apt({f"sources.list.d/{name}": text})), bool(used))
+        second = stanza.replace("a.example", "b.example")
+        for text in (stanza + "\n" + second, stanza + " \n" + second, stanza + "#\n" + second, stanza + "\n\n# x\n" + second,
+                     (stanza + "\n" + second).replace("\n", "\r\n"), stanza.replace("Types: deb", "types: deb\n deb-src"),
+                     stanza.replace("Types: deb", "Types:\n# x\n deb\n deb-src"), stanza.replace("Types: deb", "Types: deb-src"),
+                     stanza + "Architectures: amd64\n i386\n", stanza + "Architectures: amd64\nArchitectures-Add: arm64\n",
+                     stanza + "Architectures-Add: arm64\n", stanza + "Architectures-Remove: i386, arm64\n",
+                     stanza + "Architectures-Remove:\n i386\n arm64\n", stanza + "Enabled: no\nEnabled: yes\n"):
+            with self.subTest(text):
+                self.assert_read_as_apt({"sources.list.d/a.sources": text})
+        for options in ("arch=amd64,arm64", "arch=amd64 arch=i386", "arch-=i386", "arch-=i386 arch-=arm64", "arch-=i386,arm64",
+                        "arch+=arm64", "arch=amd64 arch+=arm64", "arch=amd64,arm64 arch-=arm64", "ARCH=amd64", "trusted=yes"):
+            with self.subTest(options):
+                self.assert_read_as_apt({"sources.list": f"deb [{options}] http://a.example/u noble main # arm64\n  deb [ {options} ] "
+                                                         "http://b.example/u noble main universe\n"})
+
+    def test_kept_settings(self):
+        """Own limits and source entries stay. Only arm64 from Ubuntu's archive goes."""
+        server = "archive.ubuntu.com"
+        rest = f"URIs: http://{server}/ubuntu\nSuites: noble noble-updates\nComponents: main universe\n"
+        name, old = "sources.list.d/ubuntu.sources", "sources.list"
+        line = f"deb [%s] http://{server}/ubuntu noble main universe\n"
+        for file, text, expected in (
+                (name, "Types: deb deb-src\n" + rest, "Architectures-Remove: arm64\nTypes: deb deb-src\n" + rest),
+                (name, "Types: deb\n deb-src\n" + rest, "Architectures-Remove: arm64\nTypes: deb\n deb-src\n" + rest),
+                (name, "Types:\n deb\n# x\n deb-src\n" + rest, "Architectures-Remove: arm64\nTypes:\n deb\n# x\n deb-src\n" + rest),
+                (name, rest + "Types: deb\n deb-src", rest + "Architectures-Remove: arm64\nTypes: deb\n deb-src"),
+                (name, f"Types: deb\r\n{rest}".replace("main universe\n", "main universe\r\n"),
+                 f"Architectures-Remove: arm64\r\nTypes: deb\r\n{rest}".replace("main universe\n", "main universe\r\n")),
+                (name, "Types: deb\nArchitectures-Remove: i386\n" + rest, "Types: deb\nArchitectures-Remove: arm64 i386\n" + rest),
+                (name, "Types: deb\narchitectures-remove:\n i386\n armhf\n" + rest,
+                 "Types: deb\narchitectures-remove: arm64\n i386\n armhf\n" + rest),
+                (old, line % "arch-=i386", line % "arch-=i386,arm64"),
+                (old, line % "arch-=i386 trusted=yes", line % "arch-=i386,arm64 trusted=yes"),
+                (old, line % "arch-=armhf arch-=i386", line % "arch-=armhf arch-=i386,arm64"),
+                (old, (line % "signed-by=/k") + f"deb-src [signed-by=/k] http://{server}/ubuntu noble main\n",
+                 (line % "signed-by=/k arch-=arm64") + f"deb-src [signed-by=/k] http://{server}/ubuntu noble main\n")):
+            with self.subTest(text):
+                self.settings({file: text})
+                before = self.asked()
+                self.assertIn(("arm64", server), before)
+                self.assertEqual(set(self.run_tool()), {file, apt.ADDED})
+                self.assertEqual("".join(self.lines(file)), expected)
+                self.assertEqual(self.asked(), before - {("arm64", server)} | {("arm64", apt.PORTS)})
+                self.assertEqual(self.run_tool(foreign=["i386", "arm64"]), {})
+
+    def test_disabled_archive(self):
+        """Disabled entries and files that apt passes over are neither changed nor counted."""
+        off = {"sources.list.d/old.sources": UBUNTU.replace("Types: deb", "Enabled: No\nTypes: deb"),
+               "sources.list.d/.disabled.sources": mirror(), "sources.list.d/my mirror.sources": mirror(),
+               "sources.list.d/off.sources": mirror(more="Architectures: arm64\nEnabled: OFF\n")}
+        self.settings({"sources.list.d/ubuntu.sources": UBUNTU, **off})
+        self.assertEqual(set(self.run_tool()), {"sources.list.d/ubuntu.sources", apt.ADDED})
+        for name, text in off.items():
+            self.assertEqual("".join(self.lines(name)), text)
+        self.assertEqual({server for arch, server in self.asked() if arch == "arm64"}, {apt.PORTS})
+
+    def test_verify(self):
+        """If a change would do more than intended, apt's own view stops it."""
+        self.settings({"sources.list": "deb [arch-=i386] http://archive.ubuntu.com/ubuntu noble main universe\n"})
+        real = apt.make_plan
+
+        def wrong(*args):
+            changes, limited = real(*args)
+            return {k: v.replace("arch-=i386,arm64", "arch-=i386 arch-=arm64") for k, v in changes.items()}, limited
+        before = self.state()
+        with mock.patch.object(apt, "make_plan", wrong), self.assertRaisesRegex(apt.Conflict, "differently than intended.*i386"):
+            self.run_tool()
+        self.assertEqual(self.state(), before)
 
     def test_fresh_ubuntu(self):
         self.settings({"sources.list": "# moved\n", "sources.list.d/ubuntu.sources": UBUNTU, **OTHERS})
@@ -171,12 +270,17 @@ class AptTests(unittest.TestCase):
         self.refuse("but not for arm64", {name: mirror("http://ports.ubuntu.com/", more="Architectures: armhf\n"), **ubuntu})
         self.refuse("mixes", {name: mirror("http://archive.ubuntu.com/ubuntu http://mirror.example.com/ubuntu", more="")})
         self.refuse("does not have", {name: mirror("http://archive.ubuntu.com/ubuntu", more="Architectures: amd64 arm64\n")})
-        self.refuse("already has", {name: mirror("http://archive.ubuntu.com/ubuntu", more="Architectures-Remove: i386\n")})
+        # A disabled mirror is in nobody's way, but it gives no arm64 packages either.
+        off = mirror(more="Architectures: arm64\nEnabled: No\n")
+        self.settings({name: off, **ubuntu})
+        self.assertEqual(set(self.run_tool()), {"sources.list.d/ubuntu.sources", apt.ADDED})
+        self.assertEqual("".join(self.lines(name)), off)
         self.refuse("gives no arm64", {apt.ADDED: apt.SOURCE.replace("Types: deb", "Types: deb\nEnabled: no"), **ubuntu})
         # What only apt notices: two keys for one server, and a broken file.
         both = "deb [signed-by=/a.gpg] http://x.example.com/u noble main\ndeb [signed-by=/b.gpg] http://x.example.com/u noble main\n"
         self.refuse("apt does not accept", {"sources.list.d/two.list": both, **ubuntu})
         self.refuse("apt does not accept", {name: "Types: deb\nSuites: noble\n", **ubuntu})
+        self.refuse("apt does not accept", {"sources.list": "deb [arch-=] http://archive.ubuntu.com/ubuntu noble main\n"})
         # With arm64 enabled before, a full mirror already serves it.
         self.settings({name: full, **ubuntu})
         self.assertEqual(set(self.run_tool(foreign=["arm64"])), {"sources.list.d/ubuntu.sources"})

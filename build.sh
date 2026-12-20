@@ -46,12 +46,15 @@ out=$(realpath -m "$out")
 
 meson=$(realpath -m "${PEEL_MESON:-$HOME/.local/share/peel-3ds/meson}")
 export PATH="$meson/bin:$PATH" JOBS=${JOBS:-$(nproc)}
+# From here on no settings from the home directory (git, curl, CMake, Python) reach the build.
+export HOME=/nonexistent
 [[ -z ${TMPDIR:-} ]] || TMPDIR=$(realpath -e "$TMPDIR")
 umask 022
 python3 "$root/tools/build/toolchain.py" check "${strict[@]}"
 ((fast)) || bash "$root/test-device/state/release-path.sh" --check
 # Ask before making any file. The output and TMPDIR can be inside the checkout.
-state=$(python3 "$root/tools/build/toolchain.py" state "$root")
+# Without the settings of this PC, such as a list of files to ignore, the answer is the same for everyone.
+state=$(GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 python3 "$root/tools/build/toolchain.py" state "$root")
 
 stage='' work=''
 trap 'rm -rf -- ${stage:+"$stage"} ${work:+"$work"}' EXIT
@@ -59,7 +62,7 @@ work=$(mktemp -d)
 # Everything is collected next to the output, so that the last step is a rename.
 mkdir -p "$(dirname "$out")"
 stage=$(mktemp -d "$(dirname "$out")/.peel-build.XXXXXX")
-# Settings in the home directory (git, curl, CMake, Python) stay out of the build too.
+# Some tools want a home directory that exists.
 mkdir "$work/home"
 export HOME=$work/home
 cache=${PEEL_CI_CACHE:-}

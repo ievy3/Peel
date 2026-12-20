@@ -11,10 +11,10 @@ bash build.sh /path/to/new-output
 
 Ubuntu serves arm64 packages from another server than the usual ones. The script therefore makes two changes to the apt sources. `python3 tools/build/apt_arm64.py plan` shows them without changing anything.
 
-- Entries for Ubuntu's own archive (`archive.ubuntu.com`, `security.ubuntu.com` and the country servers) get `Architectures-Remove: arm64`, or `arch-=arm64` in a `.list` file. To undo it, delete that line or option.
+- Entries for Ubuntu's own archive (`archive.ubuntu.com`, `security.ubuntu.com` and the country servers) get `Architectures-Remove: arm64`, or `arch-=arm64` in a `.list` file. If they leave out another architecture already, arm64 joins it. To undo it, take that out again.
 - `/etc/apt/sources.list.d/peel-3ds-arm64.sources` is added, unless a source for arm64 is there already. An own arm64 mirror is used as it is.
 
-No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. Running it again changes nothing.
+No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. It also stops if apt itself would then read anything else differently. Disabled entries do not count. Running it again changes nothing.
 
 `build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
@@ -31,7 +31,7 @@ No other entry is changed. If one is in the way, such as a mirror of Ubuntu that
 | `--source <file>` | a local copy of the source archive. It must have the pinned hash |
 | `--strict` | stop if a build tool has another version than the lock |
 
-`build.sh` takes these settings from the environment and drops all others, such as `CC`, `CMAKE_CXX_COMPILER_LAUNCHER`, `PKG_CONFIG_PATH` and `SOURCE_DATE_EPOCH`. Programs come from Ubuntu's own directories, and the build sees an empty home directory.
+`build.sh` takes these settings from the environment and drops all others, such as `CC`, `CMAKE_CXX_COMPILER_LAUNCHER`, `PKG_CONFIG_PATH` and `SOURCE_DATE_EPOCH`. Programs come from Ubuntu's own directories, and the build sees an empty home directory. The settings of your git do not count for `build.json` either.
 
 | Variable | Use |
 | --- | --- |

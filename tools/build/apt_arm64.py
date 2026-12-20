@@ -38,8 +38,9 @@ class Conflict(Exception):
 class Entry:
     """One enabled deb entry: a stanza of a .sources file or a line of a .list file."""
 
-    def __init__(self, name, line, uris, suites, parts, archs, removed):
+    def __init__(self, name, line, uris, suites, parts, archs, removed, removed_line=None):
         self.name, self.line = name, line  # line: index of the line that a change belongs to
+        self.removed_line = removed_line  # that of an Architectures-Remove field
         self.uris, self.suites, self.parts = uris, suites, parts
         self.archs, self.removed = archs, removed  # archs is None without a limit
 
@@ -51,62 +52,68 @@ class Entry:
 
 
 def stanzas(text):
-    """The stanzas of a .sources file as {field: (line index, value)}."""
+    """The stanzas of a .sources file as {field: (line index, value)}. The last of equal fields counts."""
     fields, last = {}, None
-    for number, line in enumerate([*text.splitlines(), ""]):
-        if not line.strip():
+    for number, line in enumerate([*text.split("\n"), ""]):
+        line = line.rstrip("\r")
+        # Only an empty line ends a stanza. One with a space or a comment does not.
+        if not line:
             if fields:
                 yield fields
             fields, last = {}, None
         elif line.startswith("#"):
             continue
-        elif line[0] in " \t" and last:
-            fields[last] = (fields[last][0], fields[last][1] + " " + line.strip())
+        elif line[0] in " \t":
+            if last:
+                fields[last] = (fields[last][0], (fields[last][1] + " " + line.strip()).strip())
         elif ":" in line:
             last, value = line.split(":", 1)
             last = last.strip().lower()
             fields[last] = (number, value.strip())
 
 
+def is_off(value):
+    """The values that apt takes for no. It takes any other for yes."""
+    return value.lower() in ("no", "false", "without", "off", "disable") or re.fullmatch("0+", value) is not None
+
+
 def read_sources(name, text):
     for fields in stanzas(text):
         def words(field):
             return fields.get(field, (0, ""))[1].replace(",", " ").split()
-        if "deb" not in words("types") or words("enabled")[:1] in (["no"], ["false"], ["off"], ["0"], ["without"], ["disable"]):
+        if "deb" not in words("types") or is_off(fields.get("enabled", (0, ""))[1]):
             continue
-        archs = words("architectures") if "architectures" in fields else None
-        if words("architectures-add"):
-            archs = None if archs is None else archs + words("architectures-add")
+        archs = words("architectures") + words("architectures-add") if words("architectures") else None
         yield Entry(name, fields["types"][0], words("uris"), words("suites"), words("components"), archs,
-                    words("architectures-remove"))
+                    words("architectures-remove"), fields.get("architectures-remove", (None,))[0])
 
 
 LINE = re.compile(r"^\s*deb\s+(?:\[(?P<options>[^]]*)\]\s*)?(?P<uri>\S+)\s+(?P<suite>\S+)(?P<parts>[^#]*)")
 
 
 def read_list(name, text):
-    for number, line in enumerate(text.splitlines()):
+    for number, line in enumerate(text.split("\n")):
         match = LINE.match(line)
         if not match:
             continue
-        archs, removed = None, []
-        for option in (match["options"] or "").split():
-            key, _, value = option.partition("=")
-            values = value.split(",")
-            if key == "arch":
-                archs = (archs or []) + values
-            elif key == "arch+" and archs is not None:
-                archs += values
-            elif key == "arch-":
-                removed += values
-        yield Entry(name, number, [match["uri"]], [match["suite"]], match["parts"].split(), archs, removed)
+        # The last of equal options counts.
+        options = dict(option.partition("=")[::2] for option in (match["options"] or "").split())
+
+        def words(option):
+            return options.get(option, "").replace(",", " ").split()
+        archs = words("arch") + words("arch+") if words("arch") else None
+        yield Entry(name, number, [match["uri"]], [match["suite"]], match["parts"].split(), archs, words("arch-"))
+
+
+# apt passes over every other name, such as one with a space or a leading dot.
+NAME = re.compile(r"[A-Za-z0-9_:-][A-Za-z0-9_:.-]*\.(list|sources)")
 
 
 def read(apt):
     """The text of every source file that apt reads, by its name below /etc/apt."""
     files = [apt / "sources.list", *sorted((apt / "sources.list.d").glob("*"))]
     return {path.relative_to(apt).as_posix(): path.read_bytes().decode("utf-8", "surrogateescape")
-            for path in files if path.suffix in (".list", ".sources") and path.is_file()}
+            for path in files if NAME.fullmatch(path.name) and path.is_file()}
 
 
 def entries(files):
@@ -137,7 +144,7 @@ def x86_archive(uri):
 
 
 def make_plan(files, root=Path("/"), foreign=()):
-    """The new text of each file to write. Raises Conflict if the existing entries are unclear."""
+    """The new text of each file to write, and the URIs that lose arm64. Raises Conflict if the entries are unclear."""
     found = list(entries(files))
     # What each server offers here. This tells a mirror of Ubuntu from another repository for noble.
     offers = {}
@@ -184,19 +191,29 @@ def make_plan(files, root=Path("/"), foreign=()):
             raise Conflict(f"{ADDED} exists, but gives no arm64 packages. Correct or delete it")
         changes[ADDED] = SOURCE
     for entry in sorted(limit, key=lambda e: -e.line):
-        lines = changes.get(entry.name, files[entry.name]).splitlines(keepends=True)
-        line = lines[entry.line]
+        lines = changes.get(entry.name, files[entry.name]).split("\n")
         if entry.name.endswith(".sources"):
-            if entry.removed:
-                raise Conflict(f"{entry} already has Architectures-Remove. Add arm64 to it")
-            end = line[len(line.rstrip("\r\n")):] or "\n"
-            lines[entry.line] = line.rstrip("\r\n") + end + "Architectures-Remove: arm64" + end
-        elif LINE.match(line)["options"] is None:
-            lines[entry.line] = re.sub(r"^(\s*deb)(\s+)", r"\1 [arch-=arm64]\2", line, count=1)
+            field = "Architectures-Remove:"
+            if entry.removed_line is None:
+                # Before the Types field, since that can go on in the next lines.
+                lines.insert(entry.line, f"{field} arm64" + "\r" * lines[entry.line].endswith("\r"))
+            else:
+                old = lines[entry.removed_line]
+                lines[entry.removed_line] = old[:len(field)] + " arm64" + old[len(field):]
         else:
-            lines[entry.line] = line.replace("]", " arch-=arm64]", 1)
-        changes[entry.name] = "".join(lines)
-    return changes
+            line = lines[entry.line]
+            match = LINE.match(line)
+            if match["options"] is None:
+                line = re.sub(r"^(\s*deb)(\s+)", r"\1 [arch-=arm64]\2", line, count=1)
+            else:
+                # A second arch-= would replace the first one, so join them.
+                old = list(re.finditer(r"(?<!\S)arch-=\S*", match["options"]))
+                at = match.start("options") + old[-1].end() if old else match.end("options")
+                more = ",arm64" if old else " arch-=arm64"
+                line = line[:at] + more + line[at:]
+            lines[entry.line] = line
+        changes[entry.name] = "\n".join(lines)
+    return changes, {uri for entry in limit for uri in entry.uris}
 
 
 def apt_options(temp):
@@ -204,7 +221,7 @@ def apt_options(temp):
     result = []
     for option in (f"Dir::Etc::sourcelist={temp}/sources.list", f"Dir::Etc::sourceparts={temp}/sources.list.d",
                    f"Dir::State::lists={temp}/lists", f"Dir::Cache={temp}",
-                   "APT::Architectures::=amd64", "APT::Architectures::=arm64"):
+                   *(f"APT::Architectures::={arch}" for arch in ("amd64", "i386", "arm64"))):
         result += ["-o", option]
     return result
 
@@ -216,15 +233,30 @@ def copy_to(temp, files):
         (temp / name).write_bytes(text.encode("utf-8", "surrogateescape"))
 
 
-def ask_apt(files):
-    """apt itself must accept the result, for example the keys of two entries for one server."""
+def ask_apt(files, when):
+    """Every index file that apt would fetch for amd64, i386 and arm64, and for the sources."""
     with tempfile.TemporaryDirectory() as temp:
         copy_to(Path(temp), files)
         # --print-uris reads the sources and downloads nothing.
         done = subprocess.run(["apt-get", "update", "--print-uris", *apt_options(temp)],
                               capture_output=True, text=True, env={**os.environ, "LC_ALL": "C.UTF-8"})
     if done.returncode:
-        raise Conflict("apt does not accept the result:\n" + done.stderr.replace(temp, "/etc/apt").strip())
+        raise Conflict(f"apt does not accept the {when}:\n" + done.stderr.replace(temp, "/etc/apt").strip())
+    return set(re.findall(r"^'([^']*)'", done.stdout, re.M))
+
+
+def verify(files, changes, limited):
+    """apt itself must see the intended difference and no other."""
+    before, after = ask_apt(files, "present sources"), ask_apt({**files, **changes}, "result")
+    archive = tuple(uri.rstrip("/") + "/dists/" for uri in limited)
+    lost = {uri for uri in before if archive and uri.startswith(archive) and "/binary-arm64/" in uri}
+    gained = {uri for uri in after if uri.startswith(f"http://{PORTS}/ubuntu-ports/")} if ADDED in changes else set()
+    wrong = (before - lost) ^ (after - gained)
+    if wrong:
+        raise Conflict("apt would read these differently than intended: " + " ".join(sorted(wrong)[:3]))
+    for suite, part in sorted(NEEDED):
+        if not any(f"/dists/{suite}/{part}/binary-arm64/" in uri for uri in after):
+            raise Conflict(f"apt would find no arm64 packages in {suite} {part}")
 
 
 def write(path, data):
@@ -260,12 +292,14 @@ def apply(apt, files, changes):
 def run(mode, root=Path("/"), foreign=()):
     apt = root / "etc/apt"
     files = read(apt)
-    changes = make_plan(files, root, foreign)
-    ask_apt({**files, **changes})
+    changes, limited = make_plan(files, root, foreign)
+    verify(files, changes, limited)
     for name, text in changes.items():
         old = files.get(name, "").splitlines()
         print(f"/etc/apt/{name}:" if name in files else f"/etc/apt/{name} (new):")
-        print("".join(f"  + {line}\n" for line in text.splitlines() if line not in old), end="")
+        new = text.splitlines()
+        print("".join([*(f"  - {line}\n" for line in old if line not in new),
+                       *(f"  + {line}\n" for line in new if line not in old)]), end="")
     if not changes:
         print("The apt sources need no change for arm64")
     if mode == "apply":
