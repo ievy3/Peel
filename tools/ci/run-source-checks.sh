@@ -23,6 +23,7 @@ core_patches() {
 }
 dynamic_patch() {
     patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/r25.2/dynamic-core-r25.patch"
+    cp "$td/play-card/peel_dynamic.h" "$work/core/core-src/src/video_core/"
 }
 changed_profile() {
     # A PGO build must stop before it configures anything when the profile is not the pinned one.
@@ -44,6 +45,14 @@ scale() {
         -I"$core/src" -I"$core/externals/fmt/include" "$td/play-card/test-scale.cpp" -o "$work/test-scale"
     UBSAN_OPTIONS=halt_on_error=1 "$work/test-scale"
 }
+vulkan_scale() {
+    local core=$work/core/vulkan/core-src mode
+    g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
+        -I"$core/src" -I"$core/externals/fmt/include" "$td/vulkan/test-scale.cpp" -o "$work/test-vk-scale"
+    for mode in 0 1 2; do
+        PEEL_DYNAMIC_SCALE=$mode UBSAN_OPTIONS=halt_on_error=1 "$work/test-vk-scale"
+    done
+}
 loader() { bash "$td/play-card/test-loader.sh" "$src"; }
 stream() {
     g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-stream.cpp" -lzstd -o "$work/test-stream"
@@ -64,6 +73,7 @@ check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
 check "dynamic core patch at fuzz 0" dynamic_patch
 check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale
+check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale
 check "play-card/test-loader.sh" loader
 check "state/test-stream.cpp" stream
 check "state/test-slots.cpp" slots

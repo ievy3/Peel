@@ -394,29 +394,24 @@ renderer=opengl
 renderer_reason=''
 vulkan_mark=$state/vulkan-failed
 if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
-    auto_scale=$(awk -F '[[:space:]]*=[[:space:]]*' '$1 == "peel_dynamic_scale" { v = $2 } END { print v }' "$profile")
-    [ "${resolution:-1}" = 1 ] || auto_scale=off
-    case "$auto_scale" in
-        bottom|dual) renderer_reason=auto_scale ;;
-        *) if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
-               renderer_reason=no_core
-           elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
-               vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
-               if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
-                   renderer_reason=failed_before
-               elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
-                   renderer=vulkan
-                   renderer_reason=ok
-                   setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
-                   echo "$vulkan_key" > "$vulkan_mark"
-                   sync
-               else
-                   renderer_reason=driver_error
-               fi
-           else
-               renderer_reason=${vulkan_dir:-no_driver}
-           fi ;;
-    esac
+    if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
+        renderer_reason=no_core
+    elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+        vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
+        if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
+            renderer_reason=failed_before
+        elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
+            renderer=vulkan
+            renderer_reason=ok
+            setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
+            echo "$vulkan_key" > "$vulkan_mark"
+            sync
+        else
+            renderer_reason=driver_error
+        fi
+    else
+        renderer_reason=${vulkan_dir:-no_driver}
+    fi
     if [ "$renderer" = opengl ]; then
         # Measurements are filed under the chosen renderer. Keep none of a run on the other one.
         unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
@@ -431,7 +426,8 @@ start_game() {
         [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
         case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
         if [ "$renderer" = vulkan ]; then
-            unset PEEL_DYNAMIC_CORE
+            # The Vulkan library handles fixed and adaptive modes itself.
+            export PEEL_DYNAMIC_CORE="$runtime/azahar_vulkan_libretro.so"
             # Arm's libraries come after Peel's own
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"

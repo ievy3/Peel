@@ -159,7 +159,9 @@ def package(src, dest, rebuilt=False):
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " All three cores include the per-game shared font patch and LCD filters."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
-    manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch"],
+    manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
+                                           "standalone/r25.2/dynamic-core-r25.patch", "standalone/vulkan/auto-scale.patch"],
+                               "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
                                "fallback": "opengl"}
     manifest["bundled_http_credentials"] = False
@@ -334,7 +336,7 @@ def package(src, dest, rebuilt=False):
     manifest["core_sha256"] = sha(fixed)
     manifest["dynamic_core"]["sha256"] = sha(dynamic)
     manifest["vulkan_core"]["sha256"] = sha(vulkan)
-    if b"peel_dynamic_status\0" not in dynamic:
+    if not all(b"peel_dynamic_status\0" in blob for blob in (dynamic, vulkan)) or b"peel-scale renderer=vulkan" not in vulkan:
         raise SystemExit("Dynamic scale support missing")
     manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
     manifest["prerelease"] = True

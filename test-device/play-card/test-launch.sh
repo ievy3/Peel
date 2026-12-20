@@ -319,6 +319,7 @@ if [ "${check_lcd:-0}" = 1 ]; then
     grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS"
 fi
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
+    test "$PEEL_DYNAMIC_CORE" = "$1"
     case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
     [ ! -e "$g/no-picture" ] || exit 2
 fi
@@ -341,7 +342,7 @@ game; used opengl other_kernel
 echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
 touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
 game; used vulkan ok; test "$(wc -l < runs)" = 1
-grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance  lab always_on" runs
+grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance dynamic lab always_on" runs
 grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
 mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
@@ -353,14 +354,17 @@ printf 'peel_resolution = 1\npeel_dynamic_scale = off\npeel_screen_filter = clas
 export check_lcd=1
 game; used vulkan ok; test "$status" = 0
 echo 'peel_dynamic_scale = dual' >> "$PEEL_GAME_SETTINGS"
-game; used opengl auto_scale; test "$status" = 0
+game; used vulkan ok; test "$status" = 0
+touch "$g/busy"; game; used opengl gpu_busy; test "$status" = 0
+grep -Fq 'panfrost simple_ondemand dynamic' runs
+rm "$g/busy"
 unset check_lcd
 cp saved.conf "$PEEL_GAME_SETTINGS"
-echo 'PASS LCD filters work with Vulkan selection and OpenGL auto scale fallback'
+echo 'PASS LCD and dual auto scale stay on Vulkan, driver fallback keeps dynamic OpenGL'
 echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
 echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
 cp saved.conf "$PEEL_GAME_SETTINGS"
-printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used opengl auto_scale
+printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used vulkan ok; test "$status" = 0
 cp saved.conf "$PEEL_GAME_SETTINGS"
 for n in broken unbound; do touch "$g/$n"; game; used opengl driver_error; grep -Fq " panfrost simple_ondemand" runs; rm "$g/$n"; done
 touch "$g/no-picture"; game; used opengl no_picture; test "$status:$(wc -l < runs)" = 0:2

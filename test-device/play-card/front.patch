@@ -1136,7 +1136,7 @@ diff -ruN original/peel.c edit/peel.c
 +    if (!*note_id) return;
 +    const int l=notice_language();
 +    notice_render(0,0,0,1,
-+        !strcmp(note_id,"auto_scale")?pm_pick(l,"Auto scale runs on OpenGL","자동 배율은 OpenGL로 실행합니다","自动倍率使用 OpenGL","自動倍率使用 OpenGL"):
++        !strcmp(note_id,"gpu_busy")?pm_pick(l,"GPU busy, using OpenGL","GPU 사용 중, OpenGL로 실행","GPU 正忙，使用 OpenGL","GPU 忙碌中，使用 OpenGL"):
 +        !strcmp(note_id,"no_driver")?pm_pick(l,"No Vulkan driver, using OpenGL","Vulkan 드라이버 없음, OpenGL로 실행","没有 Vulkan 驱动，使用 OpenGL","沒有 Vulkan 驅動程式，使用 OpenGL"):
 +        !strcmp(note_id,"other_kernel")?pm_pick(l,"Vulkan driver does not match, using OpenGL","Vulkan 드라이버 버전이 달라 OpenGL로 실행","Vulkan 驱动不匹配，使用 OpenGL","Vulkan 驅動程式不符，使用 OpenGL"):
 +        pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));

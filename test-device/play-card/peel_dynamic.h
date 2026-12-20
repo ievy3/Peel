@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Used by the GL render thread. Only the published summary crosses threads.
+// Used by the active renderer. Only the published summary crosses threads.
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -44,10 +44,14 @@ struct ScaleControl {
     // A late CPU frame by itself never votes to reduce resolution. Only a submitted
     // GPU fence still outstanding beyond one display budget counts as pressure.
     bool sample(uint64_t now,uint64_t age,bool pending) {
+        return vote(now, pending && age>=16000, !pending && age<=19000, age>60000);
+    }
+    // Both renderers require the same screen evidence, warmup and cooldown.
+    bool vote(uint64_t now,bool pressure,bool headroom,bool stale) {
         if (!mode) return false;
         bool gap=last && (now<=last || now-last>500000);
         last=now;
-        if (gap || blocked || age>60000) {
+        if (gap || blocked || stale) {
             blocked=false;
             clearVotes();
             if (holdUntil<now+1500000) holdUntil=now+1500000;
@@ -57,8 +61,8 @@ struct ScaleControl {
         if (bottomSeen && now>=bottomSeen && now-bottomSeen<250000) ++independent;
         if (upperWork) ++upperSamples;
         upperWork=false;
-        if (pending && age>=16000) ++busy;
-        else if (!pending && age<=19000) ++clear;
+        if (pressure) ++busy;
+        else if (headroom) ++clear;
         if (++samples<24) return false;
         samples=0;
         // Require sustained pressure, repeated lower-only draws and fresh evidence.

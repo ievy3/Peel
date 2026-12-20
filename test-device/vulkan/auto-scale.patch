@@ -1,0 +1,129 @@
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -211,7 +211,10 @@
+     update_queue.Flush();
+ }
+ 
+-RasterizerVulkan::~RasterizerVulkan() = default;
++RasterizerVulkan::~RasterizerVulkan() {
++    PeelGL::dynamicScale = {};
++    PeelGL::scaleReport.store(0, std::memory_order_relaxed);
++}
+ 
+ void RasterizerVulkan::TickFrame() {
+     // The cache frees what the GPU is done with, going by how far its submissions got. That
+@@ -224,6 +227,25 @@
+         scheduler.WaitWorker();
+     }
+ #endif
++    if (const int request = PeelGL::RequestedScaleMode()) {
++        auto& ctl = PeelGL::dynamicScale;
++        const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count();
++        const bool supported = Settings::values.resolution_factor.GetValue() == 1.f &&
++                               res_cache.ScaleSupported();
++        const bool starting = !ctl.mode && !ctl.failed;
++        scale_probe.update(ctl, now, supported, *scheduler.GetMasterSemaphore());
++        if (ctl.transition) {
++            // The cache flushes dirty guest memory and retires old images on this tick.
++            renderpass_cache.EndRendering();
++            bound_target.valid = false;
++        }
++        if (starting || ctl.transition) {
++            std::fprintf(stderr, "peel-scale renderer=vulkan mode=%d level=%u changes=%u failure=%d\n",
++                         request, ctl.level, ctl.changes, int(ctl.failed));
++        }
++        PeelGL::scaleReport.store(ctl.status(), std::memory_order_relaxed);
++    }
+     res_cache.TickFrame();
+     runtime.FreeRetired();
+     ++frame_count;
+@@ -693,6 +715,7 @@
+     // be missed.
+     const u32 vertices = regs.pipeline.num_vertices;
+     if (!pipeline_cache.BindPipeline(pipeline_info, !async_shaders, vertices)) {
++        if (PeelGL::dynamicScale.mode) PeelGL::dynamicScale.blocked = true;
+         if (vertices > 6 || !SmallDrawMustShow(is_indexed)) {
+             return true;
+         }
+@@ -1497,6 +1520,9 @@
+ bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+     bound_target.valid = false;
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");
++    if (PeelGL::dynamicScale.mode) {
++        res_cache.SetScreens(pica.regs.framebuffer_config[0], pica.regs.framebuffer_config[1]);
++    }
+     const bool done = res_cache.AccelerateDisplayTransfer(config);
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "transfer");
+     return done;
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -6,6 +6,7 @@
+ 
+ #include <unordered_map>
+ #include "video_core/rasterizer_accelerated.h"
++#include "video_core/renderer_vulkan/peel_vk_scale.h"
+ #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
+ #include "video_core/renderer_vulkan/vk_guest_memory.h"
+ #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+@@ -47,6 +48,9 @@
+     ~RasterizerVulkan() override;
+ 
+     void TickFrame();
++    void RecordScaleTime(std::optional<std::chrono::nanoseconds> busy) {
++        if (PeelGL::dynamicScale.mode) scale_probe.record(busy);
++    }
+     void LoadDefaultDiskResources(const std::atomic_bool& stop_loading,
+                                   const VideoCore::DiskResourceLoadCallback& callback) override;
+ 
+@@ -148,6 +152,7 @@
+ private:
+     TextureRuntime runtime;
+     RasterizerCache res_cache;
++    PeelVK::ScaleProbe scale_probe;
+ 
+     VertexLayout software_layout;
+     std::array<u32, 16> binding_offsets{};
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -1749,6 +1749,7 @@
+ std::optional<std::chrono::nanoseconds> RendererVulkan::TakeGpuTime(bool wanted) {
+     // (Always measured, for the log)
+     const auto busy = scheduler.TakeGpuTime(true);
++    rasterizer.RecordScaleTime(busy);
+     reported_busy += busy.value_or(std::chrono::nanoseconds{});
+     return wanted ? busy : std::nullopt;
+ }
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.h
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+@@ -10,6 +10,7 @@
+ #include <span>
+ #include <utility>
+ #include <vector>
++#include "video_core/peel_dynamic.h"
+ #include "video_core/rasterizer_cache/framebuffer_base.h"
+ #include "video_core/rasterizer_cache/rasterizer_cache_base.h"
+ #include "video_core/rasterizer_cache/surface_base.h"
+@@ -204,9 +205,9 @@
+     /// Returns true if the provided pixel format needs convertion
+     bool NeedsConversion(const Surface& surface) const;
+ 
+-    /// Returns true if surfaces may have half the resolution scale along an axis
++    /// Opt in to 3/4-size render targets only for the adaptive path.
+     bool SupportsReducedTargets() const noexcept {
+-        return false;
++        return PeelGL::RequestedScaleMode() != 0;
+     }
+ 
+     /// Set by AZAHAR_GL_HALF_SCALE_TARGETS, as with OpenGL: 0 no target, 1 those drawn with
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+@@ -1498,7 +1498,7 @@
+         };
+         // The texture filters assume the same scale in both directions.
+         if ((type != SurfaceType::Color && type != SurfaceType::Texture) || half_scale_x ||
+-            half_scale_y || !runtime.blit_helper.Filter(*this, blit)) {
++            half_scale_y || reduced_scale || !runtime.blit_helper.Filter(*this, blit)) {
+             BlitScale(blit, true);
+         }
+     }

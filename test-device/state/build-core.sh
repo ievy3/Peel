@@ -42,8 +42,22 @@ patch --batch --fuzz=0 -p1 < "$here/../r35net/core-0211-dlp.patch"
 patch --batch --fuzz=0 -p1 < "$here/../lcd/core-lcd.patch"
 cp "$here/../lcd/peel_lcd.h" src/video_core/
 cmp "$here/../r35net/peel_api.h" src/citra_libretro/peel_api.h
-patch --batch --fuzz=0 -p1 --dry-run < "$here/../vulkan/core-0300-vulkan.patch" > /dev/null
-if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
+apply_dynamic() {
+    patch --batch --fuzz=0 -p1 < "$here/../r25.2/dynamic-core-r25.patch"
+    cp "$here/../play-card/peel_dynamic.h" src/video_core/
+}
+apply_vulkan() {
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    apply_dynamic
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
+    cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
+}
+if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then
+    mkdir "$out/vulkan"
+    cp -a . "$out/vulkan/core-src"
+    (cd "$out/vulkan/core-src" && apply_vulkan)
+    exit 0
+fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667
 # Build in $1, which has the sources in core-src. GCC sees them at the paths of the release build.
@@ -111,11 +125,10 @@ mkdir "$out/vulkan"
 cp -a . "$out/vulkan/core-src"
 (
     cd "$out/vulkan/core-src"
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    apply_vulkan
     place "$out/vulkan"
     configure ON
     build_core azahar_vulkan_libretro.so
 )
-patch --batch --fuzz=0 -p1 < "$here/../r25.2/dynamic-core-r25.patch"
-cp "$here/../play-card/peel_dynamic.h" src/video_core/
+apply_dynamic
 build_core azahar_dynamic_libretro.so
