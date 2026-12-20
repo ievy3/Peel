@@ -94,9 +94,15 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 
 ## Build from pinned inputs
 
-For a local build, start with the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz). Extract it in a fresh workspace and replace its standalone directory with this checkout of test-device before building. Put this checkout's cheats directory next to standalone, because the packaging tool checks the cheat database against its source. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain.
+From the repository root on Ubuntu 24.04, run `bash tools/setup-ubuntu.sh` once and then
 
-On Ubuntu 24.04 use Bash, Python 3, CMake, Ninja, pkg-config, GCC 13 AArch64 cross compilers, AArch64 ALSA, libdrm, libpng, FreeType and static zstd development libraries, xxHash development headers and GNU patch. The Mesa driver is built from the pinned upstream commit, which needs a download and more packages. See the [Mesa guide](mesa/README.md). Set `MESA_DRIVER` to a finished `mesa/build.sh` output to skip that step. See [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source. Extract the source into an empty directory. From the extracted source directory run
+```sh
+bash build.sh /path/to/new-output
+```
+
+The [build guide](../docs/build.md) lists the options and outputs. The command downloads the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz), replaces its standalone and cheats directories with this checkout, and runs [test-device/build.sh](build.sh) on it. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The archive contains the patched core, vendored dependencies, Zest, game frontend, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain. See the [Mesa guide](mesa/README.md) for the driver, [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source.
+
+To build from an extracted source tree by hand, put test-device there as `standalone` and cheats next to it, and run
 
 ```sh
 PEEL_PGO=1 bash standalone/build.sh /path/to/extracted-source ../Peel-3DS-local.zip

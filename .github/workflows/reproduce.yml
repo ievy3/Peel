@@ -1,0 +1,64 @@
+# Build the package twice on two runners, with PGO and LTO as in a release, and compare every file.
+# Very slow, so it runs only by hand and when this file changes. See docs/build.md.
+name: Reproducible build
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/reproduce.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reproduce-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.copy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      matrix:
+        copy: [one, two]
+    outputs:
+      one: ${{ steps.sums.outputs.one }}
+      two: ${{ steps.sums.outputs.two }}
+    env:
+      # The two builds use directories of different length.
+      DIR: ${{ matrix.copy == 'one' && 'a' || 'another-directory/b' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          path: ${{ env.DIR }}
+      - name: Packages and Meson
+        run: bash "$DIR/tools/setup-ubuntu.sh"
+      - name: Build
+        run: |
+          export TMPDIR="$RUNNER_TEMP/$DIR"
+          mkdir -p "$TMPDIR"
+          bash "$DIR/build.sh" "$RUNNER_TEMP/out"
+      - name: Hashes
+        id: sums
+        run: |
+          cat "$RUNNER_TEMP/out/build.json"
+          echo "${{ matrix.copy }}=$(base64 -w0 "$RUNNER_TEMP/out/SHA256SUMS")" >>"$GITHUB_OUTPUT"
+
+  compare:
+    name: Compare
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every file is the same
+        env:
+          ONE: ${{ needs.build.outputs.one }}
+          TWO: ${{ needs.build.outputs.two }}
+        run: |
+          base64 -d <<<"$ONE" >one
+          base64 -d <<<"$TWO" >two
+          test -s one
+          diff -u one two
+          { echo 'Both builds gave these files:'; echo '```'; cat one; echo '```'; } >>"$GITHUB_STEP_SUMMARY"

@@ -25,14 +25,12 @@ Patches 1 to 6 are unchanged copies from the [PeeledOS v8.6 tree](https://github
 
 ## Build
 
-On Ubuntu 24.04 run the package step of [cross-build.yml](../../.github/workflows/cross-build.yml). It adds Ubuntu's arm64 package source and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
+The [build command](../../docs/build.md) for the whole app includes the driver. To build only the driver, run `bash tools/setup-ubuntu.sh` from the repository root on Ubuntu 24.04. It adds Ubuntu's arm64 package source and installs the compilers, LLVM 18, the arm64 libraries, `python3-venv` and the Python modules that Mesa needs (`python3-mako`, `python3-packaging`, `python3-yaml`).
 
-Then install Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails. `--ignore-installed` puts the pinned Meson into the environment even if the system has one.
+It also installs Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails. `--ignore-installed` puts the pinned Meson into the environment even if the system has one.
 
 ```sh
-python3 -m venv --system-site-packages ~/peel-meson
-~/peel-meson/bin/pip install --ignore-installed --no-deps --require-hashes -r test-device/mesa/requirements.txt
-PATH="$HOME/peel-meson/bin:$PATH" bash test-device/mesa/build.sh /path/to/new-mesa
+PATH="$HOME/.local/share/peel-3ds/meson/bin:$PATH" bash test-device/mesa/build.sh /path/to/new-mesa
 ```
 
 The script downloads Mesa from freedesktop.org. `PEEL_MESA_GIT` names another Git URL or a local repository, which must still give the pinned commit. The script first builds the shader tools for the PC, which need LLVM 18, then the driver with the [r24u settings](../r24u/mesa-settings.ini) and [cross file](../r24u/cross-aarch64.ini). The output has the files of `runtime/mesa` and `build.json` with the sources, tool versions, hashes and build ID. `JOBS=4` limits the load. `MESA_WORK=/path` keeps the build directories.

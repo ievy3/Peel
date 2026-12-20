@@ -24,6 +24,20 @@ core_patches() {
 dynamic_patch() {
     patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/r25.2/dynamic-core-r25.patch"
 }
+changed_profile() {
+    # A PGO build must stop before it configures anything when the profile is not the pinned one.
+    local copy=$work/changed log=$work/changed.log
+    mkdir "$copy"
+    cp -a "$src/." "$copy"
+    printf x >>"$copy/standalone/r25.2/pgo-profile.tar.gz"
+    if PEEL_PGO=1 PEEL_CONFIGURE_ONLY=1 bash "$copy/standalone/state/build-core.sh" "$copy" "$work/changed-core" >"$log" 2>&1; then
+        echo "a changed profile was accepted"
+        return 1
+    fi
+    grep -F "differs from the pinned profile" "$log" || { tail "$log"; return 1; }
+    [[ -z $(ls -A "$work/changed-core/build") ]]
+    rm -rf "$copy" "$work/changed-core"
+}
 scale() {
     local core=$work/core/core-src
     g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
@@ -48,6 +62,7 @@ check "unpack source archive" unpack
 check "source hashes (r22/build.py --check-only, front-after)" source_hashes
 check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
 check "dynamic core patch at fuzz 0" dynamic_patch
+check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale
 check "play-card/test-loader.sh" loader
 check "state/test-stream.cpp" stream

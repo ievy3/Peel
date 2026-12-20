@@ -8,6 +8,10 @@ output=$(realpath -m "${2:?new ZIP path}")
 driver=${MESA_DRIVER:+$(realpath "$MESA_DRIVER")}
 cd "$src"
 python3 r22/build.py --check-only
+# These need no build output, so a failure shows before the long steps.
+sh -n standalone/run-peel
+bash r22/test-launcher.sh
+bash standalone/play-card/test-launch.sh
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 if [[ -z $driver ]]; then
@@ -24,9 +28,6 @@ bash standalone/play-card/build.sh "$src" "$src/mesa" "$src/build/runtime/mesa" 
 cp "$tmp/ui/library" build/library
 cp "$tmp/ui/runtime/peel" build/peel
 aarch64-linux-gnu-gcc -O2 -Wall -s -o build/menutrim standalone/menutrim/menutrim.c
-sh -n standalone/run-peel
-bash r22/test-launcher.sh
-bash standalone/play-card/test-launch.sh
 bash standalone/play-card/test-loader.sh "$src"
 bash standalone/r25.2/build-cli.sh build/peel-cia
 python3 standalone/package.py --rebuilt "$src" "$output"

@@ -38,37 +38,53 @@ cmp "$here/../r30/peel_api.h" src/citra_libretro/peel_api.h
 patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-0210-stability.patch"
 cmp "$here/../r35net/peel_api.h" src/citra_libretro/peel_api.h
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
-python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" <<'PY'
+# The core stores its build time. CMake takes this fixed one, the time of the v0.2.10 release core.
+export SOURCE_DATE_EPOCH=1797607458
+mkdir "$out/build"
+at=()
+source=$out/core-src build=$out/build
+if [[ ${PEEL_PGO:-0} == 1 ]]; then
+    at=(bash "$here/release-path.sh" "$out")
+    source=/root/build/peel-r22-9467905/core build=/root/build/peel-r22-9467905/build
+fi
+python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" "$source" "$build" "${at[@]}" <<'PY'
 import json, os, subprocess, sys
 from pathlib import Path
 command = json.loads(Path(sys.argv[1]).read_text())
 options = dict(command['cache'], CMAKE_TOOLCHAIN_FILE=sys.argv[2])
+out, source, build, at = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:]
+release = '/root/build/peel-r22-9467905'
 if os.environ.get('PEEL_PGO') == '1':
-    import tarfile
-    profile = Path(sys.argv[3]) / 'profile'
+    import hashlib, tarfile
+    # GCC finds a counter file by the absolute object path in its name, the one of the release build.
+    profile = Path(out) / 'profile'
     profile.mkdir()
-    # GCC embeds the absolute object path in each counter filename.
-    with tarfile.open(Path(sys.argv[1]).parents[1] / 'standalone/r25.2/pgo-profile.tar.gz') as tar:
+    archive = Path(sys.argv[1]).parents[1] / 'standalone/r25.2/pgo-profile.tar.gz'
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != '2ff9401854b2c002c268e8a6b929958249c742d808bfb8401833a0eb4b6ce75e':
+        raise SystemExit('pgo-profile.tar.gz differs from the pinned profile')
+    with tarfile.open(archive) as tar:
         prefix = '#root#build#peel-r22-9467905#build#'
-        new = str(Path(sys.argv[3]) / 'build').replace('/', '#') + '#'
         for item in tar:
             if not item.isfile():
                 continue
             name = Path(item.name).name
             assert name.startswith(prefix) and name.endswith('.gcda'), name
-            (profile / (new + name[len(prefix):])).write_bytes(tar.extractfile(item).read())
+            (profile / name).write_bytes(tar.extractfile(item).read())
     flags = (f'-mcpu=cortex-a55 -fprofile-use={profile} -fprofile-partial-training '
              '-fprofile-correction -Wno-missing-profile -Wno-error=coverage-mismatch')
     options.update(ENABLE_LTO='ON', CMAKE_C_FLAGS=flags, CMAKE_CXX_FLAGS=flags)
+else:
+    # Messages in the core name source files. Use the release path in them for every build directory.
+    for name in ('CMAKE_C_FLAGS', 'CMAKE_CXX_FLAGS'):
+        options[name] += f' -ffile-prefix-map={source}={release}/core -ffile-prefix-map={build}={release}/build'
 if options['ENABLE_BUILTIN_KEYBLOB'] != 'OFF':
     raise SystemExit('unexpected keyblob configuration')
-build = sys.argv[3] + '/build'
-subprocess.run(['cmake', '-S', '.', '-B', build, '-G', command['generator'],
+subprocess.run([*at, 'cmake', '-S', source, '-B', build, '-G', command['generator'],
                 *[f'-D{k}={v}' for k,v in options.items()]], check=True)
 PY
 if [[ ${PEEL_CONFIGURE_ONLY:-0} == 1 ]]; then exit 0; fi
 build_core() {
-    cmake --build "$out/build" --target azahar_libretro --parallel "${JOBS:-6}"
+    "${at[@]}" cmake --build "$build" --target azahar_libretro --parallel "${JOBS:-6}"
     aarch64-linux-gnu-strip -s -o "$out/$1" "$out/build/bin/Release/azahar_libretro.so"
     aarch64-linux-gnu-readelf --dyn-syms -W "$out/$1" | grep -w peel_state_v1
     sha256sum "$out/$1"

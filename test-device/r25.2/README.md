@@ -8,7 +8,7 @@ For v0.1.8, apply the [r25.3 changes](../r25.3/README.md) followed by [r26](../r
 
 ## Build settings
 
-Use Ubuntu 24.04, GCC 13 for AArch64, Cortex-A55, Ninja and `PEEL_PGO=1` for LTO and profile feedback. The supplied GCC counters contain execution frequencies. The build script rewrites the original object path prefix to the local build location. Use a short absolute build path. The release used the original path `/root/build/peel-r22-9467905/build`. The parallel build defaults to six jobs. Set `JOBS` to adjust it. Leave PEEL_PGO unset for a functional build without profile feedback. Local builds use the +local suffix. Compiler, directory and profile differences can change binary hashes.
+Use Ubuntu 24.04, GCC 13 for AArch64, Cortex-A55, Ninja and `PEEL_PGO=1` for LTO and profile feedback. The supplied GCC counters contain execution frequencies. The release used the path `/root/build/peel-r22-9467905/build`, and GCC matches the counters by object and source path. `state/release-path.sh` therefore shows any build directory at that path to the compiler. The parallel build defaults to six jobs. Set `JOBS` to adjust it. Leave PEEL_PGO unset for a functional build without profile feedback. Local builds use the +local suffix. Compiler and profile differences can change binary hashes.
 
 The training profile came from four local training sessions. Regeneration is optional. For instrumented local builds use GCC profile generation on both C and C++, enable the PEEL_PGO_GEN hook, collect the counters at shutdown, and use a consistent build directory. No game data is needed for a normal rebuild. Shader cache pin and key blob settings come from `r22/rt11-build-command.json`.
 
