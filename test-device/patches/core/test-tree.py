@@ -143,6 +143,28 @@ class PatchSet(unittest.TestCase):
         first.write_bytes(data.replace(b"@@ -814,", b"@@ -813,"))
         self.refused("applies at other lines than it says")
 
+    def test_every_older_header_is_pinned(self):
+        root = self.source / "standalone"
+        copies = {path.relative_to(root).as_posix() for path in root.rglob("peel_api.h")}
+        pinned = [line.split()[1] for line in (self.patches / "headers.sha256").read_text().splitlines()]
+        # build-core.sh compares the one in r35net with the patched core.
+        self.assertEqual(sorted(copies - {"r35net/peel_api.h"}), sorted(pinned))
+
+    def test_changed_header(self):
+        root = self.source / "standalone"
+        for name in sorted(path.relative_to(root).as_posix() for path in root.rglob("peel_api.h")):
+            with self.subTest(name):
+                self.setUp()
+                data = (root / name).read_bytes()
+                self.assertEqual(data.count(b"PEEL_KIND_DLC = 4"), 1)
+                (root / name).write_bytes(data.replace(b"PEEL_KIND_DLC = 4", b"PEEL_KIND_DLC = 99"))
+                self.refused("peel_api.h")
+                self.assertFalse((self.work / "out/build").exists())
+
+    def test_missing_header(self):
+        (self.source / "standalone/r25.2/cia/peel_api.h").unlink()
+        self.refused("differs from patches/core/headers.sha256")
+
     def test_changed_source(self):
         with open(self.source / "standalone/state/peel_state_stream.h", "a", newline="\n") as file:
             file.write("\n")

@@ -67,7 +67,7 @@ Then update [tree.lock](tree.lock). `build-core.sh` with `PEEL_CHECK_ONLY=1` pri
 - **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the fixed tree before it compiles, and the source checks in CI check both. This includes `peel_api.h`, which is also compared with its copy in `r35net`. File modes are not in the lock, because they depend on the checkout.
 - **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
 
-The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which no longer exist. The comparison with the old commit runs all five.
+The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. Their copies in `r25.2/cia`, `r26`, `r27` and `r30` are pinned in [headers.sha256](headers.sha256) instead, and `build-core.sh` refuses a changed one. `peel-cia` and the performance panel still compile against the copy in `r25.2/cia`.
 
 ## Where the old patches went
 
