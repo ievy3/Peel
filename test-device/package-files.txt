@@ -9,6 +9,7 @@ store/apps/peel3ds/probe.3dsx
 store/apps/peel3ds/run-peel
 store/apps/peel3ds/runtime/azahar_dynamic_libretro.so
 store/apps/peel3ds/runtime/azahar_libretro.so
+store/apps/peel3ds/runtime/azahar_vulkan_libretro.so
 store/apps/peel3ds/runtime/cheats.db
 store/apps/peel3ds/runtime/core-options.cfg
 store/apps/peel3ds/runtime/licenses/Azahar-GPL-2.0.txt
@@ -46,6 +47,15 @@ store/apps/peel3ds/runtime/peel
 store/apps/peel3ds/runtime/peel-cia
 store/apps/peel3ds/runtime/peel-runtime.json
 store/apps/peel3ds/runtime/pinyin.bin
+store/apps/peel3ds/runtime/vulkan.sh
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/lib/libmali.so.1
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/lib/libvulkan.so.1
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/lib/mali.json
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/GPL-2.0.txt
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/Mali-EULA.txt
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/SOURCES.txt
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/Vulkan-Loader-LICENSE.txt
+store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/mali_kbase.ko
 store/apps/peel3ds/runtime/whats-new.tsv
 store/apps/peel3ds/tile.png
 store/apps/peel3ds/update.py

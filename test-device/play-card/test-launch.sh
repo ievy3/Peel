@@ -8,7 +8,7 @@ cd "$tmp"
 mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
 sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
-cp "$td/runtime/core-options.cfg" runtime/
+cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
 touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"
@@ -277,3 +277,77 @@ printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data
 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
 if grep -Eq '^\[(menu-trim|memory-guard)\]' data/peel/last.log;then exit 1; fi
 echo 'PASS optional diagnostics and volume indicator'
+# Vulkan: a pretend GPU under $tmp. The host's modules, devices and /sys are never touched.
+cp defaults.conf data/peel/settings.conf
+cp saved.conf "$PEEL_GAME_SETTINGS"
+unset expected_zone
+g=$tmp/gpu; mkdir -p "$g/modules/panfrost" "$g/devfreq" "$g/arm/0.0.9/lib" "$g/arm/0.0.4/lib"
+echo simple_ondemand > "$g/devfreq/governor"
+sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
+    -e "s|^modules=.*|modules=$g/modules|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
+sed -i "s|/run/peel-picture|$tmp/run/peel-picture|" run-peel
+for n in rmmod:'rm -f "$g/policy"; rmdir "$g/modules/$1"' insmod:'[ ! -e "$g/broken" ] && mkdir "$g/modules/mali_kbase" && { [ -e "$g/unbound" ] || (sleep 0.3; echo coarse_demand > "$g/policy") & }' \
+         modprobe:'mkdir "$g/modules/$1"' fuser:'[ ! -e "$g/busy" ] || echo 1' uname:'echo 7.2.7-test' sync:':'; do
+    printf '#!/bin/sh\n%s\n' "${n#*:}" > "bin/${n%%:*}"; chmod +x "bin/${n%%:*}"
+done
+export g
+mv runtime/peel peel.gles
+cat > runtime/peel <<'GAME'
+#!/bin/sh
+set -eu
+echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_DYNAMIC_CORE:+dynamic} ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
+    sed "s|$PWD/||g" >> runs
+echo started > "$PEEL_LOG"
+if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
+    case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
+    [ ! -e "$g/no-picture" ] || exit 2
+fi
+[ ! -e "$g/bad-game" ] || exit 2
+[ -z "${PEEL_RENDERER_MARK:-}" ] || rm "$PEEL_RENDERER_MARK"
+GAME
+chmod +x runtime/peel
+game() { rm -f runs; status=0; sh ./run-peel Demo.3dsx || status=$?; }
+restored() { test "$(ls "$g/modules"):$(cat "$g/devfreq/governor")" = panfrost:simple_ondemand; test ! -e "$g/owner"; test ! -e "$g/kept"; }
+used() { grep -Fxq "[renderer] requested=vulkan used=$1 reason=$2" data/peel/last.log; restored; }
+game; grep -Fq "runtime/azahar_libretro.so 0:0" runs
+if grep -q '^\[renderer\]' data/peel/last.log; then exit 1; fi
+echo 'peel_renderer = vulkan' >> data/peel/settings.conf
+game; used opengl no_core; grep -Fq 'azahar_libretro.so 0:0  no_core panfrost' runs
+if grep -Fq ' lab' runs; then exit 1; fi
+touch runtime/azahar_vulkan_libretro.so
+game; used opengl no_driver
+for v in 4 9; do echo '{}' > "$g/arm/0.0.$v/lib/mali.json"; echo "x vermagic=7.2.$v-test SMP y" > "$g/arm/0.0.$v/mali_kbase.ko"; done
+game; used opengl other_kernel
+echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
+touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
+game; used vulkan ok; test "$(wc -l < runs)" = 1
+grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance  lab always_on" runs
+grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
+mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
+game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
+echo "x vermagic=7.2.7-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
+game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
+mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
+mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
+echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
+echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
+cp saved.conf "$PEEL_GAME_SETTINGS"
+printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used opengl auto_scale
+cp saved.conf "$PEEL_GAME_SETTINGS"
+for n in broken unbound; do touch "$g/$n"; game; used opengl driver_error; grep -Fq " panfrost simple_ondemand" runs; rm "$g/$n"; done
+touch "$g/no-picture"; game; used opengl no_picture; test "$status:$(wc -l < runs)" = 0:2
+test -s data/peel/vulkan-failed; test -f data/peel/vulkan.log
+game; used opengl failed_before; test "$(wc -l < runs)" = 1
+rm "$g/no-picture" data/peel/vulkan-failed
+touch "$g/bad-game"; game; test "$status" = 2; used opengl no_picture; test ! -e data/peel/vulkan-failed; rm "$g/bad-game"
+echo 'PASS Vulkan falls back to OpenGL, remembers a failed start and does not blame a bad game'
+# The launcher is killed: the watcher ends the orphan's use of the GPU and puts the driver back.
+printf '%s\n' '#!/bin/sh' 'rm "$PEEL_RENDERER_MARK"; echo $$ > "$g/pid"; exec sleep 30' > runtime/peel
+sh ./run-peel Demo.3dsx & launcher=$!
+for _ in $(seq 100); do [ ! -s "$g/pid" ] || break; sleep 0.1; done
+kill -KILL $launcher; wait $launcher 2>/dev/null || :
+for _ in $(seq 100); do [ -e "$g/owner" ] || break; sleep 0.1; done
+kill "$(cat "$g/pid")" 2>/dev/null || :
+restored
+echo 'PASS a killed launcher still gives the GPU back'
+mv peel.gles runtime/peel

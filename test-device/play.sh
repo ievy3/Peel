@@ -49,6 +49,7 @@ launch() {
     if [ "$PEEL_RETRY" = safe ]; then
         cat >> "$PEEL_GAME_SETTINGS" <<'SAFE' || return 76
 
+peel_renderer = opengl
 peel_resolution = 1
 peel_dynamic_scale = off
 peel_upscaling = off

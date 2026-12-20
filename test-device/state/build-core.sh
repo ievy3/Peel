@@ -40,22 +40,30 @@ patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-0210-stability.patch"
 patch --batch --fuzz=0 -p1 < "$here/../r35net/core-0211-memgrowth.patch"
 patch --batch --fuzz=0 -p1 < "$here/../r35net/core-0211-dlp.patch"
 cmp "$here/../r35net/peel_api.h" src/citra_libretro/peel_api.h
+patch --batch --fuzz=0 -p1 --dry-run < "$here/../vulkan/core-0300-vulkan.patch" > /dev/null
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
-# Use the fixed c0211c build time for both variants (2026-12-19 20:21:07 UTC).
+# Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667
-mkdir "$out/build"
-at=()
-source=$out/core-src build=$out/build
-if [[ ${PEEL_PGO:-0} == 1 ]]; then
-    at=(bash "$here/release-path.sh" "$out")
-    source=/root/build/peel-r22-9467905/core build=/root/build/peel-r22-9467905/build
-fi
-python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" "$source" "$build" "${at[@]}" <<'PY'
+# Build in $1, which has the sources in core-src. GCC sees them at the paths of the release build.
+place() {
+    dir=$1 at=()
+    mkdir "$dir/build"
+    source=$dir/core-src build=$dir/build
+    if [[ ${PEEL_PGO:-0} == 1 ]]; then
+        at=(bash "$here/release-path.sh" "$dir")
+        source=/root/build/peel-r22-9467905/core build=/root/build/peel-r22-9467905/build
+    fi
+}
+# The Vulkan renderer is part of the core when $1 is ON.
+configure() {
+python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$dir" "$source" "$build" "$1" "${at[@]}" <<'PY'
 import json, os, subprocess, sys
 from pathlib import Path
 command = json.loads(Path(sys.argv[1]).read_text())
 options = dict(command['cache'], CMAKE_TOOLCHAIN_FILE=sys.argv[2])
-out, source, build, at = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:]
+out, source, build, vulkan, at = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7:]
+if vulkan == 'ON':
+    options['ENABLE_VULKAN'] = 'ON'
 release = '/root/build/peel-r22-9467905'
 if os.environ.get('PEEL_PGO') == '1':
     import hashlib, tarfile
@@ -85,14 +93,27 @@ if options['ENABLE_BUILTIN_KEYBLOB'] != 'OFF':
 subprocess.run([*at, 'cmake', '-S', source, '-B', build, '-G', command['generator'],
                 *[f'-D{k}={v}' for k,v in options.items()]], check=True)
 PY
+}
+place "$out"
+configure OFF
 if [[ ${PEEL_CONFIGURE_ONLY:-0} == 1 ]]; then exit 0; fi
 build_core() {
     "${at[@]}" cmake --build "$build" --target azahar_libretro --parallel "${JOBS:-6}"
-    aarch64-linux-gnu-strip -s -o "$out/$1" "$out/build/bin/Release/azahar_libretro.so"
+    aarch64-linux-gnu-strip -s -o "$out/$1" "$dir/build/bin/Release/azahar_libretro.so"
     aarch64-linux-gnu-readelf --dyn-syms -W "$out/$1" | grep -w peel_state_v1
     sha256sum "$out/$1"
 }
 build_core azahar_libretro.so
+# The Vulkan core is a build of its own from the same tree, so the two OpenGL cores stay as they were.
+mkdir "$out/vulkan"
+cp -a . "$out/vulkan/core-src"
+(
+    cd "$out/vulkan/core-src"
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    place "$out/vulkan"
+    configure ON
+    build_core azahar_vulkan_libretro.so
+)
 patch --batch --fuzz=0 -p1 < "$here/../r25.2/dynamic-core-r25.patch"
 cp "$here/../play-card/peel_dynamic.h" src/video_core/
 build_core azahar_dynamic_libretro.so

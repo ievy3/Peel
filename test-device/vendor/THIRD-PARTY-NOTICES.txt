@@ -3614,3 +3614,9 @@ Peel offline pinyin dictionary
 Derived from Unicode 17.0 Unihan data, copyright Unicode, Inc.
 https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip
 The Unicode License v3 is included in Unicode-License.txt.
+
+Vulkan renderer: GPU driver
+lib/libmali.so.1 is copyright (c) Arm Limited or its licensors and comes under the End User Licence Agreement for the Mali
+Userspace Driver. mali_kbase.ko is the Arm Mali kernel driver under GPL-2.0. lib/libvulkan.so.1 is the Khronos Vulkan loader
+under Apache-2.0. The licences and the origin of each file are in runtime/vulkan/g29p1-7.2.7-banana/licenses.
+The source of the kernel driver is in vulkan-driver/ of the Peel source archive. The GPU driver is not covered by Peel's licence.

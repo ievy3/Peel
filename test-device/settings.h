@@ -31,7 +31,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,32> options{{
+inline const array<Setting,33> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -150,6 +150,13 @@ inline const array<Setting,32> options{{
       "이 게임에 쓸 모드 프로필을 고릅니다. 실행이 안 되면 끄세요.",
       "为此游戏选择模组配置。游戏无法启动时请关闭。",
       "為此遊戲選擇模組設定。遊戲無法啟動時請關閉。"}, {off},0},
+    // An ordinary setting (settings.conf and the game's profile), kept last so the rows above keep their numbers.
+    {"peel_renderer",{"Graphics API","그래픽 API","图形 API","圖形 API"},
+     {"Vulkan is experimental. If it cannot run on this BananaOS version, games start on OpenGL. Restart to apply.",
+      "Vulkan은 실험 기능입니다. 지금 BananaOS 버전에서 쓸 수 없으면 OpenGL로 실행합니다. 재실행 시 적용됩니다.",
+      "Vulkan 为实验功能。当前 BananaOS 版本无法使用时改用 OpenGL。重启游戏后生效。",
+      "Vulkan 為實驗功能。目前 BananaOS 版本無法使用時改用 OpenGL。重啟遊戲後生效。"},
+     {Choice("opengl","OpenGL"),{"vulkan",{"Vulkan (test)","Vulkan (실험)","Vulkan (实验)","Vulkan (實驗)"}}},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -166,16 +173,20 @@ struct SettingsLayout {
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
 // Legacy storage boundaries. Visible order lives in display-pages.h.
-inline constexpr int sections[]={0,5,11,18,24,32};
-inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1;
+inline constexpr int sections[]={0,5,11,18,24,33};
+inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1, rendererRow=modRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
+// Rows without a per-game value of their own in settings.conf style
+inline bool sharedGraphics(int i) { return i>=graphicsRow && i<=modRow && !gameGraphics(i); }
+// Written by run-peel when Vulkan showed no picture. Choosing Vulkan again tries again.
+inline const fs::path rendererMark="/data/peel/vulkan-failed";
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
-static_assert(graphicsRow==DISPLAY_GRAPHICS_FIRST && modRow==DISPLAY_MODS);
+static_assert(graphicsRow==DISPLAY_GRAPHICS_FIRST && modRow==DISPLAY_MODS && rendererRow==DISPLAY_API);
 // Navigation order is independent of the stored option ranges.
 inline constexpr int settingsOrder[DISPLAY_TABS]={
     DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_INPUT,DISPLAY_SYSTEM,DISPLAY_MANAGE
@@ -470,7 +481,7 @@ struct Preferences {
         do { row=(row+n+step)%n; } while(local && globalOnly(row));
     }
     void toggleScope() {
-        if (row>=graphicsRow && !gameGraphics(row)) return;
+        if (sharedGraphics(row)) return;
         local=!local;
         if(local && globalOnly(row)) move(1);
     }
@@ -504,7 +515,7 @@ struct Preferences {
             if (it==layer->end()) continue;
             for (size_t j=0;j<o.choices.size();++j)
                 if (it->second==o.choices[j].value) return int(j);
-            if ((consoleLocale(i) || i==gpuRow) && layer!=&base) continue;
+            if ((consoleLocale(i) || i==gpuRow || i==rendererRow) && layer!=&base) continue;
             break;
         }
         return o.initial;
@@ -522,7 +533,7 @@ struct Preferences {
             if(!failed)game.swap(next);
             return;
         }
-        if (row>=graphicsRow && row!=gpuRow) {
+        if (row>=graphicsRow && row!=gpuRow && row!=rendererRow) {
             int n=int(options[row].choices.size());
             int choice=delta ? (index(row,false)+n+delta)%n : options[row].initial;
             failed=!shared.change(row==modRow?graphics::Shared::mods:row-graphicsRow,choice,delta);
@@ -543,6 +554,7 @@ struct Preferences {
         failed=next!=layer && (!(local?gameReadable:globalReadable) || target.empty() ||
                                  !unchanged(target,layer) || !save(target,next));
         if (!failed) layer.swap(next);
+        if (!failed && row==rendererRow) { error_code ec; fs::remove(rendererMark,ec); }
     }
 };
 } // namespace peel

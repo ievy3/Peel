@@ -8,7 +8,7 @@ set -euo pipefail
 unset -f $(compgen -A function) 2>/dev/null || true
 for name in $(compgen -e); do
     case $name in
-        HOME | TMPDIR | JOBS | MESA_DRIVER | PEEL_MESON | PEEL_MESA_GIT | PEEL_CI_CACHE) ;;
+        HOME | TMPDIR | JOBS | MESA_DRIVER | GPU_DRIVER | PEEL_MESON | PEEL_MESA_GIT | PEEL_CI_CACHE) ;;
         http_proxy | https_proxy | all_proxy | no_proxy | HTTP_PROXY | HTTPS_PROXY | ALL_PROXY | NO_PROXY) ;;
         # Bash does not let go of its own read-only variables, but it can stop passing them on.
         *) unset "$name" 2>/dev/null || export -n "$name" ;;
@@ -22,6 +22,7 @@ Usage: build.sh [options] <new output directory>
   --source <file>   take the pinned source archive from this file instead of downloading it
   --strict          stop if a build tool has another version than tools/build/toolchain.lock
 Environment: JOBS limits the jobs. MESA_DRIVER=<directory> takes a finished mesa/build.sh output.
+GPU_DRIVER=<directory> adds the Vulkan driver, see test-device/vulkan/BUILD.md.
 Other settings from the environment are dropped, except those listed in docs/build.md.
 T
     exit 2
@@ -43,6 +44,7 @@ out=$(realpath -m "$out")
 [[ ! -e $out ]] || { echo "$out already exists" >&2; exit 1; }
 [[ -z $source ]] || source=$(realpath -e "$source")
 [[ -z ${MESA_DRIVER:-} ]] || MESA_DRIVER=$(realpath -e "$MESA_DRIVER")
+[[ -z ${GPU_DRIVER:-} ]] || GPU_DRIVER=$(realpath -e "$GPU_DRIVER")
 
 meson=$(realpath -m "${PEEL_MESON:-$HOME/.local/share/peel-3ds/meson}")
 export PATH="$meson/bin:$PATH" JOBS=${JOBS:-$(nproc)}
@@ -83,7 +85,7 @@ mkdir "$stage/out"
 ((fast)) || export PEEL_PGO=1
 bash "$src/standalone/build.sh" "$src" "$stage/out/Peel-3DS-local.zip"
 cp -R -- "$src/build/runtime/mesa" "$stage/out/mesa"
-for name in bin/Release/azahar_libretro.so azahar_dynamic_libretro.so peel library peel-cia menutrim; do
+for name in bin/Release/azahar_libretro.so azahar_dynamic_libretro.so azahar_vulkan_libretro.so peel library peel-cia menutrim; do
     cp -- "$src/build/$name" "$stage/out/"
 done
 python3 "$root/tools/build/toolchain.py" record "$root" "$stage/out" "$([[ $fast == 1 ]] && echo fast || echo release)" "$state"

@@ -71,6 +71,7 @@ static void layout_read(void) {
     fclose(f);
 }
 static void border_load(void) {
+    if(vk_direct) return;
     if(top_art!=BORDER_PNG) {
         if(art_fb) { glDeleteFramebuffers(1,&art_fb); glDeleteTextures(1,&art_tex); art_fb=art_tex=0; }
         return;

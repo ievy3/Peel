@@ -94,6 +94,10 @@ This product includes software developed by the OpenSSL Project for use in the O
 
 This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com).
 
+## GPU driver for the Vulkan renderer (0.3.0)
+
+The app package includes three files that keep their own licences: `libmali.so.1`, Arm's proprietary Mali userspace driver, unchanged, under Arm's [End User Licence Agreement](test-device/vulkan/driver/licenses/Mali-EULA.txt); `mali_kbase.ko`, the Mali kernel driver, under GPL-2.0; and `libvulkan.so.1`, the Khronos Vulkan loader, under Apache-2.0. [SOURCES.txt](test-device/vulkan/driver/licenses/SOURCES.txt) lists the origin of each. The source of the kernel driver and the loader is in `vulkan-driver/` of the release's source archive.
+
 ## Finding the sources for the release
 
 Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.10 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and [v0.2.11 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.11/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.

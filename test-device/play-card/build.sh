@@ -37,7 +37,10 @@ aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Icore/externals -Wall -We
 aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/rooms.o build/keyboard.o \
     -I"$td/play-card" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
-    -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined -l:libGLESv2.so.2 -l:libpng16.so.16 -ldrm -lasound -ldl -lm -lpthread -lstdc++
+    -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined \
+    -Wl,--export-dynamic-symbol=peel_vk_scanout_acquire_v2,--export-dynamic-symbol=peel_vk_scanout_submit_v2 \
+    -Wl,--export-dynamic-symbol=peel_vk_overlay_v1,--export-dynamic-symbol=peel_vk_failed_v1 \
+    -l:libGLESv2.so.2 -l:libpng16.so.16 -ldrm -lasound -ldl -lm -lpthread -lstdc++
 aarch64-linux-gnu-strip build/peel
 sed 's|"$here/library.cpp"|"$here/library.cpp" build/keyboard.o -ldl|' "$base/r22/build-library.sh" > build/library.sh
 bash build/library.sh banana build/library

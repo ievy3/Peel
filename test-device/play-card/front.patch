@@ -34,7 +34,15 @@ diff -ruN original/peel.c edit/peel.c
  GLF(void, glGenTextures, (int, unsigned *)); GLF(void, glBindTexture, (unsigned, unsigned)); GLF(void, glTexParameteri, (unsigned, unsigned, int));
  GLF(void, glEGLImageTargetTexture2DOES, (unsigned, void *)); GLF(void, glGenFramebuffers, (int, unsigned *));
  GLF(void, glBindFramebuffer, (unsigned, unsigned)); GLF(void, glFramebufferTexture2D, (unsigned, unsigned, unsigned, unsigned, int));
-@@ -96,6 +111,7 @@
+@@ -89,13 +104,14 @@
+ struct screen {            // 0 = 위 패널, 1 = 아래 패널
+     uint32_t conn, crtc, plane, blob;
+     drmModeModeInfo mode;
+-    uint32_t p_fb, p_crtc, p_sx, p_sy, p_sw, p_sh, p_cx, p_cy, p_cw, p_ch, p_rot;   // 플레인 속성 id
++    uint32_t p_fb, p_crtc, p_sx, p_sy, p_sw, p_sh, p_cx, p_cy, p_cw, p_ch, p_rot, p_in_fence;   // 플레인 속성 id
+     uint32_t c_mode, c_active, n_crtc;                                              // CRTC / 커넥터 속성 id
+     uint64_t rot_reflect_y, rot_0;
+     unsigned last_seq; int have_seq;
      char name[32];
  };
  struct buf { void *bo, *img; unsigned tex, fbo; uint32_t fb;
@@ -42,10 +50,13 @@ diff -ruN original/peel.c edit/peel.c
      // Diagnostic scanout map, opened only for PEEL_CONTENT_TRACE=2.
      int dma_fd;
      uint8_t *map;
-@@ -104,6 +120,12 @@
+@@ -103,9 +119,17 @@
+ };
  static int drm_fd = -1, PW, PH;                 // 패널 크기
  static struct screen scr[2];
- #define NBUF 4
+-#define NBUF 4
++#define NBUF 5
++static int vk_spare = -1;        // Vulkan with a decoder thread: the slot the core copies into
 +// Keep the original RG DS top plane at native size, including while paused.
 +// Each output belongs to the same queue slot as its source, never the next frame.
 +static struct buf top_panel[NBUF];
@@ -54,8 +65,11 @@ diff -ruN original/peel.c edit/peel.c
 +static int fixed_top,fixed_low,screens_swapped;
  static struct buf bufs[NBUF];                   // 코어가 그리는 버퍼: 화면에 있는 것 / 플립 대기 / 완성돼 차례를 기다리는 것 / 그리는 중
  static unsigned depth_rb;
++static int vk_direct;                           // PEEL_VK_DIRECT=1: Vulkan core, no EGL/GL in this process
  static struct framegen *top_fg;
-@@ -121,9 +143,10 @@
+ static int want_top_fg;
+ static int FW, FH;                              // 코어 프레임 크기 (400x480 @1x)
+@@ -121,9 +145,10 @@
  static long shown, dropped;
  static int modeset_done, need_rects = 1;
  // Screen fit (top screen only; the bottom screen is 4:3 already). fit_mode = requested, fit_shown = on the planes now, fit_pick = last choice (cycling goes on from it even if the display refused it). Protected by mx
@@ -68,7 +82,15 @@ diff -ruN original/peel.c edit/peel.c
  static double period = 1.0 / 60, flip_ts;       // 주사 주기, 마지막 플립 시각
  static FILE *trf;                               // 시험용 (PEEL_TRACE): 프레임·플립마다 한 줄
  static int trace_images;
-@@ -252,6 +275,7 @@
+@@ -212,6 +237,7 @@
+         if (!s->plane) die("%s: 기본 플레인 없음", s->name);
+ #define PP(f, nm) s->f = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, nm, NULL, NULL)
+         PP(p_fb, "FB_ID"); PP(p_crtc, "CRTC_ID"); PP(p_sx, "SRC_X"); PP(p_sy, "SRC_Y"); PP(p_sw, "SRC_W"); PP(p_sh, "SRC_H");
++        PP(p_in_fence, "IN_FENCE_FD");
+         PP(p_cx, "CRTC_X"); PP(p_cy, "CRTC_Y"); PP(p_cw, "CRTC_W"); PP(p_ch, "CRTC_H");
+         s->p_rot = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, "rotation", &s->rot_reflect_y, &s->rot_0);
+         s->c_mode = prop_id(s->crtc, DRM_MODE_OBJECT_CRTC, "MODE_ID", NULL, NULL);
+@@ -252,6 +278,7 @@
      if (!egl_ctx || !eglMakeCurrent(egl_dpy, NULL, NULL, egl_ctx)) die("EGL context 0x%x", eglGetError());
      eglCreateImageKHR = egl_gpa("eglCreateImageKHR"); eglDestroyImageKHR = egl_gpa("eglDestroyImageKHR");
  #define L(n) n = gl_sym(#n); if (!n) die("GL 함수 없음: " #n)
@@ -76,7 +98,26 @@ diff -ruN original/peel.c edit/peel.c
      L(glGenTextures); L(glBindTexture); L(glTexParameteri); L(glEGLImageTargetTexture2DOES); L(glGenFramebuffers); L(glBindFramebuffer);
      L(glFramebufferTexture2D); L(glCheckFramebufferStatus); L(glReadPixels); L(glFlush); L(glFinish); L(glClearColor); L(glClear); L(glGetString);
      L(glDeleteFramebuffers); L(glDeleteTextures); L(glGenRenderbuffers); L(glBindRenderbuffer); L(glRenderbufferStorage); L(glFramebufferRenderbuffer);
-@@ -292,12 +316,36 @@
+@@ -259,6 +286,11 @@
+     say("GL: %s / %s", glGetString(0x1F02), glGetString(0x1F01));
+ }
+ 
++#include "vk-direct.h"
++static void read_frame(int b, unsigned char *px) {
++    if (vk_direct) { vk_read(b, px); return; }
++    glBindFramebuffer(0x8D40, bufs[b].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, px); glBindFramebuffer(0x8D40, 0);
++}
+ static void buf_make(struct buf *b, int w, int h, int with_depth) {
+     b->bo = gbm_bo_create(gbm, w, h, DRM_FORMAT_XRGB8888, 1 /*SCANOUT*/ | 4 /*RENDERING*/ | 16 /*LINEAR*/);
+     if (!b->bo) die("gbm_bo_create %dx%d", w, h);
+@@ -286,18 +318,52 @@
+     glBindFramebuffer(0x8D40, 0); glBindTexture(0x0DE1, 0);
+ }
+ static void buf_free(struct buf *b) {
++    if (vk_direct) { if (b->map) vk_buf_free(b - bufs); return; }
+     if (!b->bo) return;
+     if (b->map) { munmap(b->map, b->length); close(b->dma_fd); }
+     glDeleteFramebuffers(1, &b->fbo); glDeleteTextures(1, &b->tex);
      if (b->img) eglDestroyImageKHR(egl_dpy, b->img);
      drmModeRmFB(drm_fd, b->fb); gbm_bo_destroy(b->bo); memset(b, 0, sizeof *b);
  }
@@ -100,6 +141,15 @@ diff -ruN original/peel.c edit/peel.c
 +#include "panel-setup.h"
  static void bufs_make(int w, int h) {
      FW = w; FH = h;
++    if (vk_direct) {
++        for (int i = 0; i < NBUF; i++) vk_buf_make(i, w, h);
++        layout_init();
++        panels_setup();
++        cur = 0; need_rects = 1;
++        vk_spare = !strcmp(envs("PEEL_VK_DECODER", "0"), "1") ? NBUF - 1 : -1;
++        say("Vulkan output %dx%d x%d, KMS fence %s", w, h, NBUF, scr[0].p_in_fence && scr[1].p_in_fence ? "yes" : "no");
++        return;
++    }
 +    hud_capacity=margin_capacity(w);
 +    hud_shown=hud_refused=0;
 +    h+=hud_capacity;
@@ -113,7 +163,16 @@ diff -ruN original/peel.c edit/peel.c
      glFinish();
      if (want_top_fg) {
          top_fg = framegen_create(w, h, (int)(240 * (w / 400.0)));
-@@ -320,37 +368,43 @@
+@@ -307,7 +373,7 @@
+     say("버퍼 %dx%d x%d (%.1f MB)", w, h, NBUF, w * h * 4 * NBUF / 1048576.0);
+ }
+ static uintptr_t get_fb(void) { return bufs[cur].fbo; }
+-static retro_proc_address_t get_proc(const char *n) { return (retro_proc_address_t)gl_sym(n); }
++static retro_proc_address_t get_proc(const char *n) { return vk_direct ? NULL : (retro_proc_address_t)gl_sym(n); }
+ 
+ // 코어 프레임 안에서 위/아래 화면이 있는 곳 (기본 배치: 위 400x240, 그 아래 가운데 320x240). 화면 좌표(위가 0).
+ static void screen_rect(int s, int *x, int *y, int *w, int *h) {
+@@ -320,37 +386,43 @@
  // 패널 안에서 그 화면이 놓일 곳 (기본: 비율 유지, 가운데). 위 화면만: stretch/crop = 패널 가득, half = 1024x690 가운데
  static void panel_rect(int s, int *x, int *y, int *w, int *h) {
      if (s == 0 && fit_mode != FIT_ASPECT) {
@@ -163,7 +222,7 @@ diff -ruN original/peel.c edit/peel.c
          const uint32_t *pixels = (const uint32_t *)(b->map + row * b->stride) + x;
          for (int i = 0; i < width; i += 4) {
              hash ^= pixels[i] & 0xffffff;
-@@ -371,23 +425,40 @@
+@@ -371,34 +443,59 @@
      for (int s = 0; s < 2; s++) if (scr[s].crtc == crtc) {
          if (scr[s].have_seq && seq - scr[s].last_seq > 1 && s == 0) { unsigned g = seq - scr[s].last_seq; missed_vbl += g - 1; if (g >= 3) hitches++; if (g > gap_max) gap_max = g; }
          scr[s].last_seq = seq; scr[s].have_seq = 1;
@@ -203,13 +262,16 @@ diff -ruN original/peel.c edit/peel.c
      screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
      if (s == 0) { int cut = top_cut(fit_mode); sx += cut; sw -= 2 * cut; }
      // 코어는 아래가 원점(GL)으로 그리므로 버퍼 안에서는 위아래가 뒤집혀 있다: 자를 곳을 뒤집어 잡고, 플레인이 다시 뒤집는다
-     int my = FH - (sy + sh);
+-    int my = FH - (sy + sh);
++    int my = vk_direct ? sy : FH - (sy + sh);
 +    if (!s && rows) { int band=hud_band(dy,dh); sh+=rows; dh+=band; dy-=band; }
      drmModeAtomicAddProperty(r, c->plane, c->p_crtc, c->crtc);
      drmModeAtomicAddProperty(r, c->plane, c->p_sx, (uint64_t)sx << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sy, (uint64_t)my << 16);
      drmModeAtomicAddProperty(r, c->plane, c->p_sw, (uint64_t)sw << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sh, (uint64_t)sh << 16);
-@@ -396,8 +467,14 @@
-     drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | c->rot_reflect_y);
+     drmModeAtomicAddProperty(r, c->plane, c->p_cx, dx); drmModeAtomicAddProperty(r, c->plane, c->p_cy, dy);
+     drmModeAtomicAddProperty(r, c->plane, c->p_cw, dw); drmModeAtomicAddProperty(r, c->plane, c->p_ch, dh);
+-    drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | c->rot_reflect_y);
++    drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | (vk_direct ? 0 : c->rot_reflect_y));
      if (!modeset_done) say("%s: 버퍼 (%d,%d %dx%d) -> 패널 (%d,%d %dx%d)", c->name, sx, my, sw, sh, dx, dy, dw, dh);
  }
 +static void game_rects(drmModeAtomicReq *r, int s, int rows) {
@@ -221,15 +283,19 @@ diff -ruN original/peel.c edit/peel.c
 +    int rows=frame_margin(b);
 +    if (!fixed_top && rows!=hud_shown) need_rects=1;
      drmModeAtomicReq *r = drmModeAtomicAlloc();
++    const int fence = vk_direct ? vk_fence[b] : -1;
++    if (fence >= 0 && !(scr[0].p_in_fence && scr[1].p_in_fence)) vk_wait(b);
      // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
      unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
-@@ -408,21 +485,28 @@
+     for (int s = 0; s < 2; s++) {
+@@ -408,21 +505,29 @@
              drmModeAtomicAddProperty(r, c->crtc, c->c_mode, c->blob);
              drmModeAtomicAddProperty(r, c->crtc, c->c_active, 1);
          }
 -        drmModeAtomicAddProperty(r, c->plane, c->p_fb, bufs[b].fb);
 -        if (need_rects) game_rects(r, s);
 +        drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
++        if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
 +        if (need_rects) game_rects(r, s, rows);
      }
      double t = now();
@@ -257,7 +323,12 @@ diff -ruN original/peel.c edit/peel.c
      modeset_done = 1; need_rects = 0;
      return 0;
  }
-@@ -478,10 +562,13 @@
+@@ -474,14 +579,17 @@
+     pthread_mutex_lock(&mx);
+     if (b_ready >= 0) dropped++;                        // 차례를 기다리던 그림이 아직 못 나갔다: 더 새 그림으로 바꾼다
+     b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
+-    for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready) { cur = i; break; }
++    for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready && i != vk_spare) { cur = i; break; }
      pthread_mutex_unlock(&mx);
      uint64_t one = 1; if (write(wake_fd, &one, sizeof one) < 0) {}
  }
@@ -274,7 +345,7 @@ diff -ruN original/peel.c edit/peel.c
      pthread_mutex_lock(&mx);
      while (b_ready >= 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
      pthread_mutex_unlock(&mx);
-@@ -504,10 +591,11 @@
+@@ -504,10 +612,11 @@
  static int16_t a_hist[2 * AH]; static int a_hn; // 방금 내보낸 소리 (늘여 붙일 재료)
  static void audio_restart(int err) {
      static const int16_t z[2 * 1024];
@@ -289,7 +360,7 @@ diff -ruN original/peel.c edit/peel.c
  }
  // 0 = 다 씀. 버퍼가 꽉 차서 못 쓴 것은 버린다
  static void a_write(const int16_t *s, int n, int real) {
-@@ -517,6 +605,7 @@
+@@ -517,6 +626,7 @@
      if (w < n) a_drop += n - w;
      a_fill += w; if (real) a_since += w;
      n = (int)w; if (!n) return;
@@ -297,7 +368,7 @@ diff -ruN original/peel.c edit/peel.c
      if (n >= AH) { memcpy(a_hist, s + 2 * (n - AH), sizeof a_hist); a_hn = AH; return; }
      if (a_hn + n > AH) { int d = a_hn + n - AH; memmove(a_hist, a_hist + 2 * d, 4 * (a_hn - d)); a_hn -= d; }
      memcpy(a_hist + 2 * a_hn, s, 4 * n); a_hn += n;
-@@ -529,11 +618,27 @@
+@@ -529,11 +639,27 @@
      long best = 0x7fffffff; int bk = 0;
      for (int k = KMIN; k <= KMAX; k += 2) {
          const int16_t *b = a - 2 * k; long sad = 0;
@@ -327,7 +398,7 @@ diff -ruN original/peel.c edit/peel.c
  }
  static void audio_open(double rate) {
      a_in_rate = rate;
-@@ -554,15 +659,16 @@
+@@ -554,15 +680,16 @@
      snd_pcm_get_params(pcm, &a_buf, &per);
      snd_pcm_sw_params_t *sp; snd_pcm_sw_params_alloca(&sp);
      if (snd_pcm_sw_params_current(pcm, sp) >= 0) { snd_pcm_sw_params_set_start_threshold(pcm, sp, 1); snd_pcm_sw_params(pcm, sp); }
@@ -347,7 +418,7 @@ diff -ruN original/peel.c edit/peel.c
  }
  static size_t audio_batch(const int16_t *d, size_t n) {
      a_frames += n;
-@@ -571,7 +677,7 @@
+@@ -571,7 +698,7 @@
      snd_pcm_sframes_t av = snd_pcm_avail(pcm);
      if (av < 0) { audio_restart((int)av); av = snd_pcm_avail(pcm); if (av < 0) return n; }
      a_fill = (long)a_buf - av;
@@ -356,7 +427,7 @@ diff -ruN original/peel.c edit/peel.c
      double e = (double)(a_fill - a_target) / a_target; e = e < -1 ? -1 : e > 1 ? 1 : e;
      double step = a_in_rate / 48000.0 * (1.0 + 0.01 * e);        // 버퍼가 차면 조금 빨리, 비면 조금 천천히
      size_t o = 0;
-@@ -589,7 +695,7 @@
+@@ -589,7 +716,7 @@
      }
      a_pos = p - n; a_prev[0] = d[2 * n - 2]; a_prev[1] = d[2 * n - 1];
      if (o) a_write(out, o, 1);
@@ -365,7 +436,7 @@ diff -ruN original/peel.c edit/peel.c
      return n;
  }
  static void audio_one(int16_t l, int16_t r) { int16_t s[2] = {l, r}; audio_batch(s, 1); }
-@@ -597,12 +703,67 @@
+@@ -597,12 +724,67 @@
  // ---------------------------------------------------------------- 입력 (evdev)
  static int pad_fd[4], n_pad, touch_fd = -1;
  static uint16_t pad;                      // RETRO_DEVICE_ID_JOYPAD_* 비트
@@ -435,7 +506,7 @@ diff -ruN original/peel.c edit/peel.c
  #define TB(a, b) ((a)[(b) / (8 * sizeof(long))] >> ((b) % (8 * sizeof(long))) & 1)
  static int key_bit(int code) {
      switch (code) {
-@@ -626,7 +787,8 @@
+@@ -626,7 +808,8 @@
          char name[80] = ""; ioctl(fd, EVIOCGNAME(sizeof name), name);
          if (TB(ab, ABS_MT_POSITION_X) && TB(ab, ABS_MT_POSITION_Y)) {
              char sp[300], rp[4096] = ""; snprintf(sp, sizeof sp, "/sys/class/input/%s/device", e->d_name);
@@ -445,7 +516,7 @@ diff -ruN original/peel.c edit/peel.c
                  struct input_absinfo ax = {0}, ay = {0};
                  ioctl(fd, EVIOCGABS(ABS_MT_POSITION_X), &ax); ioctl(fd, EVIOCGABS(ABS_MT_POSITION_Y), &ay);
                  if (ax.maximum > ax.minimum) { t_minx = ax.minimum; t_maxx = ax.maximum; }
-@@ -635,16 +797,26 @@
+@@ -635,16 +818,26 @@
                  touch_fd = fd; say("터치: %s (%s) %d..%d x %d..%d", p, name, t_minx, t_maxx, t_miny, t_maxy);
                  continue;
              }
@@ -475,7 +546,7 @@ diff -ruN original/peel.c edit/peel.c
              pad_fd[n_pad++] = fd; say("패드: %s (%s)", p, name);
              continue;
          }
-@@ -653,43 +825,140 @@
+@@ -653,43 +846,140 @@
      if (d) closedir(d);
  }
  static uint16_t pad_hit; static int t_tap;   // presses / touch-downs seen since the menu last looked (a tap during a redraw must not vanish)
@@ -625,7 +696,7 @@ diff -ruN original/peel.c edit/peel.c
      if (touch_fd >= 0) {
          ssize_t n;
          while ((n = read(touch_fd, ev, sizeof ev)) > 0)
-@@ -697,7 +966,7 @@
+@@ -697,7 +987,7 @@
                  if (ev[i].type != EV_ABS) continue;
                  if (ev[i].code == ABS_MT_SLOT) t_slot = ev[i].value;
                  else if (t_slot != 0) continue;                    // 첫 손가락만
@@ -634,7 +705,7 @@ diff -ruN original/peel.c edit/peel.c
                  else if (ev[i].code == ABS_MT_POSITION_X) t_x = ev[i].value;
                  else if (ev[i].code == ABS_MT_POSITION_Y) t_y = ev[i].value;
              }
-@@ -741,7 +1010,7 @@
+@@ -741,7 +1031,7 @@
  }
  static int auto_stick(int axis) {             // 0 = x, 1 = y
      int v = 0;
@@ -643,7 +714,7 @@ diff -ruN original/peel.c edit/peel.c
          int d = akeys[i].id - 16;
          if (axis == 1 && d < 2) v = d ? 32767 : -32767;
          if (axis == 0 && d >= 2) v = d == 3 ? 32767 : -32767;
-@@ -763,28 +1032,58 @@
+@@ -763,28 +1053,58 @@
      if (hat_x > 0) m |= 1 << 7;
      return m;
  }
@@ -707,7 +778,7 @@ diff -ruN original/peel.c edit/peel.c
          // 아래 패널 전체 = 3DS 아래 화면. 코어는 프레임 전체(400x480)를 -0x7fff..0x7fff 로 받는다
          double fx, fy;
          if (at) { int sx, sy, sw, sh; screen_rect(1, &sx, &sy, &sw, &sh); fx = sx + (ax + 0.5) * sw / 320.0; fy = sy + (ay + 0.5) * sh / 240.0; }
-@@ -819,12 +1118,29 @@
+@@ -819,12 +1139,29 @@
      got_frame = 1; vid_w = w; vid_h = h;
  }
  static int new_geom_w, new_geom_h;
@@ -737,7 +808,7 @@ diff -ruN original/peel.c edit/peel.c
      case RETRO_ENVIRONMENT_GET_CAN_DUPE: *(bool *)d = true; return true;
      case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: *(unsigned *)d = RETRO_HW_CONTEXT_OPENGLES3; return true;
      case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT: return true;
-@@ -833,9 +1149,18 @@
+@@ -833,9 +1170,18 @@
      case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
      case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS: case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
      case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL: return true;
@@ -757,7 +828,15 @@ diff -ruN original/peel.c edit/peel.c
          for (int i = 0; i < n_opts; i++) if (!strcmp(opts[i].k, v->key)) { v->value = opts[i].v; return true; }
          return false; }
      case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS: return true;
-@@ -852,6 +1177,20 @@
+@@ -846,12 +1192,27 @@
+     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+         struct retro_hw_render_callback *h = d;
+         say("hw_render type=%d %u.%u depth=%d stencil=%d bottom_left=%d", h->context_type, h->version_major, h->version_minor, h->depth, h->stencil, h->bottom_left_origin);
+-        if (h->context_type != RETRO_HW_CONTEXT_OPENGLES3 && h->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION) return false;
++        if (vk_direct) { if (h->context_type != RETRO_HW_CONTEXT_VULKAN) return false; }
++        else if (h->context_type != RETRO_HW_CONTEXT_OPENGLES3 && h->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION) return false;
+         h->get_current_framebuffer = get_fb; h->get_proc_address = get_proc; hw = *h; have_hw = 1; return true; }
+     default: return false;
      }
  }
  
@@ -778,7 +857,7 @@ diff -ruN original/peel.c edit/peel.c
  // ---------------------------------------------------------------- PNG (압축 없이 저장: zlib 을 붙이지 않는다)
  static uint32_t crc_tab[256];
  static uint32_t crc_upd(uint32_t c, const unsigned char *p, size_t n) {
-@@ -889,7 +1228,8 @@
+@@ -889,7 +1250,8 @@
      fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
      png_chunk(f, "IHDR", ih, 13); png_chunk(f, "IDAT", z, (uint32_t)o); png_chunk(f, "IEND", NULL, 0);
      free(z);
@@ -788,7 +867,15 @@ diff -ruN original/peel.c edit/peel.c
  }
  
  // ---------------------------------------------------------------- 화면 저장
-@@ -939,26 +1279,53 @@
+@@ -932,33 +1294,63 @@
+     }
+     unsigned char *px = malloc((size_t)FW * FH * 4);
+     if (!px) return;
+-    glBindFramebuffer(0x8D40, bufs[b].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, px); glBindFramebuffer(0x8D40, 0);
++    read_frame(b, px);
+     if (png_write(p, px, FW, FH) == 0) say("화면 저장 %s", p); else say("화면 저장 실패 %s: %s", p, strerror(errno));
+     free(px);
+ }
  
  // ---------------------------------------------------------------- FPS 표시 (F+Y): 위 화면 왼쪽 위에 숫자. 셰이더 없이 가위(scissor) + 지우기로 그린다
  static void fps_draw(int v, double rate, double nominal) {
@@ -810,6 +897,13 @@ diff -ruN original/peel.c edit/peel.c
 -    gs[n++] = dg[v / 10]; gs[n++] = dg[v % 10]; n++;
 -    for (int i = pn - 1; i >= 0; i--) gs[n++] = dg[pd[i]];
 -    gs[n++] = 051245;                                    // %
+-    glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11);
+-    glScissor(x0 - k, FH - (yt + 6 * k), (4 * (n - 1) + 5) * k, 7 * k); glClearColor(0, 0, 0, 1); glClear(0x4000);
+-    glClearColor(1, 0.85f, 0.1f, 1);
+-    for (int d = 0; d < n; d++) {
+-        uint16_t m = gs[d];
+-        for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++) if (m >> (14 - (r * 3 + c)) & 1) {
+-            glScissor(x0 + (d * 4 + c) * k, FH - (yt + (r + 1) * k), k, k); glClear(0x4000);
 +    static struct thermal_reader sensors;
 +    struct overlay_temps temp={-1,-1};
 +    if (fps_on>=2) temp=overlay_temperatures(&sensors,"/sys/class/thermal",now());
@@ -820,20 +914,17 @@ diff -ruN original/peel.c edit/peel.c
 +    while(k>1 && (4*n+graph+4)*k>FW-2*cut)--k;
 +    x0=cut+2*k;yt=(rows && rows<8*k?k:2*k)-rows;
 +    bufs[cur].hud_width=(4*n+graph+3)*k;
-     glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11);
--    glScissor(x0 - k, FH - (yt + 6 * k), (4 * (n - 1) + 5) * k, 7 * k); glClearColor(0, 0, 0, 1); glClear(0x4000);
++    if (vk_direct) {
++        if (!ov_open(0,x0-k,yt-k,(4*(n-1)+5+graph)*k,7*k)) return;
++    } else { glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11); }
 +    // Erase the complete band on buffer reuse, including longer previous labels.
-+    if (rows>=7*k) glScissor(0,FH,FW,rows);
-+    else glScissor(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
-+    glClearColor(0,0,0,1); glClear(0x4000);
-     glClearColor(1, 0.85f, 0.1f, 1);
--    for (int d = 0; d < n; d++) {
--        uint16_t m = gs[d];
--        for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++) if (m >> (14 - (r * 3 + c)) & 1) {
--            glScissor(x0 + (d * 4 + c) * k, FH - (yt + (r + 1) * k), k, k); glClear(0x4000);
++    if (rows>=7*k) ov_scissor(0,FH,FW,rows);
++    else ov_scissor(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
++    ov_color(0,0,0,1); ov_clear();
++    ov_color(1, 0.85f, 0.1f, 1);
 +    for (int d=0;d<n;d++) {
-+        if (d==text.cpu_at) glClearColor(0.47f,0.82f,1,1);
-+        if (d==text.gpu_at) glClearColor(0.48f,1,0.62f,1);
++        if (d==text.cpu_at) ov_color(0.47f,0.82f,1,1);
++        if (d==text.gpu_at) ov_color(0.48f,1,0.62f,1);
 +        uint16_t m=text.glyph[d];
 +        // Draw a run of identical rows with one clear per contiguous stroke.
 +        for (int r=0;r<5 && m;) {
@@ -843,21 +934,22 @@ diff -ruN original/peel.c edit/peel.c
 +                if (!(bits & (4>>col))) { ++col; continue; }
 +                int start=col++;
 +                while (col<3 && (bits & (4>>col))) ++col;
-+                glScissor(x0+(d*4+start)*k,FH-(yt+end*k),(col-start)*k,(end-r)*k);
-+                glClear(0x4000);
++                ov_scissor(x0+(d*4+start)*k,FH-(yt+end*k),(col-start)*k,(end-r)*k);
++                ov_clear();
 +            }
 +            r=end;
          }
      }
 +    if(graph)for(int i=0;i<16;i++) {
 +        int ms=hud.ms[(hud.head+i)%16],height=ms>32?5:1+ms/8;
-+        glClearColor(ms>33?1:0.36f,ms>33?0.4f:0.8f,0.4f,1);
-+        glScissor(x0+(4*n+2*i)*k,FH-(yt+5*k),k,height*k);glClear(0x4000);
++        ov_color(ms>33?1:0.36f,ms>33?0.4f:0.8f,0.4f,1);
++        ov_scissor(x0+(4*n+2*i)*k,FH-(yt+5*k),k,height*k);ov_clear();
 +    }
++    if (vk_direct) { ov_close(); return; }
      glDisable(0x0C11); glClearColor(0, 0, 0, 1); glBindFramebuffer(0x8D40, 0);
  }
  
-@@ -968,6 +1335,30 @@
+@@ -968,6 +1360,30 @@
  #include "font.h"
  #include "pmenu.h"
  #include "peel_options.h"
@@ -888,7 +980,24 @@ diff -ruN original/peel.c edit/peel.c
  static uint32_t *m_px; static uint32_t m_handle, m_fb; static size_t m_size; static int m_pitch;
  static int m_make_wh(int w, int h) {
      struct drm_mode_create_dumb c = {.width = w, .height = h, .bpp = 32};
-@@ -1010,26 +1401,7 @@
+@@ -979,6 +1395,7 @@
+     m_px = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, drm_fd, mp.offset);
+     return m_px == MAP_FAILED ? -1 : 0;
+ }
++static int m_row(int j) { return vk_direct ? j : FH - 1 - j; }
+ static int m_make(void) { return m_make_wh(FW, FH); }
+ static void m_free(void) {
+     if (m_px && m_px != MAP_FAILED) munmap(m_px, m_size);
+@@ -988,7 +1405,7 @@
+ }
+ // 좌표는 프레임 픽셀, 위가 0 (버퍼 안에서는 게임 그림처럼 위아래가 뒤집혀 있다)
+ static void m_rect(int x, int y, int w, int h, uint32_t c) {
+-    for (int j = y < 0 ? 0 : y; j < y + h && j < FH; j++) { uint32_t *r = m_px + (size_t)(FH - 1 - j) * m_pitch; for (int i = x < 0 ? 0 : x; i < x + w && i < FW; i++) r[i] = c; }
++    for (int j = y < 0 ? 0 : y; j < y + h && j < FH; j++) { uint32_t *r = m_px + (size_t)m_row(j) * m_pitch; for (int i = x < 0 ? 0 : x; i < x + w && i < FW; i++) r[i] = c; }
+ }
+ static const struct glyph *m_glyph(unsigned cp) {
+     for (unsigned i = 0; i < sizeof font / sizeof font[0]; i++) if (font[i].cp == cp) return &font[i];
+@@ -1010,26 +1427,7 @@
  }
  static void m_ctext(int cx, int y, int k, uint32_t c, const char *s) { m_text(cx - m_textw(s, k) / 2, y, k, c, s); }
  
@@ -916,7 +1025,7 @@ diff -ruN original/peel.c edit/peel.c
  // BananaOS 의 음량 스크립트 (음량 키와 설정 화면이 쓰는 것과 같은 것). 돌려주는 값 = % (-1 = 모름)
  static int volume(int dir) {
      char cmd[96]; int v = -1;
-@@ -1041,7 +1413,20 @@
+@@ -1041,7 +1439,20 @@
  static void stdin_poll(void); static int stdin_on;
  static void commit_fb(uint32_t fb) {
      drmModeAtomicReq *r = drmModeAtomicAlloc();
@@ -938,7 +1047,7 @@ diff -ruN original/peel.c edit/peel.c
      int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
      if (e) say("메뉴 commit 실패: %s", strerror(-e));
      drmModeAtomicFree(r);
-@@ -1050,13 +1435,9 @@
+@@ -1050,13 +1461,9 @@
  static int commit_menu_hires(uint32_t fb) {
      drmModeAtomicReq *r = drmModeAtomicAlloc();
      for (int s = 0; s < 2; s++) {
@@ -955,7 +1064,7 @@ diff -ruN original/peel.c edit/peel.c
      }
      int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
      if (e) say("menu (panel size) commit failed: %s", strerror(-e));
-@@ -1066,9 +1447,15 @@
+@@ -1066,9 +1473,15 @@
  // Back to the game frame b with its own rectangles.
  static void commit_game(int b) {
      drmModeAtomicReq *r = drmModeAtomicAlloc();
@@ -973,7 +1082,7 @@ diff -ruN original/peel.c edit/peel.c
      drmModeAtomicFree(r);
  }
  static int battery_pct(void) {
-@@ -1081,8 +1468,52 @@
+@@ -1081,8 +1494,64 @@
      }
      return -1;
  }
@@ -1020,6 +1129,18 @@ diff -ruN original/peel.c edit/peel.c
 +    return 1;
 +}
 +
++// The launcher learns from this mark that the renderer works, and passes on why a game is not on the chosen one.
++static void renderer_shown(void) {
++    const char *mark=envs("PEEL_RENDERER_MARK",""), *note_id=envs("PEEL_RENDERER_NOTE","");
++    if (*mark) unlink(mark);
++    if (!*note_id) return;
++    const int l=notice_language();
++    notice_render(0,0,0,1,
++        !strcmp(note_id,"auto_scale")?pm_pick(l,"Auto scale runs on OpenGL","자동 배율은 OpenGL로 실행합니다","自动倍率使用 OpenGL","自動倍率使用 OpenGL"):
++        !strcmp(note_id,"no_driver")?pm_pick(l,"No Vulkan driver, using OpenGL","Vulkan 드라이버 없음, OpenGL로 실행","没有 Vulkan 驱动，使用 OpenGL","沒有 Vulkan 驅動程式，使用 OpenGL"):
++        !strcmp(note_id,"other_kernel")?pm_pick(l,"Vulkan driver does not match, using OpenGL","Vulkan 드라이버 버전이 달라 OpenGL로 실행","Vulkan 驱动不匹配，使用 OpenGL","Vulkan 驅動程式不符，使用 OpenGL"):
++        pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));
++}
  static void menu_run(void) {
 +    pm_light = !strcmp(envs("PEEL_THEME","dark"),"light");
 +    int report = state_status, report_row = state_action;
@@ -1027,7 +1148,7 @@ diff -ruN original/peel.c edit/peel.c
      const int korean = !strcmp(envs("PEEL_MENU_LANGUAGE", "en"), "ko");
      const char *ml = envs("PEEL_MENU_LANGUAGE", "en");
      const int lang = korean ? 1 : !strcmp(ml, "zh-cn") ? 2 : !strcmp(ml, "zh-hant") ? 3 : 0;   // the classic menu has Korean and English only
-@@ -1091,6 +1522,8 @@
+@@ -1091,6 +1560,8 @@
      pthread_mutex_lock(&mx);
      while (b_ready >= 0 || pending > 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
      int src = b_front; b_ready = -1;
@@ -1036,9 +1157,12 @@ diff -ruN original/peel.c edit/peel.c
      pthread_mutex_unlock(&mx);
      if (pending > 0 || src < 0) { say("메뉴를 못 엶"); return; }
      // The PeeledOS-style menu at panel resolution; the old 16-pixel menu if the fonts, the buffer or the plane setup fail
-@@ -1107,6 +1540,10 @@
+@@ -1105,8 +1576,12 @@
+     audio_pause(1);
+     // 배경: 지금 화면에 있는 게임 그림을 어둡게
      unsigned char *bg = malloc((size_t)FW * FH * 4);
-     if (bg) { glBindFramebuffer(0x8D40, bufs[src].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, bg); glBindFramebuffer(0x8D40, 0); }
+-    if (bg) { glBindFramebuffer(0x8D40, bufs[src].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, bg); glBindFramebuffer(0x8D40, 0); }
++    if (bg) read_frame(src, bg);
      int sel = 0, vol = volume(0), bri = bright(0), redraw = 1, shown_once = 0, done = 0;
 +    int armed = -1;
 +    refresh_slots();
@@ -1047,7 +1171,7 @@ diff -ruN original/peel.c edit/peel.c
      uint16_t prev = pad_raw(); int ptouch = t_down;
      int k = FW / 400 > 0 ? FW / 400 : 1;
      int tx, ty, tw, th, bx, by, bw, bh; screen_rect(0, &tx, &ty, &tw, &th); screen_rect(1, &bx, &by, &bw, &bh);
-@@ -1118,82 +1555,221 @@
+@@ -1118,82 +1593,221 @@
          if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
          pv.lang = lang; pv.n = M_N; pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
          const char *g = strrchr(game_path, '/'); g = g ? g + 1 : game_path;
@@ -1287,7 +1411,7 @@ diff -ruN original/peel.c edit/peel.c
                      free(back); free(backdrop); back = backdrop = NULL;
                      if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                      redraw = 1; continue;
-@@ -1221,19 +1797,27 @@
+@@ -1221,19 +1835,27 @@
              m_ctext(tx + tw / 2, ty + th - 44 * k, k, 0xC0C0C0, option_error ? "Save failed" : options ? (korean ? "다음 실행 시 적용" : "Applies on relaunch") : (korean ? "X 그래픽 및 모드" : "X Graphics & mods"));
              m_ctext(tx + tw / 2, ty + th - 22 * k, k, 0x909090, korean ? "위아래 선택  좌우 조절  A 확인  B 닫기" : "Up/Down Select  Left/Right Adjust  A OK  B Back");
              if (options) gl_options_view(&pv,lang,0);
@@ -1318,7 +1442,7 @@ diff -ruN original/peel.c edit/peel.c
              }
              if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
              const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
-@@ -1248,64 +1832,247 @@
+@@ -1248,64 +1870,247 @@
          struct pollfd pf_[6]; int np = 0;
          for (int i = 0; i < n_pad; i++) pf_[np++] = (struct pollfd){pad_fd[i], POLLIN, 0};
          if (touch_fd >= 0) pf_[np++] = (struct pollfd){touch_fd, POLLIN, 0};
@@ -1351,32 +1475,6 @@ diff -ruN original/peel.c edit/peel.c
 +                play_card_cue(tools.page?CARD_MOVE:CARD_BACK);
 +                redraw=1;
 +            }
-+            continue;
-+        }
-+        if(mapping) {
-+            int x=-1,y=-1;
-+            if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
-+                x=(t_x-t_minx)*640/(t_maxx-t_minx);
-+                y=(t_y-t_miny)*480/(t_maxy-t_miny);
-+            }
-+            if(menu_req){down=1;menu_req=0;}
-+            int old_camera=map_virtual_cstick(&map_controls.config),old_dpad=map_controls.config.target[1];
-+            int result=map_game_event(down,x,y,&map_controls.config);
-+            if(result==3 && (old_dpad!=map_controls.config.target[1] || old_camera!=map_virtual_cstick(&map_controls.config)))refresh_stick_role();
-+            if(result) {
-+                mapping=0;
-+                map_controls.wait_neutral=1;
-+                play_card_cue(result==3?CARD_SAVED:CARD_BACK);
-+            }else if(down || tapped)play_card_cue(CARD_MOVE);
-+            redraw=result || tapped || down || memcmp(map_axes,stick,sizeof map_axes) || now_!=map_buttons;
-+            memcpy(map_axes,stick,sizeof map_axes);map_buttons=now_;
-+            continue;
-+        }
-+        if (menu_req || (down & (1<<3))) { menu_req=0; done=1; continue; }
-+        if(advice_open) {
-+            if(tapped || (down & (1 | (1<<8)))) {
-+                advice_open=0;redraw=1;play_card_cue(CARD_BACK);
-+            }
              continue;
          }
 -        if (down & 1 << 4) { sel = (sel + M_N - 1) % M_N; redraw = 1; }
@@ -1397,6 +1495,33 @@ diff -ruN original/peel.c edit/peel.c
 -                else if (f == -2 && options) { options=0; sel=0; redraw=1; }
 -                else if (f == -2) done = 1;
 -                else if (f == -3) act = 1;
++        if(mapping) {
++            int x=-1,y=-1;
++            if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
++                x=(t_x-t_minx)*640/(t_maxx-t_minx);
++                y=(t_y-t_miny)*480/(t_maxy-t_miny);
+             }
+-            else if (!hires && touch_frame(&fx, &fy)) { int i = ((int)fy - ry0) / rh; if (fy >= ry0 && i < M_N) { sel = i; redraw = 1; if (i == M_VOL || i == M_BRIGHT || i == M_FIT || i == M_FPS || i == M_FF) adj = fx < bx + bw / 2 ? -1 : 1; else act = 1; } }
++            if(menu_req){down=1;menu_req=0;}
++            int old_camera=map_virtual_cstick(&map_controls.config),old_dpad=map_controls.config.target[1];
++            int result=map_game_event(down,x,y,&map_controls.config);
++            if(result==3 && (old_dpad!=map_controls.config.target[1] || old_camera!=map_virtual_cstick(&map_controls.config)))refresh_stick_role();
++            if(result) {
++                mapping=0;
++                map_controls.wait_neutral=1;
++                play_card_cue(result==3?CARD_SAVED:CARD_BACK);
++            }else if(down || tapped)play_card_cue(CARD_MOVE);
++            redraw=result || tapped || down || memcmp(map_axes,stick,sizeof map_axes) || now_!=map_buttons;
++            memcpy(map_axes,stick,sizeof map_axes);map_buttons=now_;
++            continue;
++        }
++        if (menu_req || (down & (1<<3))) { menu_req=0; done=1; continue; }
++        if(advice_open) {
++            if(tapped || (down & (1 | (1<<8)))) {
++                advice_open=0;redraw=1;play_card_cue(CARD_BACK);
++            }
++            continue;
++        }
 +        int page=options?PAGE_GRAPHICS:quick?quick:PAGE_PAUSE;
 +        int target=-1, footer=0, touch_row=-1, side=0;
 +        if (tapped && hires && t_maxx>t_minx && t_maxy>t_miny) {
@@ -1479,10 +1604,8 @@ diff -ruN original/peel.c edit/peel.c
 +                    if (options?i<GFX_BACK:(i>=M_VOL && i<=M_FF)) adj=fx<bx+bw/2?-1:1;
 +                    else act=1;
 +                }
-             }
--            else if (!hires && touch_frame(&fx, &fy)) { int i = ((int)fy - ry0) / rh; if (fy >= ry0 && i < M_N) { sel = i; redraw = 1; if (i == M_VOL || i == M_BRIGHT || i == M_FIT || i == M_FPS || i == M_FF) adj = fx < bx + bw / 2 ? -1 : 1; else act = 1; } }
-         }
--        ptouch = t_down;
++            }
++        }
 +        if (redraw || act || adj) pin_status=option_error=0;
 +        if (quick) {
 +            int action=card_action(quick,sel);
@@ -1506,7 +1629,8 @@ diff -ruN original/peel.c edit/peel.c
 +                redraw=1;
 +            }
 +            continue;
-+        }
+         }
+-        ptouch = t_down;
          if (options) {
 -            if (sel==6 && act) { options=0; sel=0; redraw=1; }
 -            else if (sel<6 && (adj || act)) {
@@ -1599,7 +1723,7 @@ diff -ruN original/peel.c edit/peel.c
  static long rss_kb(void) {
      long v = 0; char l[128]; FILE *f = fopen("/proc/self/status", "r");
      while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "VmRSS:", 6)) v = atol(l + 6);
-@@ -1325,6 +2092,9 @@
+@@ -1325,6 +2130,9 @@
              n_akeys = w;
              if (auto_add((int)frame_no, nm, h)) say("ctl %ld:%s:%d", frame_no, nm, h);
          } else if (!strcmp(buf, "SHOT")) { shot_req = 1; ctl_shot = 1; }
@@ -1609,7 +1733,7 @@ diff -ruN original/peel.c edit/peel.c
          else if (sscanf(buf, "FF %d", &h) == 1) { ff_on = h; say("ctl %ld FF %d", frame_no, h); }
          else if (!strcmp(buf, "QUIT")) quit_req = 1;
          else if (sscanf(buf, "FIT %d", &h) == 1) { screen_fit_set(h); say("ctl %ld FIT %d", frame_no, h); }
-@@ -1349,7 +2119,8 @@
+@@ -1349,7 +2157,8 @@
          else if (!strcmp(c, "MENU_TOGGLE")) menu_req = 1;
          else if (!strcmp(c, "FAST_FORWARD")) ff_on = !ff_on;
          else if (!strcmp(c, "SCREENSHOT")) shot_req = 1;
@@ -1619,7 +1743,7 @@ diff -ruN original/peel.c edit/peel.c
          else if (!strcmp(c, "SCREEN_FIT_TOGGLE")) screen_fit_next();
          else if (!strncmp(c, "SAVE_STATE", 10) || !strncmp(c, "LOAD_STATE", 10)) { printf("%s UNSUPPORTED\n", c); fflush(stdout); }
          else if (*c) say("모르는 명령: %s", c);
-@@ -1376,6 +2147,51 @@
+@@ -1376,6 +2185,49 @@
  }
  #define SYM(T, n) __typeof__(T) n##_p = (T)dlsym(core, #n); if (!n##_p) die("코어에 %s 없음", #n)
  #define NH 2000
@@ -1645,7 +1769,7 @@ diff -ruN original/peel.c edit/peel.c
 +// Presenter is stopped. Capture before destroying the hardware context and
 +// free the full image before the core allocates its serialization buffers.
 +static int quick_save(slot_io peel_state_v1_p) {
-+    if(!peel_state_v1_p || b_front<0 || !glReadPixels)return 6;
++    if(!peel_state_v1_p || b_front<0 || (!vk_direct && !glReadPixels))return 6;
 +    refresh_slots();
 +    struct slot_info target;
 +    if(!slots_ready || !slot_quick_info(&target,&slots,meter.scale_mode))return 6;
@@ -1653,9 +1777,7 @@ diff -ruN original/peel.c edit/peel.c
 +    if(!bg)return 6;
 +    int x,y,w,h;
 +    screen_rect(0,&x,&y,&w,&h);
-+    glBindFramebuffer(0x8D40,bufs[b_front].fbo);
-+    glReadPixels(0,0,FW,FH,0x1908,0x1401,bg);
-+    glBindFramebuffer(0x8D40,0);
++    read_frame(b_front,bg);
 +    pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
 +    saved_picture.mode=meter.scale_mode;
 +    free(bg);
@@ -1671,7 +1793,7 @@ diff -ruN original/peel.c edit/peel.c
  int main(int argc, char **argv) {
      t_start = now();
      const char *lp = getenv("PEEL_LOG");
-@@ -1387,47 +2203,90 @@
+@@ -1387,47 +2239,91 @@
      mkdir(savedir, 0777); mkdir(sysdir, 0777);
      have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
      int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -1695,6 +1817,7 @@ diff -ruN original/peel.c edit/peel.c
      long probe_at = atol(envs("PEEL_STATE_PROBE", "0"));              // 시험용: 이 프레임에서 상태 저장 크기를 재 본다
      say("Peel v1: core=%s game=%s save=%s", argv[1], argv[2], savedir);
      opts_load(envs("PEEL_OPTS", "/data/3ds-dev/core-options.cfg"));
+-    drm_open(); egl_open(); input_open();
 +    // The launcher shares the per-game dead zone with tilt and pointer input.
 +    int deadzone=atoi(envs("PEEL_TILT_DEADZONE","15"));
 +    map_controls.deadzone_pct=deadzone>=0 && deadzone<=35 ? deadzone : 15;
@@ -1702,7 +1825,8 @@ diff -ruN original/peel.c edit/peel.c
 +    tilt_choose(atoi(envs("PEEL_R2_TILT","0")),0);
 +    board_type=stick_board();
 +    right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
-     drm_open(); egl_open(); input_open();
++    vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
++    drm_open(); if (!vk_direct) egl_open(); input_open();
 +    map_controls.right_disabled=disable_right_binding();
 +    if(map_controls.right_disabled)say("Physical right stick disabled (%s)",right_off?"setting":"single-stick board");
  
@@ -1768,7 +1892,7 @@ diff -ruN original/peel.c edit/peel.c
      for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
      if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
      bufs_make(av.geometry.base_width, av.geometry.base_height);
-@@ -1435,6 +2294,45 @@
+@@ -1435,6 +2331,45 @@
      audio_open(av.timing.sample_rate);
      if (have_hw) hw.context_reset();
      cur = 1;
@@ -1814,7 +1938,7 @@ diff -ruN original/peel.c edit/peel.c
      presenter_start();
      say("준비 끝 %.2f s", now() - t_start);
  
-@@ -1453,10 +2351,136 @@
+@@ -1453,10 +2388,136 @@
          if (stdin_on) stdin_poll();
          if (ctl_fd >= 0) ctl_poll();
          if (n_ffkeys) ff_on = auto_on(21, NULL, NULL);
@@ -1823,8 +1947,7 @@ diff -ruN original/peel.c edit/peel.c
 +            menu_req=state_shortcut=0;
 +            pause_active=1;
 +            if(tilt.enabled)tilt_center();
-             framegen_reset(top_fg);
--            menu_run();                                                  // 게임이 멈춰 있는 동안의 시간은 속도 맞춤에서 뺀다
++            framegen_reset(top_fg);
 +            card_pause(&playtime,now());
 +            audio_pause(1);
 +            keyboard_run();
@@ -1848,7 +1971,8 @@ diff -ruN original/peel.c edit/peel.c
 +            state_shortcut=0;
 +            speed_clock.deadline=0;
 +            resume_slot=0;
-+            framegen_reset(top_fg);
+             framegen_reset(top_fg);
+-            menu_run();                                                  // 게임이 멈춰 있는 동안의 시간은 속도 맞춤에서 뺀다
 +            card_pause(&playtime,now());
 +            do {
 +                const int from_picker=restoring;
@@ -1953,7 +2077,7 @@ diff -ruN original/peel.c edit/peel.c
              t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
          }
          if (probe_at && frame_no == probe_at) {
-@@ -1464,10 +2488,63 @@
+@@ -1464,10 +2525,63 @@
              say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
              t_prev = now(); debt = 0;
          }
@@ -2017,7 +2141,7 @@ diff -ruN original/peel.c edit/peel.c
          frame_no++;
          if (max_frames && frame_no >= max_frames) quit_req = 1;
          if (shot_at) { char b[24]; snprintf(b, sizeof b, "%ld", frame_no); const char *q = strstr(shot_at, b); size_t bl = strlen(b);
-@@ -1489,7 +2566,7 @@
+@@ -1489,7 +2603,7 @@
          }
          enum framegen_output output = got_frame ? FG_REAL : FG_HOLD;
          if (top_fg) {
@@ -2026,30 +2150,37 @@ diff -ruN original/peel.c edit/peel.c
                  || now() - t_prev > 3 * period) {
                  framegen_reset(top_fg);
              } else {
-@@ -1498,25 +2575,55 @@
+@@ -1498,29 +2612,66 @@
              if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
          }
          if (output != FG_HOLD) {
 -            if (shot_req) { int test = shot_at != NULL || ctl_shot; shot_req = 0; ctl_shot = 0; screenshot(cur, test); }
+-            if (trace_images == 1) trace_top_image(cur);
 +            if (fit_notice_pending) notice_fit();
 +            if (plugin_report && frame_no>=3 && !note.until) {
 +                notice_render(0,0,0,plugin_rc!=0,plugin_message(plugin_rc,notice_language()));
 +                plugin_report=0;
 +            }
 +            volume_tick(&volume_osd,t1);
-+            if (rec_req) { rec_req = 0; rec_toggle(); }
++            if (rec_req) {
++                rec_req = 0;
++                if (!vk_direct) rec_toggle();
++                else notice_render(0,0,0,1,pm_pick(notice_language(),"Recording needs OpenGL","녹화는 OpenGL에서만 됩니다","录制仅支持 OpenGL","錄製僅支援 OpenGL"));
++            }
 +            if (dev_req) { int d = dev_req; dev_req = 0; if (d == 1) camera_next(); else amiibo_next(); }
-+            rec_capture(cur);                                  // before the notice and FPS overlays
++            if (!vk_direct) rec_capture(cur);                                  // before the notice and FPS overlays
 +            if (note.until) notice_draw();
 +            int capture_overlay=shot_req && ctl_shot && getenv("PEEL_SHOT_OVERLAY");
 +            if (shot_req && !capture_overlay) { int test = shot_at != NULL || ctl_shot; shot_req = 0; ctl_shot = 0; screenshot(cur, test); }
-             if (trace_images == 1) trace_top_image(cur);
++            if (trace_images == 1 && !vk_direct) trace_top_image(cur);
 +            bufs[cur].hud_rows=0;
++            if (vk_direct && !fps_on) ov_off(0);
++            if (vk_direct && !note.until) ov_off(1);
              if (fps_on) fps_draw(fps_now, fps_rate, av.timing.fps);
+-            glFlush();
 +            if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
 +            if (fixed_top || fixed_low) compose_top(cur);
-             glFlush();
-+            rec_flushed();
++            if (!vk_direct) { glFlush(); rec_flushed(); }
              pub_frame = frame_no; publish(t0);
 -            if (!ff_on && (nodrop || d <= 0.5 * period)) { wait_taken(); waited = 1; }
 -            if (!first_frame && shown) { first_frame = now() - t_start; say("첫 화면 %.2f s", first_frame); }
@@ -2059,7 +2190,7 @@ diff -ruN original/peel.c edit/peel.c
 +                wait_taken(nodrop || full_wait ? 1 : 0.5 * period - (debt + (now() - t_prev) - period));
 +                waited = 1;
 +            }
-+            if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); }
++            if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); renderer_shown(); }
              if (pin && !pinned && frame_no > 120) { pinned = 1; pin_threads(pin); }
 -        } else if (d < 0 && !ff_on) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
 +        } else if (d < 0 && !ff_active) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
@@ -2086,9 +2217,15 @@ diff -ruN original/peel.c edit/peel.c
 -            presenter_stop();
 +            presenter_stop(); meter_break(&meter); meter.invalid=1;
              framegen_destroy(top_fg); top_fg = NULL;
++            if (vk_direct) pthread_mutex_lock(&vk_mx);
              for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
              if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
-@@ -1544,6 +2651,11 @@
+             bufs_make(new_geom_w, new_geom_h);
++            if (vk_direct) pthread_mutex_unlock(&vk_mx);
+             b_front = -1; modeset_done = 0;
+             if (present(0)) die("화면을 다시 못 켬: %s", strerror(errno));
+             cur = 1; presenter_start();
+@@ -1544,6 +2695,11 @@
      }
      // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
      double t_end = now();
@@ -2100,7 +2237,7 @@ diff -ruN original/peel.c edit/peel.c
      say("종료 요청. 프레임 %ld, 보여 준 것 %ld, 버린 것 %ld, 코어가 안 낸 것 %ld, 놓친 주사 %ld, 50ms 넘게 멈춘 화면 %ld, 33ms 넘긴 프레임 %ld, 소리 끊김 %ld, 늘여 붙인 소리 %ld ms, 버린 소리 %ld ms",
          frame_no, shown, dropped, dupes, missed_vbl, hitches, tot_over33, a_under, a_stretch / 48, a_drop / 48);
      long tot = 0, acc = 0; for (int i = 0; i <= NH; i++) tot += hist[i];
-@@ -1554,10 +2666,30 @@
+@@ -1554,12 +2710,33 @@
      if (stf) fclose(stf);
      alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
      presenter_stop();
@@ -2130,8 +2267,11 @@ diff -ruN original/peel.c edit/peel.c
 +    if (scale_status) meter.scale_status=scale_status();
      retro_unload_game_p(); retro_deinit_p();
      say("코어 정리 끝");
++    if (vk_direct) say("Vulkan frames %ld, with a fence %ld, stale %ld", vk_frames, vk_fenced, vk_stale);
      // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
-@@ -1568,7 +2700,18 @@
+     drmModeAtomicReq *r = drmModeAtomicAlloc();
+     for (int s = 0; s < 2; s++) {
+@@ -1568,7 +2745,18 @@
      }
      drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
      drmDropMaster(drm_fd); close(drm_fd);

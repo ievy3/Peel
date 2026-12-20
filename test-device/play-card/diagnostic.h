@@ -11,6 +11,8 @@ static int diagnostic_segment(struct dl_phdr_info *p,size_t size,void *file) {
     const char *name=!*base?"frontend":
         !strcmp(base,"azahar_libretro.so")?"core":
         !strcmp(base,"azahar_dynamic_libretro.so")?"dynamic":
+        !strcmp(base,"azahar_vulkan_libretro.so")?"vulkan":
+        !strncmp(base,"libmali",7)?"mali":
         !strcmp(base,"libgallium-26.3.1.so")?"gallium":
         !strcmp(base,"libc.so.6")?"libc":
         !strcmp(base,"libEGL.so.1")?"egl":

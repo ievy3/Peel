@@ -379,15 +379,63 @@ if [ -n "$record" ]; then
     export PEEL_EXIT_RECORD="$record"
 fi
 
+# Graphics API: OpenGL unless the player chose Vulkan and it can run here. A Vulkan start that shows no picture is
+# started again on OpenGL, and later launches stay there until the kernel, the driver or Peel changes or the setting is
+# chosen again. The mark is written first, so a handheld that had to be switched off does not try again either.
+renderer=opengl
+renderer_reason=''
+vulkan_mark=$state/vulkan-failed
+if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
+    auto_scale=$(awk -F '[[:space:]]*=[[:space:]]*' '$1 == "peel_dynamic_scale" { v = $2 } END { print v }' "$profile")
+    [ "${resolution:-1}" = 1 ] || auto_scale=off
+    case "$auto_scale" in
+        bottom|dual) renderer_reason=auto_scale ;;
+        *) if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
+               renderer_reason=no_core
+           elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+               vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
+               if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
+                   renderer_reason=failed_before
+               elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
+                   renderer=vulkan
+                   renderer_reason=ok
+                   setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
+                   echo "$vulkan_key" > "$vulkan_mark"
+                   sync
+               else
+                   renderer_reason=driver_error
+               fi
+           else
+               renderer_reason=${vulkan_dir:-no_driver}
+           fi ;;
+    esac
+    if [ "$renderer" = opengl ]; then
+        # Measurements are filed under the chosen renderer. Keep none of a run on the other one.
+        unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+    fi
+fi
+
 # Bound kernel evidence to this launch, including when a PID has been reused.
 read -r started_at unused < /proc/uptime || started_at=''
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
-(
-    [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
-    exec "$frontend" "$core" "$1" </dev/null
-) &
-game_pid=$!
+start_game() {
+    (
+        [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
+        case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
+        if [ "$renderer" = vulkan ]; then
+            unset PEEL_DYNAMIC_CORE
+            # Arm's libraries come after Peel's own
+            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
+            export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
+            export PEEL_RENDERER_MARK="$vulkan_mark"
+            exec "$frontend" "$runtime/azahar_vulkan_libretro.so" "$1" </dev/null
+        fi
+        exec "$frontend" "$core" "$1" </dev/null
+    ) &
+    game_pid=$!
+}
 stop_asked=0
+start_game "$1"
 trap 'stop_asked=1; kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
 guard_stop=0
@@ -398,39 +446,57 @@ stop_base=40
 stop_limit=$stop_base
 # An open recording moves the limit: up to 65 s to close the AVI, then 8 s for the core to unload.
 stop_cap=$((stop_base + 146))
-while kill -0 "$game_pid" 2>/dev/null; do
-    if [ "$stop_asked" = 1 ]; then
-        # Only a recorder still writing an AVI needs the longer grace period.
-        stop_ticks=$((stop_ticks + 1))
-        if [ "$stop_ticks" -ge "$stop_base" ] && [ "$stop_ticks" -lt "$stop_cap" ]; then
-            for fd in /proc/"$game_pid"/fd/*; do
-                case "$(readlink "$fd" 2>/dev/null)" in
-                    */Peel-*.avi) stop_limit=$((stop_ticks + 17)); break ;;
-                esac
-            done
+while :; do
+    while kill -0 "$game_pid" 2>/dev/null; do
+        if [ "$stop_asked" = 1 ]; then
+            # Only a recorder still writing an AVI needs the longer grace period.
+            stop_ticks=$((stop_ticks + 1))
+            if [ "$stop_ticks" -ge "$stop_base" ] && [ "$stop_ticks" -lt "$stop_cap" ]; then
+                for fd in /proc/"$game_pid"/fd/*; do
+                    case "$(readlink "$fd" 2>/dev/null)" in
+                        */Peel-*.avi) stop_limit=$((stop_ticks + 17)); break ;;
+                    esac
+                done
+            fi
+            if [ "$stop_ticks" -ge "$stop_limit" ]; then
+                printf '%s Peel did not stop, ending it\n' "$(date)" >> "$state/guard.log" || :
+                kill -KILL "$game_pid" 2>/dev/null || :
+                break
+            fi
+        elif guard_sample=$(awk '
+            /^MemAvailable:/ { available = $2 }
+            /^SwapFree:/ { swap = $2 }
+            END {
+                if (!(available > 0 && (available < 15000 || available + swap * 0.6 < 60000))) exit 1
+                printf "available_kib=%d swap_free_kib=%d", available, swap
+            }
+        ' /proc/meminfo 2>/dev/null); then
+            guard_stop=1
+            printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
+            kill -TERM "$game_pid" 2>/dev/null || :
+            stop_asked=1
         fi
-        if [ "$stop_ticks" -ge "$stop_limit" ]; then
-            printf '%s Peel did not stop, ending it\n' "$(date)" >> "$state/guard.log" || :
-            kill -KILL "$game_pid" 2>/dev/null || :
-            break
-        fi
-    elif guard_sample=$(awk '
-        /^MemAvailable:/ { available = $2 }
-        /^SwapFree:/ { swap = $2 }
-        END {
-            if (!(available > 0 && (available < 15000 || available + swap * 0.6 < 60000))) exit 1
-            printf "available_kib=%d swap_free_kib=%d", available, swap
-        }
-    ' /proc/meminfo 2>/dev/null); then
-        guard_stop=1
-        printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
-        kill -TERM "$game_pid" 2>/dev/null || :
-        stop_asked=1
-    fi
-    sleep 0.5
+        sleep 0.5
+    done
+    wait "$game_pid"
+    status=$?
+    [ "$renderer" = vulkan ] || break
+    sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+    # Peel removes the mark at its first picture.
+    [ -f "$vulkan_mark" ] || break
+    if [ "$status" = 0 ] || [ "$stop_asked" = 1 ]; then rm -f "$vulkan_mark"; break; fi
+    renderer=opengl
+    renderer_reason=no_picture
+    unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+    [ ! -f "$PEEL_LOG" ] || mv -f "$PEEL_LOG" "$state/vulkan.log"
+    [ -z "$ranges" ] || : > "$ranges"
+    [ -z "$record" ] || : > "$record"
+    gles_mark=$(mktemp /run/peel-picture.XXXXXX 2>/dev/null) || gles_mark=''
+    export PEEL_RENDERER_MARK="$gles_mark"
+    start_game "$1"
 done
-wait "$game_pid"
-status=$?
+# No picture on OpenGL either: the game did not start, Vulkan was not the reason.
+if [ -n "${gles_mark:-}" ] && [ -f "$gles_mark" ]; then rm -f "$gles_mark" "$vulkan_mark"; fi
 read -r ended_at unused < /proc/uptime || ended_at=''
 # Only undo the last Peel adjustment on each panel. Leave OS overrides alone.
 if [ -n "$PEEL_LIGHT_RESTORE" ]; then
@@ -464,6 +530,9 @@ if [ -f "$PEEL_LOG" ]; then
         if [ "$guard_stop" = 1 ]; then
             printf '[memory-guard] %s\n' "$guard_sample" >> "$PEEL_LOG" || :
         fi
+    fi
+    if [ -n "$renderer_reason" ]; then
+        printf '\n[renderer] requested=vulkan used=%s reason=%s\n' "$renderer" "$renderer_reason" >> "$PEEL_LOG" || :
     fi
     if [ "${title_recovery:-}" = failed ]; then
         printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :

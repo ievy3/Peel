@@ -6,6 +6,8 @@ the toolchain and inputs. Use the default PGO and LTO mode for the pair in
 [SHA256SUMS](SHA256SUMS). [mesa/SHA256SUMS](../mesa/SHA256SUMS) covers the
 complete driver. Its build ID differs from the driver shipped through
 v0.2.10, so shader caches are filled again once.
+The Vulkan core in SHA256SUMS has its own notes in
+[vulkan/BUILD.md](../vulkan/BUILD.md).
 
 After the r34 patches, [build-core.sh](../state/build-core.sh) applies
 patches 1–6 in `core/src` and patches 7–8 in `core`, all with `-p1` and

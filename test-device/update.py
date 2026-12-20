@@ -274,6 +274,12 @@ def validate(app, tag, legacy=False):
         "runtime/azahar_dynamic_libretro.so": meta["dynamic_core"]["sha256"],
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
+    if "vulkan_core" in meta:
+        files["runtime/azahar_vulkan_libretro.so"] = meta["vulkan_core"].get("sha256")
+        files["runtime/vulkan.sh"] = meta["standalone_sha256"].get("vulkan.sh")
+    if "vulkan_driver" in meta:
+        driver = meta["vulkan_driver"]
+        files.update({"runtime/" + driver["path"] + name: digest for name, digest in driver["sha256"].items()})
     if not legacy:
         if number(tag) >= number("v0.2.9-dev"):
             for name in ("tile.png", "logo.png"):
@@ -348,7 +354,7 @@ def extract(archive, dst):
                 shutil.copyfileobj(source, output, 256 * 1024)
                 output.flush()
                 os.fsync(output.fileno())
-            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim", "runtime/peel-cia"):
+            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim", "runtime/peel-cia", "runtime/vulkan.sh"):
                 path.chmod(0o755)
 
 

@@ -850,7 +850,7 @@ def qr_bits(link):
     return str(n)+" "+"".join("1" if qr.get_module(x,y) else "0" for y in range(n) for x in range(n))
 
 
-NATIVE_MODULES = ("frontend", "core", "dynamic", "gallium", "libc", "egl", "gles")
+NATIVE_MODULES = ("frontend", "core", "dynamic", "vulkan", "mali", "gallium", "libc", "egl", "gles")
 
 
 def oom_victim(lines, pid, started, ended):
@@ -989,6 +989,8 @@ def runtime_samples(text):
     if health: info["health"]=health[-10:]
     trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]
+    renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
+    if renderer: info["renderer"]=dict(zip(("used","reason"),renderer[-1]))
     guard=re.findall(r"^\[memory-guard\] available_kib=(\d{1,9}) swap_free_kib=(\d{1,9})$",text,re.M)
     if guard and re.search(r"^\[launcher\] exit=\d{1,3} memory_guard=1$",text,re.M):
         info["memory_at_guard"]=dict(zip(("available_kib","swap_free_kib"),map(int,guard[-1])))
