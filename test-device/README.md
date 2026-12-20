@@ -1,4 +1,4 @@
-# Peel 3DS · v0.2.11-dev · BananaOS
+# Peel 3DS · v0.2.11 · BananaOS
 
 Both [r35net cores](r35net/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
