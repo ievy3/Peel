@@ -9,8 +9,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front runtime
 cp "$runtime/pinyin.bin" runtime/
-cp -R "$src/front/." front
-patch -s -d front -p1 < "$td/play-card/front.patch"
+cp "$td"/front/*.{c,h} front
 python3 -IB - "$td" <<'PY'
 import sys, contextlib, io, hashlib
 from pathlib import Path
