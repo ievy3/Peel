@@ -1,5 +1,7 @@
 # Peel 3DS v0.1.8 · r25.2 distribution build
 
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+
 The input is the r24u source tree in the release source archive. The fixed core uses the streaming save-state changes in `standalone/state`, then `peel-core-r25.patch` and `distribution.patch`. The dynamic build also uses `dynamic-core-r25.patch`. The two cores share the r24u state folder. Use regular in-game saves when changing games, updates or builds.
 
 The r25.2 changes release resources after state loads, detach waiting threads on shutdown, adjust GPU work and shader updates, and add title management, runtime counters and exit reporting. See [API.md](API.md). The distribution patch removes the ClCertA fallback, requires matching DLC tickets and makes TMD content hashes mandatory. The two fallback headers are absent from the source bundle. Built-in key data stays disabled. See the [build guide](../README.md#build-from-pinned-inputs).

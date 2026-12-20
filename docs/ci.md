@@ -9,6 +9,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 | `ci.yml` | every pull request, every push to `main` that changes more than `assets/`, by hand | the four jobs below |
 | `cross-build.yml` | pull requests that change `test-device/`, `tools/`, `build.sh` or the workflow itself, by hand | AArch64 cross build, including Mesa |
 | `reproduce.yml` | changes to this workflow, by hand | two release-mode builds must be identical |
+| `core-sources.yml` | changes to this workflow or its script, by hand | two commits must give the compiler the same core sources |
 | `cheats-check.yml` | cheat data changes (unchanged) | cheat database tests and checks |
 | `release-badges.yml` | releases, hourly (unchanged) | README badges |
 
@@ -17,7 +18,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 | Job | Inputs | Checks |
 |---|---|---|
 | Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `assets/test-bundle.py`, `tools/build/test-build.py`, `tools/build/test-apt.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
-| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` with every `peel_api.h` comparison (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch; refusal of a changed PGO profile; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
+| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` and without line offsets, the `peel_api.h` comparison and the hash of the whole patched tree (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch and the hash of its tree; `patches/core/test-tree.py`; refusal of a changed PGO profile; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
 | Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
 
@@ -34,6 +35,10 @@ The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` ru
 ### `reproduce.yml`
 
 Two runners build the package with PGO and LTO in different directories. A third job fails if the SHA-256 of any file differs. It runs by hand and when the workflow file itself changes.
+
+### `core-sources.yml`
+
+`tools/ci/compare-core-sources.sh` runs the `build-core.sh` of two commits in clean directories, with stand-ins for `cmake`, `strip` and `readelf`. It records the source tree at the moment a real build would compile each core, and fails on any difference in paths, contents, file modes or links, or in the CMake options without PGO. It proves that a change which only moves patches around changes nothing. A pull request is compared with its base. By hand, give the commit to compare with. A pull request that changes the core on purpose differs, so this does not run for every one. `patches/core/tree.lock` covers those in the source checks.
 
 ## Pinned inputs
 
@@ -58,7 +63,7 @@ The archive's own `standalone/` directory is replaced by this checkout's `test-d
 
 ## Security
 
-This section covers `ci.yml`, `cross-build.yml` and `reproduce.yml`. `release-badges.yml` keeps its write token to commit the badges.
+This section covers `ci.yml`, `cross-build.yml`, `reproduce.yml` and `core-sources.yml`. `release-badges.yml` keeps its write token to commit the badges.
 
 - Triggers are `pull_request`, `push` and `workflow_dispatch`. `pull_request_target` is not used.
 - The token is read-only (`contents: read`). No secrets are used. `actions/checkout` is pinned to a commit and does not keep credentials.

@@ -1,8 +1,9 @@
 # Peel r34
 
 Use the fixed and dynamic cores from the same build with the r29 Mesa driver.
-The standard build (state/build-core.sh) applies both patches after r31 to the
-common source before the dynamic build diverges. See r31/README.md for the
+Both changes are in ../patches/core/04-speed-audio.patch since v0.2.11. The standard
+build (state/build-core.sh) applies it to the common source before the dynamic build
+diverges. See r31/README.md for the
 profile, toolchain and shader cache pin. The save format and core API are unchanged.
 
 * #27 keeps video clock control active during fast-forward. Set PEEL_FF_GOVERN=0
