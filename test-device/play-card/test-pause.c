@@ -30,6 +30,45 @@ static struct plugin_report_v1 plugin_run={.version=1,.state=1};
 static int plugin_fixture(struct plugin_report_v1 *r) {
     plugin_run.size=sizeof plugin_run;*r=plugin_run;return 0;
 }
+static unsigned hud_status, hud_reads;
+static unsigned read_hud_status(void) { ++hud_reads; return hud_status; }
+
+static void test_live_scale(void) {
+    const struct overlay_temps none={-1,-1};
+    const unsigned sequence[]={1, 7, 15, 7|192, 3|192|(4u<<16), 16, 0};
+    FW=400; FH=480; PW=640; PH=480; fit_mode=FIT_ASPECT;
+    hud_capacity=0; fps_on=1; vk_direct=1; scale_status=read_hud_status;
+    for (unsigned i=0;i<sizeof sequence/sizeof sequence[0];++i) {
+        hud_status=sequence[i];
+        hud_reads=0;
+        fps_draw(60,60,60);
+        assert(hud_reads==1 && ov_layer[0].on);
+        struct overlay_text t=overlay_glyphs(60,100,none,hud_status,0);
+        assert(ov_layer[0].w==(4*t.count+1)*2);
+        if (!(hud_status&1)) {
+            assert(t.count==7 && t.top_at<0 && t.bottom_at<0);
+            continue;
+        }
+        assert(t.count==21 && t.top_at==8 && t.bottom_at==15);
+        for (int bottom=0;bottom<2;++bottom) {
+            int pos=bottom?t.bottom_at:t.top_at;
+            int reduced=hud_status&(bottom?4u:8u);
+            assert(t.glyph[pos+1]==(reduced?075557:022222) && t.glyph[pos+2]==000002);
+            assert(t.glyph[pos+3]==(reduced?071111:075557));
+            assert(t.glyph[pos+4]==(reduced?074717:075557) && t.glyph[pos+5]==005250);
+            // Read the center of the arrow in the real Vulkan overlay buffer.
+            int stride=ov_layer[0].w;
+            int pixel=2*stride+(4*pos+1)*2;
+            unsigned color=reduced?0xff2985ffu:0xffffffffu;
+            assert(ov_layer[0].px[pixel]==color);
+            assert(ov_layer[0].px[pixel+(bottom?6:2)*stride-2]==color);
+            assert(ov_layer[0].px[pixel+(bottom?2:6)*stride-2]==0xff000000u);
+        }
+    }
+    ov_off(0); vk_direct=0; scale_status=NULL; fps_on=0;
+    puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
+}
+
 static void test_hud(void) {
     unsetenv("PEEL_3GX");assert(!plugin_start_status());
     setenv("PEEL_3GX","/tmp/demo.3gx",1);
@@ -55,8 +94,13 @@ static void test_hud(void) {
             hud_capacity=margin_capacity(FW);
             for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
                 for(fps_on=1;fps_on<=3;fps_on++) {
-                    rectangles=0;fps_draw(120,120,60);
-                    assert(rectangles>1);
+                    for (int automatic=0;automatic<=1;++automatic) {
+                        scale_status=automatic?read_hud_status:NULL;
+                        hud_status=15; hud_reads=0;
+                        rectangles=0; fps_draw(120,120,60);
+                        assert(rectangles>1 && hud_reads==(unsigned)automatic);
+                    }
+                    scale_status=NULL;
                     int n=frame_margin(cur);
                     if(fit_mode==FIT_16_10) {
                         int x,y,w,h;
@@ -75,6 +119,7 @@ static void test_hud(void) {
     fit_mode=FIT_ASPECT;FW=400;FH=480;PW=640;PH=480;
     hud_capacity=margin_capacity(FW);hud_refused=1;rectangles=0;fps_draw(60,60,60);
     assert(!frame_margin(cur));hud_refused=fps_on=0;
+    test_live_scale();
     puts("PASS HUD margin and fallback, all five fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
@@ -590,8 +635,16 @@ static void test_session(void) {
     assert(!ff_deadline(&clock,4,60,0,0) && !clock.deadline);
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
-    struct overlay_text label=overlay_glyphs(120,200,both);
+    struct overlay_text label=overlay_glyphs(120,200,both,0,0);
     assert(label.count==28 && label.glyph[0]==022222);
+    for (int compact=0;compact<2;++compact) {
+        struct overlay_text scaled=overlay_glyphs(999,999,both,15,compact);
+        assert(scaled.count==(compact?36:42));
+        assert(scaled.glyph[scaled.cpu_at]==074447 && scaled.glyph[scaled.gpu_at]==034557);
+        hud_detail(&scaled,&(struct hud_stats){.ram=999,.last_peak=999,.hint=072222});
+        assert(scaled.count==(compact?49:55) && scaled.count<=OVERLAY_CAPACITY);
+        assert(!compact || (4*scaled.count+34+4)<=240);
+    }
     struct overlay_text detail=label;
     struct hud_stats sample={.ram=913,.last_peak=150,.hint=hud_hint(0,20000,0,0)};
     hud_detail(&detail,&sample);
@@ -600,11 +653,11 @@ static void test_session(void) {
     assert(hud_hint(0,0,0,0)==0 && hud_hint(1,0,0,0)==072222);
     assert(label.cpu_at==9 && label.gpu_at==19);
     assert(label.glyph[label.cpu_at]==074447 && label.glyph[label.gpu_at]==034557);
-    label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1});
+    label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1},0,0);
     assert(label.count==7 && label.cpu_at<0 && label.gpu_at<0);
-    label=overlay_glyphs(60,100,(struct overlay_temps){-1,47});
+    label=overlay_glyphs(60,100,(struct overlay_temps){-1,47},0,0);
     assert(label.count==16 && label.cpu_at<0 && label.gpu_at==8);
-    label=overlay_glyphs(60,100,(struct overlay_temps){42,-1});
+    label=overlay_glyphs(60,100,(struct overlay_temps){42,-1},0,0);
     assert(label.count==16 && label.cpu_at==8 && label.gpu_at<0);
     struct thermal_reader reader={0};
     mkdir("thermal_zone0",0700); mkdir("thermal_zone1",0700);

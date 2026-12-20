@@ -128,7 +128,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r35net variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. On OpenGL and Vulkan, press **F + Y** to see the current top (↑) and bottom (↓) scales next to the speed. **↑1.00× ↓0.75×** means only the bottom is reduced. Reduced values are orange and native values are white. Fixed mode hides both readings.
 
 ## Save states
 

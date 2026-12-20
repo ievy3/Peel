@@ -45,7 +45,7 @@ inline const array<Setting,FILTER_END> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"Detailed adds RAM, frame times and wait hints. F + Y toggles.","상세는 메모리, 프레임 시간과 지연 단서도 표시합니다. F + Y로 켜고 끕니다.","详细模式显示温度、内存、帧耗时和等待提示。F + Y 开关。","詳細模式顯示溫度、記憶體、畫格耗時和等待提示。F + Y 開關。"},
+     {"F + Y toggles FPS. Auto scale shows top and bottom scales. Detailed adds RAM and frame times.","F + Y로 켜고 끕니다. 자동 배율은 상단과 하단 배율을, 상세는 메모리와 프레임 시간도 표시합니다.","F + Y 开关。自动倍率显示上下屏倍率。详细模式还显示内存和帧耗时。","F + Y 開關。自動倍率顯示上下螢幕倍率。詳細模式還會顯示記憶體和畫格耗時。"},
      {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
