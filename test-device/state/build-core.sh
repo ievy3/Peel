@@ -39,6 +39,8 @@ patch --batch --fuzz=0 -d src -p1 < "$here/../r35net/core-0210-stability.patch"
 # These patches also address files outside src/ and use paths from the core root.
 patch --batch --fuzz=0 -p1 < "$here/../r35net/core-0211-memgrowth.patch"
 patch --batch --fuzz=0 -p1 < "$here/../r35net/core-0211-dlp.patch"
+patch --batch --fuzz=0 -p1 < "$here/../lcd/core-lcd.patch"
+cp "$here/../lcd/peel_lcd.h" src/video_core/
 cmp "$here/../r35net/peel_api.h" src/citra_libretro/peel_api.h
 patch --batch --fuzz=0 -p1 --dry-run < "$here/../vulkan/core-0300-vulkan.patch" > /dev/null
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi

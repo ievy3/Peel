@@ -1,9 +1,9 @@
 # Vulkan core and driver helper (0.3.0, experimental)
 
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
-The two OpenGL cores are the 0.2.11 files, byte for byte.
+All three cores include the LCD presentation patch.
 
-`core-0300-vulkan.patch` applies in core/ with -p1 after the r35net patches and
+`core-0300-vulkan.patch` applies in core/ with -p1 after the r35net and LCD patches and
 before the dynamic patch. state/build-core.sh builds it in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the fixed core.
 

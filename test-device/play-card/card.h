@@ -42,6 +42,7 @@ static inline int card_first(int page) {
 }
 // Key 5 is Auto scale. System leaves out interface language and theme.
 static inline int card_option_index(int key) {
+    if(filter_row(key))return key;
     return key<QUICK_SCALE ? key : key==QUICK_SCALE ? -1 :
            key<card_first(PAGE_SYSTEM) ? key-1 : key+1;
 }
@@ -93,6 +94,7 @@ static inline int card_key(int page,int row) {
         if(row>=d->count)return card_action(page,row)==DISPLAY_SCALE?QUICK_SCALE:-1;
         int id=d->ids[row];
         if(id==DISPLAY_API)return CARD_API;
+        if(filter_row(id))return id;
         return id>=DISPLAY_GRAPHICS_FIRST?-1:id<QUICK_SCALE?id:id+1;
     }
     return page==PAGE_SYSTEM && row==5?CARD_MENU_VOLUME:card_first(page)+row;

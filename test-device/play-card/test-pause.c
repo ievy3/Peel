@@ -731,10 +731,10 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{32,3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={9,6,6,7,6,GFX_ROWS,5,6};
-    assert(display_advanced_count()==2 && card_fallback()==PAGE_GRAPHICS);
+    static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26},{3,7,8,10},{24,25,27,28,29,30}};
+    static const int count[]={9,6,6,7,6,GFX_ROWS,5,4,6};
+    assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
     for(int p=0;p<PAGE_DETAIL+display_advanced_count();p++) {
@@ -758,18 +758,23 @@ static void test_menu_icons(void) {
     assert(card_mark(PAGE_QUICK,4)==MARK_AUTO);
     assert(card_section_hit(PAGE_VIDEO,310,85)==-1);
     assert(card_section_hit(PAGE_DETAIL,520,85)==PAGE_DETAIL+1);
-    assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL);
+    assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL+2);
     assert(card_section_hit(PAGE_QUICK,120,85)==-1);
-    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
+    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_DETAIL,4)==2);
     assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
     // The API row is an ordinary per-game setting, not one of the stored GLES switches.
-    assert(card_key(PAGE_DETAIL,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
+    assert(card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
     setenv("PEEL_VK_DIRECT","1",1);
-    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==1 && card_count(PAGE_DETAIL)==5);
-    assert(!display_has_pager(1) && card_key(PAGE_DETAIL,0)==CARD_API && card_gfx_row(PAGE_DETAIL,4)==GFX_HALF);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==2 && card_count(PAGE_DETAIL)==5);
+    assert(display_has_pager(1) && card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL+1,3)==GFX_HALF);
+    for (int id=FILTER_MODE; id<FILTER_END; ++id) {
+        int row=1+id-FILTER_MODE;
+        assert(card_key(PAGE_VIDEO,row)==id && card_gfx_row(PAGE_VIDEO,row)==-1);
+        assert(card_mark(PAGE_VIDEO,row)==peel_setting_marks[id]);
+    }
     unsetenv("PEEL_VK_DIRECT");
-    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==2);
+    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==3);
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
@@ -1058,6 +1063,15 @@ int main(int argc,char** argv) {
     assert(card_adjust(4,1) && fps_on);
     assert(card_adjust(4,0) && !fps_on);
     assert(!card_adjust(CONTROL_TILT+1,1));
+    for(int i=FILTER_MODE;i<FILTER_END;++i) {
+        int row=1+i-FILTER_MODE;
+        assert(card_key(PAGE_VIDEO,row)==i && card_gfx_row(PAGE_VIDEO,row)==-1);
+        struct card_row before,after;
+        assert(card_get(i,1,&before) && !before.custom);
+        assert(card_adjust(i,1) && card_get(i,1,&after) && after.custom && before.index!=after.index);
+        assert(card_adjust(i,0) && card_get(i,1,&after) && !after.custom && before.index==after.index);
+    }
+    puts("PASS filter profile edits and reset from pause");
     struct card_row level;
     assert(card_get(card_key(PAGE_SYSTEM,5),0,&level) && level.index==75);
     assert(card_adjust(CARD_MENU_VOLUME,-1) && card_get(CARD_MENU_VOLUME,1,&level) && level.index==70);

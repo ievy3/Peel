@@ -926,25 +926,33 @@ int main() {
             m.tap(131,440); assert(!m.editing);
             m.editing=true;
         }
-        bool seen[33]={};
-        assert(display_advanced_count()==2);
-        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1}) {
+        bool seen[FILTER_END]={};
+        assert(display_advanced_count()==3);
+        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1,DISPLAY_DETAIL+2}) {
             const auto& page=*display_page(group);
             assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
                 int id=page.ids[j];
-                assert(id<33 && !seen[id]);seen[id]=true;
+                assert(id<FILTER_END && !seen[id]);seen[id]=true;
                 p.row=id;
                 assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
             }
         }
-        for(int i=0;i<33;i++)assert(seen[i]==(i<11 || i>=24));
+        for(int i=0;i<FILTER_END;i++)assert(seen[i]==(i<11 || i>=24));
         m.editing=true;m.changePage(DISPLAY_RENDERER);
+        m.key(Key::DOWN);assert(p.row==FILTER_MODE && !p.local);
+        m.key(Key::RIGHT);assert(p.index(p.row,false)==1);
+        m.key(Key::Y);assert(p.local && p.index(p.row,true)==1);
+        m.key(Key::RIGHT);assert(p.index(p.row,true)==2 && p.index(p.row,false)==1);
+        m.key(Key::X);assert(p.index(p.row,true)==1 && !p.game.count("peel_screen_filter"));
+        m.key(Key::Y);m.key(Key::X);assert(!p.local && p.index(p.row,false)==0);
+        puts("PASS library LCD filter global setting, game override and inheritance");
+        m.changePage(DISPLAY_RENDERER);
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
         m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
         m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
-        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==10);
-        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==24);
+        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==26);
+        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==3);
         m.key(Key::B);assert(p.section()==DISPLAY_RENDERER && m.settingAction==DISPLAY_MORE);
         m.key(Key::L);assert(p.section()==DISPLAY_COMMON);
         m.key(Key::L);assert(m.hub);
@@ -974,7 +982,7 @@ int main() {
         auto& p=layout.prefs;
         for(bool local:{false,true}) {
             p.local=local;
-            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
+            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+2,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
                 int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
                 if(p.paged()){layout.tap(300,75);count=S::pageRows;}
@@ -1006,7 +1014,7 @@ int main() {
                     }
                 }
                 if(group==DISPLAY_COMMON)assert(p.row==peel::modRow);
-                if(group==DISPLAY_DETAIL+1) {
+                if(group==DISPLAY_DETAIL+2) {
                     assert(p.row==peel::gpuRow);
                     layout.tap(580,end-p.pitch()-16);
                     assert(p.row==peel::halfRow && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
@@ -1055,8 +1063,7 @@ int main() {
                     assert(!p.index(p.row,local));
                     puts("PASS tilt button off, R2 and L2 and reset, localized help and controls");
                 }
-                if(group!=DISPLAY_DETAIL)continue;
-                {
+                if(group==DISPLAY_RENDERER) {
                     // Graphics API: first on its page, OpenGL unless chosen, for all games or for one.
                     const int row=p.row;
                     p.row=p.first(group);
@@ -1090,6 +1097,7 @@ int main() {
                     p.row=row;
                     puts("PASS graphics API off by default, global and per game, retry after a failure, four languages");
                 }
+                if(group!=DISPLAY_DETAIL+1)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
                 layout.tap(580,end);
