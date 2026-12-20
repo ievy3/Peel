@@ -6,7 +6,8 @@ on:
   pull_request:
     paths:
       - 'test-device/**'
-      - 'tools/ci/**'
+      - 'tools/**'
+      - 'build.sh'
       - '.github/workflows/cross-build.yml'
   workflow_dispatch:
 
@@ -26,37 +27,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Packages, with the AArch64 libraries the frontend links against
+      # The same steps as on a PC. See docs/build.md.
+      - name: Packages and Meson
         run: |
-          sudo dpkg --add-architecture arm64
-          for f in /etc/apt/sources.list.d/*.sources; do
-            grep -q '^Architectures:' "$f" || sudo sed -i '/^Types:/a Architectures: amd64' "$f"
-          done
-          sudo tee /etc/apt/sources.list.d/arm64-ports.sources >/dev/null <<'EOT'
-          Types: deb
-          URIs: http://ports.ubuntu.com/ubuntu-ports
-          Suites: noble noble-updates noble-security
-          Components: main universe
-          Architectures: arm64
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          EOT
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends g++-aarch64-linux-gnu cmake ninja-build \
-            pkg-config patch unzip python3 qemu-user \
-            bison flex glslang-tools python3-mako python3-packaging python3-venv python3-yaml \
-            llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev libllvmspirvlib-18-dev \
-            spirv-tools libdrm-dev zlib1g-dev libzstd-dev libelf-dev libexpat1-dev \
-            libudev-dev:arm64 zlib1g-dev:arm64 \
-            libdrm-dev:arm64 libasound2-dev:arm64 libpng-dev:arm64 libfreetype-dev:arm64 libzstd-dev:arm64
-          aarch64-linux-gnu-gcc --version | head -1
-          cmake --version | head -1
-      # The same steps as in test-device/mesa/README.md.
-      - name: Meson in a virtual environment
-        run: |
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/peel-meson"
-          "$RUNNER_TEMP/peel-meson/bin/pip" install -q --ignore-installed --no-deps --require-hashes -r test-device/mesa/requirements.txt
-          "$RUNNER_TEMP/peel-meson/bin/meson" --version
-          echo "$RUNNER_TEMP/peel-meson/bin" >>"$GITHUB_PATH"
+          bash tools/setup-ubuntu.sh qemu-user unzip
+          # Running it again must not change the apt sources.
+          before=$(cat /etc/apt/sources.list.d/* | sha256sum)
+          sudo python3 -B tools/build/apt_arm64.py apply
+          [[ $before == "$(cat /etc/apt/sources.list.d/* | sha256sum)" ]]
+          head -50 /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/peel-3ds-arm64.sources
       - name: Pinned inputs
         run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
       - name: Build
@@ -84,5 +63,5 @@ jobs:
           sudo install -Dm644 "$RUNNER_TEMP/fonts/font-fusion-pixel-zh-hans" \
             /usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf
           unzip -q "$RUNNER_TEMP/reference/peel-app-v0.2.10" store/apps/peel3ds/update.py -d "$RUNNER_TEMP/updater"
-          python3 -B tools/ci/validate-package.py "$RUNNER_TEMP/out/Peel-3DS-ci.zip" \
+          python3 -B tools/ci/validate-package.py "$RUNNER_TEMP/out/Peel-3DS-local.zip" \
             "$RUNNER_TEMP/updater/store/apps/peel3ds/update.py" test-device/update.py
