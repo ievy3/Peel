@@ -15,7 +15,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 
 | Job | Inputs | Checks |
 |---|---|---|
-| Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
+| Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `assets/test-bundle.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
 | Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` with every `peel_api.h` comparison (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
 | Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
@@ -24,9 +24,11 @@ Each job prints a table of its checks and adds it to the run summary. A job keep
 
 ### `cross-build.yml`
 
-It builds the Mesa driver from the pinned upstream commit with `test-device/mesa/build.sh`, both cores with `state/build-core.sh` without PGO or LTO, the frontend and library with `play-card/build.sh`, `peel-cia` and `menutrim`. It checks the core exports and lists the SHA-256 of each output. The hashes of the cores do not match the release. `PEEL_PGO=1` is left unset to keep the job short, and the release binaries also depend on the original build path and compiler (see `r25.2/README.md`). The v0.2.10 release was not made with the public `build.sh` alone. The frontend links against the new Mesa libraries. Under qemu-user the job resolves every library and symbol of the driver, the frontend, the library and both cores, and opens them. Nothing is drawn.
+It builds the Mesa driver from the pinned upstream commit with `test-device/mesa/build.sh`, both cores with `state/build-core.sh` without PGO or LTO, the frontend and library with `play-card/build.sh`, `peel-cia` and `menutrim`. It checks the core exports and lists the SHA-256 of each output. The hashes of the cores do not match the release. `PEEL_PGO=1` is left unset to keep the job short, and the release binaries also depend on the original build path and compiler (see `r25.2/README.md`). The v0.2.10 release was not made with the public `build.sh` alone. The frontend links against the new Mesa libraries. Under qemu-user the job resolves every library and symbol of the driver, the frontend, the library and both cores, and opens them. Nothing is drawn. The last step packages the results with `package.py --rebuilt`. The font, artwork, input test and notices come from `test-device/assets/assets.lock`, not from an installation ZIP.
 
 The v0.2.10 app ZIP is downloaded only after the build, to compare its driver with the new one. The step fails if the architecture, SONAME, needed libraries, run path or exports differ. Other differences and a mismatch with `mesa/SHA256SUMS` are reported, because package updates on the runner can change the bytes. `package.py` always enforces `mesa/SHA256SUMS` for a release.
+
+The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` runs its `validate()` and the current one on the new package, with the library's self-test under qemu-user and two of the BananaOS fonts below in their usual place. The old ZIP is only a reference and is never a build input.
 
 ## Pinned inputs
 
@@ -42,7 +44,8 @@ The archive's own `standalone/` directory is replaced by this checkout's `test-d
 
 - The AArch64 tests run the cores, installer and probe shipped in v0.2.10. A core change in a pull request is compiled by `cross-build.yml` but not run under qemu-user.
 - No GPU, display, input device, sound device or real game. `smoke-vm.sh` needs a private BananaOS VM image and is not run. Device testing stays manual.
-- No PGO build and no release package. Only the Mesa libraries are compared with the release binaries.
+- No PGO build and no release package. The test package is marked `+local` and is not kept. Only the Mesa libraries are compared with the release binaries.
+- `assets/build-probe.sh` needs devkitPro and is not run. The input test is checked by its SHA-256.
 - The source-built Mesa driver is loaded under qemu-user but draws nothing. Its rendering, speed and shader cache need a device.
 - `r22/test.sh`, `changes/test.sh` and `changes/test-dynarmic.sh` need an r22-era build tree and are not run.
 - `play-card/test.sh` runs without `SANITIZE=1`. Only `test-scale.cpp` runs with ASan and UBSan.

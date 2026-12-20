@@ -14,10 +14,10 @@ runtime/azahar_dynamic_libretro.so
 runtime/mesa/
 ```
 
-From the repository root, choose an unused output path. The script checks the cores against [r35net/SHA256SUMS](../r35net/SHA256SUMS) and the driver against [mesa/SHA256SUMS](../mesa/SHA256SUMS) before the build, and the packager checks them again. The v0.1.4 ZIP still supplies the menu helper and the base manifest, not Mesa.
+From the repository root, choose an unused output path. The script checks the cores against [r35net/SHA256SUMS](../r35net/SHA256SUMS) and the driver against [mesa/SHA256SUMS](../mesa/SHA256SUMS) before the build, and the packager checks them again. The extracted v0.1.4 source supplies the base manifest. The menu helper is compiled from [menutrim.c](../menutrim/menutrim.c). The font, artwork, input test and notices come from the [asset list](../assets/README.md). No installation ZIP is an input.
 
 ```sh
-bash test-device/build-updater.sh /path/to/v0.1.0.zip /path/to/extracted-v0.1.4-source /path/to/v0.1.4.zip /path/to/output.zip /path/to/inputs
+bash test-device/build-updater.sh /path/to/extracted-v0.1.4-source /path/to/output.zip /path/to/inputs
 ```
 
 ## Rebuild from source

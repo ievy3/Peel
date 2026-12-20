@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an ARM64 build using the v0.1.0 layout and pinned r35net cores and Mesa."""
+"""Package an ARM64 build with the pinned r35net cores, Mesa and assets."""
 import argparse
 import ast
 import hashlib
@@ -12,8 +12,8 @@ import subprocess
 import sys
 import zipfile
 
-BASE = "67aed5d08e4b8726b73de32de7618e2a9dad2c15bf5ceb9636e08f3253967b5e"
-BASE_020 = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
+# SHA-256 of all entries in assets/assets.lock.
+ASSETS_SHA256 = "f3008aeeec9de918bc9258973f484445243c825edb9076a4008bfebd86b61771"
 RELEASE = "v0.2.10"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
@@ -59,11 +59,32 @@ def release_keys(updater):
     raise SystemExit("A release needs the current and the spare public key in update.py (docs/release-signing.md)")
 
 
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def app_assets():
+    """Return the font, artwork, input test and notices, checked against assets.lock."""
+    try:
+        return load_module("peel_asset_bundle", HERE / "assets/bundle.py").load(ASSETS_SHA256)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Wrong assets: {exc}")
+
+
+def check_names(names):
+    """The package has exactly the files in package-files.txt."""
+    expected = set((HERE / "package-files.txt").read_text(encoding="utf-8").splitlines())
+    if set(names) != expected:
+        raise SystemExit(f"The package differs from package-files.txt: missing {sorted(expected - set(names))}, "
+                         f"unexpected {sorted(set(names) - expected)}")
+
+
 def mesa_driver(folder, rebuilt):
     """Check a driver built by mesa/build.sh. Return its files and its build record."""
-    spec = importlib.util.spec_from_file_location("peel_mesa_driver", HERE / "mesa/driver.py")
-    driver = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(driver)
+    driver = load_module("peel_mesa_driver", HERE / "mesa/driver.py")
     try:
         info = driver.verify(folder)
         files = driver.read(folder)
@@ -77,11 +98,8 @@ def mesa_driver(folder, rebuilt):
     return files, info
 
 
-def package(base, src, dest, rebuilt=False):
-    if sha(base.read_bytes()) not in (BASE, BASE_020):
-        raise SystemExit("Expected the original Peel 3DS v0.1.0 or v0.2.0 BananaOS ZIP")
-    with zipfile.ZipFile(base) as z:
-        files = {entry.filename: z.read(entry) for entry in z.infolist() if not entry.is_dir()}
+def package(src, dest, rebuilt=False):
+    files = {APP + name: data for name, data in app_assets().items()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
     legacy = (manifest["version"] in ("r24u", "r25.2", "r25.3") and
               manifest["release"] in ("v0.1.4", "v0.1.5-dev", "v0.1.5", "v0.1.6", "v0.1.7"))
@@ -90,9 +108,10 @@ def package(base, src, dest, rebuilt=False):
         ("r29", "v0.2.3"), ("r30", "v0.2.4-dev"), ("r30", "v0.2.4"),
         ("r31", "v0.2.4-dev"), ("r31", "v0.2.4"), ("r31", "v0.2.5"), ("r31", "v0.2.6"), ("r34", "v0.2.7"),
         ("r35net.1-43.1", "v0.2.8"), ("r35net.1-49", "v0.2.9"),
+        ("r35net.1-0210", "v0.2.10"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
-        raise SystemExit("Invalid base or key blob configuration")
+        raise SystemExit("Invalid base manifest or key blob configuration")
     if dest.name.startswith("Peel-3DS-v") and dest.name != f"Peel-3DS-{RELEASE}-BananaOS-aarch64.zip":
         raise SystemExit("Output name must match the package release")
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
@@ -185,9 +204,6 @@ def package(base, src, dest, rebuilt=False):
     # The BananaOS tile was also the high-resolution logo through v0.2.8.
     # Keep both inside APP so older updaters transfer them on the first upgrade.
     tiles = ["store/tiles/media/" + kind + "/Peel 3DS.png" for kind in ("box", "label")]
-    files[APP + "logo.png"] = files[tiles[0]]
-    if files[tiles[1]] != files[APP + "logo.png"]:
-        raise SystemExit("Unexpected base artwork")
     files[APP + "tile.png"] = (HERE / "tile.png").read_bytes()
     for tile in tiles:
         files[tile] = files[APP + "tile.png"]
@@ -289,6 +305,7 @@ def package(base, src, dest, rebuilt=False):
     files[APP + "VERSION"] = (manifest["release"][1:] + "\n").encode()
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
     executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", RUNTIME + "peel-cia", "store/tiles/Peel 3DS.sh"}
+    check_names(files)
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
@@ -304,9 +321,8 @@ def package(base, src, dest, rebuilt=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base_zip", type=Path)
     parser.add_argument("source_dir", type=Path)
     parser.add_argument("output_zip", type=Path)
     parser.add_argument("--rebuilt", action="store_true", help="Mark locally rebuilt core binaries")
     args = parser.parse_args()
-    package(args.base_zip, args.source_dir, args.output_zip, args.rebuilt)
+    package(args.source_dir, args.output_zip, args.rebuilt)
