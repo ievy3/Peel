@@ -442,27 +442,31 @@ public:
     }
 };
 std::shared_ptr<GameKeyboard> board;
-int name_button;
+int name_button,name_save;
 string name_text;
 }
 
 // The library is a separate process. Use the same layout, composition and
 // dictionary as the game keyboard without loading an emulator core.
-extern "C" void keyboard_name_start(int lang) {
+extern "C" void keyboard_name_start(int lang) {keyboard_text_start(lang,56,0);}
+// Text has Cancel, Restore and Save. A number has Cancel and Save, so Save is button 1 there.
+extern "C" void keyboard_text_start(int lang,int limit,int numeric) {
     name_button=-1;
     name_text.clear();
     board=std::make_shared<GameKeyboard>();
     board->lang=lang;
+    name_save=numeric?1:2;
     board->finish=[](SoftwareKeyboard*,const string& s,uint8_t b){
-        if(b==2 && s.find_first_not_of(" \t\r\n")==string::npos)
+        if(b==name_save && s.find_first_not_of(" \t\r\n")==string::npos)
             return ValidationError::BlankInputNotAllowed;
         name_button=b;name_text=s;
         return ValidationError::None;
     };
     KeyboardConfig c{};
-    c.max_text_length=56;
+    c.max_text_length=limit;
     c.accept_mode=AcceptedInput::Anything;
-    c.button_config=ButtonConfig::Triple;
+    if(numeric)c.type=KeyboardType::NumPad;
+    c.button_config=numeric?ButtonConfig::Dual:ButtonConfig::Triple;
     board->Execute(c);
 }
 extern "C" int keyboard_name_result(const char** text){

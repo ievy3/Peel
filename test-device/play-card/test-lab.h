@@ -10,7 +10,7 @@ static void test_lab(Catalog& m) {
         for (auto lang:{"en","ko","zh-cn","zh-hant"}) for (int w:{640,1024}) {
             auto words=language(lang);
             View v(w,w*3/4,words.lang);
-            v.render(words,Item{},m);
+            v.render(words,m);
             if (w==640 && words.lang==peel::KO) for (int j=0;j<2;++j) {
                 std::ofstream f(name+(j?"-ko.rgb":"-top-ko.rgb"),std::ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[j].data()),640*480*4);
@@ -40,10 +40,10 @@ static void test_lab(Catalog& m) {
     {
         View v(640,480,peel::KO);
         auto words=language("ko");
-        v.render(words,Item{},m);
+        v.render(words,m);
         assert(!v.nextTick);
         m.key(Key::R);
-        v.render(words,Item{},m);
+        v.render(words,m);
         auto started=v.motion.start;
         assert(v.nextTick && peel_moving(&v.motion,started+50));
         assert(peel_position(0,100,70)>50 && peel_position(100,0,140)==0);

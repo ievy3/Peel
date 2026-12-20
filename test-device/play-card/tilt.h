@@ -10,13 +10,15 @@
 // Use its desktop motion_emu coordinates. Neutral gravity points along -Y.
 struct peel_tilt {
     bool enabled, blocked;
+    uint32_t button; // the trigger that tilts while it is held
     float x,y,dead;
     double last;
     _Atomic bool accel,gyro;
     _Atomic float sample[6];
 };
-static struct peel_tilt tilt;
 #define TILT_R2 (1u << RETRO_DEVICE_ID_JOYPAD_R2)
+#define TILT_L2 (1u << RETRO_DEVICE_ID_JOYPAD_L2)
+static struct peel_tilt tilt={.button=TILT_R2};
 
 static void tilt_center(void) {
     tilt.x=tilt.y=0;
@@ -24,8 +26,8 @@ static void tilt_center(void) {
     for(unsigned i=0;i<6;i++)tilt.sample[i]=i==RETRO_SENSOR_ACCELEROMETER_Y?-1.f:0.f;
 }
 static void tilt_enable(bool enabled,bool held) {
-    // Preserve the core's sensor subscriptions across changes. A held R2
-    // from a menu shortcut must be released before producing motion.
+    // Preserve the core's sensor subscriptions across changes. A held
+    // trigger from a menu shortcut must be released before producing motion.
     tilt_center();
     tilt.blocked=enabled && held;
     tilt.enabled=enabled;
@@ -34,6 +36,12 @@ static void tilt_init(bool enabled,int deadzone) {
     tilt.dead=deadzone>=0 && deadzone<=35?deadzone*.01f:.15f;
     tilt.accel=tilt.gyro=false;
     tilt_enable(enabled,false);
+}
+// 0 off, 1 R2, 2 L2: the order of the menu choices.
+static int tilt_mode(void) {return !tilt.enabled?0:tilt.button==TILT_L2?2:1;}
+static void tilt_choose(int mode,uint32_t pad) {
+    tilt.button=mode==2?TILT_L2:TILT_R2;
+    tilt_enable(mode==1 || mode==2,(pad&tilt.button)!=0);
 }
 static bool tilt_set(unsigned port,enum retro_sensor_action action,unsigned rate) {
     (void)rate; // The host samples at the core's input poll cadence.
@@ -68,7 +76,7 @@ static struct tilt_rotation tilt_quat(float x,float y) {
     return (struct tilt_rotation){cosf(a),-y*k,x*k};
 }
 static void tilt_poll(bool held,bool suppressed,int16_t sx,int16_t sy,double ts) {
-    // Never let F+R2 start a tilt when the player releases F first.
+    // Never let F + trigger start a tilt when the player releases F first.
     if(!held)tilt.blocked=false;
     else if(suppressed)tilt.blocked=true;
     float x=0,y=0;

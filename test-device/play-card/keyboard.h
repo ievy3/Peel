@@ -23,6 +23,7 @@ struct keyboard_view {
 int keyboard_install(void* core);
 int keyboard_pending(void);
 void keyboard_name_start(int lang);
+void keyboard_text_start(int lang,int limit,int numeric);
 int keyboard_name_result(const char** text);
 const struct keyboard_view* keyboard_display(int language);
 int keyboard_input(uint16_t down,int tx,int ty);

@@ -22,7 +22,7 @@ static void test_advice() {
         for(auto lang:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
             auto words=language(lang);
             View v(w,w*3/4,words.lang);
-            v.render(words,Item{},m);
+            v.render(words,m);
             if(w==640 && words.lang==peel::KO)for(int j=0;j<2;j++) {
                 ofstream f("advice-"+name+to_string(j)+".rgb",ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);

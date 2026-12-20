@@ -91,7 +91,7 @@ void software(const Labels& words,const Updates& u) {
     }
     mark(1,24,24,22,MARK_UPDATE,gold);
     textAt(1,title,58,21,21,paper,400);
-    textAt(1,"GitHub",455,24,16,muted,155,2);
+    textAt(1,"GitHub",461,24,16,muted,155,2);
     const char* on=tr({"On","켬","开","開"});
     const char* off=tr({"Off","끔","关","關"});
     char size[32]="";
@@ -102,10 +102,10 @@ void software(const Labels& words,const Updates& u) {
         box(1,22,y,596,56,13,active?gold:0x272831);
         static constexpr int actions[]={MARK_FIND,MARK_POWER,MARK_PREVIEW,MARK_DOWNLOAD,MARK_UNDO};
         mark(1,39,y+17,22,actions[i],active?ink:disabled?muted:gold);
-        textAt(1,choices[i],72,y+16,19,active?ink:disabled?muted:paper,343);
+        rowText(1,choices[i],72,y,56,19,active?ink:disabled?muted:paper,343);
         string value=i==0?"GitHub":i==1?(u.startup?on:off):i==2?tr(u.previews?channel_text::beta:channel_text::stable):
                      disabled?"—":i==3?size:u.previous;
-        textAt(1,value,422,y+17,17,active?ink:disabled?muted:gold,172,2);
+        rowText(1,value,422,y,56,17,active?ink:disabled?muted:gold,172,2);
     }
     if (!u.busy()) {
         cardButton(22,415,124,51,"B",u.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
@@ -144,7 +144,7 @@ void whatsNew(const Labels& words,const Updates& u) {
     mark(1,24,25,23,MARK_NOTES,gold);
     textAt(1,preview?tr({"Update preview","업데이트 미리보기","更新预览","更新預覽"}):
         tr({"What's new","업데이트 노트","更新说明","更新說明"}),60,19,23,paper,340);
-    textAt(1,preview?u.latest:u.current,403,24,17,gold,207,2);
+    textAt(1,preview?u.latest:u.current,403,24,17,gold,213,2);
     if (count) {
         const auto& item=notes.items[notes.selected];
         const auto accent=tint(item.kind);
@@ -167,9 +167,9 @@ void whatsNew(const Labels& words,const Updates& u) {
             bool active=i==notes.selected;
             int y=ReleaseNotes::top+(i-notes.first())*ReleaseNotes::pitch;
             box(1,22,y,596,ReleaseNotes::height,14,active?gold:0x272831);
-            mark(1,42,y+23,24,icon(e.kind),active?ink:tint(e.kind));
-            textAt(1,e.title[lang],83,y+22,19,active?ink:paper,406);
-            textAt(1,category(e.kind),495,y+24,16,active?ink:tint(e.kind),100,2);
+            mark(1,42,y+(ReleaseNotes::height-24)/2,24,icon(e.kind),active?ink:tint(e.kind));
+            rowText(1,e.title[lang],83,y,ReleaseNotes::height,19,active?ink:paper,406);
+            rowText(1,category(e.kind),495,y,ReleaseNotes::height,16,active?ink:tint(e.kind),100,2);
         }
     } else {
         const char* hint=u.fetchingNotes?tr({"Loading preview…","미리보기를 불러오는 중…","正在加载预览…","正在載入預覽…"}):

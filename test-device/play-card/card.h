@@ -33,7 +33,9 @@ static inline void card_pause(struct play_clock* c,double now) {
     c->running=0;
 }
 enum { CARD_MENU_VOLUME=100, QUICK_SCALE=5, QUICK_COUNT=6, CONTROL_FF_LIMIT=20, CONTROL_FF_AUDIO=21, CONTROL_TILT=22 };
-enum { PAGE_PAUSE, PAGE_QUICK, PAGE_VIDEO, PAGE_SYSTEM, PAGE_INPUT, PAGE_GRAPHICS, PAGE_DETAIL };
+// L/R and touch use these page IDs directly as positions in the pause bar.
+enum { PAGE_PAUSE=0, PAGE_QUICK=1+TAB_GENERAL, PAGE_VIDEO=1+TAB_GRAPHICS,
+       PAGE_INPUT=1+TAB_CONTROLS, PAGE_SYSTEM=1+TAB_SYSTEM, PAGE_GRAPHICS, PAGE_DETAIL };
 // The two contiguous groups keep their legacy key offsets.
 static inline int card_first(int page) {
     return page==PAGE_SYSTEM?12:page==PAGE_INPUT?17:-1;
@@ -118,6 +120,7 @@ struct card_report {const char *summary,*setting,*before,*after;};
 struct card_report card_advice(int lang);
 int card_scale_ready(void);
 int card_half_override(const char* profile);
+int card_half_default(void);
 int card_graphics_change(int row,int step);
 int card_gpu_mode(int *inherited);
 struct card_text card_graphics_text(int i,int lang);

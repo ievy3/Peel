@@ -7,9 +7,15 @@
 
 // The first two entries are axis pairs. Others are libretro joypad bits.
 // Store a fresh sample for all callbacks, including the combined bitmask.
-enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_ROWS=12 };
+enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_CSTICK, MAP_CAMERA, MAP_ROWS=12,
+       MAP_L2_ROW=8, MAP_R2_ROW=9 };
 static const uint8_t map_sources[MAP_ROWS]={MAP_STICK,MAP_DPAD,8,0,9,1,10,11,12,13,3,2};
 struct button_map { uint8_t target[MAP_ROWS]; };
+// L2 or R2 can be a modifier: while it is held, the face buttons move the C-Stick (#57).
+enum { MAP_FACE=1|2|256|512 }; // physical B, Y, A, X
+static inline int map_virtual_cstick(const struct button_map *m) {
+    return m->target[1]==MAP_CSTICK || m->target[MAP_L2_ROW]==MAP_CAMERA || m->target[MAP_R2_ROW]==MAP_CAMERA;
+}
 struct mapped_input { uint16_t buttons; int16_t x,y,rx,ry; };
 // Direct touch owns the pointer until a previously held stick is released
 // or pushed deliberately in a new direction. The core otherwise adds the
@@ -44,6 +50,7 @@ static inline void pointer_touch(struct pointer_guard *g,struct mapped_input *ou
 struct map_state {
     struct button_map config;
     int8_t dx,dy,rdx,rdy;
+    uint16_t camera; // face buttons pressed with the modifier, kept from the game until released
     int wait_neutral, right_disabled, deadzone_pct;
     struct pointer_guard pointer;
 };
@@ -70,7 +77,7 @@ static inline void map_circle_pad(struct mapped_input *out) {
     out->x=(int16_t)(x*scale);
     out->y=(int16_t)(y*scale);
 }
-static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,int x,int y,int tilted,int rx,int ry) {
+static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,int x,int y,unsigned tilted,int rx,int ry) {
     x=map_filter_axis(x,s->deadzone_pct);y=map_filter_axis(y,s->deadzone_pct);
     rx=map_filter_axis(rx,s->deadzone_pct);ry=map_filter_axis(ry,s->deadzone_pct);
     struct mapped_input out={0,0,0,(int16_t)rx,(int16_t)ry};
@@ -82,7 +89,7 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
     }
     const uint8_t *dst=s->config.target;
     int dx=((raw>>7)&1)-((raw>>6)&1),dy=((raw>>5)&1)-((raw>>4)&1);
-    if(tilted) {x=y=0;raw&=~MAP_R2_BIT;}
+    if(tilted) {x=y=0;raw&=~tilted;} // the held trigger that tilts; the other keeps its assignment
     if(dst[0]==MAP_STICK) {
         out.x=x;out.y=y;
         map_circle_pad(&out);
@@ -95,17 +102,27 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
         raw&=~(1u<<15);
         if(dpad==MAP_RIGHT)dpad=MAP_DPAD;
     }
+    int mag=dx&&dy?23169:32767; // floor(32767 / sqrt(2))
+    if(dpad==MAP_CSTICK || dpad==MAP_RIGHT) {
+        // Own the right axes even at rest. Keep the original swap's rounding.
+        int strength=dpad==MAP_RIGHT && dx && dy?23170:mag;
+        out.rx=dx*strength;out.ry=dy*strength;
+    }
     if(dpad==MAP_RIGHT) {
-        // Exchange physical inputs before the core applies its analog role.
-        int mag=dx&&dy?23170:32767;
-        out.rx=dx*mag;out.ry=dy*mag;
         s->rdx=map_axis(rx,s->rdx);s->rdy=map_axis(ry,s->rdy);
         out.buttons|=(s->rdx<0?64:s->rdx>0?128:0)|(s->rdy<0?16:s->rdy>0?32:0);
     }else s->rdx=s->rdy=0;
     if(dpad==MAP_STICK && (dx||dy)) {
-        int mag=dx&&dy?23169:32767; // floor(32767 / sqrt(2))
         out.x=dx*mag; out.y=dy*mag;
     } else if(dpad==MAP_DPAD)out.buttons|=raw&240;
+    int modifier=(dst[MAP_L2_ROW]==MAP_CAMERA && (raw&(1u<<12))) || (dst[MAP_R2_ROW]==MAP_CAMERA && (raw&MAP_R2_BIT));
+    s->camera=raw&MAP_FACE&(modifier?MAP_FACE:s->camera);
+    if(modifier) {
+        int cx=((raw>>8)&1)-((raw>>1)&1),cy=(raw&1)-((raw>>9)&1); // A/Y and B/X
+        int strength=cx&&cy?23169:32767;
+        if(cx||cy) {out.rx=cx*strength;out.ry=cy*strength;}
+    }
+    raw&=~s->camera;
     for(int i=2;i<MAP_ROWS;i++)if((raw&(1u<<map_sources[i])) && dst[i]<16)
         out.buttons|=1u<<dst[i];
     out.buttons|=raw&0xc000;

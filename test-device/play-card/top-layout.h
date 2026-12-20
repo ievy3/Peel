@@ -7,19 +7,30 @@
 #endif
 #define PANEL_PNG PEEL_LAYOUT_ROOT "/background.png"
 #define PANEL_CONF PEEL_LAYOUT_ROOT "/display.conf"
-static int top_edge,top_art,art_checked,art_width,art_height;
+// top_edge: 0 center, 1 top, 2 bottom. top_art: one of the borders below.
+// display.conf keeps the first two numbers readable for earlier versions, which see any
+// new value as centered or off.
+enum { EDGE_CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_N };
+enum { BORDER_OFF, BORDER_PNG, BORDER_GRAY, BORDER_NAVY, BORDER_CREAM, BORDER_ORANGE, BORDER_N };
+static const uint32_t border_rgb[BORDER_N]={0,0,0x7c818c,0x1f3a63,0xece2cf,0xe9812c};
+static int top_edge,top_art,want_swap,layout_dirty,layout_version;
+static int art_checked,art_width,art_height;
 static unsigned art_fb,art_tex;
 
-static int layout_save(int edge,int art) {
+static int edge_y(int h) { return top_edge==EDGE_TOP?0:top_edge==EDGE_BOTTOM?PH-h:(PH-h)/2; }
+static int border_on(void) { return top_art>BORDER_PNG || (top_art==BORDER_PNG && art_fb); }
+
+static int layout_save(int edge,int art,int swap) {
     FILE *f=fopen(PANEL_CONF ".new","w");
     if(!f) return 0;
-    int ok=fprintf(f,"%d %d\n",!!edge,!!art)>0;
+    int ok=fprintf(f,"%d %d %d\n",edge,art,!!swap)>0;
     if(fclose(f) || !ok || rename(PANEL_CONF ".new",PANEL_CONF)) {
         unlink(PANEL_CONF ".new");
         return 0;
     }
     pthread_mutex_lock(&mx);
-    top_edge=!!edge; top_art=!!art; need_rects=1;
+    top_edge=edge; top_art=art; want_swap=!!swap; need_rects=1;
+    layout_dirty=1; layout_version++;
     pthread_mutex_unlock(&mx);
     return 1;
 }
@@ -48,18 +59,23 @@ static unsigned char *art_decode(void) {
     return data;
 }
 
-static void layout_init(void) {
-    if(art_checked) return;
-    art_checked=1;
+static void layout_read(void) {
     FILE *f=fopen(PANEL_CONF,"r");
     if(!f) return;
-    int edge,art;
-    if(fscanf(f,"%d %d",&edge,&art)==2) {
-        top_edge=edge==1;
-        top_art=art==1;
+    int edge,art,swap=0;
+    if(fscanf(f,"%d %d %d",&edge,&art,&swap)>=2) {
+        top_edge=edge>0 && edge<EDGE_N?edge:EDGE_CENTER;
+        top_art=art>0 && art<BORDER_N?art:BORDER_OFF;
+        want_swap=swap==1;
     }
     fclose(f);
-    if(!top_art) return;
+}
+static void border_load(void) {
+    if(top_art!=BORDER_PNG) {
+        if(art_fb) { glDeleteFramebuffers(1,&art_fb); glDeleteTextures(1,&art_tex); art_fb=art_tex=0; }
+        return;
+    }
+    if(art_fb) return;
     unsigned char *data=art_decode();
     if(!data) return;
     int tex,read,draw,pbo,values[4];
@@ -83,4 +99,25 @@ static void layout_init(void) {
     glBindTexture(0x0DE1,tex);
     glBindBuffer(0x88EC,pbo);
     for(int i=0;i<4;i++) glPixelStorei(props[i],values[i]);
+}
+static void layout_init(void) {
+    if(art_checked) return;
+    art_checked=1;
+    layout_read();
+    border_load();
+}
+// Paint the bars of the menu preview the way the game will show them.
+static void border_preview(uint32_t *dst,int dy,int dh) {
+    if(!top_art || dh>=PH) return;
+    unsigned char *art=top_art==BORDER_PNG?art_decode():NULL;
+    if(top_art==BORDER_PNG && !art) return;
+    for(int y=0;y<PH;y++) {
+        if(y==dy) y+=dh;
+        if(y>=PH) break;
+        for(int x=0;x<PW;x++) {
+            const unsigned char *p=art?art+4*((size_t)(y*art_height/PH)*art_width+x*art_width/PW):NULL;
+            dst[(size_t)y*PW+x]=p?(uint32_t)p[0]<<16|p[1]<<8|p[2]:border_rgb[top_art];
+        }
+    }
+    free(art);
 }

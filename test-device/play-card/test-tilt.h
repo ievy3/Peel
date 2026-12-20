@@ -13,40 +13,50 @@ static void test_tilt(void) {
     assert(env_cb(RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE,&api));
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60));
     assert(api.set_sensor_state(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
+    for(int mode=1;mode<3;mode++) {
+    int key=mode==1?BTN_TR2:BTN_TL2,id=mode==1?13:12;
+    tilt_choose(0,0);
     stick[0]=32767;
-    tilt_event(fds[1],BTN_TR2,1);
-    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,13)==1);
+    tilt_event(fds[1],key,1);
+    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,id)==1);
     assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==32767);
-    tilt_enable(true,(pad&TILT_R2)!=0);
+    tilt_choose(mode,pad);
+    assert(tilt_mode()==mode && tilt.button==1u<<id);
     game_input_poll();
     assert(tilt.blocked && !api.get_sensor_input(0,0));
-    tilt_event(fds[1],BTN_TR2,0);
+    tilt_event(fds[1],key,0);
     assert(!tilt.blocked && tilt.accel && tilt.gyro);
     assert(!api.set_sensor_state(1,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60));
     assert(api.set_sensor_state(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
     assert(api.get_sensor_input(0,1)==-1 && !api.get_sensor_input(0,6));
-    tilt_event(fds[1],BTN_TR2,1);
-    assert(!input_state(0,RETRO_DEVICE_JOYPAD,0,13));
-    assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&TILT_R2));
+    tilt_event(fds[1],key,1);
+    assert(!input_state(0,RETRO_DEVICE_JOYPAD,0,id));
+    assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&(1u<<id)));
     assert(!input_state(0,RETRO_DEVICE_ANALOG,0,0));
+    // The other trigger is still an ordinary button.
+    tilt_event(fds[1],mode==1?BTN_TL2:BTN_TR2,1);
+    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,25-id)==1);
+    tilt_event(fds[1],mode==1?BTN_TL2:BTN_TR2,0);
     assert(api.get_sensor_input(0,0)<0 && api.get_sensor_input(0,5)>0);
-    tilt_event(fds[1],BTN_TR2,0);
+    tilt_event(fds[1],key,0);
     assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==32767);
-    tilt_enable(false,false);
-    tilt_event(fds[1],BTN_TR2,1);
-    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,13)==1);
+    tilt_choose(0,pad);
+    assert(!tilt_mode());
+    tilt_event(fds[1],key,1);
+    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,id)==1);
     assert(input_state(0,RETRO_DEVICE_ANALOG,0,0)==32767);
     assert(api.get_sensor_input(0,0)==0 && api.get_sensor_input(0,1)==-1 && api.get_sensor_input(0,5)==0);
-    tilt_event(fds[1],BTN_TR2,0);
-    tilt_enable(true,false);
-    tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],BTN_TR2,1);
-    assert(ff_on && !api.get_sensor_input(0,0));
+    tilt_event(fds[1],key,0);
+    tilt_choose(mode,pad);
+    tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],key,1);
+    assert(ff_on==(mode==1) && !api.get_sensor_input(0,0));
     tilt_event(fds[1],BTN_MODE,0);game_input_poll();
-    assert(!menu_req && !api.get_sensor_input(0,0) && tilt.blocked);
-    tilt_event(fds[1],BTN_TR2,0);
-    assert(!tilt.blocked);
-    ff_on=0;
+    assert(!menu_req && !api.get_sensor_input(0,0) && (tilt.blocked || (resume_mask&tilt.button)));
+    tilt_event(fds[1],key,0);
+    assert(!tilt.blocked && !api.get_sensor_input(0,0));
+    ff_on=0;dev_req=0;resume_mask=0;
+    }
     stick[0]=0;
     close(fds[0]);close(fds[1]);n_pad=0;pad_hit=0;f_combo=0;
     tilt_center();
@@ -68,6 +78,6 @@ static void test_tilt(void) {
     }
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_DISABLE,60));
     assert(!api.get_sensor_input(0,1));
-    tilt_init(false,15);
-    puts("PASS tilt directions, gravity, dead zone, sensor states, F+R2 isolation and ZR passthrough");
+    tilt_init(false,15);tilt_choose(0,0);
+    puts("PASS tilt on R2 or L2, directions, gravity, dead zone, sensor states, F shortcut isolation and ZL/ZR passthrough");
 }

@@ -7,7 +7,7 @@
 #include <vector>
 namespace peel {
 inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","left","right",
-    "a","x","l","r","zl","zr","","","circle","dpad","off","right_swap"};
+    "a","x","l","r","zl","zr","","","circle","dpad","off","right_swap","c_stick","c_stick_face"};
 inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
 inline bool dualStick(int panelWidth=640) {
@@ -16,8 +16,11 @@ inline bool dualStick(int panelWidth=640) {
     if(board==STICK_PLUS)return false;
     return panelWidth==640;
 }
+inline bool cameraRow(int i) {return i==MAP_L2_ROW || i==MAP_R2_ROW;}
 inline int mapChoice(const Values& v,int i,int fallback) {
     auto it=v.find(mapKey(i));
+    if(i==1 && it!=v.end() && it->second==mapCodes[MAP_CSTICK])return MAP_CSTICK;
+    if(cameraRow(i) && it!=v.end() && it->second==mapCodes[MAP_CAMERA])return MAP_CAMERA;
     if(i==1 && it!=v.end() && it->second==mapCodes[MAP_RIGHT])
         return dualStick()?MAP_RIGHT:fallback;
     if(it!=v.end())for(int j=0;j<(i<2?3:15);++j){
@@ -36,8 +39,10 @@ inline button_map resolveMap(const Values& global,const Values& game={}) {
 struct ButtonEditor {
     enum {Swap=12,Copy,Reset};
     enum Page {Grid,Choices,Sources,Confirm};
-    bool open=false,local=false,tilt=false,failed=false,noCopies=false;
+    bool open=false,local=false,failed=false,noCopies=false;
     int row=0,cursor=0;
+    int tilt=0; // 0 off, 1 R2, 2 L2
+    int tiltRow() const {return tilt==2?MAP_L2_ROW:tilt?MAP_R2_ROW:-1;}
     uint16_t live=0;
     int sx=0,sy=0,rx=0,ry=0,rightMode=2;
     Page page=Grid;
@@ -58,7 +63,7 @@ struct ButtonEditor {
             draft.target[i]=custom[i]?n:base.target[i];
         }
         if(draft.target[1]==MAP_RIGHT && draft.target[0]==MAP_DPAD)draft.target[0]=MAP_STICK;
-        tilt=p.index(graphicsRow-1,local)!=0;
+        tilt=p.index(graphicsRow-1,local);
         rightMode=p.index(stickRow,local);
         open=true;
     }
@@ -67,9 +72,9 @@ struct ButtonEditor {
         draft.target[i]=value<0?base.target[i]:value;
     }
     int sharedWith(int i,int target) const {
-        if(target==MAP_OFF || (tilt && i==9))return -1;
+        if(target==MAP_OFF || target==MAP_CAMERA || i==tiltRow())return -1;
         for(int j=0;j<MAP_ROWS;++j)
-            if(j!=i && !(tilt && j==9) && draft.target[j]==target)return j;
+            if(j!=i && j!=tiltRow() && draft.target[j]==target)return j;
         return -1;
     }
     bool duplicate(int i) const {return sharedWith(i,draft.target[i])>=0;}
@@ -128,8 +133,20 @@ struct ButtonEditor {
         int target=draft.target[i];
         return target==MAP_RIGHT && !rightEnabled() ? MAP_DPAD : target;
     }
-    int count() const {return page==Sources?int(sources.size()):row==1 && dualStick() && rightEnabled()?4:row<2?3:15;}
-    int option(int j) const {return row<2?MAP_STICK+j:mapChoices[j];}
+    int count() const {
+        if(page==Sources)return int(sources.size());
+        if(row==1)return dualStick() && rightEnabled()?5:4;
+        return row==0?3:15+cameraRow(row);
+    }
+    int option(int j) const {
+        if(row==1) {
+            // Keep Off last with or without the optional right-stick swap.
+            if(j==2)return MAP_CSTICK;
+            if(j==count()-1)return MAP_OFF;
+        }
+        if(cameraRow(row)){if(!j)return MAP_CAMERA;--j;}
+        return row<2?MAP_STICK+j:mapChoices[j];
+    }
     void activate(const Preferences& p) {
         if(row==Swap){
             bool swap=draft.target[0]!=MAP_DPAD || draft.target[1]!=MAP_STICK;
@@ -157,7 +174,7 @@ struct ButtonEditor {
             }else if(page==Grid){
                 if(y>=68 && y<344 && (y-68)%46<40 && (x<314||x>=326)){
                     row=(y-68)/46+(x>=326?6:0);ok=true;
-                }else if(y>=354 && y<400){row=Swap+(x-20)/200;ok=true;}
+                }else if(y>=354 && y<400){row=Swap+(x-20)/203;ok=true;}
             }else if(page!=Confirm && y>=72 && y<396 && (y-72)%54<48){
                 int j=cursor/6*6+(y-72)/54;
                 if(j<count()){cursor=j;ok=true;}

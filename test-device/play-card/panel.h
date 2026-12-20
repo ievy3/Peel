@@ -12,7 +12,7 @@ static void card_center(double x,double y,double size,int bold,uint32_t ink,cons
 // The action menu has its own order. Shared settings use the very same
 // index conversion as card_get and card_change, including Auto scale.
 static inline int card_mark(int page,int row) {
-    static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SUN,MARK_FIT,
+    static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SCREENS,MARK_FIT,
         MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_QUIT};
     if(row<0 || page<0 || page>=PAGE_DETAIL+display_advanced_count())return -1;
     if(page==PAGE_PAUSE)return row<9 ? actions[row] : -1;
@@ -57,44 +57,57 @@ static int card_section_hit(int page,double x,double y) {
     return card_next_advanced(page,1);
 }
 
+// The third pause action opens the tools tabs. It is no longer a brightness stepper.
+static int card_tools_row(int page,int row) { return page==PAGE_PAUSE && row==2; }
+static void card_divider(int y) {
+    pm_box(69,y,529,1,0,pm_light?0xe8e4df:0x34353e,255,0,0);
+}
 static void pm_draw_bottom(const struct pm_view* v,int ph) {
     pm_oy=ph;
+    // Keep game colors out of the gaps between controls on the touch panel.
+    pm_box(0,0,640,480,0,PM_HERO,255,0,0);
     const int l=v->lang;
-    const char* tabs[]={
-        pm_pick(l,"Pause","일시정지","暂停","暫停"),
-        pm_pick(l,"General","공통","通用","一般"),
-        display_renderer()->name,
-        pm_pick(l,"System","시스템","系统","系統"),
-        pm_pick(l,"Controls","입력","输入","輸入")
-    };
     int active=card_tab_id(v->page),section=card_section(v->page);
     pm_box(20,12,600,44,13,pm_light?0xffffff:0x202128,255,0,0);
     for (int i=0;i<DISPLAY_TABS;++i) {
         int x=20+DISPLAY_TAB_WIDTH*i;
         if (i==active) pm_box(x+2,15,DISPLAY_TAB_WIDTH-4,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
-        uint32_t ink=i==active?PM_ACCENT:PM_INK;
-        if (i && (i!=PAGE_VIDEO || card_fallback()==PAGE_PAUSE) && !v->profile) ink=PM_DIM;
-        pm_row_text(x+DISPLAY_TAB_WIDTH/2,34,1,15,1,ink,tabs[i]);
+        uint32_t ink=i==active?PM_ACCENT:PM_DIM;
+        if (i && (i!=PAGE_VIDEO || card_fallback()==PAGE_PAUSE) && !v->profile) ink=pm_light?0x858585:0x797981;
+        const char* title=i?display_tab_title(i-1,l):pm_pick(l,"Pause","일시정지","暂停","暫停");
+        pm_row_text(x+DISPLAY_TAB_WIDTH/2,34,1,15,1,ink,title);
     }
     if(section>0) {
         char caption[96];
         snprintf(caption,sizeof caption,"%s    %d / %d",display_action_name(DISPLAY_MORE,l),section,display_advanced_count());
-        pm_box(20,68,600,32,9,pm_light?0xffdfbd:0x523522,255,0,0);
-        if(display_has_pager(section)) {pm_arrow(48,84,5,0,PM_ACCENT);pm_arrow(592,84,5,1,PM_ACCENT);}
-        pm_row_text(320,84,1,15,1,PM_ACCENT,caption);
+        pm_box(20,68,600,32,9,PM_PANEL,255,0,0);
+        if(display_has_pager(section)) {pm_arrow(48,84,5,0,PM_DIM);pm_arrow(592,84,5,1,PM_DIM);}
+        pm_row_text(320,84,1,15,1,PM_INK,caption);
         if(display_has_pager(section)) {
-            pm_row_text(69,84,0,15,1,PM_ACCENT,"L2");
-            pm_row_text(570,84,2,15,1,PM_ACCENT,"R2");
+            pm_row_text(69,84,0,15,1,PM_DIM,"L2");
+            pm_row_text(570,84,2,15,1,PM_DIM,"R2");
         }
+    }
+    // Separate resume, live controls, save slots and quit without moving hit targets.
+    for(int first=0;first<v->n;) {
+        int end=first+1;
+        while(end<v->n && !(v->page==PAGE_PAUSE && (end==1 || end==6 || end==8)) &&
+              !(card_action(v->page,end) && !card_action(v->page,end-1))) ++end;
+        int top=card_row_y(v->page,v->n,first);
+        int bottom=card_row_y(v->page,v->n,end-1)+card_row_h(v->page,v->n,end-1);
+        pm_box(PM_ROW_X,top,PM_ROW_W,bottom-top,13,PM_PANEL,255,0,0);
+        for(int j=first+1;j<end;++j)
+            card_divider(card_row_y(v->page,v->n,j)-3);
+        first=end;
     }
     for (int i=0;i<v->n;++i) {
         double y=card_row_y(v->page,v->n,i), h=card_row_h(v->page,v->n,i);
         int on=i==v->sel;
-        pm_box(PM_ROW_X,y,PM_ROW_W,h,12,on?PM_ACCENT:PM_PANEL,on?255:245,0,0);
+        if(on) pm_box(PM_ROW_X,y,PM_ROW_W,h,12,PM_ACCENT,255,0,0);
         uint32_t ink=on?(pm_light?0xffffff:0x1B1410):PM_INK, dim=pm_light?(on?0xffebd6:PM_DIM):(on?0x392A18:0xCEC9C2);
         y+=(h-44)/2;
         peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
-                  pm_u(21),card_mark(v->page,i),on?ink:(pm_light?PM_DIM:0xc6c4ce));
+                  pm_u(21),card_mark(v->page,i),on?ink:PM_DIM);
         // Keep the scope, time and arrows clear even with longer translations.
         int width=v->page==PAGE_GRAPHICS && i<v->n-1 ? 228 :
                   v->page==PAGE_PAUSE && !i ? 179 : v->stepper[i] ? 319 : 525;
@@ -108,12 +121,12 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
             snprintf(value,sizeof value,"%s",v->value[i]);
             int valueSize=pm_textw(PEEL_BODY,0,value)>pm_u(160)?PEEL_HINT:PEEL_BODY;
             pm_fit(value,valueSize,0,160);
-            pm_arrow(411,y+22,6,0,dim);
+            pm_arrow(411,y+22,5,0,on?dim:PM_DIM);
             pm_row_text(504,y+22,1,valueSize,0,ink,value);
-            pm_arrow(591,y+22,6,1,dim);
-        } else if(card_action(v->page,i)) {
-            pm_row_text(504,y+22,1,17,0,on?ink:PM_ACCENT,v->value[i]);
-            pm_arrow(591,y+22,6,1,dim);
+            pm_arrow(591,y+22,5,1,on?dim:PM_DIM);
+        } else if(card_action(v->page,i) || card_tools_row(v->page,i)) {
+            pm_row_text(504,y+22,1,17,0,on?ink:PM_DIM,v->value[i]);
+            pm_arrow(591,y+22,5,1,on?dim:PM_DIM);
         } else if (!v->page && i==0) {
             if (v->scale_mode) {
                 unsigned status=v->scale_status;
@@ -141,12 +154,13 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     int gfx=card_gfx_row(v->page,v->sel);
     int global_gfx=gfx>=0 && gfx<5;
     int action=card_action(v->page,v->sel);
+    int tools=card_tools_row(v->page,v->sel);
     int opens=action==DISPLAY_ADVICE || action==DISPLAY_MORE;
     if (v->page>0 && v->page!=PAGE_GRAPHICS) {
         const int live=(v->page==PAGE_QUICK && (card_key(v->page,v->sel)==1 || card_key(v->page,v->sel)==4)) ||
                        (v->page==PAGE_INPUT && card_key(PAGE_INPUT,v->sel)!=CONTROL_FF_AUDIO &&
                         card_key(PAGE_INPUT,v->sel)>=CONTROL_FF_LIMIT);
-        pm_box(20,366,600,57,12,PM_HERO,245,0,0);
+        pm_box(20,366,600,57,12,PM_PANEL,255,0,0);
         const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
         pm_text(38,370,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
             pm_pick(l,"All games  ·  Next launch","전체 게임  ·  다음 실행 시 적용","所有游戏  ·  下次启动","所有遊戲  ·  下次啟動"):menu_volume?
@@ -178,7 +192,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
         pm_pick(l,"Fixed","고정 배율","固定","固定"):v->page>0?
         pm_pick(l,"Use default","전체값 복원","恢复默认","還原預設"):
         pm_pick(l,"Pin scene","장면 기록","记录画面","記錄畫面"),0);
-    pm_chip(620,PM_FOOT_Y,"A",opens?pm_pick(l,"Open","열기","打开","開啟"):v->stepper[v->sel] && (v->page || v->sel<6)?
+    pm_chip(620,PM_FOOT_Y,"A",(opens || tools)?pm_pick(l,"Open","열기","打开","開啟"):v->stepper[v->sel] && (v->page || v->sel<6)?
         pm_pick(l,"Change","변경","更改","變更"):pm_pick(l,"OK","확인","确定","確定"),1);
 }
 

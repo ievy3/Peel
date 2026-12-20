@@ -33,6 +33,7 @@ using banana::InputEvent;
 struct Item {
     fs::path file;
     string title, source;
+    bool builtIn=false;
 };
 
 struct Labels {
@@ -49,6 +50,10 @@ static Labels language(const string& lang) {
         "請將遊戲放入 SD 卡的 roms/3ds 資料夾。", peel::TW};
     return {"Display & input test", "Built-in homebrew",
         "Add games to roms/3ds on either SD card.", peel::EN};
+}
+
+static Item inputTest(const Labels& words) {
+    return {fs::absolute("probe.3dsx"),words.test,"probe.3dsx",true};
 }
 
 static void scan(vector<Item>& games, const fs::path& root, const string& card) {
@@ -121,7 +126,7 @@ static void installedGames(vector<Item>& items, const fs::path& root) {
 }
 
 inline bool packageFile(const Item& item);
-static vector<Item> library() {
+static vector<Item> library(const Labels& words) {
     vector<Item> items;
     const fs::path main = "/data/roms";
     scan(items, main / "3ds", "SD 1");
@@ -131,6 +136,7 @@ static vector<Item> library() {
     if (std::getline(sd, second) && fs::path(second).is_absolute() && !fs::equivalent(main, second, ec))
         scan(items, fs::path(second) / "3ds", "SD 2");
     installedGames(items,InstallInfo::titlesRoot()/"00040000");
+    items.push_back(inputTest(words));
     try {
         auto names=peel::read(peel::namesPath);
         for(auto& game:items)if(!packageFile(game)){
@@ -139,6 +145,7 @@ static vector<Item> library() {
         }
     }catch(...){fprintf(stderr,"Could not read display names\n");}
     std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        if(a.builtIn!=b.builtIn) return !a.builtIn;
         int cmp = strcasecmp(a.title.c_str(), b.title.c_str());
         return cmp ? cmp < 0 : a.file < b.file;
     });
@@ -242,13 +249,14 @@ struct Feedback {
 
 static Launch choose(int argc, char** argv) {
     setenv("PEEL_KEYBOARD_PREF","/data/peel/keyboard-language.cfg",0);
-    auto items = library();
-    Catalog model(items);
+    peel::Preferences settings;
+    auto locale=settings.interfaceLanguage();
+    auto words=language(locale);
+    const Item noSelection{};
+    auto items=library(words);
+    Catalog model(items,std::move(settings));
     const auto sounds=model.prefs.system.find("sounds");
     peel::MenuAudio audio(sounds==model.prefs.system.end() || sounds->second!="off");
-    auto locale=model.prefs.interfaceLanguage();
-    auto words=language(locale);
-    Item probe{fs::absolute("probe.3dsx"), words.test, words.bundled};
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
     const bool sameTitle=argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
@@ -311,30 +319,33 @@ static Launch choose(int argc, char** argv) {
             auto next=model.prefs.interfaceLanguage();
             if (locale!=next) {
                 locale=next;
+                const bool defaultName=items.back().title==words.test;
                 words=language(locale);
                 view.setLanguage(words.lang);
-                probe.title=words.test;
-                probe.source=words.bundled;
+                if(defaultName) {
+                    items.back().title=words.test;
+                    model.search=TitleSearch(items);
+                }
             }
             if (updates.reading()) {
                 view.whatsNew(words,updates);
             } else if (updates.open) {
                 view.software(words,updates);
             } else if (model.welcome) {
-                view.render(words,probe,model);
+                view.render(words,model);
             } else if (model.credits) {
                 view.showCredits(words,updates.current);
                 fprintf(stderr,"Credits opened\n");
             } else if (model.editing) {
                 auto& prefs=model.prefs;
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
-                view.settings(words, model.empty()?probe:items[model.index()], prefs, model.empty(),&model);
+                view.settings(words, model.empty()?noSelection:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
                 if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || peel::gameGraphics(prefs.row)) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
-                view.render(words,probe,model);
+                view.render(words,model);
                 if(!model.tools.cal.active) fprintf(stderr, "Library: %d games, selected %d, tab %d, visible %zu\n",
                     model.playable, model.cursor+1, model.tab, model.visible.size());
             }
@@ -394,7 +405,7 @@ static Launch choose(int argc, char** argv) {
             if(online!=info.connected || x!=info.raw[0] || y!=info.raw[1])redraw=true;
         }
         if (events[n+2].revents) {
-            model.tools.drain(); redraw=true;
+            model.tools.drain(); model.toolsDone(); redraw=true;
             if (model.tools.refresh) {
                 model.tools.refresh=false;
                 model.select(model.cursor);
@@ -442,7 +453,7 @@ static Launch choose(int argc, char** argv) {
         }
         if (input.rescanDue()) open();
     }
-    if(model.namesChanged)return {{},"retitle",model.keys[model.index()],std::to_string(model.tab)};
+    if(model.namesChanged)return {{},"retitle",model.reloadKey(),std::to_string(model.tab)};
     if (model.tools.restart) {
         // Let an outstanding flip finish, but never wait indefinitely for a dark panel.
         for (int i=0;i<5 && display.flipPending();++i) {
@@ -453,8 +464,8 @@ static Launch choose(int argc, char** argv) {
         return {{},"reconnect",model.empty()?"":model.keys[model.index()],model.query};
     }
     if (updates.state==Updates::Restart) return {{},"restart",{},{}};
-    if (model.back) return {};
-    const Item& chosen=model.empty()?probe:items[model.index()];
+    if (model.back || model.empty()) return {};
+    const Item& chosen=items[model.index()];
     if (packageFile(chosen)) throw std::runtime_error("CIA packages cannot be launched");
     // Scope this diagnostic to cartridge dumps. A successful read does not
     // imply that the core accepts the container. Never log the file name.
@@ -489,8 +500,11 @@ static Launch choose(int argc, char** argv) {
         if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
     }
     unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
+    unsetenv("PEEL_GAME_HALF");
     try {
+        peel::ConsoleInfo::apply();
         model.prefs.prepare(chosen.file);
+        if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
         if (!model.session.retry && !ctx.empty()) {
             setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
@@ -517,7 +531,7 @@ static Launch choose(int argc, char** argv) {
         char tid[17];snprintf(tid,sizeof tid,"%016llX",(unsigned long long)title);
         if(title) peel::cheats::syncBeforeLaunch(tid,model.prefs.builtinCheats(),model.session.retry!=0);
     } catch (...) {fprintf(stderr,"Built-in cheat sync skipped\n");}
-    return {chosen.file,std::to_string(model.tab),model.empty()?"":model.keys[model.index()],model.query};
+    return {chosen.file,std::to_string(model.tab),model.keys[model.index()],model.query};
 }
 
 int main(int argc, char** argv) try {

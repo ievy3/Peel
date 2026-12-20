@@ -11,7 +11,10 @@
 #include <vector>
 #include <unistd.h>
 
-namespace banana { uint64_t read3dsProgramId(const std::string& path); }
+namespace banana {
+    uint64_t read3dsProgramId(const std::string& path);
+    std::string readProductCode(const std::string& path, uint64_t* programId);
+}
 
 namespace peel::graphics {
 namespace fs = std::filesystem;

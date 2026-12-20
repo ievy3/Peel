@@ -12,7 +12,10 @@ static const char *tool_title(int lang,int page) {
     if(page==2) return TXT("Local wireless","근거리 통신","本地联机","本機連線");
     return TXT("Display","화면","显示","顯示");
 }
-static int tool_count(int page) { return page==2?(room_active() || lobby.state<0?1:6):4; }
+static int tool_count(int page) { return page==2?(room_active() || lobby.state<0?1:6):page==1?5:4; }
+// Display has five rows above the help box, so its rows sit closer together.
+static int tool_step(int page) { return page==1?48:55; }
+static int tool_height=48;
 static int tool_pages(void) { return 3; }
 
 static void tool_text(int x,int y,int align,int width,int size,int bold,uint32_t ink,const char *text) {
@@ -27,56 +30,85 @@ static void tool_icon(int x,int y,int icon,uint32_t ink) {
 }
 static void tool_row(int y,int selected,int icon,const char *name,const char *value,int arrows,int disabled) {
     uint32_t ink=selected?(pm_light?0xffffff:0x1B1410):disabled?PM_DIM:PM_INK;
-    uint32_t detail=selected?ink:disabled?PM_DIM:PM_ACCENT;
-    pm_box(20,y,600,48,12,selected?PM_ACCENT:(pm_light?PM_PANEL:0x25272E),255,0,0);
-    if(selected) pm_box(9,y+12,4,24,2,PM_ACCENT,255,0,0);
-    tool_icon(36,y+24,icon,selected?ink:PM_DIM);
-    tool_text(69,y+24,0,arrows==2?212:310,18,selected,ink,name);
+    uint32_t detail=selected?ink:PM_DIM;
+    int mid=y+tool_height/2;
+    if(selected) pm_box(20,y,600,tool_height,12,PM_ACCENT,255,0,0);
+    if(selected) pm_box(9,mid-12,4,24,2,PM_ACCENT,255,0,0);
+    tool_icon(36,mid,icon,selected?ink:PM_DIM);
+    tool_text(69,mid,0,arrows==2?212:arrows?232:310,18,selected,ink,name);
     if(arrows) {
         int left=arrows==2?297:432;
-        pm_arrow(left,y+24,5,0,detail);
-        pm_arrow(593,y+24,5,1,detail);
-        tool_text((left+593)/2,y+24,1,593-left-28,17,1,detail,value);
+        pm_arrow(left,mid,5,0,detail);
+        pm_arrow(593,mid,5,1,detail);
+        tool_text((left+593)/2,mid,1,593-left-28,17,selected,ink,value);
     } else {
-        tool_text(594,y+24,2,205,17,1,detail,value);
+        tool_text(594,mid,2,205,17,selected,ink,value);
     }
 }
-static void tool_help(const char *caption,const char *help,int alert) {
-    pm_box(20,296,600,126,12,PM_PANEL,255,0,0);
-    tool_icon(38,318,alert?MARK_LOCK:MARK_INFO,PM_ACCENT);
-    tool_text(70,318,0,520,17,1,PM_ACCENT,caption);
-    pm_para(39,339,562,17,25,3,PM_INK,help);
+static void tool_help_at(int y,const char *caption,const char *help,int alert) {
+    pm_box(20,y,600,422-y,12,PM_PANEL,255,0,0);
+    tool_icon(38,y+22,alert?MARK_LOCK:MARK_INFO,PM_ACCENT);
+    tool_text(70,y+22,0,520,17,1,PM_ACCENT,caption);
+    pm_para(39,y+43,562,17,25,3,PM_INK,help);
 }
+static void tool_help(const char *caption,const char *help,int alert) { tool_help_at(296,caption,help,alert); }
 
 static void tool_display(struct tool_view *t,int lang) {
     const char *labels[]={
         TXT("Top brightness","상단 밝기","上屏亮度","上螢幕亮度"),
         TXT("Bottom brightness","하단 밝기","下屏亮度","下螢幕亮度"),
         TXT("Top image position","상단 화면 위치","上屏画面位置","上螢幕畫面位置"),
-        TXT("Border image","여백 배경","边框背景","邊框背景")};
+        TXT("Border","여백 배경","边框背景","邊框背景"),
+        TXT("Swap screens","화면 위아래 바꾸기","交换上下屏幕","交換上下螢幕")};
     int a=light_change(0,0),b=light_change(1,0);
     char values[2][24]={"-","-"};
     if(a>=0) snprintf(values[0],24,"%d%%",a);
     if(b>=0) snprintf(values[1],24,"%d%%",b);
-    const char *position=top_edge?TXT("Top","위쪽","顶部","頂部"):TXT("Center","가운데","居中","置中");
-    const char *art=!top_art?TXT("Off","끔","关","關"):art_fb?"PNG":
-        TXT("Next launch","다음 실행","下次启动","下次啟動");
-    const int icons[]={MARK_TOP_LIGHT,MARK_BOTTOM_LIGHT,MARK_ALIGN_TOP,MARK_WALLPAPER};
-    for(int i=0;i<4;i++) {
+    const char *position=top_edge==EDGE_TOP?TXT("Top","위쪽","顶部","頂部"):
+        top_edge==EDGE_BOTTOM?TXT("Bottom","아래쪽","底部","底部"):TXT("Center","가운데","居中","置中");
+    const char *const art[BORDER_N]={TXT("Black","검정","黑色","黑色"),"PNG",
+        TXT("Gray","회색","灰色","灰色"),TXT("Navy","남색","深蓝","深藍"),
+        TXT("Cream","크림색","米色","米色"),TXT("Orange","주황","橙色","橙色")};
+    const char *rows[]={values[0],values[1],position,art[top_art],
+        want_swap?TXT("On","켬","开","開"):TXT("Off","끔","关","關")};
+    const int icons[]={MARK_TOP_LIGHT,MARK_BOTTOM_LIGHT,MARK_ALIGN_TOP,MARK_WALLPAPER,MARK_SWAP_SCREENS};
+    tool_height=tool_step(1)-7;
+    for(int i=0;i<5;i++) {
         int missing=i<2 && (i?b:a)<0;
-        tool_row(68+55*i,t->row==i,icons[i],labels[i],
-            missing?TXT("Unavailable","사용 불가","不可用","無法使用"):i<2?values[i]:i==2?position:art,!missing,missing);
+        tool_row(68+tool_step(1)*i,t->row==i,icons[i],labels[i],
+            missing?TXT("Unavailable","사용 불가","不可用","無法使用"):rows[i],!missing,missing);
+        int mid=68+tool_step(1)*i+tool_height/2;
+        uint32_t fg=t->row==i?(pm_light?0xffffff:0x1b1410):PM_DIM;
+        if(i<2 && !missing) {
+            int level=i?b:a;
+            pm_box(311,mid-3,84,6,3,pm_light?0xe8e4df:0x4a4b54,255,0,0);
+            if(level>0) {
+                int amount=(84*level+99)/100;
+                pm_box(311,mid-3,amount,6,amount<6?amount/2:3,fg,255,0,0);
+            }
+        } else if(i==3 && top_art!=BORDER_PNG) {
+            pm_box(373,mid-10,22,20,5,fg,255,0,0);
+            pm_box(375,mid-8,18,16,3,border_rgb[top_art],255,0,0);
+        }
     }
+    tool_height=48;
     const char *help=t->row<2?
         TXT("Adjust this panel for this session. Exit the game to restore its previous brightness.",
             "이 화면의 밝기만 바꿉니다. 게임을 종료하면 원래 밝기로 돌아갑니다.",
             "只调整此屏幕的亮度。退出游戏后恢复原亮度。","只調整此螢幕的亮度。退出遊戲後恢復原亮度。"):
-        t->row==2?TXT("Move the picture up without changing its shape. Only visible when there is space above it.",
-            "화면 비율을 유지하며 위로 붙입니다. 위쪽 여백이 있을 때만 차이가 보입니다.",
-            "有上下留白时可将画面上移，比例保持不变。","有上下留白時可將畫面上移，比例保持不變。"):
-        TXT("Use /data/peel/background.png in the top screen margins. Enable and relaunch the game.",
-            "상단 여백에 /data/peel/background.png 를 표시합니다. 켠 뒤 게임을 다시 실행하세요.",
-            "使用 /data/peel/background.png 填充上屏留白。开启后重启游戏。","使用 /data/peel/background.png 填滿上螢幕留白。開啟後重啟遊戲。");
+        t->row==2?TXT("Place the top image at the top, center or bottom. Only visible when there are bars.",
+            "상단 화면을 위, 가운데, 아래 중 한 곳에 맞춥니다. 여백이 있을 때만 차이가 보입니다.",
+            "将上屏画面放在顶部、居中或底部。仅在有留白时可见。","將上螢幕畫面放在頂部、置中或底部。僅在有留白時可見。"):
+        t->row==3?TXT("Color of the bars around the top image. A color hides backlight glow. Add /data/peel/background.png to pick PNG.",
+            "상단 화면 여백의 색입니다. 검정이 아니면 빛샘이 덜 보입니다. PNG는 /data/peel/background.png 를 씁니다.",
+            "上屏留白的颜色，可减轻漏光。放入 /data/peel/background.png 后可选择 PNG。",
+            "上螢幕留白的顏色，可減輕漏光。放入 /data/peel/background.png 後可選擇 PNG。"):
+        top_touch.fd>=0?TXT("Show the game's touch screen on the upper panel and touch it there. Menus stay in place.",
+            "게임의 터치 화면을 위 패널에 보여 주고 위에서 직접 터치합니다. 메뉴 위치는 그대로입니다.",
+            "将游戏的触摸屏显示在上方并直接触摸。菜单位置不变。","將遊戲的觸控螢幕顯示在上方並直接觸控。選單位置不變。"):
+        TXT("Show the game's touch screen on the upper panel. Touch the same spot on the lower panel. Menus stay in place.",
+            "게임의 터치 화면을 위 패널에 보여 줍니다. 터치는 아래 패널의 같은 자리를 누르세요. 메뉴 위치는 그대로입니다.",
+            "将游戏的触摸屏显示在上方。请触摸下屏的相同位置。菜单位置不变。","將遊戲的觸控螢幕顯示在上方。請觸控下螢幕的相同位置。選單位置不變。");
     if(t->error==1) help=TXT("Cannot change brightness.","밝기를 변경할 수 없습니다.","无法更改亮度。","無法變更亮度。");
     if(t->error==2) help=TXT("Cannot save settings.","설정을 저장할 수 없습니다.","无法保存设置。","無法儲存設定。");
     if(t->error==3) help=TXT("Check /data/peel/background.png (up to 2 MP, 8 MiB).",
@@ -84,9 +116,8 @@ static void tool_display(struct tool_view *t,int lang) {
         "请检查 /data/peel/background.png（最多 200 万像素，8 MiB）。","請檢查 /data/peel/background.png（最多 200 萬像素，8 MiB）。");
     const char *caption=t->error?TXT("Check setting","설정 확인","检查设置","檢查設定"):
         t->row<2?TXT("This session","이번 실행에만 적용","仅本次游戏","限本次遊戲"):
-        t->row==2?TXT("Keep aspect ratio","화면 비율 유지","保持比例","保持比例"):
-        TXT("Requires a restart","게임 재실행 필요","需重启游戏","需重新啟動遊戲");
-    tool_help(caption,help,t->error);
+        TXT("All games, when you resume","전체 게임 · 게임으로 돌아가면 적용","所有游戏 · 返回游戏后生效","所有遊戲 · 返回遊戲後生效");
+    tool_help_at(309,caption,help,t->error);
 }
 
 #include "room-menu.h"
@@ -126,9 +157,21 @@ static void tools_draw(struct tool_view *t,int lang) {
             pm_box(x+2,15,196,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
             pm_box(x+76,60,48,3,1,PM_ACCENT,255,0,0);
         }
-        tool_text(x+100,34,1,188,17,1,i==t->page?PM_ACCENT:PM_INK,tool_title(lang,i));
+        tool_text(x+100,34,1,188,17,1,i==t->page?PM_ACCENT:PM_DIM,tool_title(lang,i));
     }
     t->blocked=t->page==2 && !lobby.field && (scanning || !rooms_supported());
+    // Group brightness separately from persistent display options. Pair related
+    // actions on the wireless and media tabs. The keyboard owns its full panel.
+    if(t->page!=2 || !lobby.field) {
+        int count=tool_count(t->page),step=tool_step(t->page);
+        for(int i=0;i<count;) {
+            int rows=count-i<2?1:t->page==1 && i==2?3:2;
+            int y=68+i*step;
+            pm_box(20,y,600,rows*step-7,13,PM_PANEL,255,0,0);
+            for(int j=1;j<rows;j++)card_divider(y+j*step-4);
+            i+=rows;
+        }
+    }
     if(t->page==1) tool_display(t,lang);
     if(t->page==2) room_draw(t,lang);
     if(t->page==3) media_draw(t,lang);
@@ -136,6 +179,15 @@ static void tools_draw(struct tool_view *t,int lang) {
     pm_oy=0;
 }
 
+// Step over PNG when the picture is missing. A broken one also reports why.
+static int border_next(struct tool_view *t,int dir) {
+    int next=(top_art+dir+BORDER_N)%BORDER_N;
+    if(next!=BORDER_PNG) return next;
+    unsigned char *data=art_decode();
+    if(data) { free(data); return next; }
+    if(!access(PANEL_PNG,F_OK)) t->error=3;
+    return (next+dir+BORDER_N)%BORDER_N;
+}
 static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     int n=tool_pages(),count=tool_count(t->page);
     t->error=0;
@@ -164,8 +216,8 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
         return 0;
     }
     if(down&48) { t->row=(t->row+((down&32)?1:count-1))%count; return 0; }
-    if(x>=20 && x<620 && y>=68 && y<68+55*count && (y-68)%55<48) {
-        t->row=(y-68)/55;
+    if(x>=20 && x<620 && y>=68 && y<68+tool_step(t->page)*count && (y-68)%tool_step(t->page)<tool_step(t->page)-7) {
+        t->row=(y-68)/tool_step(t->page);
         if(t->page==1 && t->row<2 && x<397) return 0;
         if(t->page==2 && t->row==3 && lobby.found>0)
             down|=x<335?64:x>550?128:256;
@@ -177,15 +229,10 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     int dir=down&64?-1:1;
     if(t->row<2) {
         if(light_change(t->row,dir)<0) t->error=1;
-    } else if(t->row==2) {
-        if(!layout_save(!top_edge,top_art)) t->error=2;
     } else {
-        if(!top_art && !art_fb) {
-            unsigned char *data=art_decode();
-            if(!data) { t->error=3;return 0; }
-            free(data);
-        }
-        if(!layout_save(top_edge,!top_art)) t->error=2;
+        int art=t->row==3?border_next(t,dir):top_art;
+        if(!layout_save(t->row==2?(top_edge+dir+EDGE_N)%EDGE_N:top_edge,art,
+                        t->row==4?!want_swap:want_swap)) t->error=2;
     }
     return 0;
 }

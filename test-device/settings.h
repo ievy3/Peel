@@ -103,11 +103,12 @@ inline const array<Setting,32> options{{
       "실험 기능입니다. 대사가 늦거나 생략될 수 있어요. 게임을 다시 실행하세요.",
       "实验功能。正常速度可能延迟或跳过对白。重启游戏后生效。","實驗功能。正常速度可能延遲或略過對話。重啟遊戲後生效。"},
      {{"game",{"Game speed","게임 속도","游戏速度","遊戲速度"}},{"normal",{"Normal speed","일반 속도","正常速度","正常速度"}}},0},
-    {"peel_r2_tilt",{"R2 tilt","R2 기울이기","R2 倾斜","R2 傾斜"},
-     {"Hold R2 and move the left stick to tilt. Release R2 to level. Replaces ZR. F + R2 still toggles fast-forward.",
-      "R2를 누른 채 왼쪽 스틱으로 기울이고, R2를 놓으면 수평으로 돌아옵니다. 켜면 ZR 대신 사용하며 F + R2 빨리 감기는 유지됩니다.",
-      "按住 R2 并移动左摇杆来倾斜，松开 R2 回正。开启后替代 ZR，F + R2 仍可快进。",
-      "按住 R2 並移動左搖桿來傾斜，放開 R2 回正。開啟後取代 ZR，F + R2 仍可快轉。"}, {off,on},0},
+    {"peel_r2_tilt",{"Tilt button","기울이기 버튼","倾斜按键","傾斜按鍵"},
+     {"Hold it and move the left stick to tilt. Let go to level. R2 replaces ZR and L2 replaces ZL. F shortcuts still work.",
+      "누른 채 왼쪽 스틱으로 기울이고, 놓으면 수평으로 돌아옵니다. R2는 ZR, L2는 ZL 대신 사용하며 F 단축키는 유지됩니다.",
+      "按住并移动左摇杆来倾斜，松开回正。R2 替代 ZR，L2 替代 ZL，F 快捷键仍可使用。",
+      "按住並移動左搖桿來傾斜，放開回正。R2 取代 ZR，L2 取代 ZL，F 快捷鍵仍可使用。"},
+     {off,Choice("on","R2"),Choice("l2","L2")},0},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
      {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
       "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
@@ -158,6 +159,7 @@ struct SettingsLayout {
     static constexpr int half=(span-gap)/2, credits=center+half+gap;
     static constexpr int top=424, height=46, list=100, scope=328;
     static constexpr int rowGap=7, footerGap=9;
+    static constexpr int pageRows=6;  // Rows per page when the System list is split.
     static constexpr int pitch(int rows) {
         return std::min(63,(top-list-footerGap+rowGap)/rows);
     }
@@ -174,10 +176,16 @@ inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
 inline bool globalOnly(int i) { return i==interfaceRow || i==themeRow; }
 static_assert(sections[5]==int(options.size()));
 static_assert(graphicsRow==DISPLAY_GRAPHICS_FIRST && modRow==DISPLAY_MODS);
+// Navigation order is independent of the stored option ranges.
+inline constexpr int settingsOrder[DISPLAY_TABS]={
+    DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_INPUT,DISPLAY_SYSTEM,DISPLAY_MANAGE
+};
 inline int settingsTab(int group) {
-    return group==DISPLAY_MANAGE?4:display_renderer_section(group)>=0?DISPLAY_RENDERER:group;
+    if(display_renderer_section(group)>=0)return TAB_GRAPHICS;
+    for(int tab=0;tab<DISPLAY_TABS;++tab)if(settingsOrder[tab]==group)return tab;
+    return TAB_GENERAL;
 }
-inline int settingsGroup(int tab) { return tab==4?DISPLAY_MANAGE:tab; }
+inline int settingsGroup(int tab) { return settingsOrder[tab]; }
 using Values = map<string, string>;
 inline string trim(const string& s) {
     auto a=s.find_first_not_of(" \t\r\"'");
@@ -242,6 +250,12 @@ inline int graphicsOverride(const Values& game,int row) {
     auto it=game.find(options[row].key);
     if(it==game.end())return -1;
     return it->second=="on"?1:it->second=="off"?0:-1;
+}
+// Luigi's Mansion 2 (Dark Moon) draws its 3D screen at twice the width it shows and the GPU cannot
+// keep up. Its product code is CTR-x-AGG plus a letter for the region. Only this game starts with
+// half-scale targets on. An explicit choice for the game always wins.
+inline bool halfByDefault(const string& code) {
+    return code.size()==10 && code.compare(0,4,"CTR-")==0 && code.compare(5,4,"-AGG")==0;
 }
 inline const fs::path namesPath="/data/peel/names.conf";
 inline string displayName(const Values& names,const string& id) {
@@ -372,10 +386,13 @@ struct Preferences {
         return !failed;
     }
     graphics::Shared shared;
+    bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
         auto dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
-        shared.load(dir,file.empty()?0:banana::read3dsProgramId(file));
+        uint64_t title=0;
+        gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
+        shared.load(dir,title);
         row=0;
         local=failed=false;
     }
@@ -405,6 +422,8 @@ struct Preferences {
         return options[modRow].help.get(lang);
     }
     std::string value(int i,Language lang) const {
+        if (i==halfRow && local && gameHalf && graphicsOverride(game,i)<0)
+            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[1].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
@@ -433,11 +452,18 @@ struct Preferences {
         return display_page(group)?display_position(group,row):row-first(group);
     }
     int systemExtras() const { return local?1:int(AppRows); }
+    // Too many rows for one screen would squeeze the text, so the list turns pages.
+    int systemRows() const { return visibleCount(DISPLAY_SYSTEM)+systemExtras(); }
+    bool paged() const { return section()==DISPLAY_SYSTEM && systemRows()>8; }
+    int pageStart(int appRow) const {
+        return paged()?(position()+appRow)/SettingsLayout::pageRows*SettingsLayout::pageRows:0;
+    }
     int pitch() const {
         const int group=section();
+        if(paged())return SettingsLayout::pitch(SettingsLayout::pageRows);
         return SettingsLayout::pitch(visibleCount(group)+display_action_count(group)+(group==3?2:group==2?systemExtras():0));
     }
-    int rowGap() const { return section()==2 && !local?5:SettingsLayout::rowGap; }
+    int rowGap() const { return SettingsLayout::rowGap; }
     bool light() const { return index(themeRow,false)==1; }
     void move(int step) {
         const int n=int(options.size());
@@ -459,13 +485,14 @@ struct Preferences {
         path=profile(id);
         game=loadOptional(path,&gameReadable);
         row=0;
-        local=false;
+        local=gameHalf=false;
         failed=!gameReadable || !globalReadable;
     }
 
     // The launcher reads the same three layers in this order.
     int index(int i, bool includeGame) const {
         if (i==halfRow && includeGame && graphicsOverride(game,i)>=0) return graphicsOverride(game,i);
+        if (i==halfRow && includeGame && gameHalf) return 1;
         if (i==modRow) return 0;
         if (i>=graphicsRow && i<gpuRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];

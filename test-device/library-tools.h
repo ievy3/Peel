@@ -4,6 +4,7 @@
 #include "stick-wizard.h"
 #include "cheat-entry.h"
 #include "builtin-cheats.h"
+#include "console-info.h"
 namespace banana {
     uint32_t readRegionMask(const std::string& path);
     std::string readProductCode(const std::string& path, uint64_t* programId=nullptr);
@@ -17,6 +18,9 @@ inline bool packageFile(const Item& item) {
 struct LibraryTools {
     StickWizard cal;
     CheatEntry entry;
+    // Page 8: console name and Play Coins (#55). typing asks the catalog for the keyboard.
+    peel::ConsoleInfo console;
+    int typing=0;
     bool open=false, package=false, armed=false, restart=false, refresh=false;
     int side=0;
     string qr, finding;
@@ -26,6 +30,8 @@ struct LibraryTools {
     pid_t child=-1;
     fs::path file;
     string id, key, release, reply, job, notice, reason, backup, kind, version, gate, exported;
+    bool builtIn=false;
+    bool homebrew=false; // read from the file header in show()
     string base="-",update="-",dlc="-";
     uint64_t bytes=0, needed=0, freeBytes=0;
     uint32_t regionMask=0;
@@ -76,6 +82,116 @@ struct LibraryTools {
         row=next%4;
         if(next-row!=offset) {
             offset=next-row;total=0;contents={};run("contents");
+        }
+    }
+    // ROM trash (#60). Page 6 confirms one move, page 7 lists both cards.
+    struct Trashed {
+        string id,path,name;
+        int card=0;
+        uint64_t bytes=0;
+        string source() const {return "SD "+std::to_string(card)+"  /  "+path;}
+        string date() const {
+            return id.substr(0,4)+"-"+id.substr(4,2)+"-"+id.substr(6,2)+" "+id.substr(9,2)+":"+id.substr(11,2);
+        }
+    };
+    std::array<Trashed,4> trashed{};
+    bool removed=false;      // the game left the library, reload it now
+    string trashNotice;      // result of the last action, kept while the list reloads
+    string restoredKey;      // profile key of the last restored game, reload when the page closes
+    int visibleTrash() const {return std::clamp(total-offset,0,4);}
+    bool trashReady() const {return !busy() && visibleTrash() && !(notice=="error" && job=="trash-list");}
+    // Installed titles and CIA packages have their own management.
+    bool canTrash() const {
+        if(package || builtIn)return false;
+        string ext=file.extension();
+        for(auto e:{".3ds",".cci",".cxi",".3dsx",".zcci"})if(!strcasecmp(ext.c_str(),e))return true;
+        return false;
+    }
+    int trashRow() const {return canTrash()?(canCheat()?3:2):-1;}
+    void readTrash(std::istringstream& in) {
+        notice="error";
+        int n,start;
+        if(!(in>>n>>start) || n<0 || n>100000 || start<0 || start%4 || start>=std::max(n,1))return;
+        peel::Values names;
+        try{names=peel::read(peel::namesPath);}catch(...){}
+        std::array<Trashed,4> next{};
+        for(int i=0;i<std::min(4,n-start);++i) {
+            auto& e=next[i];
+            if(!(in>>e.card>>e.id>>e.bytes) || e.card<1 || e.card>2 || e.id.size()!=28 ||
+               !std::getline(in>>std::ws,e.path) || e.path.empty())return;
+            e.name=peel::displayName(names,peel::profile(e.source()).stem().string());
+            if(e.name.empty())e.name=fs::path(e.path).stem().string();
+        }
+        trashed=std::move(next);offset=start;total=n;
+        row=std::min(row,std::max(0,visibleTrash()-1));
+        notice=trashNotice;trashNotice.clear();
+    }
+    bool consoleReady() const {return row?console.coins>=0:!console.name.empty();}
+    void consoleDone(bool ok) {notice=ok?"ok":"error";++revision;}
+    void consolePress(Key k) {
+        if(k==Key::B || k==Key::MENU) {open=false;return;}
+        if(k==Key::UP || k==Key::DOWN) {row^=1;notice.clear();return;}
+        if(!consoleReady())return;
+        if(k==Key::A) {notice.clear();typing=row+1;}
+        else if(!row && k==Key::X)consoleDone(console.setName({},true));
+        else if(row && (k==Key::LEFT || k==Key::RIGHT)) {
+            int next=std::clamp(console.coins+(k==Key::LEFT?-10:10),0,console.coinLimit);
+            if(next!=console.coins)consoleDone(console.setCoins(next));
+        }
+    }
+    void consoleTap(int x,int y,peel::Preferences& p) {
+        if(y>=416 && y<472) {
+            if(x<203)press(Key::B,p);
+            else if(x>=209 && x<369)press(Key::X,p);
+            else if(x>=375)press(Key::A,p);
+        } else if(y>=88 && y<88+2*104 && (y-88)%104<94) {
+            int target=(y-88)/104;
+            if(target!=row) {row=target;notice.clear();++revision;}
+            else if(row && x>=390 && x<460)press(Key::LEFT,p);
+            else if(row && x>=548)press(Key::RIGHT,p);
+            else press(Key::A,p);
+        }
+    }
+    void trashPress(Key k) {
+        const bool leave=k==Key::B || k==Key::MENU;
+        if(page==6) {
+            // A opens this page, so a repeated A can never confirm the move.
+            if(leave) {armed=false;page=0;row=trashRow();notice.clear();reason.clear();}
+            else if(k==Key::X && armed) {armed=false;run("trash-move");}
+            return;
+        }
+        if(leave) {
+            if(armed)armed=false;else open=false;
+            return;
+        }
+        if(!trashReady())return;
+        if(armed) {
+            if(k==Key::X)return;
+            armed=false;
+            if(k==Key::Y)run("trash-erase");
+            return;
+        }
+        if(k==Key::X) {armed=true;notice.clear();return;}
+        if(k==Key::A) {run("trash-restore");return;}
+        int next=offset+row;
+        if(k==Key::UP || k==Key::DOWN)next=(next+total+(k==Key::UP?-1:1))%total;
+        else if(k==Key::L || k==Key::LEFT)next=offset?offset-4:(total-1)/4*4;
+        else if(k==Key::R || k==Key::RIGHT)next=offset+4>=total?0:offset+4;
+        else return;
+        notice.clear();reason.clear();
+        row=next%4;
+        if(next-row!=offset) {offset=next-row;total=0;trashed={};run("trash-list");}
+    }
+    void trashTap(int x,int y,peel::Preferences& p) {
+        if(y>=416 && y<472) {
+            if(x<203)press(Key::B,p);
+            else if(x>=209 && x<369)press(Key::X,p);
+            else if(x>=375)press(page==7 && armed?Key::Y:Key::A,p);
+        } else if(page==7 && y>=14 && y<70) {
+            if(x<100)press(Key::L,p);
+            else if(x>=540)press(Key::R,p);
+        } else if(page==7 && trashReady() && y>=88 && y<88+visibleTrash()*62 && (y-88)%62<54) {
+            row=(y-88)/62;armed=false;notice.clear();++revision;
         }
     }
     struct Cheat {
@@ -302,7 +418,7 @@ struct LibraryTools {
         }
     }
     bool busy() const {return fd>=0;}
-    int count() const {return cheatList()?(dbTab?dbRowsShown():cheatRows()):(page==1 || page==5 || page==2)?4:package?1:canCheat()?3:2;}
+    int count() const {return cheatList()?(dbTab?dbRowsShown():cheatRows()):(page==1 || page==5 || page==2)?4:package?1:(canCheat()?3:2)+canTrash();}
     bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
     bool stateSave() const {return !package && key.size()==16;}
     // SMDH region lock. All seven regions set means the title is region free.
@@ -331,6 +447,19 @@ struct LibraryTools {
         if(strchr("PDFHIRSVXYZ",c)) return "EU";  // Europe and its language releases
         return "";
     }
+    // Homebrew only when the file says so: a .3dsx, the SDK default product code, a CTR-H code or a
+    // Title ID from the prototype and developer range. Anything unclear stays an ordinary game:
+    // some dumps of released games carry a blank or rewritten code such as 000-0-0000.
+    static bool homebrewCode(const string& code,uint64_t title) {
+        if(title>>32==0x00040000 && ((title>>8)&0xfffff)>=0xff000)return true;
+        return code=="CTR-P-CTAP" || code.compare(0,6,"CTR-H-")==0;
+    }
+    static bool homebrewFile(const fs::path& file) {
+        if(!strcasecmp(file.extension().c_str(),".3dsx"))return true;
+        uint64_t title=0;
+        const auto code=banana::readProductCode(file,&title);
+        return homebrewCode(code,title);
+    }
     void run(string op) {
         if (busy()) return;
         notice.clear(); reason.clear(); reply.clear(); percent=-1;
@@ -348,6 +477,14 @@ struct LibraryTools {
             if(op=="uninstall") {
                 args[4]=contents[row].tid;
                 args[8]=contents[row].token;
+            }
+        }
+        if(page==6)args[8]=std::to_string(bytes);
+        if(page==7) {
+            args[6]=std::to_string(offset);
+            if(op!="trash-list") {
+                args[4]=std::to_string(trashed[row].card);
+                args[5]=trashed[row].id;
             }
         }
         if(cheatList()) {
@@ -407,6 +544,13 @@ struct LibraryTools {
         }
         if(got<0 || status!=0) {notice="error";return;}
         if(cmd=="contents" && page==4 && job=="contents"){readContent(in);return;}
+        if(cmd=="trash" && page==7 && job=="trash-list"){readTrash(in);return;}
+        if(cmd=="trashed" && page==6){removed=true;return;}
+        if((cmd=="restored" || cmd=="erased") && page==7) {
+            if(cmd=="restored")restoredKey=peel::profile(trashed[row].source()).stem().string();
+            trashNotice=cmd;
+            run("trash-list");return;
+        }
         if(cmd=="open" && cheatList() && job=="cheat-open") {readOpen(in);ackSelected();return;}
         if(cmd=="dbcheats" && cheatList()) {readDb(in);ackSelected();return;}
         if(cmd=="keys" && cheatList() && job=="dbkeys") {
@@ -468,8 +612,11 @@ struct LibraryTools {
         *this=LibraryTools{};
         open=true;tabChoice=tab;
         if(initial==4){page=4;run("contents");return;}
+        if(initial==8){page=8;console.read();return;}
+        if(initial==7){page=7;run("trash-list");return;}
         if(!item) {selectPage(2);return;}
         package=packageFile(*item);
+        builtIn=item->builtIn;
         file=item->file;
         std::error_code ec;
         auto size=fs::file_size(file,ec);
@@ -483,7 +630,8 @@ struct LibraryTools {
             regionMask=banana::readRegionMask(file);
             std::error_code ec;
             errMarker=id.size()==16 && fs::exists(peel::cheats::stateDir/(id+".err"),ec);
-            release=releaseRegion(code,id);
+            homebrew=!strcasecmp(file.extension().c_str(),".3dsx") || homebrewCode(code,title);
+            release=homebrew?"":releaseRegion(code,id);
             key=fs::path(slots.item[0].path).stem().string();
             if (!gameSave()) slot=slots.latest<0?1:slots.latest+1;
         }
@@ -550,8 +698,11 @@ struct LibraryTools {
             return;
         }
         if(page==4){contentPress(k);return;}
+        if(page==8){consolePress(k);return;}
+        if(page>=6){trashPress(k);return;}
         if(cheatList()) {cheatPress(k,prefs);return;}
         if(page==0 && row==2 && canCheat() && k==Key::A) {openCheats();return;}
+        if(page==0 && k==Key::A && row==trashRow()) {armed=true;notice.clear();reason.clear();page=6;return;}
         if(k==Key::B || k==Key::MENU) {
             if(armed) armed=false; else open=false;
             return;
@@ -620,6 +771,8 @@ struct LibraryTools {
             else press(Key::SELECT,p);
             return;
         }
+        if(page==8) {consoleTap(x,y,p);return;}
+        if(page>=6) {trashTap(x,y,p);return;}
         if(page==4 && y>=70) {
             if(y>=416 && y<472) {
                 if(x<203)press(Key::B,p);

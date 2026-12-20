@@ -8,7 +8,7 @@
 #include "install-index.h"
 #include "play-card/controls.h"
 #include "play-card/learning-panel.h"
-// Navigation and touch actions share one model. The three shelves are indexes
+// Navigation and touch actions share one model. The shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 #include "button-view.h"
 #include "play-card/keyboard.h"
@@ -26,20 +26,35 @@ static uint16_t physicalButton(Key k) {
 struct Catalog {
     peel::ButtonEditor mapping;
     bool mapFocus=false,renaming=false,namesChanged=false;
+    int typing=0; // what the keyboard edits: 0 game title, 1 console name, 2 Play Coins
+    void startTyping() {
+        if(!tools.typing)return;
+        typing=tools.typing;tools.typing=0;
+        auto lang=language(prefs.interfaceLanguage()).lang;
+        if(typing==1)keyboard_text_start(lang,peel::ConsoleInfo::nameLimit,0);
+        else keyboard_text_start(lang,3,1);
+        renaming=true;
+    }
     void renameEvent(uint16_t down,int x=-1,int y=-1){
         keyboard_input(down,x,y);
         if(keyboard_pending())return;
         renaming=false;
         const char* name=nullptr;
         int button=keyboard_name_result(&name);
+        const int target=typing;
+        typing=0;
+        if(target)++tools.revision;
         if(button<1)return;
+        if(target==1){tools.consoleDone(tools.console.setName(name,button==1));return;}
+        if(target==2){tools.consoleDone(tools.console.setCoins(std::min(atoi(name),peel::ConsoleInfo::coinLimit)));return;}
         namesChanged=peel::saveName(keys[index()],name,button==1);
         if(!namesChanged)session.notice=-1;
     }
     static constexpr int columns=4, page=8;
     const vector<Item>& games;
-    static constexpr int installs=3, rows=5;
-    int playable=0;
+    static constexpr int homebrews=3, installs=4, tabs=5, rows=5;
+    int playable=0, packages=0;
+    bool builtIn() const {return !empty() && games[index()].builtIn;}
     bool installing() const {return tab==installs;}
     std::array<InstallInfo,rows> details{};
     int loadedPage=-1;
@@ -55,7 +70,20 @@ struct Catalog {
     bool package() const {return !empty() && packageFile(games[index()]);}
     bool hub=false,calFocus=false,returnHub=false,fromCal=false;
     string cheatTab="-";  // last cheat page tab, "my" or "db". LibraryTools is reset on show().
-    int tile=0;
+    // Visual order is also the D-pad order. Only the lower row needs a game.
+    struct Hub {
+        enum { Installer, Diagnostics, Console, Details, Cheats, Saves, Count };
+        static constexpr int cols=3, left=22, pitch=202, width=192;
+        static constexpr int top=106, step=176, height=122;
+        static constexpr int modsX=350, modsY=top+step-44;
+        static bool needsGame(int id) { return id>=Details; }
+        static int hit(int x,int y) {
+            x-=left; y-=top;
+            if(x<0 || y<0 || x>=pitch*cols || y>=step*2 || x%pitch>=width || y%step>=height)return -1;
+            return y/step*cols+x/pitch;
+        }
+    };
+    int tile=Hub::Installer;
     struct ModList {
         static constexpr int rows=5,top=90,step=63;
         vector<string> names;
@@ -151,6 +179,11 @@ struct Catalog {
         if(!settingAction)return prefs.position();
         return prefs.visibleCount(prefs.section())+(settingAction==DISPLAY_ADVICE);
     }
+    void focusSystem(int line) {
+        const int n=prefs.visibleCount(DISPLAY_SYSTEM);
+        appRow=std::max(0,line-n+1);
+        prefs.row=prefs.first(DISPLAY_SYSTEM)+std::min(n-1,line);
+    }
     void focusLine(int group,int line) {
         settingAction=display_action(group,line);
         prefs.row=prefs.rowAt(group,settingAction?0:line);
@@ -182,13 +215,13 @@ struct Catalog {
         if(group==2 && prefs.local)fonts.scan();
     }
     void openTile() {
-        if(tile==0) {
+        if(tile==Hub::Installer) {
             editing=hub=false;query.clear();filter(installs);return;
         }
-        if(empty() && tile>=1 && tile<=3)return;
+        if(empty() && Hub::needsGame(tile))return;
         editing=false;returnHub=true;
-        if(tile>=4) {tools.show(nullptr,slots);tools.row=tile==4?0:2;}
-        else tools.show(&games[index()],slots,tile==2?3:tile==3?1:0,cheatTab);
+        if(!Hub::needsGame(tile))tools.show(nullptr,slots,tile==Hub::Console?8:0);
+        else tools.show(&games[index()],slots,tile==Hub::Cheats?3:tile==Hub::Saves?1:0,cheatTab);
         tools.builtinOn=prefs.builtinCheats();
     }
     void manage() {
@@ -304,16 +337,19 @@ struct Catalog {
     vector<int> visible;
     int tab=0, cursor=0;
     bool cardOpen=false, editing=false, failed=false, launch=false, back=false;
-    explicit Catalog(const vector<Item>& items) : games(items), search(items),
+    explicit Catalog(const vector<Item>& items, peel::Preferences settings={}) : games(items), search(items), prefs(std::move(settings)),
             history(peel::loadOptional(state,&historyReadable)) {
         failed=!historyReadable;
         for (auto& game:games) keys.push_back(peel::profile(game.source).stem().string());
-        for(const auto& game:games) if(!packageFile(game)) ++playable;
-        filter(!playable && !games.empty()?installs:0);
+        for(const auto& game:games) {
+            if(packageFile(game)) ++packages;
+            else if(!game.builtIn) ++playable;
+        }
+        filter(!playable && packages?installs:0);
     }
     bool empty() const { return visible.empty(); }
     int index() const { return empty() ? -1 : visible[cursor]; }
-    bool star(int i) const { return i>=0 && history.count("fav."+keys[i]); }
+    bool star(int i) const { return i>=0 && !games[i].builtIn && history.count("fav."+keys[i]); }
     uint64_t number(const string& key) const {
         auto it=history.find(key);
         return it==history.end()?0:strtoull(it->second.c_str(),nullptr,10);
@@ -371,16 +407,27 @@ struct Catalog {
         });
         cursor=int(std::find(visible.begin(),visible.end(),selected)-visible.begin());
     }
+    // Headers are read the first time the Homebrew tab opens, once per process.
+    vector<bool> homebrew;
+    void readKinds() {
+        if(!homebrew.empty() || games.empty())return;
+        homebrew.reserve(games.size());
+        for(const auto& game:games)homebrew.push_back(!packageFile(game) && LibraryTools::homebrewFile(game.file));
+    }
+    // One column of the touch tab bar.
+    static constexpr int tabLeft=90, tabStep=92;
     void filter(int value) {
         int previous=index();
-        tab=(value+4)%4;
+        tab=(value+tabs)%tabs;
+        if(tab==homebrews) readKinds();
         loadedPage=-1;
         if(installing()) query.clear();
         visible.clear();
         auto needle=TitleSearch::normalize(query);
         for (int i=0;i<int(games.size());++i)
             if (installing()?packageFile(games[i]):
-                !packageFile(games[i]) && (tab==0 || (tab==1 && recent(i)) || (tab==2 && star(i))) &&
+                !packageFile(games[i]) && (tab==homebrews ? homebrew[i] :
+                    !games[i].builtIn && (tab==0 || (tab==1 && recent(i)) || (tab==2 && star(i)))) &&
                 search.match(i,needle)) visible.push_back(i);
         cursor=0;orderShelf();
         auto pos=std::find(visible.begin(),visible.end(),previous);
@@ -411,7 +458,7 @@ struct Catalog {
         filter(tab);
     }
     void favorite() {
-        if (empty() || installing()) return;
+        if (empty() || installing() || builtIn()) return;
         auto next=history;
         auto key="fav."+keys[index()];
         if (!next.erase(key)) next[key]="1";
@@ -422,13 +469,24 @@ struct Catalog {
         }
     }
     void markLaunch() {
-        if (empty() || installing()) return;
+        if (empty() || installing() || builtIn()) return;
         auto id=std::to_string(number("counter")+1);
         history["counter"]=id;
         history["run."+keys[index()]]=id;
         if (!saveHistory(history)) failed=true;
     }
+    string returnKey;  // selected after a reload, empty for the current game
+    string reloadKey() const {return !returnKey.empty()?returnKey:empty()?string():keys[index()];}
+    // The game list is fixed while the library runs. Reload it after a file moved.
+    void toolsDone() {
+        if(!tools.removed)return;
+        const int n=int(visible.size());
+        returnKey=n>1?keys[visible[cursor+1<n?cursor+1:cursor-1]]:"-";
+        tools.open=false;namesChanged=true;
+    }
     void returnFromTools() {
+        startTyping();
+        if(!tools.open && !tools.restoredKey.empty()) {returnKey=tools.restoredKey;namesChanged=true;}
         // LibraryTools records the tab at page entry and on every switch, even while its list loads.
         if(tools.dbPresent && tools.tabChoice!="-") cheatTab=tools.tabChoice;
         if(!tools.open && returnHub){editing=true;returnHub=false;}
@@ -509,11 +567,11 @@ struct Catalog {
                 return;
             }
             if(hub) {
-                if(k==Key::X){editing=false;returnHub=true;tools.show(nullptr,slots,4);return;}
+                if(k==Key::X || k==Key::SELECT){editing=false;returnHub=true;tools.show(nullptr,slots,k==Key::X?4:7);return;}
                 if(k==Key::B){editing=hub=false;return;}
                 if(k==Key::A || k==Key::START)openTile();
                 else if(k==Key::LEFT || k==Key::RIGHT || k==Key::DOWN || k==Key::UP)
-                    tile=(tile+6+(k==Key::LEFT?-1:k==Key::RIGHT?1:3))%6;
+                    tile=(tile+Hub::Count+(k==Key::LEFT?-1:k==Key::RIGHT?1:Hub::cols))%Hub::Count;
                 return;
             }
             if (prefs.section()==3 && (k==Key::SELECT || (calFocus && k==Key::A))) {
@@ -553,11 +611,8 @@ struct Catalog {
                 }
                 int first=prefs.first(group),end=peel::sections[group+1];
                 if(group==2){
-                    int pos=appRow?end-first+appRow-1:prefs.row-first;
-                    int count=end-first+prefs.systemExtras();
-                    pos=(pos+count+(k==Key::UP?-1:1))%count;
-                    appRow=std::max(0,pos-(end-first)+1);
-                    prefs.row=std::min(end-1,first+pos);
+                    int count=prefs.systemRows();
+                    focusSystem((prefs.position()+appRow+count+(k==Key::UP?-1:1))%count);
                 }else if(group==3 && ((k==Key::UP && prefs.row==first)||(k==Key::DOWN && prefs.row==end-1)))
                     {calFocus=k==Key::DOWN;mapFocus=!calFocus;}
                 else prefs.row=first+(prefs.row-first+(k==Key::UP?-1:1)+end-first)%(end-first);
@@ -616,7 +671,7 @@ struct Catalog {
                 savedQuery=query; savedCursor=cursor; searching=true; search.cursor=0; break;
             case Key::Y: favorite(); break;
             case Key::A: case Key::START:
-                if (empty() && tab!=0) filter(0);
+                if (empty()) {query.clear();filter(tab==0?homebrews:0);}
                 else askLaunch();
                 break;
             case Key::B:
@@ -629,6 +684,19 @@ struct Catalog {
     }
 
     // Coordinates in the same 640 × 480 design space as the drawing routines.
+    // Keep the primary action on the right on both the shelf and play card.
+    struct LaunchRow {
+        static constexpr int left=22, end=618, gap=10, height=68;
+        static constexpr int shelf=344, card=388, slots=182, play=389, single=238;
+    };
+    void tapLaunch(int x) {
+        using R=LaunchRow;
+        const bool saved=hasSlots();
+        if(x<R::left || x>=R::end)return;
+        if(x<(saved?R::slots:R::single)-R::gap)key(cardOpen?Key::B:Key::X);
+        else if(x>=(saved?R::play:R::single))key(Key::A);
+        else if(saved && x>=R::slots && x<R::play-R::gap)key(Key::START);
+    }
     void tap(int x,int y) {
         if(renaming){renameEvent(0,x,y);return;}
         if(mapping.open){mapping.event(prefs,0,x,y);return;}
@@ -684,10 +752,8 @@ struct Catalog {
                 else if (x>=416) key(Key::SELECT);
                 return;
             }
-            if (y>=388 && y<456 && x>=22 && x<618) {
-                if (x<226) key(Key::B);
-                else if (x>=390 && hasSlots()) key(Key::START);
-                else if (x>=238) key(Key::A);
+            if (y>=LaunchRow::card && y<LaunchRow::card+LaunchRow::height) {
+                tapLaunch(x);
             } else if (y>=12 && y<64 && x>=320 && x<618) key(x<470?Key::L:Key::R);
             return;
         }
@@ -725,15 +791,21 @@ struct Catalog {
             else if(display_has_pager(rendererSection) && y>=64 && y<95 && x>=22 && x<337) {
                 key(Key::SELECT);
             }
+            else if(prefs.paged() && !hub && y>=64 && y<95 && x>=22 && x<337) {
+                const int rows=prefs.systemRows(),from=prefs.pageStart(appRow),last=(rows-1)/S::pageRows*S::pageRows;
+                focusSystem(x<178?(from?from-S::pageRows:last):(from<last?from+S::pageRows:0));
+            }
             else if(hub) {
-                if(y>=61 && y<94 && x>=350 && x<618)key(Key::Y);
-                else if(y>=95 && y<409 && x>=22 && x<618 && (x-22)%202<192 && (y-95)%160<150) {
-                    tile=(y-95)/160*3+(x-22)/202;
+                int hit=Hub::hit(x,y);
+                if(y>=Hub::modsY && y<Hub::top+Hub::step && x>=Hub::modsX && x<618)key(Key::Y);
+                else if(hit>=0) {
+                    tile=hit;
                     openTile();
                 } else if(y>=424 && y<470) {
-                    if(x>=22 && x<172)key(Key::B);
-                    else if(x>=181 && x<429)key(Key::X);
-                    else if(x>=438 && x<618)key(Key::A);
+                    if(x>=22 && x<136)key(Key::B);
+                    else if(x>=144 && x<318)key(Key::X);
+                    else if(x>=326 && x<484)key(Key::SELECT);
+                    else if(x>=492 && x<618)key(Key::A);
                 }
             }
             else if(y>=59 && y<97 && x>=(rendererSection>0?344:S::scope))key(Key::Y);
@@ -751,6 +823,10 @@ struct Catalog {
             else if (y>=S::list && y<S::top && x>=22 && x<618 && (y-S::list)%prefs.pitch()<prefs.pitch()-prefs.rowGap()) {
                 int section=prefs.section();
                 int line=(y-S::list)/prefs.pitch();
+                if(prefs.paged()) {
+                    if(line>=S::pageRows)return;
+                    line+=prefs.pageStart(appRow);
+                }
                 if(section==3 && line<2){
                     calFocus=line==0;mapFocus=!calFocus;key(Key::A);return;
                 }
@@ -778,7 +854,7 @@ struct Catalog {
         if (y>=18 && y<78) {
             if (x<88) key(installing()?Key::L:Key::LEFT);
             else if (x>=552) key(installing()?Key::R:Key::RIGHT);
-            else { query.clear(); filter((x-88)/116); }
+            else { query.clear(); filter(std::clamp((x-tabLeft)/tabStep,0,tabs-1)); }
         } else if(installing()) {
             if(x<22 || x>=618)return;
             if(y>=88 && y<388 && (y-88)%60<54) {
@@ -791,15 +867,13 @@ struct Catalog {
             }
         } else if (y>=90 && y<218 && x>=510) favorite();
         else if (y>=90 && y<218 && x>=22 && x<510 && !empty()) key(Key::MENU);
-        else if (y>=235 && y<326 && x>=22 && x<618 && !empty()) {
+        else if (y>=234 && y<326 && x>=22 && x<618 && !empty()) {
             int col=x>=320;
             prefs.local=!empty();
             prefs.row=col;
             prefs.change(x < (col?474:166) ? -1 : 1);
-        } else if (y>=344 && y<414 && x>=22 && x<618) {
-            if (x<226) key(Key::X);
-            else if (x>=390 && hasSlots()) key(Key::START);
-            else if (x>=238) key(Key::A);
+        } else if (y>=LaunchRow::shelf && y<LaunchRow::shelf+LaunchRow::height) {
+            tapLaunch(x);
         } else if (y>=424 && x>=466 && updates.state==Updates::Available) updates.show();
         else if (y>=424 && x<155) key(Key::B);
         else if (y>=424 && x>=167 && x<465) key(Key::SELECT);
