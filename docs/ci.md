@@ -42,7 +42,7 @@ Two runners build the package with PGO and LTO in different directories. A third
 
 ## Pinned inputs
 
-The core, the frontend base, the BananaOS UI sources and the Mesa headers for the frontend are not in git yet, so CI uses release assets. `tools/ci/inputs.lock` lists each one with its size and SHA-256. `tools/ci/fetch-inputs.sh` refuses a file that differs. The lock currently pins:
+The core, the BananaOS UI sources and the Mesa headers for the frontend are not in git yet, so CI uses release assets. `tools/ci/inputs.lock` lists each one with its size and SHA-256. `tools/ci/fetch-inputs.sh` refuses a file that differs. The lock currently pins:
 
 - `Peel-3DS-v0.2.10-source.tar.gz` and `Peel-3DS-v0.2.10-BananaOS-aarch64.zip` from this repository's v0.2.10 release
 - the Mesa commit, tree and patches in `test-device/mesa/sources.lock` and Meson in `test-device/mesa/requirements.txt`
