@@ -140,7 +140,7 @@ Build the pair using [the release build](../README.md#build-from-pinned-inputs).
 ```sh
 out=$(mktemp -d)
 PEEL_CHECK_ONLY=1 bash standalone/state/build-core.sh "$PWD" "$out/test"
-patch --batch --fuzz=0 -p1 -d "$out/test/core-src" < standalone/r25.2/dynamic-core-r25.patch
+patch --batch --fuzz=0 -p1 -d "$out/test/core-src" < standalone/patches/core/dynamic/dynamic-scaling.patch
 g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer -I"$out/test/core-src/src" -I"$out/test/core-src/externals/fmt/include" standalone/play-card/test-scale.cpp -o "$out/test-scale"
 UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 ```

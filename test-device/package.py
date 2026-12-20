@@ -120,24 +120,15 @@ def package(src, dest, rebuilt=False):
         raise SystemExit("Locally rebuilt packages must not use a release file name")
     manifest.update(version="r35net.1-0211", release=RELEASE, core_build_date="2026-12-19",
                     core_note="r35net.1 fixed and dynamic cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
-    for patch in ("standalone/r25.2/peel-core-r25.patch", "standalone/r25.2/distribution.patch", "standalone/r25.3/fastforward-r25.3.patch", "standalone/r26/render-r26.patch", "standalone/r27/mods-language-r27.patch", "standalone/r28/core-r28.patch", "standalone/r29/core-r29.patch", "standalone/r29/shared-font.patch", "standalone/r30/core-r30.patch",
-                  "standalone/r30/shadow-image.patch", "standalone/r31/core-r31.patch",
-                  "standalone/r34/core-27-ff-govern.patch", "standalone/r34/core-29-ff-audio.patch",
-                  "standalone/r35net/core-r35net.patch",
-                  "standalone/r35net/core-r35net.1-state-guard.patch",
-                  "standalone/r35net/core-43-texture-narrow.patch",
-                  "standalone/r35net/core-43-format-guard.patch",
-                  "standalone/r35net/core-49-gpugs-background.patch",
-                  "standalone/r35net/core-0210-stability.patch",
-                  "standalone/r35net/core-0211-memgrowth.patch",
-                  "standalone/r35net/core-0211-dlp.patch"):
+    for name in (HERE / "patches/core/series").read_text(encoding="utf-8").split():
+        patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r35net.1-0211", patches=["standalone/r25.2/dynamic-core-r25.patch"])
+    manifest["dynamic_core"].update(base="r35net.1-0211", patches=["standalone/patches/core/dynamic/dynamic-scaling.patch"])
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}

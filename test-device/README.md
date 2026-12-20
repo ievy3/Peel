@@ -1,6 +1,6 @@
 # Peel 3DS · v0.2.11 · BananaOS
 
-Both [r35net cores](r35net/BUILD.md) include the [shared font patch](r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
+The [core patches](patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 

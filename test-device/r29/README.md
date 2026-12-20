@@ -1,6 +1,8 @@
 # Peel 3DS v0.2.3 · r29
 
-This pair adds [per-game shared fonts](shared-font.patch) after the r29 patch. [XJChan's original contribution](https://github.com/ievy3/Peel-3DS/pull/20) introduced the priority change. Peel opts in from a single game profile and validates the font with [shared-font.h](shared-font.h) before relocation. The pinned Mesa binary is unchanged. For the earlier binaries use [the v0.2.2 checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.2/test-device/r29/SHA256SUMS).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+
+This pair adds [per-game shared fonts](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch) after the r29 patch. [XJChan's original contribution](https://github.com/ievy3/Peel-3DS/pull/20) introduced the priority change. Peel opts in from a single game profile and validates the font with [shared-font.h](shared-font.h) before relocation. The pinned Mesa binary is unchanged. For the earlier binaries use [the v0.2.2 checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.2/test-device/r29/SHA256SUMS).
 
 The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores reuse compiled vertex shaders across programs. Mesa skips unnecessary file lookups and spends less CPU time compressing new records. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged. A driver built from source keeps the same format but has another build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).
 
@@ -22,7 +24,7 @@ bash test-device/build-updater.sh /path/to/extracted-v0.1.4-source /path/to/outp
 
 ## Rebuild from source
 
-Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r29.patch](core-r29.patch) after r28 and before the dynamic scaling patch. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
+Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r29.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch) after r28 and before the dynamic scaling patch. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
 
 Build Mesa with [mesa/build.sh](../mesa/README.md). It starts from upstream Mesa 26.3.1 and applies all ten Peel patches, including six from before r24u that the v0.1.4 source archive already contains. The SHA256SUMS file in this directory lists the driver shipped up to v0.2.10, which had the build ID of the v0.1.2 driver. Local core rebuilds are marked +local.
 
