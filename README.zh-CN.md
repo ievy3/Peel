@@ -11,9 +11,9 @@
 
 <p align="center">一款独立运行的双屏 Nintendo 3DS 模拟器，针对 RG DS Plus 优化了模拟核心和图形驱动。</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10"><strong>v0.2.10 · 预发布版</strong></a> · BananaOS 0.7.0 和 0.8.0</p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.11"><strong>v0.2.11 · 预发布版</strong></a> · BananaOS 0.7.0 和 0.8.0</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 32.0 MiB</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64 · 32.0 MiB</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 3DS 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
@@ -33,20 +33,20 @@
 </p>
 </details>
 
-## v0.2.10 更新内容
+## v0.2.11 更新内容
 
-- **更新**可在下载中断后继续，并在断电后自行恢复，还会清理安装失败留下的文件夹。
-- **存档与继续游戏**更安全。恢复备份时会保留恢复副本，继续游戏繁忙时会重试，退出时会等待继续存档和录像写完。
-- **游戏库**在设置文件无法读取时也能打开，并且不会改动该文件。
-- **内置金手指**出现在**金手指**页面中自己的代码旁边。列表来自 Sharkive，所有条目默认关闭并标为未验证，改动在下次启动时生效。[使用方法](docs/guide.zh-CN.md#金手指) · [反馈金手指](https://github.com/ievy3/Peel-3DS/issues/new/choose)
-- **游戏信息**分别显示发行区域和锁区信息。**按键映射**的文字已居中，**自动诊断**可区分文件错误、强制退出和经内核确认的内存不足。
+- **视角控制**支持单摇杆机型。可为每款游戏将方向键映射到 C 摇杆，也可按住 L2 或 R2 并使用 A/B/X/Y 调整视角。左摇杆仍用于移动。
+- **自制软件**有了独立标签页。在**管理 → 游戏详情**中可将游戏文件移至原卡的回收站。在管理页按 **SELECT** 可还原或永久删除。只有永久删除才会释放空间。
+- **主机信息**支持修改主机名称和游戏币数量。显示设置支持交换上下屏并调整上屏画面位置。
+- **两个核心**均可回收闲置编译代码占用的内存，并改进了下载游戏的小组搜索。每款游戏首次运行时会重建 CPU 和图形缓存，可能出现短暂卡顿。
+- **更新**保留原有通道选择。新安装默认使用稳定版，选择测试版可接收预发布版。从本版本开始，Peel 会在安装应用内更新前验证签名。
 
-[完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
+[完整更新说明](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.11) · [历史版本](https://github.com/ievy3/Peel-3DS/releases)
 
 ## 主要功能
 
 - 在上屏浏览游戏，用下方触摸屏启动游戏、添加收藏或调整画面。
-- 每款游戏都可以单独设置分辨率、上屏显示模式和模组。可用屏幕键盘输入文字。启用倾斜控制后，按住 **R2** 并移动左摇杆即可模拟机身倾斜。
+- 每款游戏都可以单独设置分辨率、上屏显示模式和模组。可用屏幕键盘输入文字。启用倾斜控制后，按住 **L2** 或 **R2** 并移动左摇杆即可模拟机身倾斜。
 - 每款游戏有五个即时存档槽。开启快速继续后，可以从上次退出的位置继续游戏。请经常在游戏内保存进度，尤其是在退出前。
 - 每款游戏都可以开启内置列表中的金手指，或添加自己的 Gateway 代码。内置金手指默认关闭且不保证有效，请先备份存档。
 
@@ -66,12 +66,12 @@
 
 **从 v0.1.4 或更新版本升级**时，请连接 Wi-Fi，在 **X → 系统 → START** 中开启 **包括预发布版**（新版本中为 **更新通道 → 测试版**；目前所有版本都是预发布版），然后[检查更新](docs/guide.zh-CN.md#应用内更新)。
 
-1. 下载[安装包](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip)。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
+1. 下载[安装包](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-BananaOS-aarch64.zip)。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
 2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。确认 `store/tiles/Peel 3DS.sh` 存在。
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
-4. 插回 SD 卡并开机，打开 [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **Test controls** 测试按键和触屏。
+4. 插回 SD 卡并开机，打开 [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **自制软件 → 屏幕和按键测试** 测试按键和触屏。
 
-<details><summary>校验安装包 · SHA-256</summary><code>49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5</code></details>
+<details><summary>校验安装包 · SHA-256</summary><code>9caa26c57606f5abc28a9275a24c9602029b9f8862f889aea28fe0887c3c077c</code></details>
 
 ## 常用操作
 
@@ -89,4 +89,4 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为 RG DS Plus 修改了 Azahar RF 核心和 Mesa 驱动，并开发了双屏前端与独立应用。
 
-[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
+[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)

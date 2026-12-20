@@ -1,12 +1,12 @@
-# Peel 3DS v0.2.10 · Credits and source guide
+# Peel 3DS v0.2.11 · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.11) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.2.10 · Peel r35net.1-49
+## Peel 3DS v0.2.11 · Peel r35net.1-0211
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
-- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. Both cores use the r29 Mesa driver.
+- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. The 0.2.11 patches reclaim unused JIT code, clear stale texture bindings and improve Download Play discovery. Both cores use the r29 Mesa driver.
 - The [r34 patches](test-device/r34/BUILD.md) keep video clock control active during fast-forward and add optional normal-speed audio. Both cores use the same save format.
 - The [r31 core patch](test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering. Both builds use the existing r29 Mesa driver.
 - [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) contributed the original shared font patch. Peel adds [per-game selection and validation](test-device/r29/README.md).
@@ -96,7 +96,7 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 
 ## Finding the sources for the release
 
-Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.10 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and [v0.2.10 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.10/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
+Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.10 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and [v0.2.11 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.11/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.
 
 The following source chain documents the earlier r20 runtime and the Mesa base used before the r24u patch. Start with the base and apply the incremental updates in order.
 
