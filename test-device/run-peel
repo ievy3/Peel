@@ -101,13 +101,12 @@ if [ -r "$settings" ]; then
             FNR == 1 { take() }
             { eq = index($0, "=") }
             eq {
+                # Same as trim() in settings.h: spaces, tabs, CR and quotes at either end.
                 name = substr($0, 1, eq - 1)
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+                gsub(/^[ \t\r"\047]+|[ \t\r"\047]+$/, "", name)
                 if (name != key) next
                 candidate = substr($0, eq + 1)
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", candidate)
-                if (candidate ~ /^".*"$/ || candidate ~ /^\047.*\047$/)
-                    candidate = substr(candidate, 2, length(candidate) - 2)
+                gsub(/^[ \t\r"\047]+|[ \t\r"\047]+$/, "", candidate)
                 found = 1
             }
             END { take(); print value }

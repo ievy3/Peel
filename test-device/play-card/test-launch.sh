@@ -36,6 +36,7 @@ test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = "${expected_ff_fps:-3:2}"
+test "${PEEL_GL_FRAMESKIP:-0}" = "${expected_skip:-1}"
 test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN:$PEEL_COLOR_CORRECTION" = "${expected_filter:-:::}"
 case "$PEEL_SCREEN_FILTER" in
     off|'') if grep -q '^citra_output_resolution_factor =' "$PEEL_OPTS"; then exit 1; fi ;;
@@ -195,6 +196,14 @@ grep -Fxq '[menu-trim] status=off' data/peel/last.log
 cp defaults.conf data/peel/settings.conf
 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+# Spaces and quotes around keys and values are trimmed as in the library.
+printf 'peel_frameskip = on\npeel_menu_trim = on\n' >> data/peel/settings.conf
+printf 'peel_frameskip = " off "\npeel_menu_trim = " off "\n"peel_resolution" = " 1.5 "\n' >> "$PEEL_GAME_SETTINGS"
+expected_skip=0 expected_res=1.5 sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
+cp saved.conf "$PEEL_GAME_SETTINGS"
+cp defaults.conf data/peel/settings.conf
+echo "PASS quoted values with spaces match the library"
 PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=off' data/peel/last.log
 echo rgds > platform/board
