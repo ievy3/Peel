@@ -46,24 +46,38 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             {"Use the existing top and bottom settings.","지정해 둔 상단과 하단 배율을 그대로 사용합니다.","使用当前双屏设置。","使用目前雙螢幕設定。"},
             {"Keep the top at the selected scale. The bottom can drop to 0.75×.","상단은 설정값을 유지하고 하단만 0.75배까지 낮춥니다.","上屏保持所选倍率，下屏可降至 0.75×。","上螢幕保持所選倍率，下螢幕可降至 0.75×。"},
             {"Adjust the bottom and the top 3D scene independently.","하단과 상단 3D 장면의 배율을 따로 조절합니다.","分别调整下屏和上屏 3D 画面的倍率。","分別調整下螢幕與上螢幕 3D 畫面的倍率。"}};
-        line(119,available?tr(tips[c.row]):tr({"Choose 1× or higher. 0.75× is the minimum.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
-        line(156,c.row && available?tr({"Fixed mode enables A/B tests.","A/B 측정은 고정 배율에서 사용할 수 있습니다.","固定模式可进行 A/B 测试。","固定模式可進行 A/B 測試。"}):
-            tr({"Change the mode here or in Quick settings.","게임 중 빠른 설정에서도 바꿀 수 있습니다.","游戏中也可在快捷设置更改。","遊戲中也可在快速設定更改。"}));
-        for (int i=0;i<3;++i) {
-            int y=212+i*49;
-            bool on=c.row==i, enabled=available || !i;
-            box(1,20,y,600,46,11,on?gold:tile);
-            if (on) box(1,22,y+2,596,42,9,0x3c2c21);
-            static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO};
+        const int floor=topMinimum(m.prefs);
+        const bool editingFloor=c.row==minimumRow;
+        if (editingFloor) {
+            line(119,floor>autoCeiling(m.prefs,false)?
+                tr({"Capped at the internal resolution.","내부 해상도보다 높게 설정하면 내부 해상도까지만 적용됩니다.","不会超过内部分辨率。","不會超過內部解析度。"}) :
+                tr({"Only Both screens uses this minimum. Default is 1×.","두 화면 자동에서만 적용됩니다. 기본값은 1배입니다.","仅双屏自动使用此下限，默认 1×。","僅雙螢幕自動使用此下限，預設 1×。"}));
+        } else line(119,available?tr(tips[c.row]):tr({"Choose 1× or higher for auto scale.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
+        for (int i=0;i<=minimumRow;++i) {
+            const int y=scaleTop+i*scalePitch;
+            bool on=c.row==i, enabled=available || !i || i==minimumRow;
+            box(1,20,y,600,scaleHeight,11,on?gold:tile);
+            if (on) box(1,22,y+2,596,scaleHeight-4,9,0x3c2c21);
+            static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO,MARK_RESOLUTION};
             mark(1,38,y+12,21,scaleIcons[i],on?gold:muted);
-            rowText(1,tr(modeTitles[i]),71,y,46,18,on?gold:enabled?paper:muted,278);
+            const auto title=i==minimumRow?tr(topMinimumLabel):tr(modeTitles[i]);
+            const auto color=on?gold:enabled?paper:muted;
+            // Keep the same Latin baseline even when only one label has a descender.
+            if (words.lang==peel::EN && (i==1 || i==2)) label(1,title,71,y+11,18,color,278);
+            else rowText(1,title,71,y,scaleHeight,18,color,278);
+            if (i==minimumRow) {
+                rowText(1,"‹",406,y,scaleHeight,26,gold,44,1);
+                rowText(1,peel::options[0].choices[floor].title.get(words.lang),450,y,scaleHeight,18,on?gold:paper,122,1);
+                rowText(1,"›",572,y,scaleHeight,26,gold,44,1);
+            }
             if (i==automatic) {
                 bool dormant=i && !available;
                 box(1,487,y+7,117,32,9,dormant?0x42434b:0x163e35);
                 rowText(1,dormant?tr({"Inactive","일시 중지","暂停","暫停"}):tr({"Saved","저장됨","已保存","已儲存"}),487,y+7,32,15,dormant?paper:mint,117,1);
             }
         }
-        hint=c.row==automatic && (available || !c.row)?
+        hint=editingFloor?tr({"← →   Change for next launch","← →   변경하면 다음 실행부터 적용","← →   更改后下次启动生效","← →   變更後下次啟動生效"}):
+            c.row==automatic && (available || !c.row)?
             tr({"Saved for this game","이 게임에 저장된 설정입니다","本游戏已保存","本遊戲已儲存"}):
             tr({"This game only • Next launch","이 게임에만 다음 실행부터 적용","仅本游戏 · 下次启动","僅此遊戲 · 下次啟動"});
     }
@@ -291,5 +305,5 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     if ((c.page==0 || c.page==2) && !c.confirm)
         cardButton(195,424,220,46,"Y",c.details?tr({"Summary","요약","摘要","摘要"}):tr({"Details","상세 수치","详细数据","詳細數據"}));
     cardButton(425,424,195,46,"A",c.confirm?tr({"Confirm","확인","确认","確認"}):
-        c.page==1 && c.row>0 && c.row<=6?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
+        ((c.page==1 && c.row>0 && c.row<=6) || (c.page==3 && c.row==minimumRow))?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
 }

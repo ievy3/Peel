@@ -107,9 +107,9 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
-        static constexpr peel::Text help{"Bottom resolution can further limit the bottom screen.",
-            "내부 해상도가 상한이며 하단은 더 낮게 설정할 수 있습니다.",
-            "内部分辨率是双屏上限。下屏分辨率可单独设得更低。","內部解析度是雙螢幕上限。下螢幕解析度可單獨設得更低。"};
+        static constexpr peel::Text help{"Set the top minimum in the library with F → Select.",
+            "상단 최소 배율은 게임 목록에서 F → Select로 설정하세요.",
+            "在游戏列表按 F → Select 设置上屏最低倍率。","在遊戲清單按 F → Select 設定上螢幕最低倍率。"};
         static constexpr peel::Text need{"Choose 1× or higher. 0.75× is the minimum.",
             "0.75배는 최저 배율입니다. 내부 해상도를 1배 이상으로 설정하세요.",
             "0.75× 已是最低值，请选择 1× 或更高。","0.75× 已是最低值，請選擇 1× 或更高。"};
@@ -185,12 +185,16 @@ bool guidedTrial=false;
 bool comparable=false, logRequired=false;
 bool specified[std::size(peel::lab::rows)];
 }
-extern "C" int card_scale_mode(const char* path) {
+extern "C" int card_scale_profile(const char* path,const char** top_min) {
+    if (top_min) *top_min="1";
     if (!path || !*path) return 0;
     try {
         peel::Preferences p;
         p.game=peel::read(path);
-        return peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        const int mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        if (mode==2 && top_min)
+            *top_min=peel::options[0].choices[peel::lab::topMinimum(p)].value.c_str();
+        return mode;
     } catch (...) { return 0; }
 }
 extern "C" int lab_begin(const char* path,const char* ctx) {

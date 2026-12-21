@@ -3,7 +3,7 @@ Track OpenGL display targets for independent automatic scaling.
 diff --git a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
 --- a/src/video_core/peel_dynamic.h
 +++ b/src/video_core/peel_dynamic.h
-@@ -32,11 +32,11 @@
+@@ -43,11 +43,11 @@
      float bottomScale() const { return bottomSteps()*0.25f; }
      uint64_t holdUntil{}, last{}, bottomSeen{};
      bool blocked{}, failed{}, observed{}, upperWork{}, lowerWork{}, transition{};
@@ -17,21 +17,21 @@ diff --git a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
          upperWork=freshBottom=recoveryWindow=false;
      }
      void begin(int request,uint64_t now,bool supported,float maximum=1.f) {
-@@ -66,9 +66,9 @@
+@@ -79,9 +79,9 @@
          if (down) {
              const bool lower=bottomSteps()>3 && independent>=12 && recentBottom(now);
              // Prefer the bottom on ties. Without a reducible lower target,
 -            // require upper 3D draws in at least 16 GPU-bound samples.
 +            // require repeated GPU pressure on upper 3D draws.
-             const bool upper=mode==2 && topSteps()>3 &&
+             const bool upper=mode==2 && topSteps()>topFloor &&
 -                (lower ? topSteps()>bottomSteps() && upperSamples>=12 : upperBusy>=16);
 +                (lower ? topSteps()>bottomSteps() && upperSamples>=12 : upperBusy>=16 || upperLong>=12);
              if (upper) {
                  ++topDrop;
                  upperReduced=true;
-@@ -99,6 +99,11 @@
+@@ -112,6 +112,11 @@
          if (mode && !failed && now>=holdUntil &&
-             (level || (bottomSteps()>3 && recentBottom(now)) || (mode==2 && upperWork)))
+             (level || (bottomSteps()>3 && recentBottom(now)) || (mode==2 && topSteps()>topFloor && upperWork)))
              return true;
 +        // A slow fence can complete on the same tick as the next probe is
 +        // due. sample() consumed upperWork. Skip that submission without
@@ -41,7 +41,7 @@ diff --git a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
          clearVotes();
          last=0; // a deliberate pause is not a late frame
          return false;
-@@ -106,10 +111,13 @@
+@@ -119,10 +124,13 @@
      // A late CPU frame by itself never votes to reduce resolution. Only a submitted
      // GPU fence still outstanding beyond one display budget counts as pressure.
      bool sample(uint64_t now,uint64_t age,bool pending) {
@@ -58,7 +58,7 @@ diff --git a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
          if (!mode) return false;
          bool gap=last && (now<=last || now-last>500000);
          last=now;
-@@ -125,13 +133,14 @@
+@@ -138,13 +146,14 @@
          if (upperWork) {
              ++upperSamples;
              if (pressure) ++upperBusy;

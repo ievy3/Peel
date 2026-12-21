@@ -16,6 +16,7 @@ int main() {
     using namespace PeelGL;
     using namespace std::chrono;
     unsetenv("PEEL_BOTTOM_SCALE");
+    setenv("PEEL_TOP_MIN","0.75",1);
     const int mode = RequestedScaleMode();
     auto& ctl = dynamicScale;
     Queue queue;
@@ -106,6 +107,24 @@ int main() {
         assert(ctl.topScale()==(mode==2 ? 0.75f : 1.f) && BottomScale()==low);
         run(1000, -1, false, false);
         assert(!ctl.level && ctl.topScale()==1.f && BottomScale()==low);
+    }
+    setenv("PEEL_BOTTOM_SCALE","0.75",1);
+    for (const auto& [value,minimum] : {std::pair{"",4u},{"0.75",3u},{"1",4u},{"1.25",5u},{"1.5",6u},{"invalid",4u}}) {
+        if (*value) setenv("PEEL_TOP_MIN",value,1);
+        else unsetenv("PEEL_TOP_MIN");
+        for (unsigned q : {4u,5u,8u}) {
+            maximum=q*0.25f;
+            probe={};
+            queue={};
+            probe.update(ctl,now,true,queue,maximum);
+            const auto floor=mode==2 && minimum<q?minimum:q;
+            run(7500,17000,false,true);
+            assert(ctl.topSteps()==floor && ctl.bottomSteps()==3);
+            run(7500,3000,false,true);
+            assert(!ctl.level && ctl.topSteps()==q);
+            run(7500,-2,false,true);
+            assert(ctl.topSteps()==floor && ctl.bottomSteps()==3);
+        }
     }
     std::printf("PASS Vulkan mode %d, 1x to 2x ceilings, GPU time, queue fallback, target gates, recovery, unsupported settings\n", mode);
 }

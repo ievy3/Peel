@@ -235,6 +235,7 @@ def package(src, dest, rebuilt=False):
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
+        "PEEL_TOP_MIN": "Per-game top minimum in dual mode (0.75, 1, 1.25 or 1.5, default 1)",
         "PEEL_DYNAMIC_SCALE": "0 fixed, 1 automatic bottom, 2 automatic on both screens",
         "PEEL_SCREEN_FILTER": "off (default), soft, classic or rgb",
         "PEEL_FILTER_STRENGTH": "25, 50 (default), 75 or 100 percent",

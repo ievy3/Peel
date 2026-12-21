@@ -3,6 +3,7 @@
 #include "learning.h"
 
 namespace peel::lab {
+inline constexpr int scaleTop=162,scalePitch=50,scaleHeight=46,minimumRow=3;
 inline constexpr int comparePitch=35,compareTop=108,compareCount=int(size(rows));
 inline constexpr int compareActions=compareCount+1;
 inline int compareMarker(int row) {
@@ -32,7 +33,7 @@ struct Controls {
     }
     string get(string k) const { return field(data,k); }
     bool ready() const { return valid(get("A")) && valid(get("B")); }
-    int length() const { return page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
+    int length() const { return page==3?minimumRow+1:page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
     void go(int tab,const Preferences& p) {
         details=sensors=diagnosis=flipAdvice=false;
         page=tab;
@@ -98,6 +99,11 @@ struct Controls {
     void act(Preferences& p,int step) {
         auto d=data;
         if (page==3) {
+            if (row==minimumRow) {
+                saved=changeTopMinimum(p,step);
+                error=!saved;
+                return;
+            }
             if (row && !scaleReady(p)) { error=true; return; }
             if (row==scaleMode(p)) return;
             if (!confirm) { confirm=true; return; }
@@ -224,7 +230,8 @@ struct Controls {
             sensors=i==1;diagnosis=i==2;
         }
         else if (k==Key::Y && page==1 && ready() && !confirm) { previewA=!previewA; confirm=false; }
-        else if (k==Key::A || (page==1 && row>0 && row<=6 && (k==Key::LEFT || k==Key::RIGHT))) {
+        else if (k==Key::A || (((page==1 && row>0 && row<=6) || (page==3 && row==minimumRow)) &&
+                               (k==Key::LEFT || k==Key::RIGHT))) {
             try { act(p,k==Key::LEFT?-1:1); }
             catch (...) { error=true; confirm=false; }
         }
@@ -246,7 +253,17 @@ struct Controls {
         else {
             int i=-1;
             Key action=Key::A;
-            if (page!=1) {
+            if (page==3) {
+                if (y<scaleTop || y>=scaleTop+scalePitch*length() || (y-scaleTop)%scalePitch>=scaleHeight) return;
+                i=(y-scaleTop)/scalePitch;
+                if (i==minimumRow) {
+                    if (x<404) {
+                        row=i; confirm=error=saved=false; ++revision;
+                        return;
+                    }
+                    action=x<511?Key::LEFT:Key::RIGHT;
+                }
+            } else if (page!=1) {
                 if (y<212 || y>=212+49*length() || (y-212)%49>=46) return;
                 i=(y-212)/49;
             } else if (y>=66 && y<103 && (!ready() || x<223)) {

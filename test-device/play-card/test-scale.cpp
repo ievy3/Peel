@@ -93,6 +93,30 @@ int main() {
             c.sample(now,age,pending);
         }
     };
+    unsetenv("PEEL_TOP_MIN");
+    unsetenv("PEEL_BOTTOM_SCALE");
+    c.begin(2,now,true);
+    frames(800,true);
+    assert(c.topSteps()==4 && c.bottomSteps()==3 && c.changes==1);
+    frames(800,false);
+    assert(!c.level && c.changes==2);
+    setenv("PEEL_BOTTOM_SCALE","0.75",1);
+    for (const auto& [value,minimum] : {std::pair{"0.75",3u},{"1",4u},{"1.25",5u},{"1.5",6u},{"bad",4u},{"2",4u}}) {
+        setenv("PEEL_TOP_MIN",value,1);
+        for (unsigned max=4;max<=8;++max) {
+            c.begin(2,now,true,max*0.25f);
+            now+=4000000;
+            c.upperWork=true;
+            assert(c.needsProbe(now)==(max>minimum));
+            frames(1200,true,17000,false);
+            assert(c.topSteps()==std::min(max,minimum) && c.bottomSteps()==3);
+            assert(c.changes==max-c.topSteps() && !c.lowerReduced);
+            frames(1200,false,17000,false);
+            assert(!c.level && c.topSteps()==max && c.bottomSteps()==3);
+        }
+    }
+    puts("PASS native default, top floor choices, invalid values, ceiling clamp and recovery");
+    setenv("PEEL_TOP_MIN","0.75",1);
     setenv("PEEL_BOTTOM_SCALE","1.5",1);
     c.begin(0,now,true);
     assert(BottomScale()==1.5f && !c.mode && !c.needsProbe(now));

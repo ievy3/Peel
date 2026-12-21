@@ -44,6 +44,28 @@ inline int autoCeiling(const Preferences& p,bool bottom) {
     }
     return limit;
 }
+// Use the first four internal resolution choices, in quarter steps from 0.75x.
+// Store the preference independently so raising the ceiling restores the range.
+inline constexpr int topMinimumCount=4, defaultTopMinimum=1;
+inline constexpr Text topMinimumLabel{"Top minimum","상단 최소 배율","上屏最低倍率","上螢幕最低倍率"};
+inline int topMinimumIndex(const string& value) {
+    for (int i=0;i<topMinimumCount;++i)
+        if (options[0].choices[i].value==value) return i;
+    return defaultTopMinimum;
+}
+inline int topMinimum(const Preferences& p) {
+    return topMinimumIndex(field(p.game,"peel_top_min"));
+}
+inline bool changeTopMinimum(Preferences& p,int step) {
+    if (read(p.path)!=p.game) return false;
+    auto next=p.game;
+    const int i=(topMinimum(p)+step+topMinimumCount)%topMinimumCount;
+    if (i==defaultTopMinimum) next.erase("peel_top_min");
+    else next["peel_top_min"]=options[0].choices[i].value;
+    if (!save(p.path,next)) return false;
+    p.game.swap(next);
+    return true;
+}
 inline int scaleMode(const Preferences& p) {
     auto mode=field(p.game,"peel_dynamic_scale");
     return mode=="bottom"?1:mode=="dual"?2:0;

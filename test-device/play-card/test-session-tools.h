@@ -125,6 +125,16 @@ static void test_session_tools() {
         auto original=conf.game;
         assert(S::remember(conf));
         assert(!dialog.compare(conf,peel::EN));
+        auto legacy=S::effective(conf);
+        assert(legacy.at("peel_top_min")=="1");
+        legacy.erase("peel_top_min");
+        assert(peel::save(S::checkpoint(conf),legacy));
+        assert(!dialog.compare(conf,peel::EN));
+        assert(peel::lab::changeTopMinimum(conf,1));
+        assert(dialog.compare(conf,peel::EN) && dialog.changes.size()==1);
+        assert(!dialog.recovered.count("peel_top_min"));
+        assert(S::write(conf,original));
+        assert(S::remember(conf));
         auto changed=conf.game;
         changed["peel_resolution"]=conf.index(0,true)==1?"2":"1";
         changed["unrelated"]="keep";

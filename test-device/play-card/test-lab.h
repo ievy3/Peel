@@ -12,9 +12,22 @@ static void test_lab(Catalog& m) {
             View v(w,w*3/4,words.lang);
             v.render(words,m);
             if(name=="auto") {
-                for(int row=0;row<3;++row)
-                    checkInkCenter(v,1,71,212+49*row,278,46);
-                checkInkCenter(v,1,487,317,117,32);
+                for(int row=0;row<=minimumRow;++row)
+                    checkInkCenter(v,1,71,scaleTop+scalePitch*row,278,scaleHeight);
+                checkInkCenter(v,1,487,scaleTop+2*scalePitch+7,117,32);
+                checkInkCenter(v,1,450,scaleTop+minimumRow*scalePitch,122,scaleHeight);
+                if (words.lang==peel::EN) {
+                    // The leading B in both English labels must start on the
+                    // same scanline relative to its own row, despite the y.
+                    auto firstInk=[&](int row) {
+                        int y=v.px(scaleTop+row*scalePitch);
+                        for (int j=v.px(4);j<v.px(scaleHeight-4);++j)
+                            for (int x=v.px(71);x<v.px(82);++x)
+                                if (((v.panels[1][(y+j)*v.w+x]>>16)&255)>=125) return j;
+                        return -1;
+                    };
+                    assert(firstInk(1)>0 && firstInk(1)==firstInk(2));
+                }
             }
             if (w==640 && words.lang==peel::KO) for (int j=0;j<2;++j) {
                 std::ofstream f(name+(j?"-ko.rgb":"-top-ko.rgb"),std::ios::binary);
@@ -199,12 +212,37 @@ static void test_lab(Catalog& m) {
     assert(!scaleMode(m.prefs) && c.confirm && !c.error);
     m.key(Key::B);
     assert(m.prefs.index(0,true)==2); // 1.25x is the ceiling.
-    m.tap(323,330);
+    m.tap(323,scaleTop+2*scalePitch+20);
     assert(c.confirm && !scaleMode(m.prefs));
     m.key(Key::B);
     assert(!scaleMode(m.prefs));
-    m.tap(323,330); m.tap(323,330);
+    m.tap(323,scaleTop+2*scalePitch+20); m.tap(323,scaleTop+2*scalePitch+20);
     assert(scaleMode(m.prefs)==2 && card_scale_mode(profile.c_str())==2);
+    const char* minimum=nullptr;
+    auto checkMinimum=[&](int expected) {
+        assert(topMinimum(m.prefs)==expected);
+        assert(card_scale_profile(profile.c_str(),&minimum)==2);
+        assert(peel::options[0].choices[expected].value==minimum);
+    };
+    checkMinimum(1);
+    m.key(Key::DOWN);
+    assert(c.row==minimumRow);
+    m.key(Key::LEFT);
+    checkMinimum(0);
+    capture("auto-low");
+    m.key(Key::LEFT);
+    checkMinimum(3);
+    capture("auto-clamped");
+    m.tap(420,scaleTop+scalePitch*minimumRow+22);
+    checkMinimum(2);
+    m.tap(570,scaleTop+scalePitch*minimumRow+22);
+    checkMinimum(3);
+    m.key(Key::A);
+    checkMinimum(0);
+    m.key(Key::RIGHT);
+    checkMinimum(1);
+    assert(!peel::read(profile).count("peel_top_min"));
+    m.key(Key::UP);
     assert(!lab_begin(profile.c_str(),ctx.c_str()));
     display_meter autoMeter{};
     autoMeter.scale_mode=2; autoMeter.scale_status=(3<<16)|1|2|4|64|128;

@@ -27,17 +27,19 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
         const int ceiling=autoCeiling(m.prefs,i!=0);
         const string maximum=peel::options[0].choices[ceiling].title.get(words.lang);
         const bool automatic=effective==2 || (i && effective==1);
-        const bool variable=automatic && ceiling>0;
+        const int floor=i?0:std::min(ceiling,topMinimum(m.prefs));
+        const bool variable=automatic && ceiling>floor;
+        const string low=peel::options[0].choices[floor].title.get(words.lang);
         int index=i?peel::graphicsRow+2:0;
         string fixed=automatic?maximum:peel::options[index].choices[m.prefs.index(index,!i)].title.get(words.lang);
         mark(0,132,y+30,33,i?MARK_BOTTOM:MARK_RESOLUTION,color);
         textAt(0,i?tr({"Bottom","하단 화면","下屏","下螢幕"}):tr({"Top 3D","상단 3D","上屏 3D","上螢幕 3D"}),282,y,16,muted,270);
-        textAt(0,variable?maximum+"  ↔  0.75×":fixed,280,y+22,27,color,320);
+        textAt(0,variable?maximum+"  ↔  "+low:fixed,280,y+22,27,color,320);
         if (!variable) {
             textAt(0,tr({"Fixed","고정","固定","固定"}),282,y+67,15,muted,290);
             continue;
         }
-        const int minimum=36/(3+ceiling);
+        const int minimum=12*(3+floor)/(3+ceiling);
         for (int j=0;j<12;++j) {
             int x=282+26*j;
             box(0,x,y+71,22,10,3,j>=minimum?0x585966:color);

@@ -109,7 +109,7 @@ A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use
 
 ## Dynamic dual-screen resolution (experimental)
 
-Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay and select the last row. Set internal resolution to the desired maximum between 1× and 2×. The minimum is 0.75×. Selecting 0.75× as the internal resolution keeps scaling fixed. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
+Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay to change the mode in General. Set internal resolution to the desired maximum between 1× and 2×. Use Left/Right on **Top minimum** or tap its arrows to save 0.75×, 1× (default), 1.25× or 1.5× for this game. Both screens uses the lower of this setting and internal resolution as the top floor. The bottom can still drop to 0.75×. The frontend reads `peel_top_min` from the game profile and supplies `PEEL_TOP_MIN` before loading either core. Selecting 0.75× as the internal resolution keeps scaling fixed. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
 
 | Mode | What the renderer does |
 | --- | --- |
