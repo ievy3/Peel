@@ -42,3 +42,166 @@ for mode in 0 1 2; do
     ./check ./fixed.so "$mode" 0
 done
 echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
+
+# Exercise the actual wait gate and budget without a display or a real clock.
+cat >pace.c <<'C'
+#include <assert.h>
+static double limit, elapsed;
+static int vk_direct;
+static double now(void) { return elapsed; }
+static void wait_taken(double seconds) { limit = seconds; }
+static void ff_wait(double until) { limit = -2; }
+static double budget(int mode, double dt, double lag_after_run, double composition,
+                     int ff_active, int clock_pacing, int full_wait, int nodrop) {
+    struct { int scale_mode; } meter = {mode};
+    const double period = 1.0 / 64, t_prev = 0, d = lag_after_run * period;
+    dt *= period;
+    double debt = d + period - dt;
+    elapsed = dt + composition * period;
+    int waited = 0;
+    limit = -1;
+C
+sed -n '/if (!ff_active && clock_pacing) ff_wait/,/^            }$/p' front/peel.c >> pace.c
+cat >>pace.c <<'C'
+    return waited ? limit / period : limit;
+}
+C
+sed -n '/^static double audio_drift(/,/^}/p' front/peel.c >> pace.c
+sed -n '/^static double poll_phase(/,/^}/p' front/peel.c >> pace.c
+cat >>pace.c <<'C'
+int main(void) {
+    vk_direct=1;
+    assert(budget(2,0.75,0,0,0,0,0,0)==0.5);
+    vk_direct=0;
+    double phase=poll_phase(1,0.1,0.25,0.25);
+    assert(phase>0.669 && phase<0.671);
+    assert(poll_phase(1,0.1,0.01,0.05)==0.72);
+    assert(poll_phase(1,0.1,0.54,0.10)==0.42);
+    double drift=0;
+    for (int i=0;i<200;i++) {
+        drift=audio_drift(drift, i%2?3360:4320,3840,2496,480);
+        assert(drift<0.022 && drift>-0.022);
+    }
+    assert(audio_drift(drift,0,3840,2496,1)==-1);
+    assert(audio_drift(drift,8000,3840,2496,1)==1);
+    assert(audio_drift(drift,0,0,0,480)==0);
+    assert(poll_phase(1,0.45,0.25,0.25)==0);
+    assert(poll_phase(1,0.1,0.55,0.25)==0);
+    assert(poll_phase(1,0.1,0.25,0.55)==0);
+    assert(budget(0,1,0,0,0,0,0,0)==0.5);
+    assert(budget(1,1,0,0,0,0,0,0)==1);
+    assert(budget(2,0.5,0.5,0.125,0,0,0,0)==0.375);
+    assert(budget(2,1.25,0.25,0,0,0,0,0)==0.25);
+    assert(budget(2,1,0.75,0,0,0,0,0)==-1);
+    assert(budget(2,1,0,0,1,0,0,0)==-1);
+    assert(budget(2,1,0,0,0,1,0,0)==-2);
+    assert(budget(2,1,0,0,0,0,1,0)==64);
+    assert(budget(2,1,0.75,0,0,0,0,1)==64);
+}
+C
+cc -Wall -Werror pace.c -o pace
+./pace
+echo 'PASS input polling phase, presentation wait budgets, late frames, fast-forward and overrides'
+
+# Replace only hardware and time. Run the real publication path with a
+# pending flip completing, timing out or never being eligible for a wait.
+cat >ready.c <<'C'
+#include <assert.h>
+#include <stdint.h>
+#include <time.h>
+#include <errno.h>
+#include <pthread.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
+enum { NBUF=4 };
+static int vk_spare=-1, cur=3, b_front=0, b_queued=1, b_ready=2, wake_fd;
+static long dropped, ready_frame;
+static double period=.016, ready_t0;
+static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv=PTHREAD_COND_INITIALIZER;
+static int waits,timeout;
+static double now(void) { return 1.0; }
+static int flip(pthread_cond_t *c,pthread_mutex_t *m,const struct timespec *ts) {
+    assert(c==&cv && m==&mx && ts->tv_nsec>=0 && ts->tv_nsec<1000000000);
+    ++waits;
+    if (timeout) return ETIMEDOUT;
+    b_front=b_queued;
+    b_queued=b_ready;
+    b_ready=-1;
+    return 0;
+}
+#define pthread_cond_timedwait flip
+C
+sed -n '/^static void wait_taken_locked(/,/^static void publish(/p' front/peel.c >> ready.c
+sed -n '/^static void publish(/,/^}/p' front/peel.c | tail -n +2 >> ready.c
+cat >>ready.c <<'C'
+int main(void) {
+    wake_fd=eventfd(0,EFD_NONBLOCK);
+    assert(wake_fd>=0);
+    assert(ready_budget(1,-1)==0 && ready_budget(1,0)==0);
+    assert(ready_budget(1,.2)==.2 && ready_budget(1,.8)==.25);
+    pub_frame=17;
+    publish(.9,1.01);
+    assert(waits==1 && !dropped && ready_taken==1 && ready_attempts==1);
+    assert(b_ready==3 && b_queued==2 && b_front==1 && cur==0 && ready_frame==17 && ready_t0==.9);
+    timeout=1;
+    publish(.95,1.002);
+    assert(waits==2 && dropped==1 && ready_taken==1 && ready_attempts==2);
+    publish(.98,0);
+    publish(.99,.999);
+    assert(waits==2 && dropped==3);
+    b_ready=-1;
+    publish(1,1.002);
+    assert(waits==2 && dropped==3);
+    wait_taken(.01);
+    assert(waits==3 && b_ready>=0);
+    close(wake_fd);
+}
+C
+cc -Wall -Werror ready.c -pthread -o ready
+./ready
+echo 'PASS pending flip, deadline, overwrite, timeout and buffer ownership'
+
+# Exercise both ALSA attempts, accounting for exactly what the device took.
+cat >audio.c <<'C'
+#include <assert.h>
+#include <errno.h>
+#include <stdint.h>
+#include <string.h>
+typedef long snd_pcm_sframes_t;
+enum { AH=2048 };
+static int16_t a_hist[2*AH];
+static int a_hn,a_fill,a_since,a_drop,pcm;
+static int calls,waits,frames,second,restarts;
+static double now(void) { return 2.0; }
+static long snd_pcm_writei(int p,const int16_t *s,int n) {
+    assert(!p && n==232 && s[0]==123);
+    return (++calls%2) ? -EAGAIN : second;
+}
+static int snd_pcm_wait(int p,int ms) { ++waits; assert(!p && ms>=1 && ms<=5); return 0; }
+static void audio_restart(int e) { assert(e==-EPIPE); ++restarts; }
+static void rec_audio(const int16_t *s,int n) { assert(s[0]==123); frames+=n; }
+C
+sed -n '/^static double audio_deadline;/,/^static void a_write(/p' front/peel.c >> audio.c
+sed -n '/^static void a_write(/,/^}/p' front/peel.c | tail -n +2 >> audio.c
+cat >>audio.c <<'C'
+int main(void) {
+    const int16_t data[464]={123};
+    assert(retry_ms(.1,1,240,-EAGAIN)==5 && retry_ms(.001,1,240,-EAGAIN)==0);
+    assert(!retry_ms(.1,0,240,-EAGAIN) && !retry_ms(.1,1,241,-EAGAIN));
+    assert(!retry_ms(.1,1,240,-EPIPE) && !retry_ms(.1,1,240,0));
+    audio_deadline=2.01; second=232; a_write(data,232,1);
+    assert(frames==232 && !a_drop && !audio_deadline && waits==1 && audio_recovered==232);
+    a_write(data,232,1);
+    assert(a_drop==232 && waits==1 && calls==3);
+    calls=0; audio_deadline=2.005; second=100; a_write(data,232,1);
+    assert(a_drop==364 && a_fill==332 && a_hn==332 && a_since==332 && audio_recovered==332);
+    audio_deadline=2.005; second=-EAGAIN; a_write(data,232,1);
+    assert(a_drop==596 && frames==332 && waits==3);
+    audio_deadline=2.005; second=-EPIPE; a_write(data,232,1);
+    assert(restarts==1 && waits==4 && audio_retries==4 && a_drop==596);
+}
+C
+cc -Wall -Werror audio.c -o audio
+./audio
+echo 'PASS ALSA retry budget, partial write, repeated EAGAIN, underrun and sample totals'
