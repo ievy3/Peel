@@ -91,7 +91,14 @@ if [ "$profile" != /dev/null ]; then
 fi
 if [ -r "$settings" ]; then
     peel_setting() {
+        # Like the library: the last line of each file counts, and an invalid value
+        # falls through to the layer below (game, Peel settings, BananaOS settings).
         awk -v key="$1" -v allowed="${2:-}" '
+            function take() {
+                if (found && (!allowed || candidate ~ allowed)) value = candidate
+                found = 0
+            }
+            FNR == 1 { take() }
             { eq = index($0, "=") }
             eq {
                 name = substr($0, 1, eq - 1)
@@ -101,24 +108,24 @@ if [ -r "$settings" ]; then
                 gsub(/^[[:space:]]+|[[:space:]]+$/, "", candidate)
                 if (candidate ~ /^".*"$/ || candidate ~ /^\047.*\047$/)
                     candidate = substr(candidate, 2, length(candidate) - 2)
-                if (!allowed || candidate ~ allowed) value = candidate
+                found = 1
             }
-            END { print value }
+            END { take(); print value }
         ' "$settings" "$defaults" "$profile"
     }
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
-    case $(peel_setting peel_screen_fit) in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit) ;; esac
-    case $(peel_setting peel_fs_hoist) in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
-    case $(peel_setting peel_gpu_overlap) in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
-    case $(peel_setting peel_vs_uniforms) in on) vs_uniforms=1 ;; off) vs_uniforms=0 ;; esac
-    case $(peel_setting peel_keep_attachments) in on) keep_attachments=1 ;; off) keep_attachments=0 ;; esac
-    case $(peel_setting peel_vertex_cache) in on) vertex_cache=1 ;; off) vertex_cache=0 ;; esac
-    case $(peel_setting peel_straight_jumps) in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
-    case $(peel_setting peel_render_pace) in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
-    case $(peel_setting peel_shader_cache) in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache) ;; esac
-    case $(peel_setting peel_fps) in on) fps=1 ;; temp) fps=2 ;; detail) fps=3 ;; off) fps=0 ;; esac
-    ff_cap=$(peel_setting peel_ff_limit)
+    case $(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') ;; esac
+    case $(peel_setting peel_fs_hoist '^(on|off)$') in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
+    case $(peel_setting peel_gpu_overlap '^(on|off)$') in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
+    case $(peel_setting peel_vs_uniforms '^(on|off)$') in on) vs_uniforms=1 ;; off) vs_uniforms=0 ;; esac
+    case $(peel_setting peel_keep_attachments '^(on|off)$') in on) keep_attachments=1 ;; off) keep_attachments=0 ;; esac
+    case $(peel_setting peel_vertex_cache '^(on|off)$') in on) vertex_cache=1 ;; off) vertex_cache=0 ;; esac
+    case $(peel_setting peel_straight_jumps '^(on|off)$') in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
+    case $(peel_setting peel_render_pace '^(off|auto|2)$') in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
+    case $(peel_setting peel_shader_cache '^(512M|1G|2G)$') in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache '^(512M|1G|2G)$') ;; esac
+    case $(peel_setting peel_fps '^(off|on|temp|detail)$') in on) fps=1 ;; temp) fps=2 ;; detail) fps=3 ;; off) fps=0 ;; esac
+    ff_cap=$(peel_setting peel_ff_limit '^(1[.]5|2|3|4|unlimited)$')
     case "$ff_cap" in 1.5|2|3|4|unlimited) ;; *) ff_cap=2 ;; esac
     export PEEL_FF_LIMIT="$ff_cap"
     # The core selects its audio mode at startup. Only explicit opt-in enables it.
@@ -126,14 +133,14 @@ if [ -r "$settings" ]; then
         normal) export PEEL_FF_AUDIO=normal ;;
         *) unset PEEL_FF_AUDIO ;;
     esac
-    case $(peel_setting peel_shader_freeze) in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
+    case $(peel_setting peel_shader_freeze '^(wait|skip)$') in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
     # Precise multiplication: the Settings value, then this game's own line in peel-per-game-accmul.conf ("<ROM file name> = on|off").
-    accurate_mul=$(peel_setting peel_accurate_mul)
+    accurate_mul=$(peel_setting peel_accurate_mul '^(on|off)$')
     game_accmul=$(awk -v rom="${1##*/}" '{ off = 0; t = $0; while ((i = index(t, " = ")) > 0) { off += i; t = substr(t, i + 1) } if (off && substr($0, 1, off - 1) == rom) v = substr($0, off + 3) } END { gsub(/[[:space:]]/, "", v); print v }' "$(dirname "$settings")/peel-per-game-accmul.conf" 2>/dev/null)
     case "$game_accmul" in on|off) accurate_mul=$game_accmul ;; esac
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
-    resolution=$(peel_setting peel_resolution)
-    upscaling=$(peel_setting peel_upscaling)
+    resolution=$(peel_setting peel_resolution '^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$')
+    upscaling=$(peel_setting peel_upscaling '^(off|sgsr1|sgsr1_edge)$')
     # Both renderers read these once when compiling the presentation shaders.
     PEEL_SCREEN_FILTER=$(peel_setting peel_screen_filter '^(off|soft|classic|rgb)$')
     PEEL_FILTER_STRENGTH=$(peel_setting peel_filter_strength '^(25|50|75|100)$')
@@ -142,14 +149,14 @@ if [ -r "$settings" ]; then
     export PEEL_SCREEN_FILTER PEEL_FILTER_STRENGTH PEEL_FILTER_SCREEN PEEL_COLOR_CORRECTION
     # Invalid old overrides must not mask a valid global console setting.
     language=$(peel_setting peel_language '^(English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|Traditional Chinese|Simplified Chinese)$')
-    sharpness=$(peel_setting peel_sharpness)
+    sharpness=$(peel_setting peel_sharpness '^(50|100|150|200)$')
     region=$(peel_setting peel_region '^(Auto|Japan|USA|Europe|Australia|China|Korea|Taiwan)$')
-    model=$(peel_setting peel_model)
-    cpu_clock=$(peel_setting peel_cpu_clock)
-    texture_sampling=$(peel_setting peel_texture_sampling)
-    right_stick=$(peel_setting peel_right_stick)
-    deadzone=$(peel_setting peel_deadzone)
-    mic=$(peel_setting peel_mic)
+    model=$(peel_setting peel_model '^(new|old)$')
+    cpu_clock=$(peel_setting peel_cpu_clock '^(50|75|100|125|150)$')
+    texture_sampling=$(peel_setting peel_texture_sampling '^(GameControlled|NearestNeighbor|Linear)$')
+    right_stick=$(peel_setting peel_right_stick '^(c_stick_and_touchscreen|touchscreen_pointer|c_stick|off)$')
+    deadzone=$(peel_setting peel_deadzone '^(0|5|10|15|20|25|30|35)$')
+    mic=$(peel_setting peel_mic '^(none|static_noise)$')
     case "$resolution" in 0.75|1|1.25|1.5|1.75|2) ;; *) resolution= ;; esac
     case "$upscaling" in off|sgsr1|sgsr1_edge) ;; *) upscaling= ;; esac
     case "$sharpness" in 50|100|150|200) ;; *) sharpness= ;; esac
@@ -279,7 +286,7 @@ case $(peel_setting peel_gpu_gs '^(on|off)$') in on) gpu_gs=1 ;; off) gpu_gs=0 ;
 case "$gpu_gs" in 0|2) export PEEL_GL_GPU_GS="$gpu_gs" ;; *) unset PEEL_GL_GPU_GS ;; esac
 # peel_frameskip = off, or PEEL_GL_FRAMESKIP=0 from the environment.
 frameskip=${PEEL_GL_FRAMESKIP:-1}
-[ ! -r "$settings" ] || case $(awk -F= '{gsub(/[[:space:]]/,"",$1); gsub(/[[:space:]"]/,"",$2)} $1=="peel_frameskip"{v=$2} END{print v}' "$settings" "$defaults" "$profile") in off) frameskip=0 ;; on) frameskip=1 ;; esac
+case $(peel_setting peel_frameskip '^(on|off)$') in off) frameskip=0 ;; on) frameskip=1 ;; esac
 case "$frameskip" in 1) export PEEL_GL_FRAMESKIP=1 PEEL_FS_KEEP_FILLS=1 ;; *) unset PEEL_GL_FRAMESKIP ;; esac
 # v8.6 (frame-skip rebuild): draw-command savings measured with frame skip (picture unchanged).
 export PEEL_GLTHREAD_BATCHES="${PEEL_GLTHREAD_BATCHES:-64}" PEEL_PICA_SW_VERTEX_MEMO="${PEEL_PICA_SW_VERTEX_MEMO:-1}" PEEL_PICA_VS_WORKERS="${PEEL_PICA_VS_WORKERS:-1}" PEEL_WORK_RULES_DORMANT="${PEEL_WORK_RULES_DORMANT:-1}" PEEL_GL_APPLY_LEAN="${PEEL_GL_APPLY_LEAN:-1}" PEEL_GL_VERTEX_BINDING="${PEEL_GL_VERTEX_BINDING:-1}" PEEL_GL_FLUSH_FAST_NEG="${PEEL_GL_FLUSH_FAST_NEG:-1}" PEEL_GL_INDEX_ONE_PASS="${PEEL_GL_INDEX_ONE_PASS:-1}" PEEL_GL_FBH_INVALIDATE_SKIP="${PEEL_GL_FBH_INVALIDATE_SKIP:-1}" PEEL_GL_COMPOSE_NODRAIN="${PEEL_GL_COMPOSE_NODRAIN:-1}" PAN_GLTHREAD_ASYNC_FENCE="${PAN_GLTHREAD_ASYNC_FENCE:-1}" PEEL_PICA_GS_FASTEMIT="${PEEL_PICA_GS_FASTEMIT:-1}" PEEL_GL_SMALL_DRAWS="${PEEL_GL_SMALL_DRAWS:-6}"
@@ -338,7 +345,7 @@ esac
 
 # The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
 # the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
-trim=$(peel_setting peel_menu_trim)
+trim=$(peel_setting peel_menu_trim '^(on|off)$')
 [ "$trim" = off ] && trim=0 || trim=1
 # Report the effective policy per launch, never the contents of a stale helper log.
 case "$(cat /etc/banana/version 2>/dev/null)" in
