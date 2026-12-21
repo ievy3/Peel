@@ -169,6 +169,10 @@ class PatchSet(unittest.TestCase):
             file.write("\n")
         self.refused("The common core sources differ from tree.lock")
 
+    def test_unlisted_opengl_patch(self):
+        (self.patches / "opengl/extra.patch").write_text("")
+        self.refused("does not list every patch exactly once")
+
     def test_changed_scale_controller(self):
         with open(self.source / "standalone/play-card/peel_dynamic.h", "ab") as header:
             header.write(b"\n")

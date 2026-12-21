@@ -18,16 +18,20 @@ cp "$here"/peel_state_{core.inc,stream.h} src/citra_libretro/
 cp "$here/../r29/shared-font.h" src/core/hle/service/apt/
 # The feature patches, in the order of the series file, all from the core root.
 patches=$here/../patches/core
-diff <(cd "$patches" && printf '%s\n' *.patch) <(LC_ALL=C sort "$patches/series") ||
-    { echo "patches/core/series does not list every patch exactly once" >&2; exit 1; }
-while IFS= read -r name || [[ -n $name ]]; do
-    log=$(LC_ALL=C patch --batch --forward --fuzz=0 -p1 <"$patches/$name") || { echo "$log"; echo "$name does not apply" >&2; exit 1; }
-    echo "$log"
-    if grep -E '^Hunk .*(offset|fuzz) ' <<<"$log" >/dev/null; then
-        echo "$name applies at other lines than it says. Make it again (patches/core/README.md)." >&2
-        exit 1
-    fi
-done <"$patches/series"
+apply_series() {
+    local patches=$1 name log
+    diff <(cd "$patches" && printf '%s\n' *.patch) <(LC_ALL=C sort "$patches/series") ||
+        { echo "patches/core/series does not list every patch exactly once" >&2; exit 1; }
+    while IFS= read -r name || [[ -n $name ]]; do
+        log=$(LC_ALL=C patch --batch --forward --fuzz=0 -p1 <"$patches/$name") || { echo "$log"; echo "$name does not apply" >&2; exit 1; }
+        echo "$log"
+        if grep -E '^Hunk .*(offset|fuzz) ' <<<"$log" >/dev/null; then
+            echo "$name applies at other lines than it says. Make it again (patches/core/README.md)." >&2
+            exit 1
+        fi
+    done <"$patches/series"
+}
+apply_series "$patches"
 cmp "$here/../include/peel_api.h" src/citra_libretro/peel_api.h
 python3 -B "$patches/tree.py" check common .
 apply_dynamic() {
@@ -44,6 +48,8 @@ apply_vulkan() {
 mkdir "$out/vulkan"
 cp -a . "$out/vulkan/core-src"
 apply_dynamic
+# Keep the OpenGL port separate from the Vulkan source tree.
+apply_series "$patches/opengl"
 (cd "$out/vulkan/core-src" && apply_vulkan)
 python3 -B "$patches/tree.py" check opengl .
 python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"

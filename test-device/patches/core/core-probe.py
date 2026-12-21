@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Build isolated Peel core tests from an already patched core. No game or GPU needed."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('tree', type=Path, help='patched core-src')
+parser.add_argument('output', type=Path, help='test executable')
+parser.add_argument('--arm-zstd', type=Path, help='AArch64 libzstd.a from the core build')
+args = parser.parse_args()
+root = args.tree.resolve()
+zstd = root / 'externals/zstd'
+seek = zstd / 'contrib/seekable_format'
+
+
+def extract(path, start, end):
+    text = (root / 'src' / path).read_text()
+    a = text.index(start)
+    return text[a:text.index(end, a)]
+
+
+# Keep the implementations under test verbatim. Provide thin stand-ins for the
+# IPC file handle and GL job queue so the test can also run on the handheld.
+rom = 'core/file_sys/romfs_reader'
+pica = 'video_core/pica/pica_core.cpp'
+pieces = {
+    'keep': extract(pica, 'template <typename Value>\nClipPolygon KeepWhere', '} // Anonymous namespace'),
+    'clip': extract(pica, '        constexpr f32 BAND = 1.5f;', '        if (drawn.size() < 3)'),
+    'seam': extract(pica, '    constexpr f32 SEAMS_AT_MOST', '    if (left > LEFT_BY_ROUNDING) {'),
+    'reader': extract(rom+'.h', 'class DirectRomFSReader', '    template <class Archive>'),
+    'read': extract(rom+'.cpp', 'std::size_t DirectRomFSReader::ReadFile',
+                    'ArticRomFSReader::ArticRomFSReader'),
+    'size': extract('core/file_sys/disk_archive.cpp', 'bool DiskFile::SetSize', 'void DiskFile::Flush'),
+    'text': extract('common/zstd_compression.cpp', 'std::string DecompressTextZSTD',
+                    '} // namespace Common::Compression'),
+    'budget': extract('video_core/renderer_opengl/gl_shader_manager.cpp',
+                      '    struct StandInBudget', '    StandInBudget stand_in_budget;'),
+    'producer': extract('video_core/renderer_opengl/renderer_opengl.cpp',
+                        '                    // When overlap is disabled', '                } else {\n                    const auto result = glClientWaitSync(frame.fence, GL_SYNC_FLUSH_COMMANDS_BIT'),
+    'collect': extract('video_core/renderer_opengl/gl_shader_manager.cpp',
+                       '    std::vector<Result> TakeWaitedFor', '    std::vector<Result> TakeResults'),
+    'copy_wait': extract('video_core/renderer_opengl/renderer_opengl.cpp',
+                         'static unsigned NextCopyWait(', 'void RendererOpenGL::PresentComposed()'),
+    'retire': extract('video_core/renderer_opengl/renderer_opengl.cpp',
+                      '    // Overlap one late copy', '    const bool after_repeat'),
+    'warm': extract('video_core/renderer_opengl/gl_shader_manager.cpp',
+                    '    struct LightingHint', '    void NoteGeneralFs('),
+    'draw': extract('video_core/renderer_opengl/gl_shader_manager.cpp',
+                    '    void PrioritizeStages', '    /// Has the program made next'),
+    'promote': extract('video_core/renderer_opengl/gl_shader_manager.cpp',
+                       '    bool PromoteLocked', '    static constexpr std::size_t MOST_RESULTS'),
+    'zread': extract('common/file_derived.cpp', '    size_t Read(void* data, std::size_t length) {\n        if (!m_good)',
+                     '    bool Seek(s64 off, int origin) {'),
+}
+template = Path(__file__).with_name('core-probe.cpp.in').read_text()
+for key, value in pieces.items():
+    assert template.count('@'+key+'@') == 1
+    template = template.replace('@'+key+'@', value)
+
+with tempfile.TemporaryDirectory() as d:
+    target = Path(d)
+    cpp = target / 'probe.cpp'
+    cpp.write_text(template)
+    prefix = 'aarch64-linux-gnu-' if args.arm_zstd else ''
+    opts = ['-O2', '-I'+str(root/'src'), '-I'+str(seek), '-I'+str(zstd/'lib'),
+            '-I'+str(zstd/'lib/common')]
+    objects = []
+    for stem in ['zstdseek_compress', 'zstdseek_decompress']:
+        obj = target / (stem+'.o')
+        subprocess.run([prefix+'gcc', *opts, '-c', seek/(stem+'.c'), '-o', obj], check=True)
+        objects.append(obj)
+    libs = ['-static', args.arm_zstd] if args.arm_zstd else ['-Wl,-Bstatic', '-lzstd', '-Wl,-Bdynamic']
+    subprocess.run([prefix+'g++', '-std=c++20', '-pthread', *opts, cpp, *objects,
+                    *libs, '-o', args.output], check=True)

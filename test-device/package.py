@@ -166,11 +166,13 @@ def package(src, dest, rebuilt=False):
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
     manifest["frontend_source"] = "standalone/front"
     series = (HERE / "patches/core/series").read_text(encoding="utf-8").split()
-    for name in [*series, "dynamic/dynamic-scaling.patch"]:
+    gl_series = (HERE / "patches/core/opengl/series").read_text(encoding="utf-8").split()
+    for name in [*series, "dynamic/dynamic-scaling.patch", *("opengl/" + name for name in gl_series)]:
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include fixed and automatic scaling, the per-game shared font patch and LCD filters."
+    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling and bounded presentation waits."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
                                            "standalone/vulkan/auto-scale.patch"],

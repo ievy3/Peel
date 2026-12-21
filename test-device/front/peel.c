@@ -573,34 +573,81 @@ static void presenter_stop(void) {
     while (pending > 0 && now() - t < 0.3) if (poll(&pf, 1, 50) > 0) { drmEventContext ev = {.version = 3, .page_flip_handler2 = on_flip}; drmHandleEvent(drm_fd, &ev); }
     pending = 0; b_ready = b_queued = -1;
 }
+// 내놓은 그림을 화면 스레드가 가져갈 때까지(= 앞 플립이 끝날 때까지) 기다린다.
+// limit = seconds the caller may still wait. The game loop passes the time left before
+// the allowed presentation lag runs out, so a late flip cannot block indefinitely.
+static void wait_taken_locked(double limit) {
+    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+    long ns = limit > 0.25 ? 250000000L : limit < 0 ? 0 : (long)(limit * 1e9);
+    ts.tv_nsec += ns; while (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+    while (b_ready >= 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
+}
+
+static void wait_taken(double limit) {
+    pthread_mutex_lock(&mx);
+    wait_taken_locked(limit);
+    pthread_mutex_unlock(&mx);
+}
+
+// Keep an already rendered frame only within the current frame's spare
+// time. The normal post-publish wait uses the remaining budget.
+static double ready_budget(double period, double remaining) {
+    if (remaining <= 0) return 0;
+    return remaining < 0.25 * period ? remaining : 0.25 * period;
+}
+static long ready_attempts, ready_taken;
+
 // 주 스레드: 방금 그린 버퍼(cur)를 내놓고, 다음에 그릴 빈 버퍼를 고른다
 static long pub_frame;
-static void publish(double t0) {
+static void publish(double t0, double deadline) {
     pthread_mutex_lock(&mx);
+    if (b_ready >= 0 && deadline > 0) {
+        double spare = ready_budget(period, deadline - now());
+        if (spare > 0) {
+            ++ready_attempts;
+            wait_taken_locked(spare);
+            if (b_ready < 0) ++ready_taken;
+        }
+    }
     if (b_ready >= 0) dropped++;                        // 차례를 기다리던 그림이 아직 못 나갔다: 더 새 그림으로 바꾼다
     b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
     for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready && i != vk_spare) { cur = i; break; }
     pthread_mutex_unlock(&mx);
     uint64_t one = 1; if (write(wake_fd, &one, sizeof one) < 0) {}
 }
-// 내놓은 그림을 화면 스레드가 가져갈 때까지(= 앞 플립이 끝날 때까지) 기다린다.
-// limit = seconds the caller may still wait. The game loop passes the time left before
-// it falls half a period behind, so a flip held back by the GPU never stalls emulation.
-static void wait_taken(double limit) {
-    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
-    long ns = limit > 0.25 ? 250000000L : limit < 0 ? 0 : (long)(limit * 1e9);
-    ts.tv_nsec += ns; while (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+// With a flip already queued, a pair of short frames leaves room to poll
+// the next input closer to scanout. Never wait for a second refresh.
+static double poll_phase(double period, double lag, double last, double run) {
+    if (lag >= 0.45 * period || last >= 0.55 * period || run >= 0.55 * period) return 0;
+    // Predict the next run conservatively. Keep the existing phase for
+    // marginal pairs and reserve at least 28% of a refresh for fast pairs.
+    double target = 0.92 * period - (last > run ? last : run);
+    return target < 0.42 * period ? 0.42 * period :
+           target > 0.72 * period ? 0.72 * period : target;
+}
+
+static void align_next_poll(double lag, double last, double run) {
+    const double phase = poll_phase(period, lag, last, run);
+    if (!phase) return;
     pthread_mutex_lock(&mx);
-    while (b_ready >= 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
+    const double flip = flip_ts;
+    const int queued = pending && b_ready < 0;
     pthread_mutex_unlock(&mx);
+    if (queued) {
+        const double age = now() - flip;
+        if (age >= 0 && age < phase) {
+            struct timespec ts = {0, (long)((phase - age) * 1e9)};
+            nanosleep(&ts, NULL);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 소리 (ALSA)
 // 코어는 에뮬레이션이 간 만큼만 소리를 낸다. 게임이 60 을 못 내면 그만큼 소리가 모자란다.
-//  - 버퍼(기본 170 ms)에 a_target(64 ms)쯤 차 있게 재생 속도를 ±1% 조절한다 (시계 차이와 작은 흔들림).
-//  - 그래도 a_low(40 ms) 아래로 내려가면, 방금 낸 소리 끝에서 가장 비슷하게 이어지는 8~25 ms 를 찾아 한 번 더 붙인다
+//  - 버퍼(기본 170 ms)에 a_target(80 ms)쯤 차 있게 재생 속도를 ±1% 조절한다 (시계 차이와 작은 흔들림).
+//  - 그래도 a_low(52 ms) 아래로 내려가면, 방금 낸 소리 끝에서 가장 비슷하게 이어지는 8~25 ms 를 찾아 한 번 더 붙인다
 //    (음높이는 그대로, 길이만 늘어남). 버퍼가 비어 뚝 끊기고 다시 채우는 것보다 훨씬 덜 거슬린다.
-//  - 긴 멈춤(셰이더·장면 전환)으로 정말 비면 짧은 무음(24 ms) 뒤에 서서히 키워 다시 시작한다.
+//  - 긴 멈춤(셰이더·장면 전환)으로 정말 비면 짧은 무음(a_low) 뒤에 서서히 키워 다시 시작한다.
 static snd_pcm_t *pcm;
 static double a_in_rate = 32728, a_pos;          // a_pos: 다음 출력 샘플의 입력 위치 (-1..0 = 앞 묶음의 마지막 샘플과 사이)
 static int16_t a_prev[2];
@@ -608,19 +655,49 @@ static snd_pcm_uframes_t a_buf;
 static long a_target, a_low, a_fill;
 static long a_under, a_drop, a_frames, a_stretch;
 static int a_fade, a_since, a_grain;
+static double a_drift;
+// Smooth the rate correction across ALSA period boundaries. Weight by
+// elapsed audio, including cores which deliver one sample per callback.
+// A genuine shortage still gets the full correction immediately.
+static double audio_drift(double previous, long fill, long target, long low, double frames) {
+    if (target <= 0) return 0;
+    double e = (double)(fill - target) / target;
+    e = e < -1 ? -1 : e > 1 ? 1 : e;
+    if (fill <= low || fill - target >= target - low) return e;
+    return previous + (e - previous) * frames / (2400.0 + frames);
+}
 #define AH 2048
 static int16_t a_hist[2 * AH]; static int a_hn; // 방금 내보낸 소리 (늘여 붙일 재료)
 static void audio_restart(int err) {
     static const int16_t z[2 * 1024];
     if (err) { a_under++; snd_pcm_recover(pcm, err, 1); }
-    a_pos=0; a_prev[0]=a_prev[1]=0;
+    a_drift=0; a_pos=0; a_prev[0]=a_prev[1]=0;
     long want = a_low;
     while (want > 0) { snd_pcm_sframes_t n = snd_pcm_writei(pcm, z, want > 1024 ? 1024 : want); if (n <= 0) break; want -= n; }
     a_fill=a_low-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
 }
-// 0 = 다 씀. 버퍼가 꽉 차서 못 쓴 것은 버린다
+// One retry per video frame for a short real-audio burst. The deadline
+// excludes the last millisecond of the remaining pacing budget.
+static double audio_deadline;
+static long audio_retries, audio_recovered;
+static int retry_ms(double remaining, int real, int count, long result) {
+    if (!real || result != -EAGAIN || count <= 0 || count > 240 || remaining < 0.002) return 0;
+    return remaining >= 0.006 ? 5 : (int)((remaining - 0.001) * 1000);
+}
 static void a_write(const int16_t *s, int n, int real) {
     snd_pcm_sframes_t w = snd_pcm_writei(pcm, s, n);
+    if (w == -EAGAIN && audio_deadline > 0) {
+        const int budget = retry_ms(audio_deadline - now(), real, n, w);
+        if (budget) {
+            audio_deadline = 0;
+            ++audio_retries;
+            // A timeout may still leave room for a batch smaller than
+            // ALSA's poll threshold. Keep the actual write nonblocking.
+            snd_pcm_wait(pcm, budget);
+            w = snd_pcm_writei(pcm, s, n);
+            if (w > 0) audio_recovered += w;
+        }
+    }
     if (w == -EPIPE || w == -ESTRPIPE) { audio_restart((int)w); return; }
     if (w < 0) w = 0;
     if (w < n) a_drop += n - w;
@@ -698,8 +775,15 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     snd_pcm_sframes_t av = snd_pcm_avail(pcm);
     if (av < 0) { audio_restart((int)av); av = snd_pcm_avail(pcm); if (av < 0) return n; }
     a_fill = (long)a_buf - av;
-    if (ff_active && a_fill > a_target) { a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
-    double e = (double)(a_fill - a_target) / a_target; e = e < -1 ? -1 : e > 1 ? 1 : e;
+    if (ff_active && a_fill > a_target) { a_drift=0; a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
+    double e;
+    if (vk_direct) {
+        e = (double)(a_fill - a_target) / a_target;
+        e = e < -1 ? -1 : e > 1 ? 1 : e;
+    } else {
+        a_drift = audio_drift(a_drift, a_fill, a_target, a_low, n * 48000.0 / a_in_rate);
+        e = a_drift;
+    }
     double step = a_in_rate / 48000.0 * (1.0 + 0.01 * e);        // 버퍼가 차면 조금 빨리, 비면 조금 천천히
     size_t o = 0;
     double p = a_pos;
@@ -2394,6 +2478,7 @@ int main(int argc, char **argv) {
     int pin = atoi(envs("PEEL_PIN", "0")), pinned = 0;
     // 속도 맞춤: 보통은 내놓은 그림이 화면에 올라갈 때(= 앞 플립이 끝날 때)까지 기다렸다가 다음 프레임을 돌린다 = 주사율에 맞음.
     // debt = 60Hz 일정보다 밀린 시간. 반 프레임 넘게 밀렸으면 기다리지 않고 바로 다음 프레임을 돌린다 (그림은 화면 스레드가 되는 대로 올림).
+    double prev_run = period;
     double t_prev = now(), debt = 0, seg_t0 = t_prev, seg_cpu0 = tcpu(), seg_run = 0, seg_max = 0, first_frame = 0;
     long seg_over = 0, resync = 0, seg_shown0 = 0, seg_drop0 = 0, seg_dupe0 = 0, seg_miss0 = 0, seg_flip0 = 0;
     long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0; int fps_now = (int)(av.timing.fps + 0.5); double fps_rate = fps_now, fps_t0 = t_prev; long fps_f0 = 0;
@@ -2561,7 +2646,10 @@ int main(int argc, char **argv) {
         }
         got_frame = 0;
         double t0 = now();
+        audio_deadline = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg
+                       ? t_prev + period - (debt > 0 ? debt : 0) : 0;
         retro_run_p();
+        audio_deadline = 0;
         double t1 = now(), dt = t1 - t0;
         // Hardware context reset can leave the loader pending until the first run returns.
         if (!frame_no && (getenv("PEEL_PLUGIN_MISSING") || selected_plugin)) {
@@ -2650,13 +2738,23 @@ int main(int argc, char **argv) {
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
             if (fixed_top || fixed_low) compose_top(cur);
             if (!vk_direct) { glFlush(); rec_flushed(); }
-            pub_frame = frame_no; publish(t0);
+            // prev_run is one period when the previous frame was already
+            // late. Do not extend the queue on a slow or catch-up frame.
+            const int spare = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg &&
+                              prev_run < period && dt < period && d < 0;
+            pub_frame = frame_no;
+            publish(t0, spare ? t_prev + period - debt : 0);
             if (!ff_active && clock_pacing) ff_wait(t_prev+period-debt);
             else if (!ff_active && (nodrop || d <= 0.5 * period)) {
                 // PEEL_PRESENT_WAIT=full restores the unbounded (250 ms) wait of v0.2.0.
-                wait_taken(nodrop || full_wait ? 1 : 0.5 * period - (debt + (now() - t_prev) - period));
+                // Give an on-time automatic-scale frame one refresh of lag before
+                // catching up. Keep the half-period gate above for late frames.
+                const double lag = !vk_direct && meter.scale_mode && dt <= period ? period : 0.5 * period;
+                wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }
+            if (!vk_direct && waited && !nodrop && !full_wait && !top_fg)
+                align_next_poll(d, prev_run, dt);
             if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); renderer_shown(); }
             if (pin && !pinned && frame_no > 120) { pinned = 1; pin_threads(pin); }
         } else if (d < 0 && !ff_active) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
@@ -2672,6 +2770,7 @@ int main(int argc, char **argv) {
             }
             ff_wait(ff_deadline(&speed_clock,ff_limit,av.timing.fps,t0,now()));
         }
+        prev_run = waited ? dt : period;
         { double t = now(); debt += (t - t_prev) - period; t_prev = t; }
         if (ff_active) debt = 0;
         if (debt > 3 * period) { debt = 0; resync++; }                  // 크게 밀렸으면 따라잡기를 포기 (빨리 감기 방지)
@@ -2743,7 +2842,11 @@ int main(int argc, char **argv) {
         (unsigned long long)panel->inputs,panel->inputs?(long long)(panel->lag_us/panel->inputs):-1,
         (int)panel->cpu_plus_one-1,(int)panel->gpu_plus_one-1);
     if (rec.on) rec_toggle();                       // close the recording while GL is still there
-    if (trf) { fclose(trf); trf = NULL; }           // 화면 스레드가 멈춘 뒤에 닫는다
+    if (trf) {
+        fprintf(trf, "P %ld %ld\n", ready_attempts, ready_taken);
+        fprintf(trf, "U %ld %ld\n", audio_retries, audio_recovered);
+        fclose(trf); trf = NULL;
+    }           // 화면 스레드가 멈춘 뒤에 닫는다
     if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); }
     framegen_destroy(top_fg);
     if (have_hw && hw.context_destroy) hw.context_destroy();

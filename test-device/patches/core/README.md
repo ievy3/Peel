@@ -2,7 +2,7 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) to the finished tree. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch and `auto-scale.patch` in that order.
+[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch and `auto-scale.patch` in that order.
 
 ## Patches
 
@@ -22,6 +22,9 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [12-stability](12-stability.patch) | Stall watch, synced save writes, checks of game files, a limit on repeated error reports |
 | [13-lcd-filters](13-lcd-filters.patch) | LCD filters and color correction in the OpenGL and Vulkan presentation shaders |
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
+| [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
+| [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |
+| [opengl/scale-probes](opengl/scale-probes.patch) | Skip probes during holds and require fresh lower-screen evidence before reducing resolution |
 
 ## Order and dependencies
 
@@ -29,9 +32,9 @@ Only the complete series is meant to build. A tree with some of the patches may 
 
 - Patches 03 to 13 can use the headers of 01: `peel_runtime.h` (metrics, exit record), `peel_stall.h` and `peel_api.h`.
 - The save state code in `state` uses 03 (node lists), 10 (no loads in a room) and 01 (stall log).
-- The dynamic patch goes on top of all of them.
+- Both renderers use the dynamic patch. The OpenGL series then modifies the copied scale controller and OpenGL sources, including the fixed-scale path. Keep its patches out of the common series.
 
-Eleven files are changed by more than one patch, which fixes the order there. Every other file belongs to one patch, apart from the dynamic one.
+Within the common series, eleven files are changed by more than one patch, which fixes the order there.
 
 | File below `src` | Patches |
 | --- | --- |
@@ -60,11 +63,15 @@ cd -
 python3 test-device/patches/core/edit.py save /tmp/core
 ```
 
-For a new feature, commit it on top with a subject such as `14-name.patch` and one or two sentences below it. Put a fix into the patch of its feature instead of adding a patch for the fix, and name the issue in the commit of this repository. Change `peel_state_core.inc`, `peel_state_stream.h`, `shared-font.h` and `peel_lcd.h` in their own folders, not in a patch.
+The edit script manages the common series. Regenerate an OpenGL patch against the tree immediately before its entry in `opengl/series`, after the dynamic patch and the controller copy.
+
+For a new common feature, commit it on top with a subject such as `14-name.patch` and one or two sentences below it. Put a fix into the patch of its feature instead of adding a patch for the fix, and name the issue in the commit of this repository. Change `peel_state_core.inc`, `peel_state_stream.h`, `shared-font.h` and `peel_lcd.h` in their own folders, not in a patch.
 
 Then update [tree.lock](tree.lock). The common hash covers the completed series before the renderer patches. The OpenGL and Vulkan hashes include the scale controller and renderer-specific changes. Run `PEEL_CHECK_ONLY=1 bash test-device/state/build-core.sh SOURCE NEW_DIR` to validate all three trees. Inspect any difference before updating the corresponding hash.
 
 ## Checks
+
+- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. The [source checks](../../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
 
 - **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
 - **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
