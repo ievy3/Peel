@@ -20,10 +20,21 @@ inline float ConfiguredBottomScale() {
     return 0.f;
 }
 
+// Only Both can lower the top screen. Profiles without an explicit
+// preference retain native resolution, including older dual profiles.
+inline unsigned ConfiguredTopFloor() {
+    const char* env=std::getenv("PEEL_TOP_MIN");
+    const std::string_view s=env?env:"";
+    if (s=="0.75") return 3;
+    if (s=="1.25") return 5;
+    if (s=="1.5") return 6;
+    return 4;
+}
+
 struct ScaleControl {
     int mode{}; // 0 fixed, 1 lower only, 2 both
     // Count only adaptive drops. A user ceiling is not a reduction to undo.
-    unsigned ceiling{4}, bottomCeiling{4}, level{}, topDrop{}, changes{};
+    unsigned ceiling{4}, topFloor{4}, bottomCeiling{4}, level{}, topDrop{}, changes{};
     bool lowerReduced{}, upperReduced{};
     unsigned bottomDrop() const { return level-topDrop; }
     unsigned topSteps() const { return ceiling-topDrop; }
@@ -45,6 +56,8 @@ struct ScaleControl {
             if (!supported || !(maximum>=1.f && maximum<=2.f)) { failed=true; return; }
             ceiling=static_cast<unsigned>(maximum*4);
             if (ceiling*0.25f!=maximum) { failed=true; return; }
+            const unsigned floor=ConfiguredTopFloor();
+            topFloor=floor<ceiling ? floor : ceiling;
             const unsigned limit=static_cast<unsigned>(ConfiguredBottomScale()*4);
             bottomCeiling=limit && limit<ceiling ? limit : ceiling;
             mode=request;
@@ -67,7 +80,7 @@ struct ScaleControl {
             const bool lower=bottomSteps()>3 && independent>=12 && recentBottom(now);
             // Prefer the bottom on ties. Without a reducible lower target,
             // require upper 3D draws in at least 16 GPU-bound samples.
-            const bool upper=mode==2 && topSteps()>3 &&
+            const bool upper=mode==2 && topSteps()>topFloor &&
                 (lower ? topSteps()>bottomSteps() && upperSamples>=12 : upperBusy>=16);
             if (upper) {
                 ++topDrop;
@@ -97,7 +110,7 @@ struct ScaleControl {
             if (holdUntil<now+1500000) holdUntil=now+1500000;
         }
         if (mode && !failed && now>=holdUntil &&
-            (level || (bottomSteps()>3 && recentBottom(now)) || (mode==2 && upperWork)))
+            (level || (bottomSteps()>3 && recentBottom(now)) || (mode==2 && topSteps()>topFloor && upperWork)))
             return true;
         clearVotes();
         last=0; // a deliberate pause is not a late frame

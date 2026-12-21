@@ -25,6 +25,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |
 | [opengl/scale-probes](opengl/scale-probes.patch) | Skip probes during holds and require fresh lower-screen evidence before reducing resolution |
+| [opengl/target-scale](opengl/target-scale.patch) | Rotating LCD buffers, cropped bottom output, slow upper 3D probes and surface reuse across scale changes |
 
 ## Order and dependencies
 

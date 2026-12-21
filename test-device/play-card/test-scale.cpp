@@ -36,6 +36,12 @@ static void targets() {
     assert(b.SetScreens(top,bottom));
     assert(!b.IsOutput(1) && !b.Matches(lo));
     assert(!b.Transfer(lo,upper,changed) && !b.Upper3D(lo,true));
+    hi.half_scale_x=true;
+    ApplyUpperScale(hi,1.75f);
+    assert(hi.res_scale.Steps()==7 && !hi.reduced_scale && hi.half_scale_x && !hi.half_scale_y);
+    hi.half_scale_y=true;
+    ApplyUpperScale(hi,0.75f);
+    assert(hi.res_scale.IsNative() && hi.reduced_scale && hi.half_scale_x && hi.half_scale_y);
     lo.half_scale_x=lo.half_scale_y=true;
     ApplyBottomScale(lo,0.75f);
     assert(lo.reduced_scale && !lo.half_scale_x && !lo.half_scale_y);
@@ -44,8 +50,39 @@ static void targets() {
     puts("PASS separate targets, depth persistence, both sharing orders, expiry and alias guard");
 }
 
+static void rotatingScreens() {
+    BottomTargets b;
+    auto& c=dynamicScale;
+    c.begin(2,0,true);
+    Screen top{1,2,0,0,240,400},bottom{5,6,0,0,240,320};
+    Image map{20,240,320,240,1,true}, scene{20,256,416,256,1,true};
+    Image dst{5,240,320,240,1},upper{1,240,400,240,1};
+    bool changed=false;
+    b.SetScreens(top,bottom);
+    assert(!b.Upper3D(scene,true)); // size alone is not enough
+    assert(b.Transfer(map,dst,changed));
+    assert(!b.Upper3D(scene,false) && b.Upper3D(scene,true));
+    assert(b.Upper3D(scene,false) && b.Matches(map) && !b.Matches(scene));
+    assert(!b.Upper3D(map,true));
+    top.address_left1=3;
+    bottom.address_left1=7;
+    b.SetScreens(top,bottom);
+    assert(b.LowerOutput(dst) && b.UpperOutput(upper));
+    dst.is_tiled=true;
+    assert(!b.LowerOutput(dst));
+    dst.is_tiled=false;
+    bottom.address_left1=1;
+    b.SetScreens(top,bottom);
+    assert(!b.UpperOutput(upper) && !b.IsOutput(1));
+    for(int i=0;i<6;i++) b.Tick();
+    assert(!b.LowerOutput(dst) && !b.Matches(map) && !b.Upper3D(scene,true));
+    c={};
+    puts("PASS rotated LCD outputs, padded upper depth and distinct map at one address");
+}
+
 int main() {
     targets();
+    rotatingScreens();
     auto& c=dynamicScale;
     uint64_t now=100;
     auto frames=[&](int n,bool pending,unsigned age=17000,bool lower=true,bool upper=true) {
@@ -56,6 +93,30 @@ int main() {
             c.sample(now,age,pending);
         }
     };
+    unsetenv("PEEL_TOP_MIN");
+    unsetenv("PEEL_BOTTOM_SCALE");
+    c.begin(2,now,true);
+    frames(800,true);
+    assert(c.topSteps()==4 && c.bottomSteps()==3 && c.changes==1);
+    frames(800,false);
+    assert(!c.level && c.changes==2);
+    setenv("PEEL_BOTTOM_SCALE","0.75",1);
+    for (const auto& [value,minimum] : {std::pair{"0.75",3u},{"1",4u},{"1.25",5u},{"1.5",6u},{"bad",4u},{"2",4u}}) {
+        setenv("PEEL_TOP_MIN",value,1);
+        for (unsigned max=4;max<=8;++max) {
+            c.begin(2,now,true,max*0.25f);
+            now+=4000000;
+            c.upperWork=true;
+            assert(c.needsProbe(now)==(max>minimum));
+            frames(1200,true,17000,false);
+            assert(c.topSteps()==std::min(max,minimum) && c.bottomSteps()==3);
+            assert(c.changes==max-c.topSteps() && !c.lowerReduced);
+            frames(1200,false,17000,false);
+            assert(!c.level && c.topSteps()==max && c.bottomSteps()==3);
+        }
+    }
+    puts("PASS native default, top floor choices, invalid values, ceiling clamp and recovery");
+    setenv("PEEL_TOP_MIN","0.75",1);
     setenv("PEEL_BOTTOM_SCALE","1.5",1);
     c.begin(0,now,true);
     assert(BottomScale()==1.5f && !c.mode && !c.needsProbe(now));
@@ -95,7 +156,7 @@ int main() {
         frames(1,true);
     }
     assert(!c.level); // shader delays
-    frames(150,true,75000);
+    frames(150,true,160000);
     assert(!c.level); // oversized gaps
     frames(55,true);
     assert(c.level==1 && BottomScale()==0.75f && c.changes==1);
@@ -155,6 +216,36 @@ int main() {
     assert(!c.needsProbe(now));
     c.upperWork=true;
     assert(c.needsProbe(now));
+    frames(48,false,85000,false); // a slow CPU with a completed fence
+    assert(!c.level && !c.changes);
+    frames(11,true,85000,false);
+    frames(13,false,17000,false);
+    assert(!c.level); // fewer than 12 long waits
+    frames(12,true,31999,false);
+    frames(12,false,17000,false);
+    assert(!c.level); // ordinary pressure still needs 16 votes
+    frames(11,true,85000,false);
+    assert(!c.needsProbe(now+250000) && c.samples==11);
+    now+=250001;
+    assert(!c.needsProbe(now) && !c.samples && !c.upperLong);
+    // At low FPS the fence is resolved after the next submission deadline.
+    // The second needsProbe() in the same tick must not reset the evidence.
+    for (int i=0;i<24;i++) {
+        c.upperWork=true;
+        now+=85000;
+        assert(c.needsProbe(now));
+        now+=85000;
+        c.sample(now,85000,i%2==0);
+        assert(!c.needsProbe(now));
+    }
+    assert(c.topDrop==1 && !c.bottomDrop());
+    assert(!c.needsProbe(now)); // real render ticks continue through the hold
+    now+=8000000;
+    assert(c.needsProbe(now));
+    frames(24,false,17000,false);
+    assert(!c.level);
+    c.begin(2,now,true);
+    now+=4000000;
     frames(15,true,17000,false);
     frames(9,true,17000,false,false);
     assert(!c.level); // insufficient upper work during pressure
@@ -162,11 +253,16 @@ int main() {
     frames(8,false,17000,false,false);
     assert(c.topScale()==0.75f && BottomScale()==0.75f && c.level==1);
     assert(c.upperReduced && !c.lowerReduced && c.changes==1);
+    Image target{};
+    assert(!IsAdaptiveScale(target));
+    ApplyUpperScale(target,c.topScale());
+    assert(IsAdaptiveScale(target));
     assert(!c.needsProbe(now));
     now+=8000000;
     assert(c.needsProbe(now));
     frames(24,false,17000,false,false);
     assert(c.topScale()==1.f && BottomScale()==0.75f && !c.level && c.changes==2);
+    assert(!IsAdaptiveScale(target));
     setenv("PEEL_BOTTOM_SCALE","1",1);
     c.begin(2,now,true,1.5f);
     frames(1800,true);

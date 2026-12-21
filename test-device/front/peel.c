@@ -2410,7 +2410,10 @@ int main(int argc, char **argv) {
     diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
     refresh_stick_role();
     struct run_window window={0};
-    meter.scale_mode=card_scale_mode(card_profile);
+    const char *top_min;
+    meter.scale_mode=card_scale_profile(card_profile,&top_min);
+    setenv("PEEL_TOP_MIN",top_min,1);
+    if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
     // Each renderer handles fixed and automatic scaling in the same library.
