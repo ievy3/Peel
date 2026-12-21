@@ -1462,6 +1462,7 @@ static void fps_draw(int v, double rate, double nominal) {
 #include "pmenu.h"
 #include "peel_options.h"
 #include "pause.h"
+#include "vulkan-prompt.h"
 static uint32_t button_color(uint32_t c) {
     if(!pm_light)return c;
     switch(c) {
@@ -1746,6 +1747,7 @@ static void menu_run(void) {
     }
     int profile=hires && card_open(card_profile);
     int mapping=0, advice_open=0;
+    struct vulkan_prompt vulkan={0};
     int16_t map_axes[4]={0};
     uint16_t map_buttons=0;
     int details=0, quick=0, pin_status=0;
@@ -1901,10 +1903,15 @@ static void menu_run(void) {
             }
             if(tools.page) tools_draw(&tools,lang);
             if(advice_open)card_advice_panel(lang);
+            if(vulkan.open) {
+                struct map_painter painter={NULL,button_box,button_text,PW};
+                vulkan_draw(painter,lang,VULKAN_GAME,back+(size_t)PW*PH,PH);
+                pm_oy=0;
+            }
             for (int y = 0; y < 2 * PH; y++) memcpy(m_px + (size_t)y * m_pitch, back + (size_t)y * PW, (size_t)PW * 4);
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
-            animating=(mapping||tools.page||advice_open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
+            animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
                 if (commit_menu_hires(m_fb)) {                   // the planes refused: classic menu from here on
@@ -1981,6 +1988,22 @@ static void menu_run(void) {
         int tapped=t_tap || (t_down && !ptouch);
         ptouch=t_down;
         t_tap=0;
+        if(vulkan.open) {
+            int x=-1,y=-1;
+            if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
+                x=(t_x-t_minx)*640/(t_maxx-t_minx);
+                y=(t_y-t_miny)*480/(t_maxy-t_miny);
+            }
+            int answer=menu_req || (down&8)?-1:vulkan_answer(down,x,y);
+            menu_req=0;
+            if(answer) {
+                vulkan.open=0;
+                if(answer>0) option_error=!card_adjust(CARD_API,vulkan.step);
+                else play_card_cue(CARD_BACK);
+                redraw=1;
+            }
+            continue;
+        }
         if(tools.page) {
             int x=-1,y=-1;
             if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
@@ -2122,7 +2145,11 @@ static void menu_run(void) {
             }
             if (alt || adj || act) {
                 int gfx=card_gfx_row(quick,sel),step=alt?0:adj?adj:1;
-                if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
+                if(gfx<0 && card_key(quick,sel)==CARD_API && card_asks_vulkan(step)) {
+                    vulkan=(struct vulkan_prompt){1,step};
+                    play_card_cue(CARD_SELECT);
+                }
+                else if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
                 else if(gfx==GFX_HALF || gfx==GFX_GPU) option_error=card_graphics_change(gfx,step);
                 else if(!alt) option_error=gl_adjust(gfx,step);
                 redraw=1;

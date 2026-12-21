@@ -522,13 +522,14 @@ struct Preferences {
     }
 
     // The launcher reads the same three layers in this order.
-    int index(int i, bool includeGame) const {
+    int index(int i, bool includeGame, const Values* skip=nullptr) const {
         if (i==halfRow && includeGame && graphicsOverride(game,i)>=0) return graphicsOverride(game,i);
         if (i==halfRow && includeGame && gameHalf) return 1;
         if (i==modRow) return 0;
         if (i>=graphicsRow && i<gpuRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
         for (auto layer:{&game,&global,&system,&base}) {
+            if (layer==skip) continue;
             if (layer==&base && !consoleLocale(i)) continue;
             if (globalOnly(i) && layer!=&global) continue;
             if (layer==&game && !includeGame) continue;
@@ -539,6 +540,13 @@ struct Preferences {
             // An unknown value falls through to the layer below, as in run-peel.
         }
         return o.initial;
+    }
+    // Preview the effective API without writing settings or clearing the failed-launch marker.
+    bool asksVulkan(int delta) const {
+        const auto& choices=options[rendererRow].choices;
+        int current=index(rendererRow,local), n=int(choices.size());
+        int next=delta ? (current+n+delta)%n : index(rendererRow,local,local?&game:&global);
+        return current!=next && choices[next].value=="vulkan";
     }
     void change(int delta) {
         if (gameGraphics(row) && local) {

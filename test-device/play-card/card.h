@@ -128,6 +128,7 @@ int card_graphics_change(int row,int step);
 int card_gpu_mode(int *inherited);
 struct card_text card_graphics_text(int i,int lang);
 int card_get(int i,int lang,struct card_row* row);
+int card_asks_vulkan(int step);
 int card_change(int i,int step,int live);
 const char* card_live_value(int i,int idx,int lang);
 int card_commit(const char* profile,unsigned long long seconds);

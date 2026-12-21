@@ -4,7 +4,7 @@ static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
 static int fit_check,map_check,renderer_check;
-static int resolution_check,tools_check;
+static int resolution_check,tools_check,vulkan_check;
 static void simulate_press(void) {
     if(tools_check) {
         // Pause > display > align and reset > wireless > media > back twice.
@@ -117,6 +117,31 @@ static void simulate_press(void) {
             else pad_hit=1;
         }
         return;
+    }
+    if(vulkan_check) {
+        struct card_row api;
+        assert(card_get(CARD_API,0,&api));
+        assert(api.index==(event_i==9));
+        switch(event_i) {
+        case 1: return;
+        case 2: t_x=320; t_y=30; t_tap=1; return;
+        case 3: pad_hit=256; return; // open with A
+        case 4:
+            assert(m_px[(PH+pm_u(347))*m_pitch+pm_u(550)]==PM_ACCENT);
+            if(PW==640) {
+                FILE *out=fopen("vulkan-pause.rgb","wb");
+                assert(out && fwrite(m_px+PW*PH,4,PW*PH,out)==PW*PH && !fclose(out));
+            }
+            pad_hit=2048;return; // no tab switch behind the prompt
+        case 5: pad_hit=1;return;
+        case 6: pad_hit=64;return; // open with Left
+        case 7: t_x=320;t_y=30;t_tap=1;return; // ignore outside taps
+        case 8: t_x=435;t_y=350;t_tap=1;return;
+        case 9: pad_hit=128;return; // OpenGL immediately
+        case 10: pad_hit=2;return; // reset
+        case 11: pad_hit=8;return;
+        default: assert(0);
+        }
     }
     if (renderer_check) {
         // The first advanced page ends with shared bottom scale. Crossing a page
@@ -390,6 +415,14 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     puts("PASS left from Load slot 1 selects Undo, double touch confirms");
     assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
     card_close();
+    vulkan_check=1;
+    for(int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==11 && !quit_req);
+    }
+    vulkan_check=0;
+    puts("PASS pause Vulkan confirmation, blocked tab changes, cancel and touch approval");
     renderer_check=1;
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;

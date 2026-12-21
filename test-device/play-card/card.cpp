@@ -125,6 +125,9 @@ extern "C" int card_get(int i,int lang,card_row* row) {
           idx,int(menu->game.count(o.key))};
     return 1;
 }
+extern "C" int card_asks_vulkan(int step) {
+    return menu && menu->asksVulkan(step);
+}
 extern "C" int card_change(int i,int step,int live) {
     if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API && !filter_row(i)) || step < -1 || step > 1) return 0;
     try {

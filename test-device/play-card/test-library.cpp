@@ -1087,7 +1087,40 @@ int main() {
                     p.row=p.first(group);
                     assert(p.row==peel::rendererRow && !p.index(p.row,local) && p.value(p.row,peel::EN)=="OpenGL");
                     std::ofstream(peel::rendererMark)<<"old failure";
+                    const auto saved=p.local?p.game:p.global;
+                    const auto file=p.local?p.path:p.defaults;
                     layout.key(Key::RIGHT);
+                    assert(layout.vulkan.open && !p.index(p.row,local));
+                    layout.key(Key::Y); layout.key(Key::R); layout.key(Key::X);
+                    layout.tap(570,120); // underlying API row
+                    assert(layout.vulkan.open && p.local==local && p.row==peel::rendererRow);
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.light=w==1024;
+                        v.settings(words,games[0],p,false,&layout);
+                        assert(v.panels[1][v.px(347)*w+v.px(550)]==v.ui(gold));
+                        std::ofstream out("vulkan-"+string(tag)+(local?"-game-":"-global-")+std::to_string(w)+".rgb",std::ios::binary);
+                        out.write(reinterpret_cast<char*>(v.panels[1].data()),w*w*3);
+                        if(!local && w==640) {
+                            auto lower=v.panels[1];
+                            v.settings(words,games[0],p,true,&layout);
+                            assert(!std::equal(lower.begin()+268*w,lower.begin()+300*w,
+                                               v.panels[1].begin()+268*w));
+                        }
+                    }
+                    layout.key(Key::B);
+                    assert(!layout.vulkan.open && layout.editing);
+                    layout.key(Key::LEFT);
+                    assert(layout.vulkan.open);
+                    layout.tap(160,350);
+                    assert(!layout.vulkan.open && fs::exists(peel::rendererMark));
+                    assert(saved==(local?p.game:p.global) && peel::unchanged(file,saved));
+                    layout.tap(575,120);
+                    assert(layout.vulkan.open && fs::exists(peel::rendererMark));
+                    if(local)layout.tap(440,350);
+                    else layout.key(Key::A);
+                    assert(!layout.vulkan.open);
                     assert(!p.failed && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
                     assert(!fs::exists(peel::rendererMark));
                     assert((local?p.game:p.global).at("peel_renderer")=="vulkan");
@@ -1107,13 +1140,26 @@ int main() {
                             f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
                         }
                     }
+                    if(!local) {
+                        // Resetting a game-specific OpenGL override can enable global Vulkan.
+                        layout.key(Key::Y);
+                        layout.key(Key::A);
+                        assert(p.local && !layout.vulkan.open && !p.index(p.row,true));
+                        layout.key(Key::X);
+                        assert(layout.vulkan.open && !p.index(p.row,true));
+                        layout.key(Key::B);
+                        assert(p.game.at("peel_renderer")=="opengl");
+                        layout.key(Key::X);layout.key(Key::A);
+                        assert(!layout.vulkan.open && !p.game.count("peel_renderer") && p.index(p.row,true)==1);
+                        layout.key(Key::Y);
+                    }
                     (local?p.game:p.global)["peel_renderer"]="something else";
                     assert(!p.index(p.row,local));
                     (local?p.game:p.global)["peel_renderer"]="vulkan";
                     layout.key(Key::X);
                     assert(!p.failed && !p.index(p.row,local) && !(local?p.game:p.global).count("peel_renderer"));
                     p.row=row;
-                    puts("PASS graphics API off by default, global and per game, retry after a failure, four languages");
+                    puts("PASS Vulkan confirmation, cancel, touch, scope, reset, retry after failure and four languages");
                 }
                 if(group!=DISPLAY_DETAIL+1)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
