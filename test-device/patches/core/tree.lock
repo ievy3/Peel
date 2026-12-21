@@ -1,4 +1,4 @@
-# SHA-256 of the complete core sources that are compiled (tree.py hash).
-# The first values come from the patch order of v0.2.11, before the patches were sorted by feature.
-fixed   c5e6f06fed6b94c27962f4f6a283c6b6140fec0fd36d01a20b2f0326a547b56b
-dynamic 1f28bb1800721b5a415b1449ea6e701f4b4005829c3bcc96a2884e9fbfd67b9b
+# Common patch series, then the two complete renderer trees compiled by build-core.sh.
+common  c5a9b4799e57a94313d0fb8544c9cc177bb26fac402f2ae620e1212c449a0dee
+opengl  e99b48b5d5fd9f49d1af4fffc8ab1c712e930fd1bc96d51bc63d2677c6588c1c
+vulkan  5657ce9341899c0f983bbf6058588b56cdc760eb4d0f70224684c02701887f83

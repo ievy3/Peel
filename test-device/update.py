@@ -271,9 +271,20 @@ def validate(app, tag, legacy=False):
         "run-peel": meta["standalone_sha256"]["../run-peel"],
         "runtime/peel": meta["frontend_sha256"]["light"],
         "runtime/azahar_libretro.so": meta["core_sha256"],
-        "runtime/azahar_dynamic_libretro.so": meta["dynamic_core"]["sha256"],
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
+    dynamic = meta.get("dynamic_core")
+    if not isinstance(dynamic, dict):
+        raise Failure("invalid")
+    if meta.get("core_layout") == "per-renderer":
+        # The old updater requires this file even though neither renderer loads it.
+        if (dynamic.get("retired") is not True or "vulkan_core" not in meta
+                or dynamic.get("sha256") != hashlib.sha256(b"retired\n").hexdigest()):
+            raise Failure("invalid")
+    elif "core_layout" in meta or "retired" in dynamic:
+        raise Failure("invalid")
+    # For older packages this still checks the full dynamic OpenGL library.
+    files["runtime/azahar_dynamic_libretro.so"] = dynamic.get("sha256")
     if "vulkan_core" in meta:
         files["runtime/azahar_vulkan_libretro.so"] = meta["vulkan_core"].get("sha256")
         files["runtime/vulkan.sh"] = meta["standalone_sha256"].get("vulkan.sh")

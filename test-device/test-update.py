@@ -511,6 +511,66 @@ class Tests(unittest.TestCase):
                 "cheat_db": {"schema": 1, "version": "20261219.1", "sha256": h("runtime/cheats.db"), "titles": 0, "cheats": 0}}
         return app, meta
 
+    def test_renderer_core_layout(self):
+        import package as p
+        app, meta = self.cheat_app()
+        def check():
+            (app / u.MANIFEST).write_text(json.dumps(meta))
+            u.validate(app, meta["release"])
+        check()
+        dynamic = app / "runtime/azahar_dynamic_libretro.so"
+        dynamic.unlink()
+        with self.assertRaises(u.Failure):
+            check()
+        del meta["dynamic_core"]
+        with self.assertRaises(u.Failure):
+            check()
+        meta.update(release="v0.3.0-dev", launcher_environment={"PEEL_DYNAMIC_CORE": dynamic.name})
+        files = {}
+        p.set_core_layout(meta, files)
+        self.assertNotIn("PEEL_DYNAMIC_CORE", meta["launcher_environment"])
+        self.assertEqual(meta["core_layout"], "per-renderer")
+        dynamic.write_bytes(files[p.RUNTIME + dynamic.name])
+        self.assertEqual(dynamic.read_bytes(), b"retired\n")
+        self.assertEqual(meta["dynamic_core"], {"retired": True, "sha256": u.sha(dynamic)})
+        # A compatibility marker cannot replace the Vulkan core.
+        with self.assertRaises(u.Failure):
+            check()
+        runtime = app / "runtime"
+        vk = runtime / "azahar_vulkan_libretro.so"
+        vk.write_bytes(b"vulkan")
+        meta["vulkan_core"] = {"sha256": u.sha(vk)}
+        (runtime / "vulkan.sh").write_bytes(b"helper")
+        meta["standalone_sha256"]["vulkan.sh"] = u.sha(runtime / "vulkan.sh")
+        check()
+        for path in (runtime / "azahar_libretro.so", vk, runtime / "vulkan.sh", dynamic):
+            original = path.read_bytes()
+            path.write_bytes(b"changed")
+            with self.assertRaises(u.Failure):
+                check()
+            path.write_bytes(original)
+        marker = meta.pop("dynamic_core")
+        with self.assertRaises(u.Failure):
+            check()
+        for invalid in (None, {"sha256": marker["sha256"]}, dict(marker, retired=False),
+                        dict(marker, retired=1), dict(marker, sha256="0"*64)):
+            meta["dynamic_core"] = invalid
+            with self.subTest(dynamic_core=invalid), self.assertRaises(u.Failure):
+                check()
+        meta["dynamic_core"] = marker
+        dynamic.unlink()
+        with self.assertRaises(u.Failure):
+            check()
+        dynamic.write_bytes(b"old dynamic core")
+        meta["dynamic_core"] = dict(marker, sha256=u.sha(dynamic))
+        with self.assertRaises(u.Failure):
+            check()
+        dynamic.write_bytes(b"retired\n")
+        meta["dynamic_core"] = marker
+        del meta["core_layout"]
+        with self.assertRaises(u.Failure):
+            check()
+
     def test_cheat_db_validation(self):
         app, meta = self.cheat_app()
         def check(change):

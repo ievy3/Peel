@@ -13,7 +13,6 @@ fi
 runtime=$(CDPATH= cd -- "$(dirname -- "$0")/runtime" && pwd) || exit 1
 frontend=$runtime/peel
 core=$runtime/azahar_libretro.so
-export PEEL_DYNAMIC_CORE="$runtime/azahar_dynamic_libretro.so"
 if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     echo "Peel runtime is missing" >&2
     exit 1
@@ -135,6 +134,12 @@ if [ -r "$settings" ]; then
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
     resolution=$(peel_setting peel_resolution)
     upscaling=$(peel_setting peel_upscaling)
+    # Both renderers read these once when compiling the presentation shaders.
+    PEEL_SCREEN_FILTER=$(peel_setting peel_screen_filter '^(off|soft|classic|rgb)$')
+    PEEL_FILTER_STRENGTH=$(peel_setting peel_filter_strength '^(25|50|75|100)$')
+    PEEL_FILTER_SCREEN=$(peel_setting peel_filter_screen '^(both|top|bottom)$')
+    PEEL_COLOR_CORRECTION=$(peel_setting peel_color_correction '^(off|on)$')
+    export PEEL_SCREEN_FILTER PEEL_FILTER_STRENGTH PEEL_FILTER_SCREEN PEEL_COLOR_CORRECTION
     # Invalid old overrides must not mask a valid global console setting.
     language=$(peel_setting peel_language '^(English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|Traditional Chinese|Simplified Chinese)$')
     sharpness=$(peel_setting peel_sharpness)
@@ -178,6 +183,8 @@ $1 = \"$2\""
     esac
     [ -z "$language" ] || add_override citra_language_value "$language"
     [ -z "$upscaling" ] || add_override citra_screen_upscaling "$upscaling"
+    # Two presentation pixels per guest pixel, independent of internal 3D scale.
+    case "$PEEL_SCREEN_FILTER" in soft|classic|rgb) add_override citra_output_resolution_factor 2 ;; esac
     [ -z "$sharpness" ] || add_override citra_screen_upscaling_sharpness "$sharpness"
     [ -z "$region" ] || add_override citra_region_value "$region"
     case "$model" in
@@ -386,29 +393,24 @@ renderer=opengl
 renderer_reason=''
 vulkan_mark=$state/vulkan-failed
 if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
-    auto_scale=$(awk -F '[[:space:]]*=[[:space:]]*' '$1 == "peel_dynamic_scale" { v = $2 } END { print v }' "$profile")
-    [ "${resolution:-1}" = 1 ] || auto_scale=off
-    case "$auto_scale" in
-        bottom|dual) renderer_reason=auto_scale ;;
-        *) if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
-               renderer_reason=no_core
-           elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
-               vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
-               if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
-                   renderer_reason=failed_before
-               elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
-                   renderer=vulkan
-                   renderer_reason=ok
-                   setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
-                   echo "$vulkan_key" > "$vulkan_mark"
-                   sync
-               else
-                   renderer_reason=driver_error
-               fi
-           else
-               renderer_reason=${vulkan_dir:-no_driver}
-           fi ;;
-    esac
+    if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
+        renderer_reason=no_core
+    elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+        vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
+        if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
+            renderer_reason=failed_before
+        elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
+            renderer=vulkan
+            renderer_reason=ok
+            setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
+            echo "$vulkan_key" > "$vulkan_mark"
+            sync
+        else
+            renderer_reason=driver_error
+        fi
+    else
+        renderer_reason=${vulkan_dir:-no_driver}
+    fi
     if [ "$renderer" = opengl ]; then
         # Measurements are filed under the chosen renderer. Keep none of a run on the other one.
         unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
@@ -423,7 +425,6 @@ start_game() {
         [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
         case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
         if [ "$renderer" = vulkan ]; then
-            unset PEEL_DYNAMIC_CORE
             # Arm's libraries come after Peel's own
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"

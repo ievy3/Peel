@@ -9,6 +9,7 @@
 # pinned in test-device/mesa/sources.lock.
 peel-source-v0.2.10 64740221 5a3d09b866f3db5ff977f45cba433994964ba39c40b3e7e1dc040b5208bad4e7 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz
 peel-app-v0.2.10 33533224 49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5 https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-BananaOS-aarch64.zip
+peel-app-v0.2.11 33573908 9caa26c57606f5abc28a9275a24c9602029b9f8862f889aea28fe0887c3c077c https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-BananaOS-aarch64.zip
 # BananaOS UI fonts used by play-card/test.sh. The pause menu needs Inter-Medium (front/pmenu.h
 # fails without it); the others are optional there but used by the tests. (SIL Open Font License 1.1, see the
 # OFL.txt and Inter-LICENSE.txt files next to them in the same commits).

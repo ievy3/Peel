@@ -103,16 +103,16 @@ extern "C" int card_get(int i,int lang,card_row* row) {
         *row={peel::menuVolumeLabel.get(l),peel::menuVolumeHelp.get(l),level,n,0};
         return 1;
     }
-    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API)) return 0;
+    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API && !filter_row(i))) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
-        static constexpr peel::Text help{"At 1×, lower the bottom first. Fixed restores A/B tests.",
-            "1배에서 하단부터 낮춥니다. 고정 배율로 A/B 측정을 켭니다.",
-            "1× 时优先降低下屏。固定模式可测试。","1× 時優先降低下螢幕。固定模式可測試。"};
-        static constexpr peel::Text need{"Set internal resolution to 1× for auto scale.",
-            "자동 배율을 쓰려면 내부 해상도를 1배로 바꾸세요.",
-            "自动模式需要 1× 内部分辨率。","自動模式需要 1× 內部解析度。"};
+        static constexpr peel::Text help{"Internal resolution sets the maximum. The bottom drops first.",
+            "내부 해상도를 최대로 두고 하단부터 0.25배씩 낮춥니다.",
+            "以所选内部分辨率为上限，优先降低下屏。","以所選內部解析度為上限，優先降低下螢幕。"};
+        static constexpr peel::Text need{"Choose 1× or higher. 0.75× is the minimum.",
+            "0.75배는 최저 배율입니다. 내부 해상도를 1배 이상으로 설정하세요.",
+            "0.75× 已是最低值，请选择 1× 或更高。","0.75× 已是最低值，請選擇 1× 或更高。"};
         int mode=peel::lab::scaleMode(*menu);
         *row={title.get(locale),(card_scale_ready()?help:need).get(locale),
               peel::lab::modeTitles[mode].get(locale),mode,int(mode!=0)};
@@ -126,7 +126,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
     return 1;
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API) || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API && !filter_row(i)) || step < -1 || step > 1) return 0;
     try {
         if(i==CARD_MENU_VOLUME)return menu->changeApp(peel::AppVolume,step);
         if (i==QUICK_SCALE) {

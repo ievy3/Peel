@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a matched pair from the verified r24u base in a disposable tree.
+# Build both renderer cores from the verified r24u base in a disposable tree.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "$1")
@@ -13,6 +13,7 @@ copies=$(cd "$here/.." && find . -name peel_api.h | LC_ALL=C sort)
 cp -a "$base/core" "$out/core-src"
 cd "$out/core-src"
 # Files that are copied whole. The patches do not touch them.
+cp "$here/../lcd/peel_lcd.h" src/video_core/
 cp "$here"/peel_state_{core.inc,stream.h} src/citra_libretro/
 cp "$here/../r29/shared-font.h" src/core/hle/service/apt/
 # The feature patches, in the order of the series file, all from the core root.
@@ -28,8 +29,24 @@ while IFS= read -r name || [[ -n $name ]]; do
     fi
 done <"$patches/series"
 cmp "$here/../include/peel_api.h" src/citra_libretro/peel_api.h
-python3 -B "$patches/tree.py" check fixed .
-patch --batch --fuzz=0 -p1 --dry-run < "$here/../vulkan/core-0300-vulkan.patch" > /dev/null
+python3 -B "$patches/tree.py" check common .
+apply_dynamic() {
+    patch --batch --fuzz=0 -p1 < "$patches/dynamic/dynamic-scaling.patch"
+    cp "$here/../play-card/peel_dynamic.h" src/video_core/
+}
+apply_vulkan() {
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    apply_dynamic
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
+    cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
+}
+# Split before applying the renderer patches. Both cores select scaling at runtime.
+mkdir "$out/vulkan"
+cp -a . "$out/vulkan/core-src"
+apply_dynamic
+(cd "$out/vulkan/core-src" && apply_vulkan)
+python3 -B "$patches/tree.py" check opengl .
+python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667
@@ -93,16 +110,9 @@ build_core() {
     sha256sum "$out/$1"
 }
 build_core azahar_libretro.so
-# The Vulkan core is a build of its own from the same tree, so the two OpenGL cores stay as they were.
-mkdir "$out/vulkan"
-cp -a . "$out/vulkan/core-src"
 (
     cd "$out/vulkan/core-src"
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
     place "$out/vulkan"
     configure ON
     build_core azahar_vulkan_libretro.so
 )
-patch --batch --fuzz=0 -p1 < "$patches/dynamic/dynamic-scaling.patch"
-cp "$here/../play-card/peel_dynamic.h" src/video_core/
-build_core azahar_dynamic_libretro.so

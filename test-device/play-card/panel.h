@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The library and the running game both use a 640 x 480 touch coordinate space.
 #pragma once
+#include "scale-readout.h"
 #include "card.h"
 #include "marks.h"
 #include "setting-guide.h"
@@ -135,7 +136,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                 if (!(status&1) || (status&16))
                     snprintf(text,sizeof text,"%s",pm_pick(l,"Auto unavailable","자동 배율 미지원","自动不可用","自動不可用"));
                 else snprintf(text,sizeof text,"%s  %s / %s",pm_pick(l,"Auto","자동","自动","自動"),
-                              status&8?"0.75x":"1x",status&4?"0.75x":"1x");
+                              scale_label(status,0),scale_label(status,1));
                 pm_row_text(598,y+22,2,16,1,dim,text);
             } else if (!v->trial) pm_row_text(598,y+22,2,16,1,dim,v->played);
             else {

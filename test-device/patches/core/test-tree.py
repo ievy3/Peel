@@ -84,7 +84,7 @@ class Listing(unittest.TestCase):
 
     def test_check(self):
         with self.assertRaisesRegex(SystemExit, "differ from tree.lock"):
-            tree.main(["check", "fixed", str(self.root)])
+            tree.main(["check", "common", str(self.root)])
         with self.assertRaises(SystemExit):
             tree.main(["check", "other", str(self.root)])
 
@@ -167,7 +167,17 @@ class PatchSet(unittest.TestCase):
     def test_changed_source(self):
         with open(self.source / "standalone/state/peel_state_stream.h", "a", newline="\n") as file:
             file.write("\n")
-        self.refused("The fixed core sources differ from tree.lock")
+        self.refused("The common core sources differ from tree.lock")
+
+    def test_changed_scale_controller(self):
+        with open(self.source / "standalone/play-card/peel_dynamic.h", "ab") as header:
+            header.write(b"\n")
+        self.refused("The opengl core sources differ from tree.lock")
+
+    def test_changed_vulkan_controller(self):
+        with open(self.source / "standalone/vulkan/peel_vk_scale.h", "ab") as header:
+            header.write(b"\n")
+        self.refused("The vulkan core sources differ from tree.lock")
 
     def test_open_and_save_give_the_same_patches(self):
         before = {path.name: path.read_bytes() for path in self.patches.iterdir() if path.is_file()}

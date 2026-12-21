@@ -44,9 +44,9 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         line(77,tr({"Dynamic resolution","동적 듀얼스크린 해상도","双屏动态分辨率","雙螢幕動態解析度"}),true);
         const peel::Text tips[]={
             {"Use the existing top and bottom settings.","지정해 둔 상단과 하단 배율을 그대로 사용합니다.","使用当前双屏设置。","使用目前雙螢幕設定。"},
-            {"Keep the top at 1×. The bottom can drop to 0.75×.","상단은 1배로 유지하고 하단만 0.75배까지 낮춥니다.","上屏保持 1×，下屏可降至 0.75×。","上螢幕保持 1×，下螢幕可降至 0.75×。"},
+            {"Keep the top at the selected scale. The bottom can drop to 0.75×.","상단은 설정값을 유지하고 하단만 0.75배까지 낮춥니다.","上屏保持所选倍率，下屏可降至 0.75×。","上螢幕保持所選倍率，下螢幕可降至 0.75×。"},
             {"Lower the bottom first, then the top 3D scene.","하단부터 낮추고 필요할 때 상단 3D 장면도 낮춥니다.","先降低下屏，再降低上屏 3D 画面。","先降低下螢幕，再降低上螢幕 3D 畫面。"}};
-        line(119,available?tr(tips[c.row]):tr({"Auto scale needs 1× internal resolution.","자동 배율을 쓰려면 내부 해상도를 1배로 바꾸세요.","自动模式需要 1× 内部分辨率。","自動模式需要 1× 內部解析度。"}));
+        line(119,available?tr(tips[c.row]):tr({"Choose 1× or higher. 0.75× is the minimum.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
         line(156,c.row && available?tr({"Fixed mode enables A/B tests.","A/B 측정은 고정 배율에서 사용할 수 있습니다.","固定模式可进行 A/B 测试。","固定模式可進行 A/B 測試。"}):
             tr({"Change the mode here or in Quick settings.","게임 중 빠른 설정에서도 바꿀 수 있습니다.","游戏中也可在快捷设置更改。","遊戲中也可在快速設定更改。"}));
         for (int i=0;i<3;++i) {
@@ -263,7 +263,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         tr({"A again to reset test results • B to cancel","A 다시 누르면 측정 결과 초기화  ·  B 취소","再次按 A 重置测试 · B 取消","再次按 A 重設測試 · B 取消"}):
         tr({"A again to confirm • B to cancel","A 다시 눌러 확인  ·  B 취소","再次按 A 确认 · B 取消","再次按 A 確認 · B 取消"});
     else if (c.error && c.page==3 && !scaleReady(m.prefs))
-        hint=tr({"1× required • Settings unchanged","내부 해상도 1배 필요  ·  변경 없음","需要 1× · 未更改","需要 1× · 未更改"});
+        hint=tr({"1× or higher required • Settings unchanged","내부 해상도 1배 이상 필요  ·  변경 없음","需要 1× 以上 · 未更改","需要 1× 以上 · 未更改"});
     else if (c.error) hint=tr({"Unavailable • Check settings and test status","처리 실패  ·  설정과 측정 상태를 확인하세요","操作失败，请检查设置","操作失敗，請檢查設定"});
     else if (c.saved && !(c.page==1 && c.row<=6)) hint=tr({"Saved","저장 완료","已保存","已儲存"});
     if (c.saved && !c.error && !c.confirm) {

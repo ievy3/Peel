@@ -93,5 +93,35 @@ int main() {
     assert(c.level==1 && c.changes==1);
     c.begin(0,now,true);
     assert(BottomScale()==1.5f);
+    for (unsigned maximum=4;maximum<=8;++maximum) {
+        for (int mode : {1,2}) {
+            c.begin(mode,now,true,maximum*0.25f);
+            auto verify=[&](unsigned top,unsigned bottom) {
+                assert(c.topScale()==top*0.25f && BottomScale()==bottom*0.25f);
+                assert(((c.status()>>8)&15)==top && ((c.status()>>12)&15)==bottom);
+                assert(bool(c.status()&4)==(bottom<maximum));
+                assert(bool(c.status()&8)==(top<maximum));
+            };
+            const unsigned limit=(maximum-3)*mode;
+            for (unsigned step=0;step<=limit;++step) {
+                verify(maximum-(mode==2?step/2:0),maximum-(mode==2?(step+1)/2:step));
+                auto previous=c.changes;
+                for (int frame=0;frame<200 && previous==c.changes;++frame) frames(1,true);
+            }
+            assert(c.changes==limit);
+            frames(1800,false);
+            verify(maximum,maximum);
+            assert(c.changes==limit*2 && !c.level);
+            frames(1800,true,17000,true,false);
+            verify(maximum,3); // With no independent upper 3D target, only reduce the bottom.
+            frames(1800,false);
+            verify(maximum,maximum);
+        }
+    }
+    for (float bad : {0.75f,1.1f,2.25f}) {
+        c.begin(2,now,true,bad);
+        assert(!c.mode && c.failed && BottomScale()==1.5f);
+    }
+    puts("PASS 1x to 2x ceilings, independent quarter steps, 0.75x floor, live status and recovery");
     puts("PASS fixed fallback, CPU and shader holds, warmup, 1/1 -> 1/.75 -> .75/.75, recovery and lower-only cap");
 }

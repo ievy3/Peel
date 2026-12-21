@@ -8,6 +8,8 @@ set -euo pipefail
 archive=$(realpath "${1:?pinned source archive}")
 zip=$(realpath "${2:?pinned app ZIP}")
 td=$ci_td
+# The pinned v0.2.10 archive predates per-renderer packaging.
+export PEEL_TEST_SECOND_CORE=azahar_dynamic_libretro.so
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 src=$work/src

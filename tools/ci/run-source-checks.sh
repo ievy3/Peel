@@ -22,11 +22,6 @@ core_patches() {
     # the whole tree. PEEL_CHECK_ONLY stops before any compiler runs.
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
-dynamic_patch() {
-    patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/patches/core/dynamic/dynamic-scaling.patch"
-    cmp "$td/play-card/peel_dynamic.h" "$work/core/core-src/src/video_core/peel_dynamic.h"
-    python3 -B "$td/patches/core/tree.py" check dynamic "$work/core/core-src"
-}
 patch_rules() { python3 -B "$td/patches/core/test-tree.py" "$src"; }
 changed_profile() {
     # A PGO build must stop before it configures anything when the profile is not the pinned one.
@@ -48,6 +43,14 @@ scale() {
         -I"$core/src" -I"$core/externals/fmt/include" "$td/play-card/test-scale.cpp" -o "$work/test-scale"
     UBSAN_OPTIONS=halt_on_error=1 "$work/test-scale"
 }
+vulkan_scale() {
+    local core=$work/core/vulkan/core-src mode
+    g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
+        -I"$core/src" -I"$core/externals/fmt/include" "$td/vulkan/test-scale.cpp" -o "$work/test-vk-scale"
+    for mode in 0 1 2; do
+        PEEL_DYNAMIC_SCALE=$mode UBSAN_OPTIONS=halt_on_error=1 "$work/test-vk-scale"
+    done
+}
 loader() { bash "$td/play-card/test-loader.sh" "$src"; }
 stream() {
     g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-stream.cpp" -lzstd -o "$work/test-stream"
@@ -65,10 +68,10 @@ slots() {
 check "unpack source archive" unpack
 check "source hashes (r22/build.py --check-only, front-after)" source_hashes
 check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
-check "dynamic core patch at fuzz 0" dynamic_patch
 check "patches/core/test-tree.py" patch_rules
 check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale
+check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale
 check "play-card/test-loader.sh" loader
 check "state/test-stream.cpp" stream
 check "state/test-slots.cpp" slots

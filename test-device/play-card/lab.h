@@ -30,7 +30,9 @@ inline constexpr Text modeTitles[]={
     {"Bottom only","하단만 자동","仅下屏自动","僅下螢幕自動"},
     {"Both screens","두 화면 자동","双屏自动","雙螢幕自動"}
 };
-inline bool scaleReady(const Preferences& p) { return p.index(0,true)==1; }
+inline bool scaleReady(const Preferences& p) {
+    return p.index(0,true)>=1; // 0.75x is already the minimum.
+}
 inline int scaleMode(const Preferences& p) {
     auto mode=field(p.game,"peel_dynamic_scale");
     return mode=="bottom"?1:mode=="dual"?2:0;
@@ -121,6 +123,11 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
         add(to_string(p.index(i,true)));
     // Measurements on another renderer never mix. OpenGL keeps the records of earlier versions.
     if(p.index(rendererRow,true)) { add("vulkan"); stamp("runtime/azahar_vulkan_libretro.so"); }
+    // Preserve existing comparison histories when both effects are disabled.
+    if (p.index(FILTER_MODE,true) || p.index(FILTER_COLOR,true)) {
+        add("lcd");
+        for (int i=FILTER_MODE;i<FILTER_END;++i) add(to_string(p.index(i,true)));
+    }
     add(p.shared.profile);
     auto plugin=field(p.game,"peel_3gx");
     if(!plugin.empty()) {

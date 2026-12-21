@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prove that two commits give the compiler the same core sources and the same CMake options.
 # Each commit's own build-core.sh runs in a clean directory. Stand-ins for cmake, strip and
-# readelf record what a real build would get, so the fixed, Vulkan and dynamic cores are
+# readelf record what a real build would get, so all packaged cores are
 # compared: every path, file content, mode and link. Nothing is left out and nothing is compiled.
 # Usage: compare-core-sources.sh <v0.2.10 source archive> <old commit> [new commit]
 set -euo pipefail
@@ -53,16 +53,23 @@ prepare() {
         echo "build-core.sh of the $1 commit failed" >&2
         return 1
     fi
-    # Older revisions only built the two OpenGL cores.
-    local trees=("$side"/out/*.so.txt) expected=2
-    if [[ -f $side/src/standalone/vulkan/core-0300-vulkan.patch ]]; then
-        expected=3
-        [[ -s $side/out/azahar_vulkan_libretro.so.txt ]] ||
-            { echo "the $1 commit did not build the Vulkan core" >&2; return 1; }
-    fi
-    [[ ${#trees[@]} == "$expected" && -s $side/out/azahar_libretro.so.txt &&
-       -s $side/out/azahar_dynamic_libretro.so.txt ]] ||
-        { echo "the $1 commit did not build the expected cores" >&2; return 1; }
+    # With per-renderer source pins the dynamic .so is only an updater marker.
+    # Older revisions built a real library at the same path.
+    local manifest=$side/src/standalone/package-files.txt
+    local lock=$side/src/standalone/patches/core/tree.lock
+    local trees=("$side"/out/*.so.txt) expected=0 name
+    for name in azahar_libretro.so azahar_dynamic_libretro.so azahar_vulkan_libretro.so; do
+        if [[ $name == azahar_dynamic_libretro.so && -f $lock ]] && grep -q '^opengl[[:space:]]' "$lock"; then
+            continue
+        fi
+        if grep -Fxq "store/apps/peel3ds/runtime/$name" "$manifest"; then
+            [[ -s $side/out/$name.txt ]] ||
+                { echo "the $1 commit did not build $name" >&2; return 1; }
+            expected=$((expected + 1))
+        fi
+    done
+    [[ $expected -ge 2 && -s $side/out/azahar_libretro.so.txt && ${#trees[@]} == "$expected" ]] ||
+        { echo "the $1 core outputs do not match package-files.txt" >&2; return 1; }
     [[ $(sha256sum "${trees[@]}" | cut -d' ' -f1 | sort -u | wc -l) == "$expected" ]] ||
         { echo "the $1 core trees must be distinct" >&2; return 1; }
 }
@@ -84,10 +91,12 @@ same() {
 }
 echo "old $old"
 echo "new $new"
-same "fixed core sources" out/azahar_libretro.so.txt
+same "OpenGL core sources" out/azahar_libretro.so.txt
 if [[ -f $work/old/out/azahar_vulkan_libretro.so.txt || -f $work/new/out/azahar_vulkan_libretro.so.txt ]]; then
     same "Vulkan core sources" out/azahar_vulkan_libretro.so.txt
 fi
-same "dynamic core sources" out/azahar_dynamic_libretro.so.txt
+if [[ -f $work/old/out/azahar_dynamic_libretro.so.txt || -f $work/new/out/azahar_dynamic_libretro.so.txt ]]; then
+    same "dynamic core sources" out/azahar_dynamic_libretro.so.txt
+fi
 same "CMake arguments" cmake.txt
 exit "$failed"

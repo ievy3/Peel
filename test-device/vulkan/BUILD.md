@@ -1,11 +1,12 @@
 # Vulkan core and driver helper (0.3.0, experimental)
 
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
-The two OpenGL cores are the 0.2.11 files, byte for byte.
+Both renderer cores include LCD filters and select fixed or automatic scaling at startup.
 
-`core-0300-vulkan.patch` applies in core/ with -p1 to the finished tree of the
-[core patches](../patches/core/README.md), without the dynamic patch. state/build-core.sh builds it in a copy of the tree
-with ENABLE_VULKAN=ON. Every other option is the same as for the fixed core.
+`core-0300-vulkan.patch` applies to the [core patch series](../patches/core/README.md) including LCD filters.
+The shared scaling patch and `auto-scale.patch` follow in that order.
+`state/build-core.sh` builds the Vulkan core in a copy of the tree
+with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.
 
 ## How a picture gets to the panels
 
@@ -44,5 +45,11 @@ run-peel writes one line to last.log when the player chose Vulkan:
 `[renderer] requested=vulkan used=opengl reason=no_driver`. The log of a Vulkan
 start without a picture is kept as vulkan.log.
 
-Auto scale needs the dynamic OpenGL core, so those games start on OpenGL.
+The Vulkan core exports `peel_dynamic_status` and handles fixed, bottom and dual modes.
+The shared controller uses internal resolution (1× to 2×) as the ceiling, with a 0.75× floor and 0.25× steps.
+The decoder reuses the scheduler's GPU time measurements. Without timestamps it checks
+completion of an existing submission without waiting. Shader skips and long gaps discard
+the current sample window. Only separate lower targets and upper 3D targets qualify.
+The pause menu reports upper / lower scale. Check `peel-scale renderer=vulkan` in last.log
+for startup and level changes. A driver failure still uses the OpenGL core with the selected scale mode.
 Recording and the border color or picture use GL and are not available.

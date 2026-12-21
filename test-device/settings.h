@@ -31,7 +31,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,33> options{{
+inline const array<Setting,FILTER_END> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -45,7 +45,7 @@ inline const array<Setting,33> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"Detailed adds RAM, frame times and wait hints. F + Y toggles.","상세는 메모리, 프레임 시간과 지연 단서도 표시합니다. F + Y로 켜고 끕니다.","详细模式显示温度、内存、帧耗时和等待提示。F + Y 开关。","詳細模式顯示溫度、記憶體、畫格耗時和等待提示。F + Y 開關。"},
+     {"F + Y toggles FPS. Auto scale shows top and bottom scales. Detailed adds RAM and frame times.","F + Y로 켜고 끕니다. 자동 배율은 상단과 하단 배율을, 상세는 메모리와 프레임 시간도 표시합니다.","F + Y 开关。自动倍率显示上下屏倍率。详细模式还显示内存和帧耗时。","F + Y 開關。自動倍率顯示上下螢幕倍率。詳細模式還會顯示記憶體和畫格耗時。"},
      {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
@@ -150,13 +150,34 @@ inline const array<Setting,33> options{{
       "이 게임에 쓸 모드 프로필을 고릅니다. 실행이 안 되면 끄세요.",
       "为此游戏选择模组配置。游戏无法启动时请关闭。",
       "為此遊戲選擇模組設定。遊戲無法啟動時請關閉。"}, {off},0},
-    // An ordinary setting (settings.conf and the game's profile), kept last so the rows above keep their numbers.
+    // Renderer and filter options use settings.conf and per-game profiles.
     {"peel_renderer",{"Graphics API","그래픽 API","图形 API","圖形 API"},
-     {"Vulkan is experimental. If it cannot run on this BananaOS version, games start on OpenGL. Restart to apply.",
-      "Vulkan은 실험 기능입니다. 지금 BananaOS 버전에서 쓸 수 없으면 OpenGL로 실행합니다. 재실행 시 적용됩니다.",
-      "Vulkan 为实验功能。当前 BananaOS 版本无法使用时改用 OpenGL。重启游戏后生效。",
-      "Vulkan 為實驗功能。目前 BananaOS 版本無法使用時改用 OpenGL。重啟遊戲後生效。"},
+     {"Vulkan needs a compatible driver. Internal resolution caps auto scale. Relaunch to apply.",
+      "Vulkan은 호환 드라이버가 필요합니다. 자동 배율은 지정한 내부 해상도까지만 올라갑니다. 재실행 시 적용됩니다.",
+      "Vulkan 需要兼容驱动。自动倍率以内部分辨率为上限。重启游戏后生效。",
+      "Vulkan 需要相容驅動程式。自動倍率以內部解析度為上限。重新啟動遊戲後生效。"},
      {Choice("opengl","OpenGL"),{"vulkan",{"Vulkan (test)","Vulkan (실험)","Vulkan (实验)","Vulkan (實驗)"}}},0},
+    {"peel_screen_filter", {"Screen filter","화면 필터","画面滤镜","畫面濾鏡"},
+     {"Soft adds fine lines, Classic a grid, RGB colored stripes. Relaunch to apply.",
+      "Soft는 부드러운 선, Classic은 격자, RGB는 색 줄무늬를 더합니다. 다음 실행 시 적용됩니다.",
+      "Soft 添加细线，Classic 添加网格，RGB 添加彩色条纹。重启游戏后生效。",
+      "Soft 加入細線，Classic 加入格線，RGB 加入彩色條紋。重新啟動遊戲後生效。"},
+     {off,Choice("soft","LCD Soft"),Choice("classic","LCD Classic"),Choice("rgb","LCD RGB")},0},
+    {"peel_filter_strength", {"Filter strength","필터 강도","滤镜强度","濾鏡強度"},
+     {"Blend the LCD pattern with the original image. Relaunch to apply.",
+      "LCD 무늬가 진하게 보이는 정도입니다. 다음 실행 시 적용됩니다.",
+      "调整 LCD 纹理的浓度。重启游戏后生效。","調整 LCD 紋理的濃度。重新啟動遊戲後生效。"},
+     {Choice("25","25%"),Choice("50","50%"),Choice("75","75%"),Choice("100","100%")},1},
+    {"peel_filter_screen", {"Apply to","적용 화면","应用屏幕","套用螢幕"},
+     {"Filter and color correction follow the game screen when swapped. Relaunch to apply.",
+      "화면을 바꿔도 필터와 색감 보정은 선택한 게임 화면을 따라갑니다. 다음 실행 시 적용됩니다.",
+      "交换屏幕后，滤镜和校色跟随游戏画面。重启游戏后生效。","交換螢幕後，濾鏡與校色跟隨遊戲畫面。重新啟動遊戲後生效。"},
+     {{"both",{"Both","양쪽","双屏","雙螢幕"}},{"top",{"Top","상단","上屏","上螢幕"}},{"bottom",{"Bottom","하단","下屏","下螢幕"}}},0},
+    {"peel_color_correction", {"Color correction","색감 보정","色彩校正","色彩校正"},
+     {"Slightly soften saturation and warm the colors, even without a filter. Relaunch to apply.",
+      "필터를 꺼도 채도를 조금 낮추고 따뜻한 색으로 보정합니다. 다음 실행 시 적용됩니다.",
+      "略微降低饱和度并调暖色调，可单独使用。重启游戏后生效。","略微降低飽和度並調暖色調，可單獨使用。重新啟動遊戲後生效。"},
+     {off,on},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -173,7 +194,7 @@ struct SettingsLayout {
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
 // Legacy storage boundaries. Visible order lives in display-pages.h.
-inline constexpr int sections[]={0,5,11,18,24,33};
+inline constexpr int sections[]={0,5,11,18,24,FILTER_END};
 inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1, rendererRow=modRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
@@ -515,7 +536,7 @@ struct Preferences {
             if (it==layer->end()) continue;
             for (size_t j=0;j<o.choices.size();++j)
                 if (it->second==o.choices[j].value) return int(j);
-            if ((consoleLocale(i) || i==gpuRow || i==rendererRow) && layer!=&base) continue;
+            if ((consoleLocale(i) || i==gpuRow || i==rendererRow || filter_row(i)) && layer!=&base) continue;
             break;
         }
         return o.initial;
@@ -533,7 +554,7 @@ struct Preferences {
             if(!failed)game.swap(next);
             return;
         }
-        if (row>=graphicsRow && row!=gpuRow && row!=rendererRow) {
+        if (row>=graphicsRow && row<=modRow && row!=gpuRow) {
             int n=int(options[row].choices.size());
             int choice=delta ? (index(row,false)+n+delta)%n : options[row].initial;
             failed=!shared.change(row==modRow?graphics::Shared::mods:row-graphicsRow,choice,delta);

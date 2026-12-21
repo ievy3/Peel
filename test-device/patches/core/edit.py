@@ -33,6 +33,7 @@ def open_tree(source, tree):
     shutil.copy(HERE.parents[1] / "r29/shared-font.h", tree / "src/core/hle/service/apt")
     for name in ("peel_state_core.inc", "peel_state_stream.h"):
         shutil.copy(HERE.parents[1] / "state" / name, tree / "src/citra_libretro")
+    shutil.copy(HERE.parents[1] / "lcd/peel_lcd.h", tree / "src/video_core")
     git(tree, "init", "-q")
     git(tree, "add", "-Af")
     git(tree, "commit", "-qm", "base")

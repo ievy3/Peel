@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("toolchain", ROOT / "tools/build/toolchain.py")
 toolchain = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(toolchain)
-PROGRAMS = ("azahar_libretro.so", "azahar_dynamic_libretro.so", "azahar_vulkan_libretro.so", "peel", "library", "peel-cia", "menutrim")
+PROGRAMS = ("azahar_libretro.so", "azahar_vulkan_libretro.so", "peel", "library", "peel-cia", "menutrim")
 
 # Takes the place of test-device/build.sh. It also records what build.sh hands over.
 INNER = r'''set -e
@@ -25,7 +25,7 @@ mkdir -p "$1/build/bin/Release" "$1/build/runtime/mesa/gbm"
 cat "$1/core.txt" "$1/cheats/new.txt" >"$2"
 echo "${PEEL_PGO:-none} ${CFLAGS:-none} ${PEEL_CHECK_ONLY:-none} $TZ" >"$1/build/bin/Release/azahar_libretro.so"
 [ ! -e "$(dirname "$0")/log" ] || { env; echo "git: $(git config --global user.name)"; type python3; } >"$(cat "$(dirname "$0")/log")"
-for f in azahar_dynamic_libretro.so azahar_vulkan_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
+for f in azahar_vulkan_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
 [ ! -e "$1/cheats/old.txt" ]
 '''
 

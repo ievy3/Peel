@@ -1312,8 +1312,11 @@ static void fps_draw(int v, double rate, double nominal) {
     static struct thermal_reader sensors;
     struct overlay_temps temp={-1,-1};
     if (fps_on>=2) temp=overlay_temperatures(&sensors,"/sys/class/thermal",now());
-    struct overlay_text text=overlay_glyphs(v,p,temp);
+    // Read the core once per displayed frame, independently of the FPS averaging period.
+    unsigned status=scale_status?scale_status():0;
     int graph=fps_on==3?34:0;
+    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>FW-2*cut;
+    struct overlay_text text=overlay_glyphs(v,p,temp,status,compact);
     if(graph)hud_detail(&text,&hud);
     int n=text.count;
     while(k>1 && (4*n+graph+4)*k>FW-2*cut)--k;
@@ -1328,6 +1331,17 @@ static void fps_draw(int v, double rate, double nominal) {
     ov_color(0,0,0,1); ov_clear();
     ov_color(1, 0.85f, 0.1f, 1);
     for (int d=0;d<n;d++) {
+        if (d==text.top_at || d==text.bottom_at) {
+            if (status&(d==text.top_at?8u:4u)) ov_color(1,0.52f,0.16f,1);
+            else ov_color(1,1,1,1);
+            // A five-pixel arrowhead uses the spare column on either side of the label.
+            int x=x0+4*d*k;
+            ov_scissor(x,FH-yt-5*k,k,5*k); ov_clear();
+            ov_scissor(x-k,FH-yt-(d==text.top_at?2:4)*k,3*k,k); ov_clear();
+            ov_scissor(x-2*k,FH-yt-3*k,5*k,k); ov_clear();
+            continue;
+        }
+        if (text.bottom_at>=0 && d==text.bottom_at+6) ov_color(1,0.85f,0.1f,1);
         if (d==text.cpu_at) ov_color(0.47f,0.82f,1,1);
         if (d==text.gpu_at) ov_color(0.48f,1,0.62f,1);
         uint16_t m=text.glyph[d];
@@ -1543,7 +1557,7 @@ static void renderer_shown(void) {
     if (!*note_id) return;
     const int l=notice_language();
     notice_render(0,0,0,1,
-        !strcmp(note_id,"auto_scale")?pm_pick(l,"Auto scale runs on OpenGL","자동 배율은 OpenGL로 실행합니다","自动倍率使用 OpenGL","自動倍率使用 OpenGL"):
+        !strcmp(note_id,"gpu_busy")?pm_pick(l,"GPU busy, using OpenGL","GPU 사용 중, OpenGL로 실행","GPU 正忙，使用 OpenGL","GPU 忙碌中，使用 OpenGL"):
         !strcmp(note_id,"no_driver")?pm_pick(l,"No Vulkan driver, using OpenGL","Vulkan 드라이버 없음, OpenGL로 실행","没有 Vulkan 驱动，使用 OpenGL","沒有 Vulkan 驅動程式，使用 OpenGL"):
         !strcmp(note_id,"other_kernel")?pm_pick(l,"Vulkan driver does not match, using OpenGL","Vulkan 드라이버 버전이 달라 OpenGL로 실행","Vulkan 驱动不匹配，使用 OpenGL","Vulkan 驅動程式不符，使用 OpenGL"):
         pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));
@@ -1759,7 +1773,7 @@ static void menu_run(void) {
             if (pv.page==PAGE_PAUSE) pv.help[M_FIT]=fit_help(fit_pick,lang);
             if (pv.page==PAGE_QUICK) pv.help[1]=fit_help(fit_pick,lang);
             if (quick==PAGE_QUICK && card_key(quick,sel)==QUICK_SCALE && option_error && !card_scale_ready())
-                pv.notice=pm_pick(lang,"Set 1x first","1배에서 사용","请先设为 1x","請先設為 1x");
+                pv.notice=pm_pick(lang,"Set 1x or higher","1배 이상에서 사용","请设为 1x 或更高","請設為 1x 或更高");
             else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
             else if (pin_status) pv.notice=pm_pick(lang,"Scene pinned","장면 기록됨","已记录画面","已記錄畫面");
             if (pv.details && preview_fit>=0) {
@@ -2285,14 +2299,14 @@ int main(int argc, char **argv) {
     meter.scale_mode=card_scale_mode(card_profile);
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
-    const char *dynamic_core=getenv("PEEL_DYNAMIC_CORE");
-    void *core = meter.scale_mode && dynamic_core ? dlopen(dynamic_core, RTLD_NOW) : NULL;
-    if (core) scale_status=dlsym(core,"peel_dynamic_status");
-    if (!scale_status) {
-        if (core) dlclose(core);
+    // Each renderer handles fixed and automatic scaling in the same library.
+    void *core = dlopen(argv[1], RTLD_NOW);
+    if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
+    if (core && meter.scale_mode && !scale_status) {
+        // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
-        core=dlopen(argv[1], RTLD_NOW);
+        say("Auto scale unavailable, using fixed scale");
     }
     if (!core) die("dlopen core: %s", dlerror());
     rooms_bind(core);

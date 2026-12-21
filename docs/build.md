@@ -16,12 +16,12 @@ Ubuntu serves arm64 packages from another server than the usual ones. The script
 
 No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. It also stops if apt itself would then read anything else differently. Disabled entries do not count. Running it again changes nothing.
 
-`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, the three cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
+`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both renderer cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
 | Output | Content |
 | --- | --- |
 | `Peel-3DS-local.zip` | the package, marked `+local` |
-| `azahar_libretro.so`, `azahar_dynamic_libretro.so`, `azahar_vulkan_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
+| `azahar_libretro.so`, `azahar_vulkan_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
 | `build.json` | commit, source archive, tool versions and file hashes |
 | `SHA256SUMS` | the hash of every file above |
 
@@ -57,7 +57,7 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. `tree.lock` pins the complete sources of the fixed and the dynamic core. The Vulkan core adds [its patch](../test-device/vulkan/BUILD.md) to the fixed sources. That patch must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. `tree.lock` does not pin them. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.0-dev+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) identify the matching PGO and LTO builds of the three cores. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
+The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.0-dev+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) record earlier builds with a separate dynamic core. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 

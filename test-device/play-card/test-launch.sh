@@ -32,11 +32,15 @@ test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
-test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
+test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN:$PEEL_COLOR_CORRECTION" = "${expected_filter:-:::}"
+case "$PEEL_SCREEN_FILTER" in
+    off|'') if grep -q '^citra_output_resolution_factor =' "$PEEL_OPTS"; then exit 1; fi ;;
+    *) grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS" ;;
+esac
 test "${PEEL_FF_AUDIO:-game}" = "${expected_audio:-game}"
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
 grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
@@ -72,6 +76,17 @@ export expected_theme=dark
 export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+cp data/peel/settings.conf before-filter
+cp "$PEEL_GAME_SETTINGS" before-game
+printf 'peel_screen_filter = soft\npeel_filter_strength = 75\npeel_filter_screen = both\npeel_color_correction = on\n' >> data/peel/settings.conf
+expected_filter=soft:75:both:on sh ./run-peel Demo.3dsx
+printf 'peel_screen_filter = rgb\npeel_filter_strength = 999\npeel_filter_screen = bottom\n' >> "$PEEL_GAME_SETTINGS"
+expected_filter=rgb:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_screen_filter = off' >> "$PEEL_GAME_SETTINGS"
+expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+cp before-filter data/peel/settings.conf
+cp before-game "$PEEL_GAME_SETTINGS"
+echo "PASS filter off, global, per-game, invalid strength and independent color correction"
 echo 'peel_ff_audio = normal' >> data/peel/settings.conf
 expected_audio=normal sh ./run-peel Demo.3dsx
 echo 'peel_ff_audio = game' >> "$PEEL_GAME_SETTINGS"
@@ -295,9 +310,14 @@ mv runtime/peel peel.gles
 cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
-echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_DYNAMIC_CORE:+dynamic} ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
+echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
     sed "s|$PWD/||g" >> runs
 echo started > "$PEEL_LOG"
+if [ "${check_lcd:-0}" = 1 ]; then
+    test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN" = classic:50:both
+    grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS"
+    grep -Fxq 'citra_resolution_factor = "1.75"' "$PEEL_OPTS"
+fi
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
     case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
     [ ! -e "$g/no-picture" ] || exit 2
@@ -321,7 +341,7 @@ game; used opengl other_kernel
 echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
 touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
 game; used vulkan ok; test "$(wc -l < runs)" = 1
-grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance  lab always_on" runs
+grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance lab always_on" runs
 grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
 mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
@@ -329,10 +349,21 @@ echo "x vermagic=7.2.7-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
+printf 'peel_resolution = 1.75\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"
+export check_lcd=1
+game; used vulkan ok; test "$status" = 0
+echo 'peel_dynamic_scale = dual' >> "$PEEL_GAME_SETTINGS"
+game; used vulkan ok; test "$status" = 0
+touch "$g/busy"; game; used opengl gpu_busy; test "$status" = 0
+grep -Fq 'runtime/azahar_libretro.so 0:0  gpu_busy panfrost simple_ondemand' runs
+rm "$g/busy"
+unset check_lcd
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo 'PASS LCD and dual auto scale with a 1.75x ceiling stay on Vulkan, driver fallback keeps unified OpenGL'
 echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
 echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
 cp saved.conf "$PEEL_GAME_SETTINGS"
-printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used opengl auto_scale
+printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used vulkan ok; test "$status" = 0
 cp saved.conf "$PEEL_GAME_SETTINGS"
 for n in broken unbound; do touch "$g/$n"; game; used opengl driver_error; grep -Fq " panfrost simple_ondemand" runs; rm "$g/$n"; done
 touch "$g/no-picture"; game; used opengl no_picture; test "$status:$(wc -l < runs)" = 0:2
