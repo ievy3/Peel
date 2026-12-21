@@ -121,6 +121,16 @@ def gpu_driver(src, here=HERE):
     return files
 
 
+def present(entries, src):
+    """Entries of a manifest list, without the files of this checkout that are no longer there.
+
+    The base manifest names every patch since the first release. Older entries describe how the
+    archive's own sources came about and stay. A standalone/ entry names a file of this checkout,
+    so it is kept only while that file exists."""
+    return [entry for entry in entries
+            if not entry.startswith("standalone/") or (src / entry.split()[0]).exists()]
+
+
 def package(src, dest, rebuilt=False):
     files = {APP + name: data for name, data in app_assets().items()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
@@ -143,6 +153,9 @@ def package(src, dest, rebuilt=False):
         raise SystemExit("Locally rebuilt packages must not use a release file name")
     manifest.update(version="r35net.1-0211", release=RELEASE, core_build_date="2026-12-19",
                     core_note="r35net.1 fixed and dynamic cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
+    manifest["core_patches"] = present(manifest["core_patches"], src)
+    manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
+    manifest["frontend_source"] = "standalone/front"
     for name in (HERE / "patches/core/series").read_text(encoding="utf-8").split():
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
