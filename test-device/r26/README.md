@@ -1,5 +1,7 @@
 # r26 integration for v0.1.8
 
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+
 Both cores include r25.3 audio timing and logging fixes. The build applies `render-r26.patch` to that source before the [r27 changes](../r27/README.md). The dynamic build adds the existing dynamic patch and controller. The first 32 bytes of `peel_render_metrics` contain the size, version, wait time in microseconds, scaled targets and defects. The CLI keeps its existing ABI.
 
 These steps belong to the v0.1.8 checkout. Current packages use the driver from [mesa/build.sh](../mesa/README.md), which keeps its own build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).

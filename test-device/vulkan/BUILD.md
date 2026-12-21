@@ -3,8 +3,8 @@
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
 The two OpenGL cores are the 0.2.11 files, byte for byte.
 
-`core-0300-vulkan.patch` applies in core/ with -p1 after the r35net patches and
-before the dynamic patch. state/build-core.sh builds it in a copy of the tree
+`core-0300-vulkan.patch` applies in core/ with -p1 to the finished tree of the
+[core patches](../patches/core/README.md), without the dynamic patch. state/build-core.sh builds it in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the fixed core.
 
 ## How a picture gets to the panels

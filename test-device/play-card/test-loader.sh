@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Compile the selection block from the patched game frontend against two tiny native fixtures.
+# Compile the selection block from the game frontend against two tiny native fixtures.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp -R "$1/front" "$tmp/"
+mkdir "$tmp/front"
+cp "$here"/../front/*.{c,h} "$tmp/front"
 cd "$tmp"
-patch --fuzz=0 -s -p1 -d front < "$here/front.patch"
 # Startup status is not authoritative before the hardware context has run.
 awk '/retro_run_p\(\);/{ran=1} /plugin_rc=plugin_start_status\(\)/{if(!ran)exit 1;seen=1} END{if(!seen)exit 1}' front/peel.c
 echo 'unsigned peel_dynamic_status(void) { return 42; }' | cc -x c - -fPIC -shared -o dynamic.so

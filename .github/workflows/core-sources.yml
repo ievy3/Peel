@@ -1,0 +1,43 @@
+# Compare the core sources of two commits, as the compiler gets them. Run it for a change that must
+# not change the cores, such as sorting patches. See docs/ci.md.
+name: Core sources
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/core-sources.yml'
+      - 'tools/ci/compare-core-sources.sh'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Full commit hash to compare with
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-sources-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Same core sources as the base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Base commit
+        run: |
+          [[ $BASE =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$BASE"
+      - name: Pinned inputs
+        run: bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/inputs" peel-source-v0.2.10
+      - name: Compare
+        run: |
+          bash tools/ci/compare-core-sources.sh "$RUNNER_TEMP/inputs/peel-source-v0.2.10" "$BASE" | tee result.txt
+          { echo '```'; cat result.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+        shell: bash
