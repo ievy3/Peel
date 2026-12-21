@@ -5,8 +5,6 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     constexpr uint32_t mint=0x82e2be,tile=0x22232b;
     const int effective=available?mode:0;
-    const int ceiling=m.prefs.index(0,true);
-    const string maximum=peel::options[0].choices[ceiling].title.get(words.lang);
     const auto last=number(m.lab.data,"run.scale");
     textAt(0,m.games[m.index()].title,24,17,21,paper,376);
     box(0,414,11,203,39,12,0x163831);
@@ -26,9 +24,12 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     for (int i=0;i<2;++i) {
         int y=i?212:89;
         uint32_t color=i?mint:gold;
-        bool variable=effective==2 || (i && effective==1);
+        const int ceiling=autoCeiling(m.prefs,i!=0);
+        const string maximum=peel::options[0].choices[ceiling].title.get(words.lang);
+        const bool automatic=effective==2 || (i && effective==1);
+        const bool variable=automatic && ceiling>0;
         int index=i?peel::graphicsRow+2:0;
-        string fixed=peel::options[index].choices[m.prefs.index(index,!i)].title.get(words.lang);
+        string fixed=automatic?maximum:peel::options[index].choices[m.prefs.index(index,!i)].title.get(words.lang);
         mark(0,132,y+30,33,i?MARK_BOTTOM:MARK_RESOLUTION,color);
         textAt(0,i?tr({"Bottom","하단 화면","下屏","下螢幕"}):tr({"Top 3D","상단 3D","上屏 3D","上螢幕 3D"}),282,y,16,muted,270);
         textAt(0,variable?maximum+"  ↔  0.75×":fixed,280,y+22,27,color,320);
@@ -50,9 +51,10 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     }
     string result=last<0?tr({"No auto scale record","자동 배율 기록 없음","暂无自动记录","暫無自動記錄"}):
         !(last&1) || (last&16)?tr({"Unsupported • Fixed","미지원  ·  고정 배율 유지","不支持 · 固定","不支援 · 固定"}):
-        !(last&2)?tr({"No independent bottom target detected","독립 하단 버퍼 미확인","未检测到独立下屏","未偵測到獨立下螢幕"}):
-        (last&128)?tr({"Both screens scaled down","두 화면 모두 배율 낮춤","双屏倍率均有降低","雙螢幕倍率均有降低"}):
+        (last&192)==192?tr({"Both screens scaled down","두 화면 모두 배율 낮춤","双屏倍率均有降低","雙螢幕倍率均有降低"}):
+        (last&128)?tr({"Top 3D scaled down","상단 3D만 배율 낮춤","仅上屏 3D 倍率降低","僅上螢幕 3D 倍率降低"}):
         (last&64)?tr({"Bottom scaled down","하단만 배율 낮춤","下屏倍率降低","下螢幕倍率降低"}):
+        !(last&2)?tr({"No independent bottom target detected","독립 하단 버퍼 미확인","未检测到独立下屏","未偵測到獨立下螢幕"}):
         tr({"Stayed at the selected scale","설정한 배율 유지","保持所选倍率","維持所選倍率"});
     textAt(0,result,24,390,22,paper,590);
     textAt(0,tr({"Diagram shows next launch settings","그림은 다음 실행에 사용할 배율 범위입니다","图示为下次启动设置","圖示為下次啟動設定"}),25,439,15,muted,585);

@@ -45,7 +45,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         const peel::Text tips[]={
             {"Use the existing top and bottom settings.","지정해 둔 상단과 하단 배율을 그대로 사용합니다.","使用当前双屏设置。","使用目前雙螢幕設定。"},
             {"Keep the top at the selected scale. The bottom can drop to 0.75×.","상단은 설정값을 유지하고 하단만 0.75배까지 낮춥니다.","上屏保持所选倍率，下屏可降至 0.75×。","上螢幕保持所選倍率，下螢幕可降至 0.75×。"},
-            {"Lower the bottom first, then the top 3D scene.","하단부터 낮추고 필요할 때 상단 3D 장면도 낮춥니다.","先降低下屏，再降低上屏 3D 画面。","先降低下螢幕，再降低上螢幕 3D 畫面。"}};
+            {"Adjust the bottom and the top 3D scene independently.","하단과 상단 3D 장면의 배율을 따로 조절합니다.","分别调整下屏和上屏 3D 画面的倍率。","分別調整下螢幕與上螢幕 3D 畫面的倍率。"}};
         line(119,available?tr(tips[c.row]):tr({"Choose 1× or higher. 0.75× is the minimum.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
         line(156,c.row && available?tr({"Fixed mode enables A/B tests.","A/B 측정은 고정 배율에서 사용할 수 있습니다.","固定模式可进行 A/B 测试。","固定模式可進行 A/B 測試。"}):
             tr({"Change the mode here or in Quick settings.","게임 중 빠른 설정에서도 바꿀 수 있습니다.","游戏中也可在快捷设置更改。","遊戲中也可在快速設定更改。"}));

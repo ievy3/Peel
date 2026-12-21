@@ -33,6 +33,17 @@ inline constexpr Text modeTitles[]={
 inline bool scaleReady(const Preferences& p) {
     return p.index(0,true)>=1; // 0.75x is already the minimum.
 }
+// Bottom and internal resolution have different choice lists and disk IDs.
+inline int autoCeiling(const Preferences& p,bool bottom) {
+    const int limit=p.index(0,true);
+    if (bottom) {
+        const int row=graphicsRow+2;
+        const auto& value=options[row].choices[p.index(row,false)].value;
+        for (int i=0;i<limit;++i)
+            if (options[0].choices[i].value==value) return i;
+    }
+    return limit;
+}
 inline int scaleMode(const Preferences& p) {
     auto mode=field(p.game,"peel_dynamic_scale");
     return mode=="bottom"?1:mode=="dual"?2:0;
