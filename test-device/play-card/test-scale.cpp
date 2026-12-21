@@ -86,7 +86,7 @@ int main() {
     assert(BottomScale()==1.f);
     frames(40,true);
     assert(!c.level); // launch grace
-    frames(200,true,17000,false);
+    frames(200,true,17000,false,false);
     assert(!c.level); // no independent evidence
     frames(200,false,35000);
     assert(!c.level); // CPU late, GPU done
@@ -111,7 +111,7 @@ int main() {
     assert(!c.level && c.changes==4 && (c.status()>>16)==4 && BottomScale()==1.f);
     c.begin(2,now,true);
     now+=4000000;
-    for (int i=0;i<24;i++) frames(1,true,17000,i%3==0);
+    for (int i=0;i<24;i++) frames(1,true,17000,i%3==0,false);
     assert(c.level==0); // eight distinct observations, not 24
     frames(24,true);
     assert(c.level==1);
@@ -139,6 +139,47 @@ int main() {
     assert(c.level==1 && c.changes==1);
     c.begin(0,now,true);
     assert(BottomScale()==1.5f);
+    // A cap below the internal resolution is the starting point, not a recorded drop.
+    setenv("PEEL_BOTTOM_SCALE","0.75",1);
+    c.begin(1,now,true);
+    now+=4000000;
+    c.bottom(now);
+    assert(BottomScale()==0.75f && !c.needsProbe(now));
+    frames(200,true);
+    assert(!c.level && !c.changes && !c.lowerReduced && !c.upperReduced);
+    c.begin(2,now,true);
+    assert(((c.status()>>8)&255)==0x34 && !(c.status()&(4|8|64|128)));
+    c.upperWork=true;
+    assert(!c.needsProbe(now)); // warmup does not retain this draw
+    now+=4000000;
+    assert(!c.needsProbe(now));
+    c.upperWork=true;
+    assert(c.needsProbe(now));
+    frames(15,true,17000,false);
+    frames(9,true,17000,false,false);
+    assert(!c.level); // insufficient upper work during pressure
+    frames(16,true,17000,false);
+    frames(8,false,17000,false,false);
+    assert(c.topScale()==0.75f && BottomScale()==0.75f && c.level==1);
+    assert(c.upperReduced && !c.lowerReduced && c.changes==1);
+    assert(!c.needsProbe(now));
+    now+=8000000;
+    assert(c.needsProbe(now));
+    frames(24,false,17000,false,false);
+    assert(c.topScale()==1.f && BottomScale()==0.75f && !c.level && c.changes==2);
+    setenv("PEEL_BOTTOM_SCALE","1",1);
+    c.begin(2,now,true,1.5f);
+    frames(1800,true);
+    assert(c.topScale()==0.75f && BottomScale()==0.75f && c.changes==4);
+    frames(1800,false);
+    assert(c.topScale()==1.5f && BottomScale()==1.f && c.changes==8);
+    unsetenv("PEEL_BOTTOM_SCALE");
+    c.begin(2,now,true);
+    frames(200,true,17000,false);
+    assert(c.topScale()==0.75f && BottomScale()==1.f && c.changes==1);
+    frames(200,false,17000,false,false);
+    assert(c.topScale()==1.f && BottomScale()==1.f && !c.level);
+    puts("PASS manual bottom limits, separate upper pressure and bounded recovery");
     for (unsigned maximum=4;maximum<=8;++maximum) {
         for (int mode : {1,2}) {
             c.begin(mode,now,true,maximum*0.25f);
@@ -164,6 +205,7 @@ int main() {
             verify(maximum,maximum);
         }
     }
+    setenv("PEEL_BOTTOM_SCALE","1.5",1);
     for (float bad : {0.75f,1.1f,2.25f}) {
         c.begin(2,now,true,bad);
         assert(!c.mode && c.failed && BottomScale()==1.5f);

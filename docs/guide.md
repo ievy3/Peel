@@ -128,7 +128,7 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Set internal resolution to the maximum you want (1× to 2×), select Bottom only or Both screens and relaunch. The game starts at the maximum, steps down by 0.25× under load and recovers up to that maximum. Choosing the 0.75× minimum directly keeps scaling fixed. On OpenGL and Vulkan, press **F + Y** to see the current top (↑) and bottom (↓) scales next to the speed. **↑1.00× ↓0.75×** means only the bottom is reduced. Arrows are orange below the maximum and white at the maximum. Fixed mode hides both readings.
+Auto scale is experimental. Set internal resolution to the maximum you want (1× to 2×), select Bottom only or Both screens and relaunch. Each screen starts at its own maximum and adjusts in 0.25× steps. Bottom resolution can cap the bottom at 0.75× while Both screens still adjusts eligible top 3D scenes. Setting internal resolution to 0.75× fixes both scales. On OpenGL and Vulkan, press **F + Y** to see the current top (↑) and bottom (↓) scales next to the speed. **↑1.00× ↓0.75×** means only the bottom is reduced. Arrows are orange below the maximum and white at the maximum. Fixed mode hides both readings.
 
 ## Save states
 

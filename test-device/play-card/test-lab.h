@@ -209,6 +209,17 @@ static void test_lab(Catalog& m) {
     assert(c.row==2);
     m.key(Key::UP);
     capture("auto");
+    const int previousBottom=m.prefs.shared.picks[2];
+    m.prefs.shared.picks[2]=5; // 0.75x on disk
+    assert(autoCeiling(m.prefs,false)==2 && autoCeiling(m.prefs,true)==0);
+    put(c.data,"run.scale",(1<<16)|1|8|128);
+    capture("auto-capped");
+    for (int id:{0,1,2,3,4}) {
+        m.prefs.shared.picks[2]=id;
+        assert(autoCeiling(m.prefs,true)==(id==1?1:2));
+    }
+    m.prefs.shared.picks[2]=previousBottom;
+    put(c.data,"run.scale",autoMeter.scale_status);
     assert(scaleMode(m.prefs)==2);
     m.key(Key::UP); m.key(Key::A);
     assert(c.confirm && scaleMode(m.prefs)==2);

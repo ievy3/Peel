@@ -15,6 +15,7 @@ struct Queue {
 int main() {
     using namespace PeelGL;
     using namespace std::chrono;
+    unsetenv("PEEL_BOTTOM_SCALE");
     const int mode = RequestedScaleMode();
     auto& ctl = dynamicScale;
     Queue queue;
@@ -41,8 +42,8 @@ int main() {
             ctl.transition = false; // Consumed by RasterizerCache::TickFrame.
         }
     };
-    run(600, 17000, false, true);
-    assert(ctl.level == 0); // No independent bottom target.
+    run(600, 17000, false, false);
+    assert(ctl.level == 0); // Neither screen has a verified target.
     run(600, 3000, true, true, 36000);
     assert(ctl.level == 0); // CPU-bound.
     run(600, 17000, true, true, 85000);
@@ -87,6 +88,24 @@ int main() {
         assert(ctl.topScale()==(mode==2?0.75f:maximum));
         run(7500,4000,true,true);
         assert(ctl.changes==2*(q-3)*mode && ctl.topScale()==maximum && BottomScale()==maximum);
+    }
+    for (const char* cap : {"0.75", "0", "2"}) {
+        setenv("PEEL_BOTTOM_SCALE", cap, 1);
+        maximum=1.f;
+        probe={};
+        queue={};
+        probe.update(ctl, now, true, queue, maximum);
+        float low=std::string_view(cap)=="0.75" ? 0.75f : 1.f;
+        assert(BottomScale()==low && !ctl.level && !ctl.changes);
+        run(600, 17000, false, true);
+        assert(ctl.topScale()==(mode==2 ? 0.75f : 1.f) && BottomScale()==low);
+        assert(!ctl.lowerReduced && ctl.upperReduced==(mode==2));
+        run(1000, 3000, false, false);
+        assert(!ctl.level && ctl.topScale()==1.f && BottomScale()==low);
+        run(1000, -2, false, true);
+        assert(ctl.topScale()==(mode==2 ? 0.75f : 1.f) && BottomScale()==low);
+        run(1000, -1, false, false);
+        assert(!ctl.level && ctl.topScale()==1.f && BottomScale()==low);
     }
     std::printf("PASS Vulkan mode %d, 1x to 2x ceilings, GPU time, queue fallback, target gates, recovery, unsupported settings\n", mode);
 }

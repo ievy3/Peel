@@ -1,8 +1,7 @@
 diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
 --- a/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-12 18:15:19.448983318 +0900
 +++ b/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-14 02:47:28.869119819 +0900
-@@ -5,9 +5,11 @@
- #include <string_view>
+@@ -6,17 +6,10 @@
  #include "common/resolution_scale.h"
  #include "video_core/peel_gles.h"
 +#include "video_core/peel_dynamic.h"
@@ -10,10 +9,20 @@ diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/raste
  namespace PeelGL {
  inline float BottomScale() {
 +    if (dynamicScale.mode) return dynamicScale.bottomScale();
-     static const float value = [] {
-         const char* env = std::getenv("PEEL_BOTTOM_SCALE");
-         const std::string_view s = env ? env : "";
-@@ -36,7 +38,7 @@
+-    static const float value = [] {
+-        const char* env = std::getenv("PEEL_BOTTOM_SCALE");
+-        const std::string_view s = env ? env : "";
+-        if (s == "0.75") return 0.75f;
+-        if (s == "1") return 1.f;
+-        if (s == "1.25") return 1.25f;
+-        if (s == "1.5") return 1.5f;
+-        if (s == "2") return 2.f;
+-        return 0.f;
+-    }();
++    static const float value = ConfiguredBottomScale();
+     return value;
+ }
+@@ -36,7 +29,7 @@
  class BottomTargets {
      struct Target {
          u32 addr{}, stride{}, height{}, format{}, age{};
@@ -22,7 +31,7 @@ diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/raste
      };
      std::array<Target, 12> recent{};
      std::array<u32, 4> upper{};
-@@ -75,6 +77,7 @@
+@@ -75,6 +68,7 @@
      bool Transfer(const Params& src, const Params& dst, bool& changed) {
          if (!dst.addr || !src.addr || !src.is_tiled || dst.is_tiled) return false;
          const bool top = std::find(upper.begin(), upper.end(), dst.addr) != upper.end();
@@ -30,7 +39,7 @@ diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/raste
          const bool bottom = !top && dst.width == width && dst.height == height &&
              std::find(lower.begin(), lower.end(), dst.addr) != lower.end();
          if (!top && !bottom) return false;
-@@ -82,7 +85,7 @@
+@@ -82,7 +76,7 @@
          for (auto& item : recent) {
              if (!item.addr) free_slot = &item;
              if (item.addr != src.addr) continue;
@@ -39,7 +48,7 @@ diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/raste
                  item.format != static_cast<u32>(src.pixel_format)) {
                  changed |= !item.shared;
                  item.shared = true;
-@@ -92,15 +95,26 @@
+@@ -92,15 +86,26 @@
          }
          if (free_slot) {
              *free_slot = {src.addr, src.stride, src.height, static_cast<u32>(src.pixel_format),
