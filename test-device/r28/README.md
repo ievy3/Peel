@@ -1,5 +1,7 @@
 # Peel 3DS v0.1.10 · r28
 
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+
 The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores write shader cache records on a background thread. The Panfrost driver can reuse fragment shader variants after a program binary is loaded by matching the vertex layout at draw time. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged.
 
 ## Package the pinned binaries
@@ -22,7 +24,7 @@ bash test-device/build-updater.sh /path/to/v0.1.0.zip /path/to/extracted-v0.1.4-
 
 ## Rebuild from source
 
-Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r28.patch](core-r28.patch) after r27 and before the dynamic scaling patch. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
+Follow the [build guide](../README.md#build-from-pinned-inputs). The core build applies [core-r28.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r28/core-r28.patch) after r27 and before the dynamic scaling patch. It uses the existing r25.2 profile with PEEL_PGO=1. Keep ENABLE_BUILTIN_KEYBLOB off and SHADER_CACHE_VERSION_PIN at b82e1fb660199119d9179f90487cd2f9.
 
 To reconstruct Mesa in an extracted source tree, run the following after replacing standalone with the current test-device directory.
 
