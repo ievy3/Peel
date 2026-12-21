@@ -45,7 +45,7 @@ run-peel writes one line to last.log when the player chose Vulkan:
 start without a picture is kept as vulkan.log.
 
 The Vulkan core exports `peel_dynamic_status` and handles fixed, bottom and dual modes.
-At 1× internal resolution it uses the shared render-target tracker and scale controller.
+The shared controller uses internal resolution (1× to 2×) as the ceiling, with a 0.75× floor and 0.25× steps.
 The decoder reuses the scheduler's GPU time measurements. Without timestamps it checks
 completion of an existing submission without waiting. Shader skips and long gaps discard
 the current sample window. Only separate lower targets and upper 3D targets qualify.

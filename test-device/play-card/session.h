@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "scale-readout.h"
 // A frame is one retro_run, including frames without a new picture.
 // Speed changes never advance the emulated clock or add frames to the display.
 static int ff_limit=1, ff_active, fps_preferred=1;
@@ -104,12 +105,12 @@ static struct overlay_text overlay_glyphs(int v,int pct,struct overlay_temps tem
     // Keep both readings the same width so switching levels never moves the sensors.
     if ((status&1) && !(status&16)) {
         for (int bottom=0;bottom<2;++bottom) {
-            int reduced=status&(bottom?4u:8u);
+            unsigned value=scale_quarters(status,bottom)*25;
             gs[n++]=0;
             if (bottom) text.bottom_at=n; else text.top_at=n;
             gs[n++]=0; // fps_draw renders a wider up/down arrow here.
-            gs[n++]=dg[reduced?0:1]; gs[n++]=000002;
-            gs[n++]=dg[reduced?7:0]; gs[n++]=dg[reduced?5:0];
+            gs[n++]=dg[value/100]; gs[n++]=000002;
+            gs[n++]=dg[value/10%10]; gs[n++]=dg[value%10];
             gs[n++]=005250; // multiplication sign
         }
     }

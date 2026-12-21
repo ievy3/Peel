@@ -19,8 +19,9 @@ int main() {
     auto& ctl = dynamicScale;
     Queue queue;
     PeelVK::ScaleProbe probe;
+    float maximum = 1.f;
     uint64_t now = 1000;
-    probe.update(ctl, now, true, queue);
+    probe.update(ctl, now, true, queue, maximum);
     assert(ctl.mode == mode);
     auto run = [&](int frames, int gpu, bool lower, bool upper, int interval = 17000) {
         for (int i = 0; i < frames; ++i) {
@@ -35,7 +36,7 @@ int main() {
                 if (gpu == -1) queue.completed = queue.next - 1;
             }
             auto old = ctl.level;
-            probe.update(ctl, now, true, queue);
+            probe.update(ctl, now, true, queue, maximum);
             assert(ctl.transition == (old != ctl.level));
             ctl.transition = false; // Consumed by RasterizerCache::TickFrame.
         }
@@ -74,5 +75,18 @@ int main() {
     assert(ctl.level == unsigned(mode));
     probe.update(ctl, now + 17000, false, queue);
     assert(!ctl.level && ctl.failed && ctl.transition && !ctl.mode && (ctl.status() & 16));
-    std::printf("PASS Vulkan mode %d, GPU time, queue fallback, target gates, recovery, unsupported settings\n", mode);
+    for (unsigned q=5;q<=8;++q) {
+        maximum=q*0.25f;
+        probe={};
+        ctl={};
+        queue={};
+        probe.update(ctl, now, true, queue, maximum);
+        assert(ctl.topScale()==maximum && BottomScale()==maximum);
+        run(7500,17000,true,true);
+        assert(ctl.changes==(q-3)*mode && BottomScale()==0.75f);
+        assert(ctl.topScale()==(mode==2?0.75f:maximum));
+        run(7500,4000,true,true);
+        assert(ctl.changes==2*(q-3)*mode && ctl.topScale()==maximum && BottomScale()==maximum);
+    }
+    std::printf("PASS Vulkan mode %d, 1x to 2x ceilings, GPU time, queue fallback, target gates, recovery, unsupported settings\n", mode);
 }

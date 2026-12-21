@@ -65,6 +65,19 @@ static void test_live_scale(void) {
             assert(ov_layer[0].px[pixel+(bottom?2:6)*stride-2]==0xff000000u);
         }
     }
+    const char* labels[]={"0.75x","1x","1.25x","1.5x","1.75x","2x"};
+    const uint16_t digits[]={075557,022222,071747,071717,055711,074717,074757,071111,075757,075717};
+    for (unsigned top=4;top<=8;++top) for (unsigned lower=3;lower<=top;++lower) {
+        unsigned flags=1u|(top<<8)|(lower<<12)|(lower<top?4u:0);
+        struct overlay_text t=overlay_glyphs(60,100,none,flags,0);
+        for (int bottom=0;bottom<2;++bottom) {
+            int pos=bottom?t.bottom_at:t.top_at;
+            unsigned q=bottom?lower:top;
+            assert(!strcmp(scale_label(flags,bottom),labels[q-3]));
+            assert(t.glyph[pos+1]==digits[q*25/100]);
+            assert(t.glyph[pos+3]==digits[q*25/10%10] && t.glyph[pos+4]==digits[q*25%10]);
+        }
+    }
     ov_off(0); vk_direct=0; scale_status=NULL; fps_on=0;
     puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
 }
@@ -1153,13 +1166,17 @@ int main(int argc,char** argv) {
     assert(card_get(0,0,&r) && r.custom && !strcmp(r.value,"1.25×"));
     assert(card_get(4,0,&r) && !r.custom);
     assert(!card_get(-1,0,&r));
-    assert(card_get(QUICK_SCALE,1,&r) && !r.index && !card_scale_ready());
-    assert(!card_adjust(QUICK_SCALE,1));
+    assert(card_get(QUICK_SCALE,1,&r) && !r.index && card_scale_ready());
+    assert(card_adjust(QUICK_SCALE,1) && card_scale_mode(profile)==1);
     assert(card_adjust(0,-1) && card_scale_ready());
+    assert(card_adjust(0,-1) && !card_scale_ready() && card_scale_mode(profile)==0);
+    assert(!card_adjust(QUICK_SCALE,1));
+    assert(card_adjust(QUICK_SCALE,0));
+    assert(card_adjust(0,1) && card_scale_ready());
     assert(card_adjust(QUICK_SCALE,-1) && card_scale_mode(profile)==2);
     assert(card_adjust(QUICK_SCALE,-1) && card_scale_mode(profile)==1);
     assert(card_adjust(QUICK_SCALE,0) && card_scale_mode(profile)==0);
-    assert(card_adjust(0,1) && !card_scale_ready());
+    assert(card_adjust(0,1) && card_scale_ready());
     enum { W=400,H=480 };
     unsigned char* buf=calloc(W*H,4);
     assert(buf);

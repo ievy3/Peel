@@ -1372,7 +1372,7 @@ diff -ruN original/peel.c edit/peel.c
 +            if (pv.page==PAGE_PAUSE) pv.help[M_FIT]=fit_help(fit_pick,lang);
 +            if (pv.page==PAGE_QUICK) pv.help[1]=fit_help(fit_pick,lang);
 +            if (quick==PAGE_QUICK && card_key(quick,sel)==QUICK_SCALE && option_error && !card_scale_ready())
-+                pv.notice=pm_pick(lang,"Set 1x first","1배에서 사용","请先设为 1x","請先設為 1x");
++                pv.notice=pm_pick(lang,"Set 1x or higher","1배 이상에서 사용","请设为 1x 或更高","請設為 1x 或更高");
 +            else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
 +            else if (pin_status) pv.notice=pm_pick(lang,"Scene pinned","장면 기록됨","已记录画面","已記錄畫面");
 +            if (pv.details && preview_fit>=0) {

@@ -1,89 +1,3 @@
-diff -ruN a/src/video_core/peel_dynamic.h b/src/video_core/peel_dynamic.h
---- a/src/video_core/peel_dynamic.h	1970-01-01 09:00:00.000000000 +0900
-+++ b/src/video_core/peel_dynamic.h	2026-12-14 02:47:28.881923251 +0900
-@@ -0,0 +1,82 @@
-+// SPDX-License-Identifier: GPL-3.0-or-later
-+// Used by the GL render thread. Only the published summary crosses threads.
-+#pragma once
-+#include <atomic>
-+#include <cstdint>
-+#include <cstdio>
-+#include <cstdlib>
-+
-+namespace PeelGL {
-+struct ScaleControl {
-+    int mode{}; // 0 fixed, 1 lower only, 2 lower first, then upper 3D
-+    unsigned level{}, changes{}, busy{}, clear{}, independent{}, peak{};
-+    uint64_t holdUntil{}, last{}, bottomSeen{};
-+    bool blocked{}, failed{}, observed{}, upperWork{}, lowerWork{}, transition{};
-+    unsigned upperSamples{}, samples{};
-+
-+    void clearVotes() {
-+        samples=busy=clear=independent=upperSamples=0;
-+        upperWork=false;
-+    }
-+    void begin(int request,uint64_t now,bool supported) {
-+        *this={};
-+        if (request==1 || request==2) {
-+            if (!supported) { failed=true; return; }
-+            mode=request;
-+            holdUntil=now+4000000;
-+        }
-+    }
-+    unsigned status() const {
-+        return (mode?1u:0u) | (observed?2u:0u) | (level?4u:0u) | (level==2?8u:0u) |
-+               (failed?16u:0u) | (peak?64u:0u) | (peak==2?128u:0u) |
-+               ((changes>65535?65535:changes)<<16);
-+    }
-+    void bottom(uint64_t now) { observed=true; bottomSeen=now; }
-+    bool step(unsigned next,uint64_t now) {
-+        clearVotes();
-+        if (next==level) return false;
-+        level=next;
-+        if (peak<level) peak=level;
-+        ++changes;
-+        holdUntil=now+8000000;
-+        return true;
-+    }
-+    // A late CPU frame by itself never votes to reduce resolution. Only a submitted
-+    // GPU fence still outstanding beyond one display budget counts as pressure.
-+    bool sample(uint64_t now,uint64_t age,bool pending) {
-+        if (!mode) return false;
-+        bool gap=last && (now<=last || now-last>500000);
-+        last=now;
-+        if (gap || blocked || age>60000) {
-+            blocked=false;
-+            clearVotes();
-+            if (holdUntil<now+1500000) holdUntil=now+1500000;
-+            return false;
-+        }
-+        if (now<holdUntil) { upperWork=false; return false; }
-+        if (bottomSeen && now>=bottomSeen && now-bottomSeen<250000) ++independent;
-+        if (upperWork) ++upperSamples;
-+        upperWork=false;
-+        if (pending && age>=16000) ++busy;
-+        else if (!pending && age<=19000) ++clear;
-+        if (++samples<24) return false;
-+        samples=0;
-+        // Require sustained pressure, repeated lower-only draws and fresh evidence.
-+        if (busy>=16 && independent>=12 && now-bottomSeen<250000 &&
-+            level<unsigned(mode) && (!level || upperSamples>=12))
-+            return step(level+1,now);
-+        if (clear>=22 && !busy && level) return step(level-1,now);
-+        clearVotes();
-+        return false;
-+    }
-+};
-+inline ScaleControl dynamicScale;
-+inline std::atomic<unsigned> scaleReport{};
-+inline int RequestedScaleMode() {
-+    static const int mode=[] {
-+        const char* s=std::getenv("PEEL_DYNAMIC_SCALE");
-+        return s && (*s=='1' || *s=='2') && !s[1] ? *s-'0' : 0;
-+    }();
-+    return mode;
-+}
-+} // namespace PeelGL
 diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
 --- a/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-12 18:15:19.448983318 +0900
 +++ b/src/video_core/rasterizer_cache/peel_bottom.h	2026-12-14 02:47:28.869119819 +0900
@@ -95,7 +9,7 @@ diff -ruN a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/raste
  
  namespace PeelGL {
  inline float BottomScale() {
-+    if (dynamicScale.mode) return dynamicScale.level ? 0.75f : 1.f;
++    if (dynamicScale.mode) return dynamicScale.bottomScale();
      static const float value = [] {
          const char* env = std::getenv("PEEL_BOTTOM_SCALE");
          const std::string_view s = env ? env : "";
@@ -189,9 +103,9 @@ diff -ruN a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/
 +    } else if (PeelGL::dynamicScale.mode == 2 && using_color_fb &&
 +               !shadow_rendering && sample_count == 1 && bottom_targets.Upper3D(color_params, using_depth_fb)) {
 +        PeelGL::dynamicScale.upperWork = true;
-+        if (PeelGL::dynamicScale.level == 2) {
-+            PeelGL::ApplyBottomScale(color_params, 0.75f);
-+            PeelGL::ApplyBottomScale(depth_params, 0.75f);
++        if (PeelGL::dynamicScale.topDrop) {
++            PeelGL::ApplyBottomScale(color_params, PeelGL::dynamicScale.topScale());
++            PeelGL::ApplyBottomScale(depth_params, PeelGL::dynamicScale.topScale());
 +        }
      }
  
@@ -240,7 +154,7 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/re
 +            std::chrono::steady_clock::now().time_since_epoch()).count());
 +        auto& ctl = dynamicScale;
 +        if (!started) {
-+            ctl.begin(RequestedScaleMode(), now, supported);
++            ctl.begin(RequestedScaleMode(), now, supported, Settings::values.resolution_factor.GetValue());
 +            started = true;
 +        }
 +        if (ctl.mode && !supported) ctl.failed = true;
@@ -267,7 +181,7 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/re
 +        if (ctl.failed && ctl.mode) {
 +            clear();
 +            ctl.mode = 0;
-+            ctl.level = 0;
++            ctl.level = ctl.topDrop = 0;
 +            ctl.transition = true;
 +        }
 +        if (ctl.transition) {
@@ -295,8 +209,8 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/re
  
  void RasterizerOpenGL::TickFrame() {
 +    if (PeelGL::RequestedScaleMode()) {
-+        probe.tick(Settings::values.resolution_factor.GetValue() == 1.f &&
-+                   res_cache.ScaleSupported() &&
++        // The configured internal scale is the ceiling for this game.
++        probe.tick(res_cache.ScaleSupported() &&
 +                   glFenceSync && glDeleteSync && glClientWaitSync);
 +    }
      res_cache.TickFrame();

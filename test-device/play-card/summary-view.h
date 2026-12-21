@@ -5,6 +5,8 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     constexpr uint32_t mint=0x82e2be,tile=0x22232b;
     const int effective=available?mode:0;
+    const int ceiling=m.prefs.index(0,true);
+    const string maximum=peel::options[0].choices[ceiling].title.get(words.lang);
     const auto last=number(m.lab.data,"run.scale");
     textAt(0,m.games[m.index()].title,24,17,21,paper,376);
     box(0,414,11,203,39,12,0x163831);
@@ -27,18 +29,18 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
         bool variable=effective==2 || (i && effective==1);
         int index=i?peel::graphicsRow+2:0;
         string fixed=peel::options[index].choices[m.prefs.index(index,!i)].title.get(words.lang);
-        if (effective && !variable) fixed="1×";
         mark(0,132,y+30,33,i?MARK_BOTTOM:MARK_RESOLUTION,color);
         textAt(0,i?tr({"Bottom","하단 화면","下屏","下螢幕"}):tr({"Top 3D","상단 3D","上屏 3D","上螢幕 3D"}),282,y,16,muted,270);
-        textAt(0,variable?"1×  ↔  0.75×":fixed,280,y+22,27,color,320);
+        textAt(0,variable?maximum+"  ↔  0.75×":fixed,280,y+22,27,color,320);
         if (!variable) {
             textAt(0,tr({"Fixed","고정","固定","固定"}),282,y+67,15,muted,290);
             continue;
         }
+        const int minimum=36/(3+ceiling);
         for (int j=0;j<12;++j) {
             int x=282+26*j;
-            box(0,x,y+71,22,10,3,j>=9?0x585966:color);
-            if (j>=9) box(0,x+2,y+73,18,6,2,tile);
+            box(0,x,y+71,22,10,3,j>=minimum?0x585966:color);
+            if (j>=minimum) box(0,x+2,y+73,18,6,2,tile);
         }
     }
     textAt(0,tr({"Last session","최근 실행","最近运行","最近執行"}),24,353,16,muted,224);
@@ -49,9 +51,9 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     string result=last<0?tr({"No auto scale record","자동 배율 기록 없음","暂无自动记录","暫無自動記錄"}):
         !(last&1) || (last&16)?tr({"Unsupported • Fixed","미지원  ·  고정 배율 유지","不支持 · 固定","不支援 · 固定"}):
         !(last&2)?tr({"No independent bottom target detected","독립 하단 버퍼 미확인","未检测到独立下屏","未偵測到獨立下螢幕"}):
-        (last&128)?tr({"Both screens reached 0.75×","두 화면 모두 0.75배까지 조정","双屏最低 0.75×","雙螢幕最低 0.75×"}):
-        (last&64)?tr({"Bottom reached 0.75×","하단만 0.75배까지 조정","下屏最低 0.75×","下螢幕最低 0.75×"}):
-        tr({"Stayed at 1×","1배 유지","保持 1×","維持 1×"});
+        (last&128)?tr({"Both screens scaled down","두 화면 모두 배율 낮춤","双屏倍率均有降低","雙螢幕倍率均有降低"}):
+        (last&64)?tr({"Bottom scaled down","하단만 배율 낮춤","下屏倍率降低","下螢幕倍率降低"}):
+        tr({"Stayed at the selected scale","설정한 배율 유지","保持所选倍率","維持所選倍率"});
     textAt(0,result,24,390,22,paper,590);
     textAt(0,tr({"Diagram shows next launch settings","그림은 다음 실행에 사용할 배율 범위입니다","图示为下次启动设置","圖示為下次啟動設定"}),25,439,15,muted,585);
 }

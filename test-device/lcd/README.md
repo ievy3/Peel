@@ -13,7 +13,7 @@ Color correction slightly reduces saturation and warms the picture. It works ind
 
 The filter runs after sampling or SGSR in the existing presentation pass. Patterns request 2× output for the combined framebuffer, including when only one screen is filtered. Internal 3D resolution stays independent. Scaling the final image to a physical panel can soften the pattern or introduce moiré. Check both panel sizes, screen fit modes, frame times and bottom-screen reuse on hardware.
 
-The core patch covers the built-in OpenGL ES and Vulkan presentation shaders. This test build includes both. Choose **Graphics → Graphics API → Vulkan** to test Vulkan. At 1× internal resolution both renderers support **General → Auto scale → Bottom only** and **Both screens**. Check `/data/peel/last.log` for `used=vulkan reason=ok` after launching. Both use the same profile keys and shader generator. The launcher reads the game profile over the global settings.
+The core patch covers the built-in OpenGL ES and Vulkan presentation shaders. This test build includes both. Choose **Graphics → Graphics API → Vulkan** to test Vulkan. With internal resolution set to 1× through 2×, both renderers support **General → Auto scale → Bottom only** and **Both screens**. Check `/data/peel/last.log` for `used=vulkan reason=ok` after launching. Both use the same profile keys and shader generator. The launcher reads the game profile over the global settings.
 
 | Profile key | Accepted values |
 | --- | --- |

@@ -20,10 +20,10 @@
 +        auto& ctl = PeelGL::dynamicScale;
 +        const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
 +            std::chrono::steady_clock::now().time_since_epoch()).count();
-+        const bool supported = Settings::values.resolution_factor.GetValue() == 1.f &&
-+                               res_cache.ScaleSupported();
++        const float maximum = Settings::values.resolution_factor.GetValue();
++        const bool supported = res_cache.ScaleSupported();
 +        const bool starting = !ctl.mode && !ctl.failed;
-+        scale_probe.update(ctl, now, supported, *scheduler.GetMasterSemaphore());
++        scale_probe.update(ctl, now, supported, *scheduler.GetMasterSemaphore(), maximum);
 +        if (ctl.transition) {
 +            // The cache flushes dirty guest memory and retires old images on this tick.
 +            renderpass_cache.EndRendering();

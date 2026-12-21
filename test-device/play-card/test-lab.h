@@ -191,9 +191,9 @@ static void test_lab(Catalog& m) {
     m.key(Key::L);
     assert(c.page==3);
     m.key(Key::DOWN); m.key(Key::A);
-    assert(!scaleMode(m.prefs) && c.error); // 1.25x stays fixed
-    m.prefs.game["peel_resolution"]="1";
-    assert(peel::save(profile,m.prefs.game));
+    assert(!scaleMode(m.prefs) && c.confirm && !c.error);
+    m.key(Key::B);
+    assert(m.prefs.index(0,true)==2); // 1.25x is the ceiling.
     m.tap(323,330);
     assert(c.confirm && !scaleMode(m.prefs));
     m.key(Key::B);
@@ -233,6 +233,6 @@ static void test_lab(Catalog& m) {
     assert(setProfile(m.prefs,before) && m.prefs.game==original);
     puts("PASS dual panel medians, missing telemetry, visual veto, 0.1.7 undo and inherited half scale");
     puts("PASS cursor easing and idle stop, summary/detail toggles, save confirmation tone");
-    puts("PASS auto scale tab, touch, 1x guard, fixed restore, session report and trial exclusion");
+    puts("PASS auto scale tab, touch, 1.25x ceiling, fixed restore, session report and trial exclusion");
     puts("PASS A/B edit, cancel, review, medians, guardrails, application, undo, changed build and visual veto");
 }

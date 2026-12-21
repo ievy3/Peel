@@ -109,15 +109,15 @@ A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use
 
 ## Dynamic dual-screen resolution (experimental)
 
-Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay and select the last row. Set internal resolution to 1× first. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
+Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay and select the last row. Set internal resolution to the desired maximum between 1× and 2×. The minimum is 0.75×. Selecting 0.75× as the internal resolution keeps scaling fixed. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
 
 | Mode | What the renderer does |
 | --- | --- |
 | Fixed (default) | Leaves both scales under the previous controls. |
-| Bottom only | Starts at 1× on both displays. Can reduce independent bottom targets to 0.75×. |
-| Both | Reduces the bottom first. Can then reduce a separate upper 3D target to 0.75×. Restores upper quality first. |
+| Bottom only | Starts at the selected maximum on both displays. Can reduce independent bottom targets to 0.75×. |
+| Both | Reduces the bottom first, then eligible upper 3D targets in 0.25× steps down to 0.75×. When the two scales match, the upper screen recovers first. |
 
-The renderer learns which addresses feed each LCD from complete display transfers. It excludes shared addresses, shadows and multisampled surfaces. A target must have been seen with depth to qualify as upper 3D. The outer display layout, user interface and touch coordinates stay unchanged. Automatic mode temporarily takes precedence over a fixed bottom override. Pause shows the current target levels in top / bottom order. Auto scale shows the previous session's lowest requested levels and transition count.
+The renderer learns which addresses feed each LCD from complete display transfers. It excludes shared addresses, shadows and multisampled surfaces. A target must have been seen with depth to qualify as upper 3D. The outer display layout, user interface and touch coordinates stay unchanged. Automatic mode temporarily takes precedence over a fixed bottom override. Pause shows the current target levels in top / bottom order. Auto scale shows which screens were reduced in the previous session and how many changes occurred.
 
 A nonblocking GL fence probes queued GPU work roughly every 80 ms. The renderer starts voting after 4 seconds. A reduction needs 16 outstanding fences at least 16 ms old out of 24 samples, repeated lower-target observations and fresh evidence. The upper step also requires upper 3D activity. Recovery needs 22 early completions and no late fences. Transitions have an 8 second cooldown. Large time gaps and measured shader waits of at least 1 ms reset the vote. This is a queue-delay heuristic. It does not measure GPU utilization directly. Each scale change flushes cached surfaces and may cause a visible hitch. Test on the handheld before enabling for a title. No game performance claim is implied.
 

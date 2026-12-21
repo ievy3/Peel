@@ -56,7 +56,7 @@ To undo a manual load, open **F → Load state**, select slot 1, press **Left** 
 
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. Each renderer supports automatic scaling at 1× in the same core as Fixed. Restart the game after changing the scale mode.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. Each renderer supports automatic scaling from 0.75× up to the selected internal resolution (1× to 2×) in the same core as Fixed. Restart the game after changing the scale mode.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 

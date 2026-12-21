@@ -21,16 +21,16 @@ public:
     }
 
     template<class Semaphore>
-    void update(PeelGL::ScaleControl& ctl, uint64_t now, bool supported, Semaphore& queue) {
+    void update(PeelGL::ScaleControl& ctl, uint64_t now, bool supported, Semaphore& queue, float maximum = 1.f) {
         if (!started) {
-            ctl.begin(PeelGL::RequestedScaleMode(), now, supported);
+            ctl.begin(PeelGL::RequestedScaleMode(), now, supported, maximum);
             started = true;
             first = now;
         }
         if (!ctl.mode) return;
         if (!supported) {
             ctl.failed = ctl.transition = true;
-            ctl.mode = ctl.level = 0;
+            ctl.mode = ctl.level = ctl.topDrop = 0;
             return;
         }
         if (ctl.lowerWork) {

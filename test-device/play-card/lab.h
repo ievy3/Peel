@@ -30,7 +30,9 @@ inline constexpr Text modeTitles[]={
     {"Bottom only","하단만 자동","仅下屏自动","僅下螢幕自動"},
     {"Both screens","두 화면 자동","双屏自动","雙螢幕自動"}
 };
-inline bool scaleReady(const Preferences& p) { return p.index(0,true)==1; }
+inline bool scaleReady(const Preferences& p) {
+    return p.index(0,true)>=1; // 0.75x is already the minimum.
+}
 inline int scaleMode(const Preferences& p) {
     auto mode=field(p.game,"peel_dynamic_scale");
     return mode=="bottom"?1:mode=="dual"?2:0;

@@ -168,6 +168,7 @@ def package(src, dest, rebuilt=False):
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
     manifest.pop("dynamic_core", None)
     manifest["core_layout"] = "per-renderer"
+    manifest["auto_scale"] = {"maximum": "peel_resolution", "minimum": 0.75, "step": 0.25}
     manifest["launcher_environment"].pop("PEEL_DYNAMIC_CORE", None)
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,

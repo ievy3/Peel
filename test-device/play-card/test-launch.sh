@@ -316,6 +316,7 @@ echo started > "$PEEL_LOG"
 if [ "${check_lcd:-0}" = 1 ]; then
     test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN" = classic:50:both
     grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS"
+    grep -Fxq 'citra_resolution_factor = "1.75"' "$PEEL_OPTS"
 fi
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
     case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
@@ -348,7 +349,7 @@ echo "x vermagic=7.2.7-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
-printf 'peel_resolution = 1\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"
+printf 'peel_resolution = 1.75\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"
 export check_lcd=1
 game; used vulkan ok; test "$status" = 0
 echo 'peel_dynamic_scale = dual' >> "$PEEL_GAME_SETTINGS"
@@ -358,7 +359,7 @@ grep -Fq 'runtime/azahar_libretro.so 0:0  gpu_busy panfrost simple_ondemand' run
 rm "$g/busy"
 unset check_lcd
 cp saved.conf "$PEEL_GAME_SETTINGS"
-echo 'PASS LCD and dual auto scale stay on Vulkan, driver fallback keeps unified OpenGL'
+echo 'PASS LCD and dual auto scale with a 1.75x ceiling stay on Vulkan, driver fallback keeps unified OpenGL'
 echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
 echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
 cp saved.conf "$PEEL_GAME_SETTINGS"
