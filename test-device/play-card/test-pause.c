@@ -651,7 +651,7 @@ static void test_quick_save(void) {
         assert(slots.latest==-1 && !undo_info.bytes);
     }
     // Quick resume without a readable preview: the same check as the
-    // PEEL_QUICK_LOAD path in front.patch must accept it (the folder carries
+    // PEEL_QUICK_LOAD path in peel.c must accept it (the folder carries
     // the mode), while a preview for another mode is still rejected.
     #define QUICK_REJECTED(q) (!slot_quick_info(&(q),&slots,meter.scale_mode) || !(q).bytes || \
         (slot_picture_read(&(q),&saved_picture) && saved_picture.mode!=meter.scale_mode))

@@ -1,12 +1,14 @@
 # Peel 3DS 0.2.4 development build
 
-The initial r30 handoff used the earlier r29 base, which lacked the 0.2.3 font changes. The two core binaries were linked again after rebuilding the APT font module with the [shared font patch](../r29/shared-font.patch). This gives them new SHA-256 hashes. The packager verifies both the font and 3GX interfaces.
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+
+The initial r30 handoff used the earlier r29 base, which lacked the 0.2.3 font changes. The two core binaries were linked again after rebuilding the APT font module with the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). This gives them new SHA-256 hashes. The packager verifies both the font and 3GX interfaces.
 
 Use both r30 cores and the existing r29 Mesa driver together. The [checksums](SHA256SUMS) cover all three files. Keep the shader cache version pin and the save formats unchanged. The build disables the built-in key blob.
 
-[core-r30.patch](core-r30.patch) adds per-title 3GX selection, status reporting and load diagnostics. Apply it after the r29 shared font patch, before building either core. [build-core.sh](../state/build-core.sh) verifies the resulting [API header](peel_api.h). Keep the r25.2 dynamic scaling patch for the dynamic build. The core changes use the core's GPL-2.0-or-later license and retain upstream notices.
+[core-r30.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/core-r30.patch) adds per-title 3GX selection, status reporting and load diagnostics. Apply it after the r29 shared font patch, before building either core. The result had this [API header](peel_api.h). Keep the r25.2 dynamic scaling patch for the dynamic build. The core changes use the core's GPL-2.0-or-later license and retain upstream notices.
 
-Apply [shadow-image.patch](shadow-image.patch) after the r30 core patch for both builds. When texture unit 0 is disabled, the type register can still hold a 2D or cube shadow mode. Treat that mode as disabled so the fragment shader cannot read an unbound image. Enabled shadows use the original shader path.
+Apply [shadow-image.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/shadow-image.patch) after the r30 core patch for both builds. When texture unit 0 is disabled, the type register can still hold a 2D or cube shadow mode. Treat that mode as disabled so the fragment shader cannot read an unbound image. Enabled shadows use the original shader path.
 
 The launcher passes a single absolute path in PEEL_3GX only when a plugin has been selected for that title. It reads the status after the first core call and checks for delayed checksum rejection every 15 frames. A saved state may restore a different plugin, so restart the game to use the current selection. No plugins are bundled.
 
