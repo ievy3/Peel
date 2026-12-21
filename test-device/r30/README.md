@@ -6,7 +6,7 @@ The initial r30 handoff used the earlier r29 base, which lacked the 0.2.3 font c
 
 Use both r30 cores and the existing r29 Mesa driver together. The [checksums](SHA256SUMS) cover all three files. Keep the shader cache version pin and the save formats unchanged. The build disables the built-in key blob.
 
-[core-r30.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/core-r30.patch) adds per-title 3GX selection, status reporting and load diagnostics. Apply it after the r29 shared font patch, before building either core. The result had this [API header](peel_api.h). Keep the r25.2 dynamic scaling patch for the dynamic build. The core changes use the core's GPL-2.0-or-later license and retain upstream notices.
+[core-r30.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/core-r30.patch) adds per-title 3GX selection, status reporting and load diagnostics. Apply it after the r29 shared font patch, before building either core. The result had this [API header](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/peel_api.h). Keep the r25.2 dynamic scaling patch for the dynamic build. The core changes use the core's GPL-2.0-or-later license and retain upstream notices.
 
 Apply [shadow-image.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/shadow-image.patch) after the r30 core patch for both builds. When texture unit 0 is disabled, the type register can still hold a 2D or cube shadow mode. Treat that mode as disabled so the fragment shader cannot read an unbound image. Enabled shadows use the original shader path.
 

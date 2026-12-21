@@ -66,10 +66,10 @@ Then update [tree.lock](tree.lock). The common hash covers the completed series 
 
 ## Checks
 
-- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with its copy in `r35net`. File modes are not in the lock, because they depend on the checkout.
+- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
 - **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
 
-The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. Their copies in `r25.2/cia`, `r26`, `r27` and `r30` are pinned in [headers.sha256](headers.sha256) instead, and `build-core.sh` refuses a changed one. `peel-cia` and the performance panel still compile against the copy in `r25.2/cia`.
+The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. `peel-cia`, the frontend and the tests compile against the one copy in [include](../../include/peel_api.h). The newer header only adds to the older ones and names one reserved field, so they build unchanged. `build-core.sh` refuses a second copy anywhere in `test-device`.
 
 ## Where the old patches went
 

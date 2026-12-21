@@ -1,6 +1,6 @@
 # Peel core interface: titles, metrics, exit reason (r25)
 
-Header `peel_api.h` (C, also in the core at `src/citra_libretro/`). All functions are exported by `azahar_libretro.so`; find them with `dlsym`. They never throw. `peel-cia` is the command line over the title functions; deliver it as `runtime/peel-cia`, beside the core.
+Header [peel_api.h](../include/peel_api.h) (C, also in the core at `src/citra_libretro/`). All functions are exported by `azahar_libretro.so`; find them with `dlsym`. They never throw. `peel-cia` is the command line over the title functions; deliver it as `runtime/peel-cia`, beside the core.
 
 **Struct rule.** Set `size = sizeof(struct)` first. The core fills at most that much and writes the filled size back into `size`. New fields are only ever added at the end.
 

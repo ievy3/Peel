@@ -13,9 +13,9 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front
 cp "$td"/front/*.{c,h} front
-mkdir -p td/r25.2/cia td/r29
+mkdir -p td/include td/r29
 cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
-cp "$td/r25.2/cia/peel_api.h" td/r25.2/cia/
+cp "$td/include/peel_api.h" td/include/
 mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/

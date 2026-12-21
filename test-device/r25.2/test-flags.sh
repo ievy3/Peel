@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     _exit(install("/missing.cia", 1, NULL, NULL) == PEEL_BAD_ARGUMENT ? 0 : 4);
 }
 C
-aarch64-linux-gnu-gcc -std=gnu11 -Werror -I"$(dirname "$0")/cia" "$tmp/test.c" -ldl -o "$tmp/check"
+aarch64-linux-gnu-gcc -std=gnu11 -Werror -I"$(dirname "$0")/../include" "$tmp/test.c" -ldl -o "$tmp/check"
 for file in azahar_libretro.so "${PEEL_TEST_SECOND_CORE:-azahar_vulkan_libretro.so}"; do
     qemu-aarch64 -L /usr/aarch64-linux-gnu "$tmp/check" "$runtime/$file"
     echo "PASS $file rejects nonzero install flags"
