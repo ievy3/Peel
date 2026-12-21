@@ -302,17 +302,21 @@ struct View {
 
     #include "settings-detail.h"
     #include "hybrid-view.h"
-    void drawButtons(const peel::ButtonEditor& editor,peel::Language lang,bool preview=false) {
-        struct Target {View* view;bool preview;} target{this,preview};
-        editor.draw({&target,
+    struct PainterTarget {View* view;bool preview;};
+    map_painter menuPainter(PainterTarget& target) {
+        return {&target,
             [](void* p,int s,int x,int y,int w,int h,int r,uint32_t c){
-                auto t=static_cast<Target*>(p);
+                auto t=static_cast<PainterTarget*>(p);
                 if(!s || !t->preview)t->view->box(s,x,y,w,h,r,c);
             },
             [](void* p,int s,int x,int y,int size,int w,uint32_t c,const char* text,int a){
-                auto t=static_cast<Target*>(p);
+                auto t=static_cast<PainterTarget*>(p);
                 if(!s || !t->preview)t->view->rowText(s,text,x,y-size,2*size,size,c,w,a);
-            },w},lang);
+            },w};
+    }
+    void drawButtons(const peel::ButtonEditor& editor,peel::Language lang,bool preview=false) {
+        PainterTarget target{this,preview};
+        editor.draw(menuPainter(target),lang);
     }
     void settings(const Labels& words, const Item& game, const peel::Preferences& prefs, bool empty,const Catalog *model=nullptr) {
         if (motion.toX>0) motion={};
@@ -606,6 +610,13 @@ struct View {
         else if (!group && !empty && !mods) cardButton(S::center,S::top,S::span,S::height,"A",tr({"Change","변경","更改","變更"}));
         else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
         if(!action && !calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
+        if(model && model->vulkan.open) {
+            motion={};tabSlide={};nextTick=0;
+            PainterTarget target{this,false};
+            auto scope=prefs.local?VULKAN_GAME:playable?VULKAN_GLOBAL:VULKAN_NO_GAME;
+            vulkan_draw(menuPainter(target),words.lang,scope,panels[1].data(),h);
+            return;
+        }
         auto now=ticks();
         peel_aim(&motion,0,S::list+(rowHeight-23)/2+pitch*(calibration?0:buttons?1:(model?model->settingsLine():prefs.position())+shift+appRow-from),now,animations);
         labMotion(now);

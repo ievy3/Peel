@@ -178,7 +178,7 @@ struct Feedback {
     }
     bool modList;
     string modChoice;
-    bool lab, confirmed;
+    bool lab, confirmed, vulkan;
     int labPage;
     bool updating; int updateRevision;
     bool reading; int noteIndex;
@@ -189,7 +189,7 @@ struct Feedback {
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.settingAction?-m.settingAction:m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
-          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), vulkan(m.vulkan.open), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(m.prefs.row,peel::EN)),
@@ -197,6 +197,8 @@ struct Feedback {
           diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if(!vulkan && m.vulkan.open)return Cue::Select;
+        if(vulkan && !m.vulkan.open && !m.prefs.failed && value==m.prefs.value(m.prefs.row,peel::EN))return Cue::Back;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
         if(editing && m.editing && m.appRow && m.prefs.local && (m.prefs.failed || !m.fonts.rejected.empty()))return Cue::Unavailable;
         if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || diagnostics!=m.prefs.diagnostics() || indicator!=m.prefs.indicator() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
