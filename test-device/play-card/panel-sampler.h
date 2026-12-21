@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "../r25.2/cia/peel_api.h"
+#include "../include/peel_api.h"
 
 struct panel_sampler {
     struct peel_metrics metrics;
