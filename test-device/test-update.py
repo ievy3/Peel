@@ -542,6 +542,16 @@ class Tests(unittest.TestCase):
         db.unlink()
         check(lambda d: d.pop("cheat_db"))
 
+    def test_manifest_lists_present_sources(self):
+        import package as p
+        src = self.root / "src"
+        (src / "standalone/state").mkdir(parents=True)
+        (src / "standalone/state/build-core.sh").write_text("")
+        entries = ["r22/05-gles-mods.patch", "patches/core-r14-to-8.1.patch (= a, b)",
+                   "standalone/state/build-core.sh", "standalone/r35net/core-0210-stability.patch",
+                   "standalone/play-card/front.patch"]
+        self.assertEqual(p.present(entries, src), entries[:3])
+
     def test_package_cheat_db_gate(self):
         import package as p
         here = Path(p.__file__).resolve().parent
