@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front
-cp -R "$base/front/." front
+cp "$td"/front/*.{c,h} front
 mkdir -p td/r25.2/cia td/r29
 cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
 cp "$td/r25.2/cia/peel_api.h" td/r25.2/cia/
@@ -42,7 +42,6 @@ else:
 PY
 echo 0.1.5-dev > VERSION
 printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
-patch -s -d front -p1 < "$td/play-card/front.patch"
 # Keep the displayed license directory literal in Credits screenshots.
 sed -i -e "/runtime\/licenses/!s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h
 sed -i "s|/data/peel/states|$tmp/data/peel/states|g" front/peel.c

@@ -1,13 +1,6 @@
---- a/src/video_core/renderer_opengl/renderer_opengl.h
-+++ b/src/video_core/renderer_opengl/renderer_opengl.h
-@@ -130,6 +130,7 @@
-     GLint uniform_sgsr_area = -1;
-     GLint uniform_sgsr_sharpness = -1;
-     GLint uniform_sgsr_enabled = -1;
-+    GLint uniform_peel_bottom = -1;
- 
-     // Shader attribute input indices
-     GLuint attrib_position;
+Apply LCD filters and color correction in the OpenGL and Vulkan presentation shaders.
+
+diff --git a/src/video_core/renderer_opengl/renderer_opengl.cpp b/src/video_core/renderer_opengl/renderer_opengl.cpp
 --- a/src/video_core/renderer_opengl/renderer_opengl.cpp
 +++ b/src/video_core/renderer_opengl/renderer_opengl.cpp
 @@ -1,4 +1,5 @@
@@ -16,7 +9,7 @@
  #include <cstdlib>
  #include <cstring>
  // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
-@@ -892,9 +893,11 @@
+@@ -892,9 +893,11 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
                  if (upscaling == Settings::ScreenUpscaling::SGSR1Edge) {
                      shader_data += "#define EDGE_DIRECTION\n";
                  }
@@ -30,7 +23,7 @@
              }
          } else {
              std::string shader_text = OpenGL::GetPostProcessingShaderCode(
-@@ -929,6 +932,7 @@
+@@ -929,6 +932,7 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
      uniform_i_resolution = glGetUniformLocation(shader.handle, "i_resolution");
      uniform_o_resolution = glGetUniformLocation(shader.handle, "o_resolution");
      uniform_layer = glGetUniformLocation(shader.handle, "layer");
@@ -38,7 +31,7 @@
      uniform_sgsr_area = glGetUniformLocation(shader.handle, "screen_area");
      uniform_sgsr_sharpness = glGetUniformLocation(shader.handle, "edge_sharpness");
      uniform_sgsr_enabled = glGetUniformLocation(shader.handle, "sgsr_enabled");
-@@ -1074,6 +1078,9 @@
+@@ -1074,6 +1078,9 @@ void RendererOpenGL::DrawSingleScreen(const ScreenInfo& screen_info, float x, fl
                        (&screen_info != &screen_infos[2] ||
                         Settings::values.screen_upscaling_bottom.GetValue());
      const GLuint sampler = samplers[sgsr ? 1 : Settings::values.filter_mode.GetValue()].handle;
@@ -48,6 +41,18 @@
      if (uniform_sgsr_enabled >= 0) {
          glUniform1i(uniform_sgsr_enabled, sgsr);
          glUniform1f(uniform_sgsr_sharpness,
+diff --git a/src/video_core/renderer_opengl/renderer_opengl.h b/src/video_core/renderer_opengl/renderer_opengl.h
+--- a/src/video_core/renderer_opengl/renderer_opengl.h
++++ b/src/video_core/renderer_opengl/renderer_opengl.h
+@@ -130,6 +130,7 @@ private:
+     GLint uniform_sgsr_area = -1;
+     GLint uniform_sgsr_sharpness = -1;
+     GLint uniform_sgsr_enabled = -1;
++    GLint uniform_peel_bottom = -1;
+ 
+     // Shader attribute input indices
+     GLuint attrib_position;
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 --- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 +++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
 @@ -24,6 +24,7 @@
@@ -58,7 +63,7 @@
  #include "video_core/host_shaders/vulkan_present_interlaced_frag.h"
  #include "video_core/host_shaders/vulkan_present_light_frag.h"
  #include "video_core/host_shaders/vulkan_present_sgsr1_frag.h"
-@@ -494,22 +495,25 @@
+@@ -494,22 +495,25 @@ void RendererVulkan::CompileShaders() {
          instance.IsImageArrayDynamicIndexSupported() ? "#define ARRAY_DYNAMIC_INDEX" : "";
      present_vertex_shader =
          Compile(HostShaders::VULKAN_PRESENT_VERT, vk::ShaderStageFlagBits::eVertex, device);

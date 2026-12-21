@@ -149,10 +149,10 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
-bash test-device/play-card/build.sh /path/to/extracted-0.2.7 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
+bash test-device/play-card/build.sh /path/to/extracted-0.2.10 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.2.7 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. This checks the base frontend hashes and patches a temporary copy. Use the outputs `library` and `runtime/peel` together with both r34 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.2.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. The script copies the frontend from [front](../front/README.md) and builds `library` and `runtime/peel`; a whole package comes from the [build command](../../docs/build.md). To rebuild v0.2.7 itself, check out the `v0.2.7` tag and use its [source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz). That version checked the base frontend hashes and patched a temporary copy. Use its outputs `library` and `runtime/peel` together with both r34 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 

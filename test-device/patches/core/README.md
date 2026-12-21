@@ -1,0 +1,111 @@
+# Core patches
+
+These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
+
+[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) to the finished tree. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch and `auto-scale.patch` in that order.
+
+## Patches
+
+| Patch | What it does |
+| --- | --- |
+| [01-runtime-support](01-runtime-support.patch) | The public header `peel_api.h`, metrics, the exit record, load diagnostics and the scope markers of the stall log |
+| [02-save-states](02-save-states.patch) | Entry point and include path of the save states. The code is in [state](../../state) |
+| [03-memory](03-memory.patch) | Gives empty pages back, trims released cache nodes, lets go of a replaced session and reclaims recompiled code |
+| [04-speed-audio](04-speed-audio.patch) | Fast-forward, video clock control during it, normal-speed audio |
+| [05-rendering](05-rendering.patch) | Frame skipping, half-scale targets, narrow texture copies, bounded fence waits, stale texture bindings, present timing |
+| [06-shaders](06-shaders.patch) | Background writes of the disk caches, vertex shader reuse, spot light bounds, the disabled shadow texture, the shader wait log |
+| [07-gpu-geometry-shaders](07-gpu-geometry-shaders.patch) | Geometry shaders on the GPU with background compilation |
+| [08-titles-dlc](08-titles-dlc.patch) | Installation of CIA titles, updates and DLC |
+| [09-mods-cheats-plugins](09-mods-cheats-plugins.patch) | Mod profiles, cheats, 3GX plugins and the checks of their files |
+| [10-local-play](10-local-play.patch) | Local wireless rooms, Download Play, the optional wireless log |
+| [11-system-services](11-system-services.patch) | Image camera, amiibo, language, shared fonts, sockets, HTTP |
+| [12-stability](12-stability.patch) | Stall watch, synced save writes, checks of game files, a limit on repeated error reports |
+| [13-lcd-filters](13-lcd-filters.patch) | LCD filters and color correction in the OpenGL and Vulkan presentation shaders |
+| [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
+
+## Order and dependencies
+
+Only the complete series is meant to build. A tree with some of the patches may not compile, because `citra_libretro.cpp` and `peel_state_core.inc` call into several features.
+
+- Patches 03 to 13 can use the headers of 01: `peel_runtime.h` (metrics, exit record), `peel_stall.h` and `peel_api.h`.
+- The save state code in `state` uses 03 (node lists), 10 (no loads in a room) and 01 (stall log).
+- The dynamic patch goes on top of all of them.
+
+Eleven files are changed by more than one patch, which fixes the order there. Every other file belongs to one patch, apart from the dynamic one.
+
+| File below `src` | Patches |
+| --- | --- |
+| `citra_libretro/citra_libretro.cpp` | 01, 02, 04, 08, 09, 10, 12 |
+| `citra_libretro/CMakeLists.txt` | 02, 08, 11 |
+| `citra_libretro/environment.cpp` | 04, 12 |
+| `core/core.cpp` | 04, 09, 12 |
+| `core/memory.cpp` | 03, 05, 12 |
+| `core/memory.h` | 03, 05 |
+| `video_core/pica/pica_core.cpp`, `pica_core.h` | 05, 07 |
+| `video_core/renderer_opengl/gl_rasterizer.cpp` | 06, 07 |
+| `video_core/renderer_opengl/renderer_opengl.cpp`, `renderer_opengl.h` | 05, 13 |
+
+## Change or add a patch
+
+Use Linux and a directory on a Linux file system. `SOURCE` is the extracted v0.2.10 source archive.
+
+```sh
+python3 test-device/patches/core/edit.py open SOURCE /tmp/core
+cd /tmp/core
+# Edit, then put the change into the patch it belongs to:
+git add -A
+git commit --fixup ':/05-rendering'
+git rebase -i --autosquash base
+cd -
+python3 test-device/patches/core/edit.py save /tmp/core
+```
+
+For a new feature, commit it on top with a subject such as `14-name.patch` and one or two sentences below it. Put a fix into the patch of its feature instead of adding a patch for the fix, and name the issue in the commit of this repository. Change `peel_state_core.inc`, `peel_state_stream.h`, `shared-font.h` and `peel_lcd.h` in their own folders, not in a patch.
+
+Then update [tree.lock](tree.lock). The common hash covers the completed series before the renderer patches. The OpenGL and Vulkan hashes include the scale controller and renderer-specific changes. Run `PEEL_CHECK_ONLY=1 bash test-device/state/build-core.sh SOURCE NEW_DIR` to validate all three trees. Inspect any difference before updating the corresponding hash.
+
+## Checks
+
+- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with its copy in `r35net`. File modes are not in the lock, because they depend on the checkout.
+- **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
+
+The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. Their copies in `r25.2/cia`, `r26`, `r27` and `r30` are pinned in [headers.sha256](headers.sha256) instead, and `build-core.sh` refuses a changed one. `peel-cia` and the performance panel still compile against the copy in `r25.2/cia`.
+
+## Where the old patches went
+
+The links show the files of v0.2.11.
+
+| Old patch | Now in |
+| --- | --- |
+| [state/sparse](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/state/sparse.patch) | 03 |
+| `state/peel_state_core.inc` and the lines `build-core.sh` added | 02; the changes later patches made to the file are now in the file itself |
+| [r25.2/peel-core-r25](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/peel-core-r25.patch) | 01, 03, 04, 05, 06, 08, 09, `state` |
+| [r25.2/distribution](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/distribution.patch) | 01, 08, 11 |
+| [r25.3/fastforward-r25.3](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.3/fastforward-r25.3.patch) | 03, 04, 12 |
+| [r26/render-r26](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r26/render-r26.patch) | 01, 05 |
+| [r27/mods-language-r27](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r27/mods-language-r27.patch) | 01, 09, 11 |
+| [r28/core-r28](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r28/core-r28.patch) | 05, 06 |
+| [r29/core-r29](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch) | 06 |
+| [r29/shared-font](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch), contributed by [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) and adapted | 11 |
+| [r30/core-r30](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/core-r30.patch) | 01, 09 |
+| [r30/shadow-image](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/shadow-image.patch) | 06 |
+| [r31/core-r31](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) | 07 |
+| [r34/core-27-ff-govern](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r34/core-27-ff-govern.patch) | 04 |
+| [r34/core-29-ff-audio](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r34/core-29-ff-audio.patch) | 04 |
+| [r35net/core-r35net](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-r35net.patch) | 10, 11 |
+| [r35net/core-r35net.1-state-guard](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-r35net.1-state-guard.patch) | 10, `state` |
+| [r35net/core-43-texture-narrow](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-43-texture-narrow.patch) | 05 |
+| [r35net/core-43-format-guard](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-43-format-guard.patch) | 05 |
+| [r35net/core-49-gpugs-background](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-49-gpugs-background.patch) | 07 |
+| [r35net/core-0210-stability](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch) | 01, 05, 06, 07, 09, 10, 11, 12, `state` |
+| [r35net/core-0211-memgrowth](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0211-memgrowth.patch) | 03, 05 |
+| [r35net/core-0211-dlp](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0211-dlp.patch) | 10 |
+| [r25.2/dynamic-core-r25](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/dynamic-core-r25.patch) | dynamic/dynamic-scaling with the shared scale controller |
+
+The folders `changes`, `r22` and `r24u` hold patches that the source archive already contains. They are not applied again.
+
+## Known problems, left as they are
+
+- The dynamic patch applies with line offsets of up to 157 and leaves two `.orig` files in the source tree. They are not compiled. Making the patch again would remove them, which is a change of the tree.
+- `state/sparse.patch` was missing from the patch list in `peel-runtime.json`. The list now comes from `series`.
+- `play-card/dynamic-core.patch` and `play-card/build-dynamic.py` belong to r24u. The build does not use them.
