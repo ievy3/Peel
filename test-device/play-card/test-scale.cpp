@@ -78,6 +78,21 @@ static void rotatingScreens() {
     for(int i=0;i<6;i++) b.Tick();
     assert(!b.LowerOutput(dst) && !b.Matches(map) && !b.Upper3D(scene,true));
     c={};
+    BottomTargets fixed;
+    top.address_left1=1;
+    bottom.address_left1=5;
+    assert(fixed.SetScreens(top,bottom,true));
+    assert(fixed.Transfer(map,dst,changed));
+    assert(!fixed.Transfer(scene,upper,changed));
+    top.address_left1=3;
+    bottom.address_left1=7;
+    assert(fixed.SetScreens(top,bottom,true));
+    assert(fixed.Matches(map) && !fixed.Matches(scene) && fixed.IsOutput(dst.addr));
+    ApplyBottomScale(dst,0.75f);
+    assert(fixed.AtLowerScale(dst,0.75f) && !fixed.AtLowerScale(dst,1.f));
+    assert(!fixed.AtLowerScale(upper,1.f) && !fixed.AtLowerScale(map,1.f));
+    dst.half_scale_x=true;
+    assert(!fixed.AtLowerScale(dst,0.75f));
     puts("PASS rotated LCD outputs, padded upper depth and distinct map at one address");
 }
 
@@ -112,6 +127,62 @@ static void verticalExpansion() {
     scene.tick(0);
     assert(!scene.active);
 
+    struct Vertex { struct { float x,y,z,w; } position; };
+    std::array<Vertex,12> glyphs{};
+    for (auto& v : glyphs) v.position={0.4f,0.7f,0,1};
+    glyphs[0].position={0.2f,0.4f,0,1};
+    assert(FlatOverlay(glyphs));
+    glyphs[7].position.w=0.8f;
+    assert(!FlatOverlay(glyphs));
+    glyphs[7].position.w=1;
+    glyphs[0].position.y=-1.1f;
+    assert(!FlatOverlay(glyphs));
+    assert(!OverlayBounds(-1.f,1.f,-0.3f,0.3f));
+    assert(!OverlayBounds(0.f,0.3f,-1.f,1.f));
+    for (int i=0;i<60;++i) {
+        if (!(i%4)) scene.observe(100);
+        scene.tick(1);
+        assert(!scene.active);
+    }
+    for (int i=0;i<12;++i) {
+        if (!(i%2)) scene.observe(30);
+        scene.tick(1);
+    }
+    assert(scene.active);
+    for (int i=0;i<17;++i) { scene.flat=true; scene.tick(1); assert(scene.active); }
+    scene.observe(60);
+    scene.flat=true;
+    scene.tick(1);
+    for (int i=0;i<17;++i) { scene.flat=true; scene.tick(1); assert(scene.active); }
+    scene.flat=true;
+    scene.tick(1);
+    assert(!scene.active);
+    for (int i=0;i<6;++i) { scene.observe(48); scene.tick(1); }
+    assert(scene.active);
+    // A live 3D scene under a full-screen, tiled pause layer. A compact
+    // counter strip must not produce the same evidence.
+    for (int i=0;i<25;++i) {
+        scene.observe(256);
+        scene.flat=true;
+        for (int n=0;n<48;++n) scene.layer.add(-.2f,.2f,-1.f,1.f);
+        scene.tick(1);
+        assert(scene.active && !scene.layered);
+    }
+    for (int i=0;i<18;++i) {
+        scene.observe(256);
+        scene.flat=true;
+        scene.layer.add(-1,1,-1,1);
+        for (int n=0;n<11;++n) scene.layer.add(-.2f,.2f,-.5f,.5f);
+        scene.tick(1);
+        assert(scene.layered && scene.active==(i<17));
+        scene.observe(60); // background updates at twice the panel rate
+        scene.tick(1);
+        assert(scene.layered && scene.active==(i<17));
+    }
+    for (int i=0;i<7;++i) { scene.observe(60); scene.tick(1); }
+    assert(scene.active && !scene.layered);
+    puts("PASS flat batches, perspective rejection, dense scene votes, layered pause and re-entry");
+
     // Rotation history for Vert+ must work even with both scales fixed.
     assert(!dynamicScale.mode);
     BottomTargets upper;
@@ -142,6 +213,7 @@ int main() {
             c.sample(now,age,pending);
         }
     };
+    unsetenv("PEEL_BOTTOM_MIN");
     unsetenv("PEEL_TOP_MIN");
     unsetenv("PEEL_BOTTOM_SCALE");
     c.begin(2,now,true);
@@ -164,6 +236,26 @@ int main() {
             assert(!c.level && c.topSteps()==max && c.bottomSteps()==3);
         }
     }
+    for (int mode:{1,2}) {
+        for (const auto& [value,minimum] : {std::pair{"0.75",3u},{"1",4u},{"1.25",5u},{"1.5",6u},{"bad",3u}}) {
+            setenv("PEEL_BOTTOM_MIN",value,1);
+            for (unsigned max=4;max<=8;++max) {
+                setenv("PEEL_BOTTOM_SCALE","0.75",1);
+                c.begin(mode,now,true,max*0.25f);
+                assert(c.bottomSteps()==std::min(max,minimum));
+                frames(1200,true);
+                assert(c.bottomSteps()==std::min(max,minimum) && !c.lowerReduced);
+                setenv("PEEL_BOTTOM_SCALE","0",1);
+                c.begin(mode,now,true,max*0.25f);
+                frames(1500,true);
+                assert(c.bottomSteps()==std::min(max,minimum));
+                frames(1500,false);
+                assert(c.bottomSteps()==max && !c.level);
+            }
+        }
+    }
+    unsetenv("PEEL_BOTTOM_MIN");
+    puts("PASS per-title lower floors, shared cap override, clamp and recovery");
     puts("PASS native default, top floor choices, invalid values, ceiling clamp and recovery");
     setenv("PEEL_TOP_MIN","0.75",1);
     setenv("PEEL_BOTTOM_SCALE","1.5",1);

@@ -237,6 +237,7 @@ def package(src, dest, rebuilt=False):
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
         "PEEL_VERT_PLUS": "OpenGL top screen vertical expansion (off, auto, on)",
+        "PEEL_BOTTOM_MIN": "OpenGL per-game minimum in Auto (0.75, 1, 1.25 or 1.5, default 0.75)",
         "PEEL_TOP_MIN": "Per-game top minimum in dual mode (0.75, 1, 1.25 or 1.5, default 1)",
         "PEEL_DYNAMIC_SCALE": "0 fixed, 1 automatic bottom, 2 automatic on both screens",
         "PEEL_SCREEN_FILTER": "off (default), soft, classic or rgb",

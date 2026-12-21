@@ -598,7 +598,7 @@ static void wait_taken(double limit) {
 // time. The normal post-publish wait uses the remaining budget.
 static double ready_budget(double period, double remaining) {
     if (remaining <= 0) return 0;
-    return remaining < 0.25 * period ? remaining : 0.25 * period;
+    return remaining < 0.45 * period ? remaining : 0.45 * period;
 }
 static long ready_attempts, ready_taken;
 
@@ -2423,8 +2423,12 @@ int main(int argc, char **argv) {
     diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
     refresh_stick_role();
     struct run_window window={0};
-    const char *top_min;
-    meter.scale_mode=card_scale_profile(card_profile,&top_min);
+    const char *top_min,*bottom_min;
+    meter.scale_mode=card_scale_profile(card_profile,&top_min,&bottom_min);
+    if (!vk_direct) {
+        setenv("PEEL_BOTTOM_MIN",bottom_min,1);
+        if (meter.scale_mode) say("Auto scale bottom minimum=%s",bottom_min);
+    }
     setenv("PEEL_TOP_MIN",top_min,1);
     if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
@@ -2800,10 +2804,12 @@ int main(int argc, char **argv) {
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
             if (fixed_top || fixed_low) compose_top(cur);
             if (!vk_direct) { glFlush(); rec_flushed(); }
-            // prev_run is one period when the previous frame was already
-            // late. Do not extend the queue on a slow or catch-up frame.
+            // A heavy 3D frame followed by a cheap update is the common
+            // overwrite case. Give the ready buffer the *current* slack,
+            // even if the previous run missed its refresh. publish checks
+            // the deadline again after composition and under the lock.
             const int spare = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg &&
-                              prev_run < period && dt < period && d < 0;
+                              dt < period && d < 0;
             pub_frame = frame_no;
             publish(t0, spare ? t_prev + period - debt : 0);
             if (!ff_active && clock_pacing) ff_wait(t_prev+period-debt);
@@ -2811,7 +2817,11 @@ int main(int argc, char **argv) {
                 // PEEL_PRESENT_WAIT=full restores the unbounded (250 ms) wait of v0.2.0.
                 // Give an on-time automatic-scale frame one refresh of lag before
                 // catching up. Keep the half-period gate above for late frames.
-                const double lag = !vk_direct && meter.scale_mode && dt <= period ? period : 0.5 * period;
+                double lag = 0.5 * period;
+                if (!vk_direct && dt <= period) {
+                    if (meter.scale_mode) lag = period;
+                    else if (!top_fg && d < 0 && dt < 0.55 * period) lag = 0.8 * period;
+                }
                 wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }

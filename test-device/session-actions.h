@@ -28,6 +28,9 @@ void showOverrides(int selected=0) {
     if(int floor=lab::topMinimum(prefs);floor!=lab::defaultTopMinimum)
         list.push_back({"peel_top_min",lab::topMinimumLabel.get(lang),options[0].choices[floor].title.get(lang),
                         options[0].choices[lab::defaultTopMinimum].title.get(lang)});
+    if(int floor=lab::bottomMinimum(prefs);floor!=lab::defaultBottomMinimum)
+        list.push_back({"peel_bottom_min",lab::bottomMinimumLabel.get(lang),options[0].choices[floor].title.get(lang),
+                        options[0].choices[lab::defaultBottomMinimum].title.get(lang)});
     if(SessionTools::enabled(prefs))list.push_back({"peel_quick_resume",
         Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),on.title.get(lang),off.title.get(lang)});
     auto base=resolveMap(prefs.global),own=resolveMap(prefs.global,prefs.game);

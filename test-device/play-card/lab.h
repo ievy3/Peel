@@ -33,38 +33,44 @@ inline constexpr Text modeTitles[]={
 inline bool scaleReady(const Preferences& p) {
     return p.index(0,true)>=1; // 0.75x is already the minimum.
 }
-// Bottom and internal resolution have different choice lists and disk IDs.
+// Store quarter-step floors separately from the shared graphics choices.
+// A title can raise the bottom floor above the shared bottom cap in Auto.
+inline constexpr int minimumCount=4, defaultTopMinimum=1, defaultBottomMinimum=0;
+inline constexpr Text topMinimumLabel{"Top minimum","상단 최소 배율","上屏最低倍率","上螢幕最低倍率"};
+inline constexpr Text bottomMinimumLabel{"Bottom minimum","하단 최소 배율","下屏最低倍率","下螢幕最低倍率"};
+inline int minimumIndex(const string& value,int fallback) {
+    for (int i=0;i<minimumCount;++i)
+        if (options[0].choices[i].value==value) return i;
+    return fallback;
+}
+inline int topMinimum(const Preferences& p) {
+    return minimumIndex(field(p.game,"peel_top_min"),defaultTopMinimum);
+}
+inline int bottomMinimum(const Preferences& p) {
+    return minimumIndex(field(p.game,"peel_bottom_min"),defaultBottomMinimum);
+}
+inline bool changeMinimum(Preferences& p,int step,bool bottom) {
+    if (read(p.path)!=p.game) return false;
+    auto next=p.game;
+    const auto key=bottom?"peel_bottom_min":"peel_top_min";
+    const int current=bottom?bottomMinimum(p):topMinimum(p);
+    const int i=(current+step+minimumCount)%minimumCount;
+    if (i==(bottom?defaultBottomMinimum:defaultTopMinimum)) next.erase(key);
+    else next[key]=options[0].choices[i].value;
+    if (!save(p.path,next)) return false;
+    p.game.swap(next);
+    return true;
+}
 inline int autoCeiling(const Preferences& p,bool bottom) {
     const int limit=p.index(0,true);
     if (bottom) {
         const int row=graphicsRow+2;
         const auto& value=options[row].choices[p.index(row,false)].value;
+        const int floor=p.index(rendererRow,true)?0:std::min(limit,bottomMinimum(p));
         for (int i=0;i<limit;++i)
-            if (options[0].choices[i].value==value) return i;
+            if (options[0].choices[i].value==value) return std::max(floor,i);
     }
     return limit;
-}
-// Use the first four internal resolution choices, in quarter steps from 0.75x.
-// Store the preference independently so raising the ceiling restores the range.
-inline constexpr int topMinimumCount=4, defaultTopMinimum=1;
-inline constexpr Text topMinimumLabel{"Top minimum","상단 최소 배율","上屏最低倍率","上螢幕最低倍率"};
-inline int topMinimumIndex(const string& value) {
-    for (int i=0;i<topMinimumCount;++i)
-        if (options[0].choices[i].value==value) return i;
-    return defaultTopMinimum;
-}
-inline int topMinimum(const Preferences& p) {
-    return topMinimumIndex(field(p.game,"peel_top_min"));
-}
-inline bool changeTopMinimum(Preferences& p,int step) {
-    if (read(p.path)!=p.game) return false;
-    auto next=p.game;
-    const int i=(topMinimum(p)+step+topMinimumCount)%topMinimumCount;
-    if (i==defaultTopMinimum) next.erase("peel_top_min");
-    else next["peel_top_min"]=options[0].choices[i].value;
-    if (!save(p.path,next)) return false;
-    p.game.swap(next);
-    return true;
 }
 inline int scaleMode(const Preferences& p) {
     auto mode=field(p.game,"peel_dynamic_scale");

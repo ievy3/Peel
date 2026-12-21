@@ -185,13 +185,16 @@ bool guidedTrial=false;
 bool comparable=false, logRequired=false;
 bool specified[std::size(peel::lab::rows)];
 }
-extern "C" int card_scale_profile(const char* path,const char** top_min) {
+extern "C" int card_scale_profile(const char* path,const char** top_min,const char** bottom_min) {
     if (top_min) *top_min="1";
+    if (bottom_min) *bottom_min="0.75";
     if (!path || !*path) return 0;
     try {
         peel::Preferences p;
         p.game=peel::read(path);
         const int mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        if (mode && bottom_min)
+            *bottom_min=peel::options[0].choices[peel::lab::bottomMinimum(p)].value.c_str();
         if (mode==2 && top_min)
             *top_min=peel::options[0].choices[peel::lab::topMinimum(p)].value.c_str();
         return mode;

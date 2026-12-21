@@ -41,33 +41,35 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     if (c.page==3) {
         const bool available=scaleReady(m.prefs);
         scaleDiagram(m,words,automatic,available);
-        line(77,tr({"Dynamic resolution","동적 듀얼스크린 해상도","双屏动态分辨率","雙螢幕動態解析度"}),true);
         const peel::Text tips[]={
             {"Use the existing top and bottom settings.","지정해 둔 상단과 하단 배율을 그대로 사용합니다.","使用当前双屏设置。","使用目前雙螢幕設定。"},
-            {"Keep the top at the selected scale. The bottom can drop to 0.75×.","상단은 설정값을 유지하고 하단만 0.75배까지 낮춥니다.","上屏保持所选倍率，下屏可降至 0.75×。","上螢幕保持所選倍率，下螢幕可降至 0.75×。"},
+            {"Keep the top fixed and adjust only the bottom.","상단은 고정하고 하단 배율만 조절합니다.","锁定上屏，仅调整下屏倍率。","鎖定上螢幕，僅調整下螢幕倍率。"},
             {"Adjust the bottom and the top 3D scene independently.","하단과 상단 3D 장면의 배율을 따로 조절합니다.","分别调整下屏和上屏 3D 画面的倍率。","分別調整下螢幕與上螢幕 3D 畫面的倍率。"}};
-        const int floor=topMinimum(m.prefs);
-        const bool editingFloor=c.row==minimumRow;
+        const int floor=c.row==bottomMinimumRow?bottomMinimum(m.prefs):topMinimum(m.prefs);
+        const bool editingFloor=c.row>=minimumRow;
         if (editingFloor) {
-            line(119,floor>autoCeiling(m.prefs,false)?
+            line(77,floor>autoCeiling(m.prefs,false)?
                 tr({"Capped at the internal resolution.","내부 해상도보다 높게 설정하면 내부 해상도까지만 적용됩니다.","不会超过内部分辨率。","不會超過內部解析度。"}) :
+                c.row==bottomMinimumRow?
+                tr({"Overrides a lower shared limit in Auto. Default 0.75×.","자동 배율에서 공통 하단 설정보다 우선합니다. 기본값은 0.75배입니다.","自动时优先于较低的共用上限，默认 0.75×。","自動時優先於較低的共用上限，預設 0.75×。"}) :
                 tr({"Only Both screens uses this minimum. Default is 1×.","두 화면 자동에서만 적용됩니다. 기본값은 1배입니다.","仅双屏自动使用此下限，默认 1×。","僅雙螢幕自動使用此下限，預設 1×。"}));
-        } else line(119,available?tr(tips[c.row]):tr({"Choose 1× or higher for auto scale.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
-        for (int i=0;i<=minimumRow;++i) {
+        } else line(77,available?tr(tips[c.row]):tr({"Choose 1× or higher for auto scale.","자동 배율을 쓰려면 내부 해상도를 1배 이상으로 바꾸세요.","内部分辨率须为 1× 或更高。","內部解析度須為 1× 或更高。"}));
+        for (int i=0;i<c.length();++i) {
             const int y=scaleTop+i*scalePitch;
-            bool on=c.row==i, enabled=available || !i || i==minimumRow;
+            bool on=c.row==i, enabled=available || !i || i>=minimumRow;
             box(1,20,y,600,scaleHeight,11,on?gold:tile);
             if (on) box(1,22,y+2,596,scaleHeight-4,9,0x3c2c21);
-            static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO,MARK_RESOLUTION};
+            static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO,MARK_RESOLUTION,MARK_BOTTOM};
             mark(1,38,y+12,21,scaleIcons[i],on?gold:muted);
-            const auto title=i==minimumRow?tr(topMinimumLabel):tr(modeTitles[i]);
+            const auto title=i==bottomMinimumRow?tr(bottomMinimumLabel):i==minimumRow?tr(topMinimumLabel):tr(modeTitles[i]);
             const auto color=on?gold:enabled?paper:muted;
             // Keep the same Latin baseline even when only one label has a descender.
             if (words.lang==peel::EN && (i==1 || i==2)) label(1,title,71,y+11,18,color,278);
             else rowText(1,title,71,y,scaleHeight,18,color,278);
-            if (i==minimumRow) {
+            if (i>=minimumRow) {
+                const int value=i==bottomMinimumRow?bottomMinimum(m.prefs):topMinimum(m.prefs);
                 rowText(1,"‹",406,y,scaleHeight,26,gold,44,1);
-                rowText(1,peel::options[0].choices[floor].title.get(words.lang),450,y,scaleHeight,18,on?gold:paper,122,1);
+                rowText(1,peel::options[0].choices[value].title.get(words.lang),450,y,scaleHeight,18,on?gold:paper,122,1);
                 rowText(1,"›",572,y,scaleHeight,26,gold,44,1);
             }
             if (i==automatic) {
@@ -305,5 +307,5 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     if ((c.page==0 || c.page==2) && !c.confirm)
         cardButton(195,424,220,46,"Y",c.details?tr({"Summary","요약","摘要","摘要"}):tr({"Details","상세 수치","详细数据","詳細數據"}));
     cardButton(425,424,195,46,"A",c.confirm?tr({"Confirm","확인","确认","確認"}):
-        ((c.page==1 && c.row>0 && c.row<=6) || (c.page==3 && c.row==minimumRow))?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
+        ((c.page==1 && c.row>0 && c.row<=6) || (c.page==3 && c.row>=minimumRow))?tr({"Change","변경","更改","變更"}):tr({"Select","선택","选择","選擇"}),c.confirm);
 }

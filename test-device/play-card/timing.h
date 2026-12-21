@@ -148,8 +148,8 @@ static inline struct shader_report shader_tail(int fd) {
 #ifdef __cplusplus
 extern "C" {
 #endif
-int card_scale_profile(const char* path,const char** top_min);
-static inline int card_scale_mode(const char* path) { return card_scale_profile(path,0); }
+int card_scale_profile(const char* path,const char** top_min,const char** bottom_min);
+static inline int card_scale_mode(const char* path) { return card_scale_profile(path,0,0); }
 int lab_begin(const char* path,const char* context);
 int lab_matches(int position,const char* loaded);
 // A successful write returns a static diagnosis code for the log.

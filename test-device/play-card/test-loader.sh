@@ -47,7 +47,7 @@ echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
 cat >pace.c <<'C'
 #include <assert.h>
 static double limit, elapsed;
-static int vk_direct;
+static int vk_direct,top_fg;
 static double now(void) { return elapsed; }
 static void wait_taken(double seconds) { limit = seconds; }
 static void ff_wait(double until) { limit = -2; }
@@ -89,6 +89,11 @@ int main(void) {
     assert(poll_phase(1,0.1,0.55,0.25)==0);
     assert(poll_phase(1,0.1,0.25,0.55)==0);
     assert(budget(0,1,0,0,0,0,0,0)==0.5);
+    assert(budget(0,0.25,-0.25,0.125,0,0,0,0)==0.925);
+    top_fg=1;
+    assert(budget(0,0.25,-0.25,0.125,0,0,0,0)==0.625);
+    top_fg=0;
+    assert(budget(0,0.25,0.125,0,0,0,0,0)==0.375);
     assert(budget(1,1,0,0,0,0,0,0)==1);
     assert(budget(2,0.5,0.5,0.125,0,0,0,0)==0.375);
     assert(budget(2,1.25,0.25,0,0,0,0,0)==0.25);
@@ -139,7 +144,7 @@ int main(void) {
     wake_fd=eventfd(0,EFD_NONBLOCK);
     assert(wake_fd>=0);
     assert(ready_budget(1,-1)==0 && ready_budget(1,0)==0);
-    assert(ready_budget(1,.2)==.2 && ready_budget(1,.8)==.25);
+    assert(ready_budget(1,.2)==.2 && ready_budget(1,.8)==.45);
     pub_frame=17;
     publish(.9,1.01);
     assert(waits==1 && !dropped && ready_taken==1 && ready_attempts==1);

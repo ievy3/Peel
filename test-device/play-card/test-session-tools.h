@@ -128,6 +128,8 @@ static void test_session_tools() {
         auto legacy=S::effective(conf);
         assert(legacy.at("peel_top_min")=="1");
         legacy.erase("peel_top_min");
+        assert(legacy.at("peel_bottom_min")=="0.75");
+        legacy.erase("peel_bottom_min");
         assert(legacy.at("peel_vert_plus")=="off");
         legacy.erase("peel_vert_plus");
         assert(peel::save(S::checkpoint(conf),legacy));
@@ -138,9 +140,12 @@ static void test_session_tools() {
         assert(dialog.compare(conf,peel::EN) && dialog.changes.size()==1);
         assert(dialog.recovered.at("peel_vert_plus")=="off");
         assert(S::write(conf,original));
-        assert(peel::lab::changeTopMinimum(conf,1));
+        assert(peel::lab::changeMinimum(conf,1,false));
         assert(dialog.compare(conf,peel::EN) && dialog.changes.size()==1);
         assert(!dialog.recovered.count("peel_top_min"));
+        assert(peel::lab::changeMinimum(conf,1,true));
+        assert(dialog.compare(conf,peel::EN) && dialog.changes.size()==2);
+        assert(!dialog.recovered.count("peel_bottom_min"));
         assert(S::write(conf,original));
         assert(S::remember(conf));
         auto changed=conf.game;
