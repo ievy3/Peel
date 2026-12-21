@@ -107,18 +107,22 @@ static void layout_init(void) {
     layout_read();
     border_load();
 }
-// Paint the bars of the menu preview the way the game will show them.
-static void border_preview(uint32_t *dst,int dy,int dh) {
-    if(!top_art || dh>=PH) return;
+// The menu skips the game rows. KMS can reuse one full image across fit changes.
+static int border_paint(uint32_t *dst,size_t stride,int dy,int dh) {
+    if(!top_art || dh>=PH) return 0;
     unsigned char *art=top_art==BORDER_PNG?art_decode():NULL;
-    if(top_art==BORDER_PNG && !art) return;
+    if(top_art==BORDER_PNG && !art) return 0;
     for(int y=0;y<PH;y++) {
         if(y==dy) y+=dh;
         if(y>=PH) break;
         for(int x=0;x<PW;x++) {
             const unsigned char *p=art?art+4*((size_t)(y*art_height/PH)*art_width+x*art_width/PW):NULL;
-            dst[(size_t)y*PW+x]=p?(uint32_t)p[0]<<16|p[1]<<8|p[2]:border_rgb[top_art];
+            dst[(size_t)y*stride+x]=p?(uint32_t)p[0]<<16|p[1]<<8|p[2]:border_rgb[top_art];
         }
     }
     free(art);
+    return 1;
+}
+static void border_preview(uint32_t *dst,int dy,int dh) {
+    border_paint(dst,PW,dy,dh);
 }

@@ -52,4 +52,19 @@ completion of an existing submission without waiting. Shader skips and long gaps
 the current sample window. Only separate lower targets and upper 3D targets qualify.
 The pause menu reports upper / lower scale. Check `peel-scale renderer=vulkan` in last.log
 for startup and level changes. A driver failure still uses the OpenGL core with the selected scale mode.
-Recording and the border color or picture use GL and are not available.
+Recording requires OpenGL.
+
+## Borders
+
+The display menu and `/data/peel/background.png` work with Vulkan. The frontend
+paints one panel-sized XRGB8888 framebuffer when the selected art changes
+(3 MiB at 1024 × 768, excluding pitch padding). The active game rectangle
+determines which rows the KMS overlay planes read. Centered play needs two
+planes and edge alignment needs one. Full-height modes disable both.
+The overlay follows the upper game image on swap and detaches for the menu.
+
+On layout changes the frontend tests the full atomic request with compatible
+overlay planes. If none work, both game screens continue with black bars.
+Ordinary page flips only change the game buffers. Look for
+`Vulkan KMS border fb=` in `last.log` and check the plane rectangles on the
+device. Game-buffer screenshots do not include display overlays.
