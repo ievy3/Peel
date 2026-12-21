@@ -16,10 +16,10 @@ void learningView(const Labels& words,const Catalog& m) {
         string lead=r.code()==p.current?tr({"In use","사용 중","使用中","使用中"}):
             p.selected==p.best?tr({"Recommended","추천 설정","推荐","建議設定"}):
             tr({"Recorded","측정 기록","已记录","已記錄"});
-        textAt(0,lead,42,77,17,gold,232);
+        rowText(0,lead,42,67,42,17,gold,232);
         const char* confidence[]={tr({"Low","낮음","低","低"}),tr({"Medium","보통","中","中"}),tr({"High","높음","高","高"})};
         auto confidenceLabel=string(tr({"Confidence","신뢰도","可信度","可信度"}))+"   "+confidence[r.confidence()];
-        textAt(0,confidenceLabel,298,77,16,r.confidence()?mint:muted,298,2);
+        rowText(0,confidenceLabel,298,67,42,16,r.confidence()?mint:muted,298,2);
         auto choice=[&](int i,int pos){return string(peel::options[i].choices[r.config[pos]-'0'].title.get(words.lang));};
         textAt(0,choice(0,0),41,105,33,paper,194);
         string upscale=r.config[2]=='0'?string("SGSR  ")+choice(2,2):choice(2,2);
@@ -37,16 +37,16 @@ void learningView(const Labels& words,const Catalog& m) {
         for(int i=0;i<5;++i) {
             int y=196+i*(baseline?46:51);
             box(0,22,y,596,baseline?41:46,9,tile);
-            textAt(0,labels[i],41,y+10,17,muted,294);
-            textAt(0,values[i],336,y+9,18,i==1?mint:paper,257,2);
+            rowText(0,labels[i],41,y,baseline?41:46,17,muted,294);
+            rowText(0,values[i],336,y,baseline?41:46,18,i==1?mint:paper,257,2);
         }
         if(baseline) {
             int speed=int(r.mean[Record::Speed])-int(baseline->mean[Record::Speed]);
             int held=int(r.mean[Record::Held])-int(baseline->mean[Record::Held]);
             string deltas=string(speed<0?"-":"+")+fmt(std::abs(speed))+" %p    /    "+
                 (held>0?"+":"")+std::to_string(held)+" ms/min";
-            textAt(0,tr({"vs current · speed / top holds","현재 대비 · 속도 / 상단 멈춤","对比当前 · 速度 / 上屏停顿","對比目前 · 速度 / 上螢幕停頓"}),28,436,16,muted,298);
-            textAt(0,deltas,326,435,17,p.selected==p.best?mint:paper,286,2);
+            rowText(0,tr({"vs current · speed / top holds","현재 대비 · 속도 / 상단 멈춤","对比当前 · 速度 / 上屏停顿","對比目前 · 速度 / 上螢幕停頓"}),28,425,42,16,muted,298);
+            rowText(0,deltas,326,425,42,17,p.selected==p.best?mint:paper,286,2);
         }
     } else {
         label(0,!p.stats.ok?tr({"Storage unavailable","저장소에 접근할 수 없습니다","无法读取","無法讀取"}):
@@ -57,16 +57,16 @@ void learningView(const Labels& words,const Catalog& m) {
         label(0,tr({"Skip fast-forward and state loads. Quit from F.","빨리감기와 상태 불러오기 없이 F로 종료하세요.","不要快进或读即时存档，按 F 退出。","不要快轉或讀即時存檔，按 F 退出。"}),0,287,17,muted,577,true);
         label(0,tr({"Three consistent runs can qualify for a suggestion.","일관된 기록이 3회 이상이면 추천 후보가 됩니다.","三次稳定记录后可参与推荐。","三次穩定紀錄後可參與建議。"}),0,334,17,muted,580,true);
     }
-    textAt(1,title,24,17,22,paper,321);
+    rowText(1,title,24,10,42,22,paper,321);
     char size[64];
     if(p.stats.bytes<10000)snprintf(size,sizeof size,"%zu B / 10 MB",p.stats.bytes);
     else snprintf(size,sizeof size,"%.2f / 10 MB",p.stats.bytes/1000000.);
-    textAt(1,size,351,22,16,muted,262,2);
+    rowText(1,size,351,10,42,16,muted,262,2);
     box(1,22,62,596,51,11,tile);
-    textAt(1,"‹",36,66,25,has?gold:muted,51,1);
-    textAt(1,"›",554,66,25,has?gold:muted,51,1);
+    rowText(1,"‹",36,62,51,25,has?gold:muted,51,1);
+    rowText(1,"›",554,62,51,25,has?gold:muted,51,1);
     string count=std::to_string(has?p.selected+1:0)+" / "+std::to_string(list.size());
-    textAt(1,string(tr({"Matching settings","현재 조건과 일치","匹配设置","相符設定"}))+"     "+count,89,75,17,paper,462,1);
+    rowText(1,string(tr({"Matching settings","현재 조건과 일치","匹配设置","相符設定"}))+"     "+count,89,62,51,17,paper,462,1);
     const char* rows[]={tr({"Apply recommendation","추천 설정 적용","应用推荐设置","套用建議設定"}),
         tr({"Undo learned settings","학습 추천 적용 취소","撤销推荐设置","復原建議設定"}),
         tr({"Reset data for this game","이 게임 학습 기록 초기화","重置本游戏记录","重設此遊戲紀錄"}),
@@ -77,8 +77,8 @@ void learningView(const Labels& words,const Catalog& m) {
         if(i==p.row)box(1,22,y+8,5,33,2,gold);
         static constexpr int actions[]={MARK_APPLY,MARK_UNDO,MARK_ERASE,MARK_ERASE_ALL};
         mark(1,39,y+14,21,actions[i],i==p.row?gold:muted);
-        textAt(1,rows[i],71,y+11,18,i==p.row?gold:paper,383);
-        if(i>=2)textAt(1,std::to_string(i==2?p.stored:p.stats.total)+(i==2?" / 32":""),456,y+13,16,muted,134,2);
+        rowText(1,rows[i],71,y,49,18,i==p.row?gold:paper,383);
+        if(i>=2)rowText(1,std::to_string(i==2?p.stored:p.stats.total)+(i==2?" / 32":""),456,y,49,16,muted,134,2);
     }
     const char* hint=p.notice<0?tr({"Data changed or unavailable. Try again.","기록이나 설정을 확인하고 다시 시도하세요.","数据变化或不可用","資料變更或無法使用"}):
         p.notice>0?tr({"Done","완료","完成","完成"}):

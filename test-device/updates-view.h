@@ -90,8 +90,8 @@ void software(const Labels& words,const Updates& u) {
         label(0,tr(channel_text::aboutBeta),0,420,17,u.previews?gold:paper,606,true);
     }
     mark(1,24,24,22,MARK_UPDATE,gold);
-    textAt(1,title,58,21,21,paper,400);
-    textAt(1,"GitHub",461,24,16,muted,155,2);
+    rowText(1,title,58,13,44,21,paper,400);
+    rowText(1,"GitHub",461,13,44,16,muted,155,2);
     const char* on=tr({"On","켬","开","開"});
     const char* off=tr({"Off","끔","关","關"});
     char size[32]="";
@@ -142,15 +142,15 @@ void whatsNew(const Labels& words,const Updates& u) {
     header(0);
     box(0,22,84,596,303,20,0x202126);
     mark(1,24,25,23,MARK_NOTES,gold);
-    textAt(1,preview?tr({"Update preview","업데이트 미리보기","更新预览","更新預覽"}):
-        tr({"What's new","업데이트 노트","更新说明","更新說明"}),60,19,23,paper,340);
-    textAt(1,preview?u.latest:u.current,403,24,17,gold,213,2);
+    rowText(1,preview?tr({"Update preview","업데이트 미리보기","更新预览","更新預覽"}):
+        tr({"What's new","업데이트 노트","更新说明","更新說明"}),60,14,45,23,paper,340);
+    rowText(1,preview?u.latest:u.current,403,14,45,17,gold,213,2);
     if (count) {
         const auto& item=notes.items[notes.selected];
         const auto accent=tint(item.kind);
         mark(0,49,112,24,icon(item.kind),accent);
-        textAt(0,category(item.kind),85,111,18,accent,220);
-        textAt(0,std::to_string(notes.selected+1)+" / "+std::to_string(count),403,111,17,muted,184,2);
+        rowText(0,category(item.kind),85,103,40,18,accent,220);
+        rowText(0,std::to_string(notes.selected+1)+" / "+std::to_string(count),403,103,40,17,muted,184,2);
         textAt(0,item.title[lang],48,158,26,paper,544);
         box(0,48,211,544,2,1,0x393a44);
         rnds::TextStyle style{font,float(px(19))};

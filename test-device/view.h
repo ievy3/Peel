@@ -419,8 +419,8 @@ struct View {
             drawButtons(preview,words.lang,true);
         }
         else {
-        textAt(0,"Peel 3DS",PEEL_EDGE,19,PEEL_HEADING,gold,160);
-        textAt(0,perGame?game.title.c_str():scope,184,22,PEEL_BODY,muted,434,2);
+        rowText(0,"Peel 3DS",PEEL_EDGE,12,44,PEEL_HEADING,gold,160);
+        rowText(0,perGame?game.title.c_str():scope,184,12,44,PEEL_BODY,muted,434,2);
         const bool diagram=prefs.row<peel::interfaceRow || (prefs.row>=peel::graphicsRow && prefs.row<peel::modRow);
         if(diagram) {
             box(0,PEEL_EDGE,67,PEEL_INNER,303,18,0x202126);
@@ -507,12 +507,12 @@ struct View {
                 std::to_string((prefs.systemRows()+S::pageRows-1)/S::pageRows);
             rowText(1,caption,48,64,30,15,paper,258,1);
             arrow(36,73,12,false,muted);arrow(308,73,12,true,muted);
-        } else textAt(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,67,15,muted,259);
+        } else rowText(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,64,30,15,muted,259);
         int scopeX=rendererSection>0?344:S::scope;
-        if(action==DISPLAY_MORE)textAt(1,display_tab_title(TAB_GRAPHICS,words.lang),scopeX,67,15,muted,616-scopeX,2);
-        else if(shared || empty || calibration || action)textAt(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,scopeX,67,15,muted,616-scopeX,2);
-        else textAt(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
-            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),scopeX,67,15,paper,616-scopeX,2);
+        if(action==DISPLAY_MORE)rowText(1,display_tab_title(TAB_GRAPHICS,words.lang),scopeX,64,30,15,muted,616-scopeX,2);
+        else if(shared || empty || calibration || action)rowText(1,calibration?tr({"All games","전체 게임","所有游戏","所有遊戲"}):scope,scopeX,64,30,15,muted,616-scopeX,2);
+        else rowText(1,prefs.local?tr({"Y   All games","Y   전체 설정","Y   全局设置","Y   全域設定"}):
+            tr({"Y   This game","Y   게임별 설정","Y   游戏设置","Y   遊戲設定"}),scopeX,64,30,15,paper,616-scopeX,2);
         const int pitch=prefs.pitch(),rowHeight=pitch-prefs.rowGap();
         int shift=group==3?2:0;
         const int from=prefs.pageStart(appRow);
@@ -608,7 +608,7 @@ struct View {
             cardButton(S::center,S::top,S::span,S::height,"SELECT",tr({"Profiles","모드 목록","配置列表","設定清單"}));
         else if (!group && !empty && !strcasecmp(game.file.extension().c_str(),".cia")) cardButton(S::center,S::top,S::span,S::height,"START","CIA");
         else if (!group && !empty && !mods) cardButton(S::center,S::top,S::span,S::height,"A",tr({"Change","변경","更改","變更"}));
-        else textAt(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,436,17,muted,308,1);
+        else rowText(1,tr({"Left / Right  Change","좌우  변경","左右  调整","左右  調整"}),166,S::top,S::height,17,muted,308,1);
         if(!action && !calibration && !buttons)cardButton(S::reset,S::top,S::side,S::height,"X",tr({"Reset","초기화","重置","重設"}));
         if(model && model->vulkan.open) {
             motion={};tabSlide={};nextTick=0;
@@ -682,19 +682,19 @@ struct View {
     }
     void header(int total) {
         picture(0,logo,24,16,40,10);
-        textAt(0,"Peel",75,21,25,paper,55);
-        textAt(0,"3DS",132,21,25,gold,68);
+        rowText(0,"Peel",75,16,40,25,paper,55);
+        rowText(0,"3DS",132,16,40,25,gold,68);
         auto now=time(nullptr);
         char clock[12]={};
         std::strftime(clock,sizeof clock,"%H:%M",std::localtime(&now));
-        textAt(0,clock,500,26,17,paper,116,2);
+        rowText(0,clock,500,16,40,17,paper,116,2);
         std::error_code ec;
         for(const auto& e:fs::directory_iterator("/sys/class/power_supply",ec)) {
             string type;
             int level;
             if(std::ifstream(e.path()/"type")>>type && type=="Battery" &&
                std::ifstream(e.path()/"capacity")>>level && level>=0 && level<=100) {
-                textAt(0,std::to_string(level)+"%",414,27,15,muted,75,2);
+                rowText(0,std::to_string(level)+"%",414,16,40,15,muted,75,2);
                 box(0,497,29,26,14,4,muted);
                 box(0,499,31,22,10,2,ink);
                 box(0,524,33,2,6,1,muted);
@@ -705,7 +705,7 @@ struct View {
         if (total) {
             const auto count=std::to_string(total);
             box(0,202,25,54,23,11,0x303038);
-            textAt(0,count,202,27,14,muted,54,1);
+            rowText(0,count,202,25,23,14,muted,54,1);
         }
     }
     void keyboard(const Labels& words,const Catalog& m) {
@@ -718,17 +718,17 @@ struct View {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
         auto key=[&](int x,int y,int width,int height,const string& text,bool highlight=false,int size=17) {
             box(1,x,y,width,height,12,highlight?gold:0x292a33);
-            textAt(1,text,x+3,y+(height-size)/2-3,size,highlight?ink:paper,width-6,1);
+            rowText(1,text,x+3,y,height,size,highlight?ink:paper,width-6,1);
         };
         box(1,22,18,431,57,14,0x202128);
-        textAt(1,query.empty()?hint:query,40,32,21,query.empty()?muted:paper,398);
+        rowText(1,query.empty()?hint:query,40,18,57,21,query.empty()?muted:paper,398);
         key(464,18,154,57,tr({"X   Delete","X   지우기","X   退格","X   退格"}));
         int pg=kb.cursor/TitleSearch::page;
         if (kb.pages()>1) {
             key(22,88,82,44,"L"); key(536,88,82,44,"R");
             auto subtitle=pg==0?string(tr({"ABC / 123","영문 / 숫자","字母 / 数字","字母 / 數字"})):more;
-            textAt(1,subtitle+"     "+std::to_string(pg+1)+" / "+std::to_string(kb.pages()),110,98,16,muted,420,1);
-        } else textAt(1,tr({"D-pad to move   A to type","방향키로 이동   A로 입력","方向键移动   A 输入","方向鍵移動   A 輸入"}),24,98,16,muted,592,1);
+            rowText(1,subtitle+"     "+std::to_string(pg+1)+" / "+std::to_string(kb.pages()),110,88,44,16,muted,420,1);
+        } else rowText(1,tr({"D-pad to move   A to type","방향키로 이동   A로 입력","方向键移动   A 输入","方向鍵移動   A 輸入"}),24,88,44,16,muted,592,1);
         for(int i=0;i<TitleSearch::page;++i) {
             int j=pg*TitleSearch::page+i;
             if(j>=int(kb.alphabet.size())) break;
@@ -887,7 +887,7 @@ struct View {
             int x=22+i*306;
             auto& o=peel::options[i];
             bool custom=m.prefs.game.count(o.key);
-            textAt(1,string(custom?"* ":"")+o.name.get(words.lang),x+14,247,15,muted,262,1);
+            rowText(1,string(custom?"* ":"")+o.name.get(words.lang),x+14,244,26,15,muted,262,1);
             rowText(1,o.choices[m.prefs.index(i,true)].title.get(words.lang),x+35,267,43,22,paper,220,1);
             arrow(x+17,272,17,false,muted);
             arrow(x+256,272,17,true,muted);
@@ -910,10 +910,10 @@ struct View {
             rowText(1,search,start+70,438,22,size,muted,170);
         }
         if(m.failed || m.prefs.failed)
-            textAt(1,tr({"Save failed","저장 실패","保存失败","儲存失敗"}),160,439,15,0xff8270,450,2);
+            rowText(1,tr({"Save failed","저장 실패","保存失败","儲存失敗"}),160,438,22,15,0xff8270,450,2);
         else if (m.updates.state==Updates::Available) {
             box(1,466,426,155,42,13,0x503420);
-            textAt(1,tr({"Updates","업데이트","更新","更新"}),466,436,16,gold,155,1);
+            rowText(1,tr({"Updates","업데이트","更新","更新"}),466,438,22,16,gold,155,1);
         } else if(!m.empty() && !m.builtIn()) {
             badge(1,489,438,"Y");
             rowText(1,tabs[2],521,438,22,15,muted,115);

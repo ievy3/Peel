@@ -43,8 +43,8 @@ void diagnosisView(const Catalog& m,const Labels& words,const peel::lab::Advice&
         else if(f==Finding::Stable)help=tr({"No long gaps in the recorded session.","이번 기록에는 100ms 이상 멈춘 구간이 없어요.","未记录到超过或等于 100 ms 的停顿。","未記錄到達 100 ms 的停頓。"});
         else help=tr({"Cause unclear. Compare the same scene again.","원인 미확인 · 같은 장면에서 다시 비교하세요.","原因不明，请再次对比同一场景。","原因未明，請再次對比同一場景。"});
     }
-    textAt(0,m.games[m.index()].title,24,15,21,paper,350);
-    textAt(0,tr({"Auto diagnosis","자동 진단","自动诊断","自動診斷"}),390,18,17,muted,222,2);
+    rowText(0,m.games[m.index()].title,24,10,42,21,paper,350);
+    rowText(0,tr({"Auto diagnosis","자동 진단","自动诊断","自動診斷"}),390,10,42,17,muted,222,2);
     box(0,22,58,596,91,16,tile);
     textAt(0,title,40,69,22,partial?paper:f==Finding::Stable?mint:gold,560);
     textAt(0,help,40,108,16,muted,560);
@@ -55,8 +55,8 @@ void diagnosisView(const Catalog& m,const Labels& words,const peel::lab::Advice&
     auto row=[&](int i,string label,string value,bool flag=false) {
         int y=159+i*45;
         box(0,22,y,596,41,9,tile);
-        textAt(0,label,39,y+8,17,muted,307);
-        textAt(0,value,350,y+8,17,flag && !blank?gold:paper,248,2);
+        rowText(0,label,39,y,41,17,muted,307);
+        rowText(0,value,350,y,41,17,flag && !blank?gold:paper,248,2);
     };
     string speed=blank || n("speed")<0?"—":to_string(n("speed")/10)+"."+to_string(n("speed")%10)+"%";
     row(0,tr({"Speed / play time","게임 속도 / 플레이 시간","速度 / 游玩时间","速度 / 遊玩時間"}),speed+"  /  "+(blank?"—":to_string(n("time")/1000000)+" s"),n("speed")>0 && n("speed")<970);
@@ -78,8 +78,8 @@ void adviceSummary(const Catalog& m,const Labels& words,const peel::lab::Advice&
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     constexpr uint32_t mint=0x82e2be,tile=0x24252d;
     bool show=plan.result!=UNTRIED;
-    textAt(0,m.games[m.index()].title,24,16,21,paper,361);
-    textAt(0,tr({"Play data","플레이 실측","游玩实测","遊玩實測"}),396,21,16,muted,218,2);
+    rowText(0,m.games[m.index()].title,24,10,42,21,paper,361);
+    rowText(0,tr({"Play data","플레이 실측","游玩实测","遊玩實測"}),396,10,42,16,muted,218,2);
     box(0,22,61,596,97,16,tile);
     string title=tr({"Internal resolution","내부 해상도","内部分辨率","內部解析度"});
     string value=peel::options[0].choices[m.prefs.index(0,true)].title.get(words.lang);
@@ -102,7 +102,7 @@ void adviceSummary(const Catalog& m,const Labels& words,const peel::lab::Advice&
     for(int i=0;i<6;++i) {
         int y=205+i*44;
         box(0,22,y,596,40,9,tile);
-        textAt(0,names[i],40,y+8,17,muted,244);
+        rowText(0,names[i],40,y,40,17,muted,244);
         for(int j=0;j<2;++j) {
             string prefix=j?"try.":"run.";
             auto n=[&](string k){return number(d,prefix+k);};
@@ -121,7 +121,7 @@ void adviceSummary(const Catalog& m,const Labels& words,const peel::lab::Advice&
                 if(i==3)v=decimal(n("thread"),"%");
                 if(i==5)v=to_string(n("time")/1000000)+" s";
             }
-            textAt(0,v,288+j*162,y+8,17,j && show?mint:paper,146,2);
+            rowText(0,v,288+j*162,y,40,17,j && show?mint:paper,146,2);
         }
     }
 }

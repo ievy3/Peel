@@ -22,7 +22,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
     for (int i=0;i<4;++i) {
         box(1,20+150*i,12,148,46,12,c.page==i?0x523522:tile);
         mark(1,31+150*i,25,20,tabMarks[i],c.page==i?gold:muted);
-        textAt(1,tabs[i],54+150*i,23,17,c.page==i?gold:paper,109,1);
+        rowText(1,tabs[i],54+150*i,12,46,17,c.page==i?gold:paper,109,1);
     }
     auto line=[&](int y,string text,bool accent=false) {
         textAt(1,text,22,y,accent?20:17,accent?gold:paper,596,1);
@@ -31,7 +31,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         int h=c.page==1?39:49,y=(c.page==1?66:212)+h*i;
         bool on=c.row==i;
         box(1,20,y,600,h-3,10,on?(enabled?gold:0x45444a):tile);
-        textAt(1,text,35,y+(h-25)/2,18,!enabled?muted:on?ink:paper,570,1);
+        rowText(1,text,35,y,h-3,18,!enabled?muted:on?ink:paper,570,1);
     };
     auto status=decision(d,c.ctx);
     auto current=snapshot(m.prefs);
@@ -56,11 +56,11 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             if (on) box(1,22,y+2,596,42,9,0x3c2c21);
             static constexpr int scaleIcons[]={MARK_LOCK,MARK_LOWER_AUTO,MARK_DUAL_AUTO};
             mark(1,38,y+12,21,scaleIcons[i],on?gold:muted);
-            textAt(1,tr(modeTitles[i]),71,y+10,18,on?gold:enabled?paper:muted,278);
+            rowText(1,tr(modeTitles[i]),71,y,46,18,on?gold:enabled?paper:muted,278);
             if (i==automatic) {
                 bool dormant=i && !available;
                 box(1,487,y+7,117,32,9,dormant?0x42434b:0x163e35);
-                textAt(1,dormant?tr({"Inactive","일시 중지","暂停","暫停"}):tr({"Saved","저장됨","已保存","已儲存"}),487,y+12,15,dormant?paper:mint,117,1);
+                rowText(1,dormant?tr({"Inactive","일시 중지","暂停","暫停"}):tr({"Saved","저장됨","已保存","已儲存"}),487,y+7,32,15,dormant?paper:mint,117,1);
             }
         }
         hint=c.row==automatic && (available || !c.row)?
@@ -100,22 +100,22 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         const char* moreKeys[]={"fps","bottom","bottomheld","latency","cpu","gpu","reuse","wait"};
         const int moreScales[]={10,10,1000,1000,1,1,10,1000};
         const char* moreUnits[]={"",""," ms"," ms"," °C"," °C","%"," ms"};
-        textAt(0,advice?tr({"Median","중앙값","中位数","中位數"}):tr({"Session","실행별 기록","记录","記錄"}),36,65,17,muted,212);
+        rowText(0,advice?tr({"Median","중앙값","中位数","中位數"}):tr({"Session","실행별 기록","记录","記錄"}),36,55,42,17,muted,212);
         for (int j=0;j<2;++j) {
             string title=advice?string(j?"B    ":"A    ")+to_string(countRuns(d,j))+"/3":
                 j?tr({"Latest","최근 실행","最近","最近"}):tr({"Previous","이전 실행","上次","上次"});
             if(guided)title=j?tr({"Trial","시험 설정","试用","試用"}):tr({"Original","기존 설정","原设置","原設定"});
-            textAt(0,title,239+j*183,63,19,j?gold:paper,177,2);
+            rowText(0,title,239+j*183,55,42,19,j?gold:paper,177,2);
         }
         for (int i=0;i<(advice && !c.sensors?6:8);++i) {
             int y=100+44*i;
             box(0,22,y,596,41,9,i==2?0x473020:tile);
-            textAt(0,c.sensors?moreLabels[i]:labels[i],36,y+9,17,i==2?gold:paper,203);
+            rowText(0,c.sensors?moreLabels[i]:labels[i],36,y,41,17,i==2?gold:paper,203);
             for (int j=0;j<2;++j) {
                 auto metric=c.sensors?moreKeys[i]:keys[i];
                 long long n=advice?median(d,j,metric):number(d,string(j?"run.":"prev.")+metric);
                 if(guided)n=j && plan.result==UNTRIED?-1:number(d,string(j?"try.":"run.")+metric);
-                textAt(0,fmt(n,c.sensors?moreScales[i]:scales[i],c.sensors?moreUnits[i]:units[i]),239+j*183,y+8,18,j?gold:paper,177,2);
+                rowText(0,fmt(n,c.sensors?moreScales[i]:scales[i],c.sensors?moreUnits[i]:units[i]),239+j*183,y,41,18,j?gold:paper,177,2);
             }
         }
         if (advice && !c.sensors) {
@@ -168,27 +168,27 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         if (c.ready()) {
             const auto a=c.get("A"),b=c.get("B");
             box(1,20,66,203,37,10,c.row==0?gold:tile);
-            textAt(1,tr({"New baseline","기준 다시 저장","重设基准","重設基準"}),20,73,16,c.row==0?ink:paper,203,1);
-            textAt(1,tr({"A   Baseline","A   기준","A   基准","A   基準"}),224,73,16,muted,179,1);
-            textAt(1,tr({"B   Edit","B   편집","B   编辑","B   編輯"}),404,73,16,gold,216,1);
+            rowText(1,tr({"New baseline","기준 다시 저장","重设基准","重設基準"}),20,66,37,16,c.row==0?ink:paper,203,1);
+            rowText(1,tr({"A   Baseline","A   기준","A   基准","A   基準"}),224,66,37,16,muted,179,1);
+            rowText(1,tr({"B   Edit","B   편집","B   编辑","B   編輯"}),404,66,37,16,gold,216,1);
             for (int i=0;i<compareCount;++i) {
                 int y=compareTop+i*comparePitch;
                 const auto& opt=peel::options[rows[i]];
                 bool on=c.row==i+1, changed=a[i]!=b[i];
                 box(1,20,y,600,comparePitch-2,9,on?gold:changed?0x34291f:tile);
                 if (changed) box(1,29,y+10,5,13,2,on?ink:gold);
-                textAt(1,opt.name.get(words.lang),42,y+5,16,on?ink:paper,180);
-                textAt(1,opt.choices[a[i]-'0'].title.get(words.lang),224,y+5,16,on?ink:muted,179,1);
+                rowText(1,opt.name.get(words.lang),42,y,comparePitch-2,16,on?ink:paper,180);
+                rowText(1,opt.choices[a[i]-'0'].title.get(words.lang),224,y,comparePitch-2,16,on?ink:muted,179,1);
                 auto col=on?ink:changed?gold:muted;
-                textAt(1,"‹",406,y+1,20,col,20,1);
-                textAt(1,opt.choices[b[i]-'0'].title.get(words.lang),427,y+5,16,col,166,1);
-                textAt(1,"›",594,y+1,20,col,20,1);
+                rowText(1,"‹",406,y,comparePitch-2,20,col,20,1);
+                rowText(1,opt.choices[b[i]-'0'].title.get(words.lang),427,y,comparePitch-2,16,col,166,1);
+                rowText(1,"›",594,y,comparePitch-2,20,col,20,1);
             }
             for (int i=0;i<2;++i) {
                 int x=20+305*i;
                 bool on=c.row==compareActions+i;
                 box(1,x,325,295,49,12,on?gold:tile);
-                textAt(1,i?tr({"Use B","B 적용","应用 B","套用 B"}):tr({"Restore A","A 복원","恢复 A","還原 A"}),x,336,18,on?ink:paper,295,1);
+                rowText(1,i?tr({"Use B","B 적용","应用 B","套用 B"}):tr({"Restore A","A 복원","恢复 A","還原 A"}),x,325,49,18,on?ink:paper,295,1);
             }
         } else {
             button(0,tr({"Save current settings as A","현재 설정을 기준 A로 저장","将当前设置保存为 A","將目前設定儲存為 A"}));
@@ -278,13 +278,13 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
                     tr({"1 / 3    ← →   Metrics · Sensors · Diagnosis","1 / 3    ← →   수치 · 센서 · 자동 진단","1 / 3    ← →   数据 · 传感器 · 诊断","1 / 3    ← →   資料 · 感測器 · 診斷"});
         } else hint=c.sensors?tr({"2 / 2   Input to next flip (est.)   ·   — unavailable","2 / 2   입력 감지부터 다음 표시까지 추정   ·   — 미측정","2 / 2   输入至下帧估计值   ·   — 无数据","2 / 2   輸入至下幀估計值   ·   — 無資料"}):
             tr({"1 / 2    ← →   Both screens & temperatures","1 / 2    ← →   두 화면과 온도","1 / 2    ← →   双屏与温度","1 / 2    ← →   雙螢幕與溫度"});
-        textAt(1,"‹",20,376,27,gold,47,1);
-        textAt(1,"›",571,376,27,gold,47,1);
+        rowText(1,"‹",20,370,46,27,gold,47,1);
+        rowText(1,"›",571,370,46,27,gold,47,1);
     }
     if(c.page==2 && !c.confirm && !c.details && !c.error && !c.saved) {
-        textAt(1,hint,24,385,15,muted,302,1);
+        rowText(1,hint,24,370,46,15,muted,302,1);
         cardButton(340,370,278,46,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}));
-    } else textAt(1,hint,56,385,16,c.confirm || c.error?gold:c.saved?mint:muted,528,1);
+    } else rowText(1,hint,56,370,46,16,c.confirm || c.error?gold:c.saved?mint:muted,528,1);
     cardButton(20,424,166,46,"B",c.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
     if (c.page==1 && c.ready() && !c.confirm)
         cardButton(195,424,220,46,"Y",tr({"Preview A/B","A/B 미리보기","预览 A/B","預覽 A/B"}));

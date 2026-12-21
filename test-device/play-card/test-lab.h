@@ -11,6 +11,11 @@ static void test_lab(Catalog& m) {
             auto words=language(lang);
             View v(w,w*3/4,words.lang);
             v.render(words,m);
+            if(name=="auto") {
+                for(int row=0;row<3;++row)
+                    checkInkCenter(v,1,71,212+49*row,278,46);
+                checkInkCenter(v,1,487,317,117,32);
+            }
             if (w==640 && words.lang==peel::KO) for (int j=0;j<2;++j) {
                 std::ofstream f(name+(j?"-ko.rgb":"-top-ko.rgb"),std::ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[j].data()),640*480*4);
