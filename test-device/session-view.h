@@ -75,8 +75,8 @@ void sessionView(const Labels& words,const Catalog& m) {
                 int y=79+i%5*58;
                 box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
                 if(i==s.row)box(1,22,y+9,5,33,2,gold);
-                textAt(1,s.changes[i].label,40,y+12,18,i==s.row?gold:paper,328);
-                textAt(1,s.changes[i].value,373,y+13,16,paper,226,2);
+                rowText(1,s.changes[i].label,40,y,51,18,i==s.row?gold:paper,328);
+                rowText(1,s.changes[i].value,373,y,51,16,paper,226,2);
             }
             cardButton(229,397,389,62,s.armed?"X":"A",s.review?
                 (s.successfulTrial?tr({"Save for this game","이 게임에 저장","保存到此游戏","儲存至此遊戲"}):tr({"Try previous settings","이전 설정으로 시험","试用上次设置","試用上次設定"})):
@@ -175,8 +175,8 @@ void sessionView(const Labels& words,const Catalog& m) {
         box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
         if(i==s.row)box(1,22,y+9,5,33,2,gold);
         mark(1,39,y+15,21,actions[s.page][i],i==s.row?gold:muted);
-        textAt(1,name[i],71,y+12,18,i==s.row?gold:paper,value[i].empty()?520:326);
-        textAt(1,value[i],404,y+13,16,muted,192,2);
+        rowText(1,name[i],71,y,51,18,i==s.row?gold:paper,value[i].empty()?520:326);
+        rowText(1,value[i],404,y,51,16,muted,192,2);
     }
     int status=s.page==S::Continue && !s.compatible?-4:s.notice;
     const char* notices[]={"",tr({"Could not apply. Check files and try again.","적용 실패. 파일을 확인하고 다시 시도하세요.","操作失败，请检查文件。","操作失敗，請檢查檔案。"}),

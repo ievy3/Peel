@@ -9,6 +9,10 @@ static void test_session_tools() {
             auto words=language(lang);
             View view(w,w*3/4,words.lang);
             view.render(words,shown);
+            if(name=="card") {
+                checkInkCenter(view,1,24,12,155,50);
+                checkInkCenter(view,1,510,12,100,50);
+            }
             if(w==640 && words.lang==peel::KO)for(int j=0;j<2;j++) {
                 std::ofstream out("session-"+name+std::to_string(j)+".rgb",std::ios::binary);
                 out.write(reinterpret_cast<char*>(view.panels[j].data()),w*w*3);

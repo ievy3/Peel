@@ -23,6 +23,7 @@ static void test_advice() {
             auto words=language(lang);
             View v(w,w*3/4,words.lang);
             v.render(words,m);
+            checkInkCenter(v,1,24,370,302,46);
             if(w==640 && words.lang==peel::KO)for(int j=0;j<2;j++) {
                 ofstream f("advice-"+name+to_string(j)+".rgb",ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);

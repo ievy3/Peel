@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Keep the keycap, label and touch area together, as in the pause footer.
 void cardButton(int x,int y,int w,int h,const string& key,const string& label,bool primary=false) {
-    const int cap=key=="↓" || key=="↑"?25:key.size()>1?63:25;
+    const int cap=rnds::utf8to32(key).size()>1?63:25;
     int size=primary && w>=185?int(PEEL_ACTION):16;
     int width=int(fitLine(label,size,w-cap-30).width/scale);
     int left=x+std::max(9,(w-width-cap-10)/2);
@@ -60,10 +60,10 @@ void playCard(const Labels& words,const Catalog& m) {
                      "游戏中按 F 暂停，再按 Y 记录双屏。","遊戲中按 F 暫停，再按 Y 記錄雙螢幕。"}),16,335,17,gold,608,1);
     }
     constexpr uint32_t tile=0x24252d;
-    textAt(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,21,21,gold,155);
+    rowText(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,12,50,21,gold,155);
     cardButton(184,12,135,50,"↑",tr({"Tools","관리","管理","管理"}));
     cardButton(325,12,179,50,"↓",tr({"Game tools","게임 도구","游戏工具","遊戲工具"}));
-    textAt(1,"L / R",510,26,16,muted,100,2);
+    rowText(1,"L / R",510,12,50,16,muted,100,2);
     box(1,22,72,330,250,16,tile);
     if (pinned) panel(1,40,240,320,31,80,312,234);
     else {
@@ -81,8 +81,8 @@ void playCard(const Labels& words,const Catalog& m) {
         int y=72+i*86;
         box(1,366,y,252,78,14,tile);
         mark(1,384,y+11,17,i==0?MARK_CLOCK:i==1?MARK_TIME:MARK_PLAY,i==0?gold:muted);
-        textAt(1,labels[i],409,y+8,15,muted,185);
-        textAt(1,rec.sessions?values[i]:"—",384,y+32,24,i?paper:gold,216);
+        rowText(1,labels[i],409,y+3,33,15,muted,185);
+        rowText(1,rec.sessions?values[i]:"—",384,y+30,40,24,i?paper:gold,216);
     }
     cardButton(22,330,196,49,"X",tr({"History & A/B","기록 · 비교","记录与对比","記錄與比較"}));
     cardButton(226,330,182,49,"Y",tr({"Advice","게임별 추천","游戏建议","遊戲建議"}));

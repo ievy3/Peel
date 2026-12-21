@@ -8,13 +8,13 @@ static void keyboard_languages(const struct keyboard_view* v,int lang) {
     pm_box(132,30,376,428,20,0x08090D,90,0,0);
     pm_box(132,26,376,428,20,PM_PANEL,255,PM_DIM,82);
     keyboard_icon(166,45,26,MARK_REGION,PM_ACCENT);
-    pm_text(204,43,21,1,PM_INK,pm_pick(lang,"Keyboard language","키보드 언어","键盘语言","鍵盤語言"));
+    pm_row_text(204,58,0,21,1,PM_INK,pm_pick(lang,"Keyboard language","키보드 언어","键盘语言","鍵盤語言"));
     for(int i=0;i<KB_LANG_COUNT;i++) {
         const struct keyboard_key* k=&v->languages[i];
         int focused=i==v->cursor,active=i==v->current;
         uint32_t ink=focused?(pm_light?0xFFFFFF:0x211604):active?PM_ACCENT:PM_INK;
         if(focused)pm_box(k->x,k->y,k->w,k->h,11,PM_ACCENT,255,0,0);
-        pm_text(k->x+22,k->y+10,21,1,ink,k->label);
+        pm_row_text(k->x+22,k->y+k->h/2.,0,21,1,ink,k->label);
         if(active)keyboard_icon(k->x+k->w-44,k->y+12,24,MARK_CHECK,ink);
     }
     pm_box(155,405,330,1,0,PM_DIM,64,0,0);
@@ -33,19 +33,19 @@ static void keyboard_paint(uint32_t* pixels,int width,int height,int lang) {
     } else {
         snprintf(line,sizeof line,"%s",*v->error?v->error:*v->hint?v->hint:title);
         pm_fit(line,18,1,*v->page?304:468);
-        pm_text(21,7,18,1,*v->error?(pm_light?0xAE2510:0xFF9978):PM_INK,line);
+        pm_row_text(21,18,0,18,1,*v->error?(pm_light?0xAE2510:0xFF9978):PM_INK,line);
         snprintf(counter,sizeof counter,"%d / %d",v->used,v->limit);
-        pm_rtext(619,8,16,1,v->used==v->limit?PM_ACCENT:PM_DIM,counter);
+        pm_row_text(619,18,2,16,1,v->used==v->limit?PM_ACCENT:PM_DIM,counter);
         pm_box(20,37,600,53,11,PM_PANEL,255,PM_DIM,88);
         const char* tail=v->tail;
         double available=552;
         if(*v->reading) {
-            pm_rtext(602,47,23,1,PM_ACCENT,v->reading);
+            pm_row_text(602,63,2,23,1,PM_ACCENT,v->reading);
             available-=pm_textw(23,1,v->reading)/pm_X+12;
-            if(*v->page)pm_rtext(474,8,16,1,PM_ACCENT,v->page);
+            if(*v->page)pm_row_text(474,18,2,16,1,PM_ACCENT,v->page);
         }
         while(*tail && pm_textw(26,1,tail)>pm_u(available))pm_utf8(&tail);
-        pm_text(35,45,26,1,PM_INK,tail);
+        pm_row_text(35,63,0,26,1,PM_INK,tail);
         pm_box(38+pm_textw(26,1,tail)/pm_X,49,2,28,1,PM_ACCENT,255,0,0);
     }
     for(int i=0;i<v->count;i++) {
@@ -66,7 +66,7 @@ static void keyboard_paint(uint32_t* pixels,int width,int height,int lang) {
         if(language)keyboard_icon(k->x+14,k->y+12,24,MARK_REGION,selected?ink:PM_ACCENT);
         if(locked)keyboard_icon(k->x+6,k->y+15,19,MARK_LOCK,ink);
         pm_fit(line,sz,1,k->w-(language?52:locked?32:10));
-        card_center(k->x+k->w/2.+(language?16:locked?10:0),k->y+(k->h-1.32*sz)/2,sz,1,ink,line);
+        pm_row_text(k->x+k->w/2.+(language?16:locked?10:0),k->y+k->h/2.,1,sz,1,ink,line);
         if(active && !locked)pm_box(k->x+(k->w-20)/2,k->y+k->h-7,20,2,1,ink,255,0,0);
     }
     if(v->picker){keyboard_languages(v,lang);return;}

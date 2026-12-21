@@ -4,6 +4,28 @@
 #undef main
 #include <cassert>
 #include <sys/resource.h>
+// Check the painted glyphs at both panel sizes. Font metrics alone miss
+// differences between the Latin, Korean and fallback faces.
+static void checkInkCenter(const View& view,int panel,int x,int y,int width,int height) {
+    const auto& pixels=view.panels[panel];
+    const int left=view.px(x), top=view.px(y);
+    const int right=left+view.px(width), bottom=top+view.px(height);
+    assert(left>=0 && top>=0 && right<=view.w && bottom<=view.h);
+    int first=bottom, last=top;
+    // Skip the selection border in design units at either panel scale.
+    const int inset=view.px(4);
+    for(int j=top+inset;j<bottom-inset;++j) {
+        for(int i=left;i<right;++i) {
+            if(((pixels[j*view.w+i]>>16)&255)<125) continue;
+            first=std::min(first,j);
+            last=std::max(last,j);
+            break;
+        }
+    }
+    assert(first>top+inset && last<bottom-inset-1 && first<=last);
+    assert(std::abs((first+last+1)-(top+bottom))<=3);
+}
+
 #include "test-lab.h"
 #include "test-advice.h"
 #include "test-learning.h"

@@ -20,8 +20,8 @@ void stickPanel(const Labels& words,const StickWizard& c) {
     double length=std::hypot(v[0],v[1]);
     int power=int(std::min(1.,length)*100+.5);
     int x=481,y=205;
-    textAt(0,"Peel 3DS",PEEL_EDGE,19,PEEL_HEADING,gold,225);
-    textAt(0,tr({"Controls  /  All games","입력  /  전체 게임","输入  /  所有游戏","輸入  /  所有遊戲"}),252,25,17,muted,354,2);
+    rowText(0,"Peel 3DS",PEEL_EDGE,12,44,PEEL_HEADING,gold,225);
+    rowText(0,tr({"Controls  /  All games","입력  /  전체 게임","输入  /  所有游戏","輸入  /  所有遊戲"}),252,12,44,17,muted,354,2);
     textAt(0,c.measuring?tr({"Measuring","측정 중","测量中","測量中"}):corrected?tr({"Calibrated","보정 적용","已校准","已校準"}):tr({"Default range","기본 범위","默认范围","預設範圍"}),30,109,18,gold,306);
     textAt(0,tr({"Left stick calibration","왼쪽 스틱 보정","左摇杆校准","左搖桿校準"}),28,148,27,paper,324);
     textAt(0,tr({"Check travel in each direction.","방향별 입력 범위를 확인하세요.","检查每个方向的行程。","檢查每個方向的行程。"}),30,213,18,muted,315);
@@ -68,8 +68,8 @@ void hubView(const Labels& words,const Catalog& m) {
         {"Back up or restore this game's saves.","게임 세이브와 상태 저장을 백업하거나 복구합니다.","备份或恢复存档。","備份或還原存檔。"}};
     static constexpr int icons[H::Count]={MARK_INSTALL,MARK_GRAPH,MARK_CONSOLE,MARK_INFO,MARK_CHEATS,MARK_SAVE};
     int i=m.tile;
-    textAt(0,"Peel 3DS",PEEL_EDGE,19,PEEL_HEADING,gold,190);
-    textAt(0,tr({"Manage","관리","管理","管理"}),230,22,PEEL_BODY,muted,388,2);
+    rowText(0,"Peel 3DS",PEEL_EDGE,12,44,PEEL_HEADING,gold,190);
+    rowText(0,tr({"Manage","관리","管理","管理"}),230,12,44,PEEL_BODY,muted,388,2);
     mark(0,261,79,118,icons[i],gold);
     textAt(0,names[i].get(words.lang),22,217,27,paper,596,1);
     textAt(0,detail[i].get(words.lang),22,279,18,muted,596,1);

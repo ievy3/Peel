@@ -193,8 +193,8 @@ void toolsView(const Labels& words,const Catalog& m) {
     auto info=[&](int i,string name,string value) {
         int y=105+i*57;
         box(0,22,y,596,49,12,0x22232b);
-        textAt(0,name,40,y+12,17,muted,253);
-        textAt(0,value,293,y+11,18,paper,305,2);
+        rowText(0,name,40,y,49,17,muted,253);
+        rowText(0,value,293,y,49,18,paper,305,2);
     };
     auto option=[&](int i,int symbol,string title,string value="") {
         int y=88+i*62;
@@ -202,8 +202,8 @@ void toolsView(const Labels& words,const Catalog& m) {
         box(1,22,y,596,54,13,active?gold:0x25262e);
         if(symbol>=0)mark(1,39,y+16,21,symbol,active?ink:muted);
         int gap=symbol>=0?30:0;
-        textAt(1,title,40+gap,y+14,18,active?ink:paper,(value.empty()?554:346)-gap);
-        textAt(1,value,392,y+14,17,active?ink:muted,206,2);
+        rowText(1,title,40+gap,y,54,18,active?ink:paper,(value.empty()?554:346)-gap);
+        rowText(1,value,392,y,54,17,active?ink:muted,206,2);
     };
     resetTitles(-1); nextTick=0; motion={};
     if(t.showingReport()) {
@@ -287,10 +287,10 @@ void toolsView(const Labels& words,const Catalog& m) {
                         tr({"Up","위","上","上"}),tr({"Down","아래","下","下"})};
         for(int i=0;i<4;i++) {
             int y=87+58*i, reach=c.reach(i);
-            textAt(1,names[i],36,y+8,18,paper,105);
+            rowText(1,names[i],36,y,42,18,paper,105);
             box(1,145,y+15,362,12,6,0x383943);
             if(reach) box(1,145,y+15,362*reach/100,12,std::min(6,reach),reach>=60?0x79dfc2:gold);
-            textAt(1,c.measuring?std::to_string(reach)+"%":"—",513,y+8,18,paper,84,2);
+            rowText(1,c.measuring?std::to_string(reach)+"%":"—",513,y,42,18,paper,84,2);
         }
         string help=c.failed?tr({"Could not write settings","설정을 저장할 수 없습니다","无法保存设置","無法儲存設定"}):
             c.reset?tr({"Reset the left stick to factory ranges?","왼쪽 스틱 보정을 초기화할까요?","重置左摇杆校准？","重設左搖桿校準？"}):
@@ -311,7 +311,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         auto type=[&](const string& k) {
             return k=="game"?tr({"Game","본편","游戏","遊戲"}):k=="update"?tr({"Update","업데이트","更新","更新"}):string("DLC");
         };
-        textAt(1,title,105,21,24,gold,430,1);
+        rowText(1,title,105,14,56,24,gold,430,1);
         if(t.total>4) {
             pageBoxes();
         }
@@ -389,7 +389,7 @@ void toolsView(const Labels& words,const Catalog& m) {
     if(t.page>=6) {
         const bool list=t.page==7;
         auto title=list?tr({"Trash","휴지통","回收站","資源回收筒"}):tr({"Move to Trash","휴지통으로 이동","移到回收站","移至資源回收筒"});
-        textAt(1,title,105,21,24,gold,430,1);
+        rowText(1,title,105,14,56,24,gold,430,1);
         const auto* sel=list && t.trashReady()?&t.trashed[t.row]:nullptr;
         auto describe=[&](const string& name,const string& source,uint64_t bytes) {
             // source is "SD n  /  folder/file"

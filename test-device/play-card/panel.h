@@ -163,14 +163,14 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                         card_key(PAGE_INPUT,v->sel)>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_PANEL,255,0,0);
         const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
-        pm_text(38,370,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
+        pm_row_text(38,379,0,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
             pm_pick(l,"All games  ·  Next launch","전체 게임  ·  다음 실행 시 적용","所有游戏  ·  下次启动","所有遊戲  ·  下次啟動"):menu_volume?
             pm_pick(l,"All games  ·  Applies now","전체 게임  ·  즉시 적용","所有游戏  ·  立即生效","所有遊戲  ·  立即生效"):live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
         const char* guide=setting_guide(card_mark(v->page,v->sel),l);
         if(guide) pm_row_text(600,379,2,15,1,pm_light?0x00654f:0x79dfc2,guide);
-        else if(!opens && !menu_volume && gfx<0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
+        else if(!opens && !menu_volume && gfx<0)pm_row_text(600,379,2,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
         const char *detail=v->help[v->sel]?v->help[v->sel]:"";
         if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);
         else if(pm_textw(14,0,detail)<=pm_u(560)) pm_text(38,395,14,0,PM_INK,detail);
