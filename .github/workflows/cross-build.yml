@@ -56,12 +56,16 @@ jobs:
             cat "$RUNNER_TEMP/out/mesa/build.json"
           fi
       # The library's self-test loads the UI fonts from where BananaOS keeps them.
-      - name: Validate the package with the v0.2.10 updater and the current one
+      - name: Validate the package with the v0.2.10, v0.2.11 and current updaters
         run: |
+          bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/reference" peel-app-v0.2.11
           bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/fonts" font-inter-semibold font-fusion-pixel-zh-hans
           sudo install -Dm644 "$RUNNER_TEMP/fonts/font-inter-semibold" /usr/share/banana/banana/fonts/Inter-SemiBold.ttf
           sudo install -Dm644 "$RUNNER_TEMP/fonts/font-fusion-pixel-zh-hans" \
             /usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf
-          unzip -q "$RUNNER_TEMP/reference/peel-app-v0.2.10" store/apps/peel3ds/update.py -d "$RUNNER_TEMP/updater"
+          for version in v0.2.10 v0.2.11; do
+            unzip -q "$RUNNER_TEMP/reference/peel-app-$version" store/apps/peel3ds/update.py -d "$RUNNER_TEMP/$version"
+          done
           python3 -B tools/ci/validate-package.py "$RUNNER_TEMP/out/Peel-3DS-local.zip" \
-            "$RUNNER_TEMP/updater/store/apps/peel3ds/update.py" test-device/update.py
+            "$RUNNER_TEMP/v0.2.10/store/apps/peel3ds/update.py" \
+            "$RUNNER_TEMP/v0.2.11/store/apps/peel3ds/update.py" test-device/update.py

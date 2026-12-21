@@ -30,7 +30,9 @@ It installs the tools with `tools/setup-ubuntu.sh` and runs `build.sh --fast`, t
 
 The v0.2.10 app ZIP is downloaded only after the build, to compare its driver with the new one. The step fails if the architecture, SONAME, needed libraries, run path or exports differ. Other differences and a mismatch with `mesa/SHA256SUMS` are reported, because package updates on the runner can change the bytes. `package.py` always enforces `mesa/SHA256SUMS` for a release.
 
-The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` runs its `validate()` and the current one on the new package, with the library's self-test under qemu-user and two of the BananaOS fonts below in their usual place. The old ZIP is only a reference and is never a build input.
+After the build, CI extracts `update.py` from the pinned v0.2.10 and v0.2.11 app ZIPs. [validate-package.py](../tools/ci/validate-package.py) runs both shipped updaters and the current updater on the new ZIP. Each must accept the package, run the library self-test under qemu-user and reject independent changes to `menutrim` and the retired dynamic core file.
+
+Both older updaters check `dynamic_core.sha256` against `runtime/azahar_dynamic_libretro.so` before installing the new updater. Packages with `core_layout` set to `per-renderer` keep an eight-byte text file (`retired` followed by LF) at that path and set `dynamic_core.retired` to true. Only the OpenGL and Vulkan libraries are built and loaded. The current updater still checks the full dynamic library in older packages.
 
 ### `reproduce.yml`
 
@@ -45,6 +47,7 @@ Two runners build the package with PGO and LTO in different directories. A third
 The core, the BananaOS UI sources and the Mesa headers for the frontend are not in git yet, so CI uses release assets. `tools/ci/inputs.lock` lists each one with its size and SHA-256. `tools/ci/fetch-inputs.sh` refuses a file that differs. The lock currently pins:
 
 - `Peel-3DS-v0.2.10-source.tar.gz` and `Peel-3DS-v0.2.10-BananaOS-aarch64.zip` from this repository's v0.2.10 release
+- `Peel-3DS-v0.2.11-BananaOS-aarch64.zip` for the v0.2.11 updater
 - the Mesa commit, tree and patches in `test-device/mesa/sources.lock` and Meson in `test-device/mesa/requirements.txt`
 - `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
 

@@ -53,11 +53,15 @@ prepare() {
         echo "build-core.sh of the $1 commit failed" >&2
         return 1
     fi
-    # Each revision lists its renderer libraries in the package manifest.
-    # Older builds may include a separate dynamic OpenGL core.
+    # With per-renderer source pins the dynamic .so is only an updater marker.
+    # Older revisions built a real library at the same path.
     local manifest=$side/src/standalone/package-files.txt
+    local lock=$side/src/standalone/patches/core/tree.lock
     local trees=("$side"/out/*.so.txt) expected=0 name
     for name in azahar_libretro.so azahar_dynamic_libretro.so azahar_vulkan_libretro.so; do
+        if [[ $name == azahar_dynamic_libretro.so && -f $lock ]] && grep -q '^opengl[[:space:]]' "$lock"; then
+            continue
+        fi
         if grep -Fxq "store/apps/peel3ds/runtime/$name" "$manifest"; then
             [[ -s $side/out/$name.txt ]] ||
                 { echo "the $1 commit did not build $name" >&2; return 1; }

@@ -131,6 +131,15 @@ def present(entries, src):
             if not entry.startswith("standalone/") or (src / entry.split()[0]).exists()]
 
 
+def set_core_layout(manifest, files):
+    # v0.2.10 and v0.2.11 validate this path and digest before installing the new updater.
+    marker = b"retired\n"
+    files[RUNTIME + "azahar_dynamic_libretro.so"] = marker
+    manifest["dynamic_core"] = {"retired": True, "sha256": sha(marker)}
+    manifest["core_layout"] = "per-renderer"
+    manifest["launcher_environment"].pop("PEEL_DYNAMIC_CORE", None)
+
+
 def package(src, dest, rebuilt=False):
     files = {APP + name: data for name, data in app_assets().items()}
     manifest = json.loads((src / "peel-runtime.json").read_text(encoding="utf-8"))
@@ -170,10 +179,8 @@ def package(src, dest, rebuilt=False):
                                "fallback": "opengl"}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest.pop("dynamic_core", None)
-    manifest["core_layout"] = "per-renderer"
+    set_core_layout(manifest, files)
     manifest["auto_scale"] = {"maximum": "peel_resolution", "minimum": 0.75, "step": 0.25}
-    manifest["launcher_environment"].pop("PEEL_DYNAMIC_CORE", None)
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
