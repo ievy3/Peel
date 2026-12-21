@@ -85,7 +85,7 @@ mkdir "$stage/out"
 ((fast)) || export PEEL_PGO=1
 bash "$src/standalone/build.sh" "$src" "$stage/out/Peel-3DS-local.zip"
 cp -R -- "$src/build/runtime/mesa" "$stage/out/mesa"
-for name in bin/Release/azahar_libretro.so azahar_dynamic_libretro.so azahar_vulkan_libretro.so peel library peel-cia menutrim; do
+for name in bin/Release/azahar_libretro.so azahar_vulkan_libretro.so peel library peel-cia menutrim; do
     cp -- "$src/build/$name" "$stage/out/"
 done
 python3 "$root/tools/build/toolchain.py" record "$root" "$stage/out" "$([[ $fast == 1 ]] && echo fast || echo release)" "$state"

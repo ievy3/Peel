@@ -162,7 +162,7 @@ aarch64-linux-gnu-gcc "${flags[@]}" -I"$td/play-card" -I"$src/zest" -isystem "$s
     -isystem /usr/include -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -c session.c
 aarch64-linux-gnu-g++ "${flags[@]}" -std=c++20 -I"$td/r26" -I"$src/core/src" test.cpp session.o -Wl,--gc-sections -ldl -o check
 aarch64-linux-gnu-g++ -std=c++20 -O1 -I"$src/core/src" -I"$src/core/externals/fmt/include" "$td/play-card/test-keyboard.cpp" -ldl -o keyboard-check
-for f in azahar_libretro.so azahar_dynamic_libretro.so; do
+for f in azahar_libretro.so "${PEEL_TEST_SECOND_CORE:-azahar_vulkan_libretro.so}"; do
     echo "Checking $f"
     qemu-aarch64 -L /usr/aarch64-linux-gnu ./keyboard-check "$runtime/$f"
     qemu-aarch64 -L /usr/aarch64-linux-gnu ./check "$runtime/$f"

@@ -57,7 +57,7 @@ test -s probe.3dsx
 if grep -Eq "zram|/proc/sys/|/usr/lib/peel" run-peel; then exit 1; fi
 /lib/ld-linux-aarch64.so.1 --list ./library
 export LD_LIBRARY_PATH=$PWD/runtime/mesa
-for f in peel menutrim azahar_libretro.so azahar_dynamic_libretro.so mesa/gbm/dri_gbm.so; do
+for f in peel menutrim azahar_libretro.so azahar_vulkan_libretro.so mesa/gbm/dri_gbm.so; do
     /lib/ld-linux-aarch64.so.1 --list "./runtime/$f" >/dev/null
 done' < "$archive"
 # Simulate the Store yielding the displays. All changes disappear on exit.

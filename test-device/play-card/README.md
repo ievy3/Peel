@@ -1,6 +1,6 @@
 # Peel 3DS v0.2.7 · Play Card
 
-Fixed mode uses the state-enabled r34 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
+OpenGL ES and Vulkan each use one core for fixed scale, bottom-only auto scale and dual auto scale. The frontend sets `PEEL_DYNAMIC_SCALE` before loading the selected renderer. OpenGL ES uses the [r29 Mesa driver](../r29/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -133,14 +133,13 @@ The library supplies a profile path based on SD slot and relative game path. Bes
 
 These files are local. They contain no emulator memory state. Moving a game or switching card slots changes the profile key. Back up and restore these files with the profile. Removing only the PNG clears the picture. If a picture is absent or unreadable, the card displays the title artwork.
 
-## Build the dynamic core and test its controller
+## Build both cores and test the OpenGL controller
 
 Build the pair using [the release build](../README.md#build-from-pinned-inputs). For the controller test, prepare the patched sources in a new directory. Run from the extracted source root.
 
 ```sh
 out=$(mktemp -d)
 PEEL_CHECK_ONLY=1 bash standalone/state/build-core.sh "$PWD" "$out/test"
-patch --batch --fuzz=0 -p1 -d "$out/test/core-src" < standalone/r25.2/dynamic-core-r25.patch
 g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer -I"$out/test/core-src/src" -I"$out/test/core-src/externals/fmt/include" standalone/play-card/test-scale.cpp -o "$out/test-scale"
 UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 ```

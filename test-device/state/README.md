@@ -13,7 +13,7 @@ Hold **F** first, then tap **R1** to save or **L1** to load. The active slot is 
 
 **Quick save overwrites the active slot without a second prompt.** Quick load creates the same recovery point as a manual load. The upper screen shows the slot and the current action. A successful shortcut shows a completion message for about 1.6 seconds. An empty slot or a failed backup leaves you in the current game.
 
-The fixed and automatic scale cores both support the new format. Keep the same scale mode and game settings when loading. The r20 test directory and header are separate. There is no automatic conversion or deletion of r20 slots.
+Both renderer cores support the new format in fixed and automatic scale modes. Keep the same scale mode and game settings when loading. The r20 test directory and header are separate. There is no automatic conversion or deletion of r20 slots.
 
 In the library, **A** launches normally. **Start** opens Continue when states exist. It selects the most recently written slot and shows its date and preview. Use Left/Right to choose a slot, A to load it or B to cancel. Match the saved Auto scale mode before loading. Older slots without a matching preview cannot be checked for a mode mismatch.
 
@@ -39,7 +39,7 @@ On an RG DS Plus with the packaged Mesa 26.3.1 driver and OpenGL ES 3.1, the bun
 
 ## Rebuild and test
 
-The [full build](../README.md#build-from-pinned-inputs) applies the state changes to a copy of the verified r24u sources, applies the r25.2 and distribution patches followed by the r25.3 fast-forward, r26 rendering, r27 language and mod, r28 shader cache, r29 shader reuse and shared font patches, then the [r30 loader and shadow patches](../r30/README.md) the [r31 GPU geometry patch](../r31/README.md) and the [r34 fast-forward patches](../r34/BUILD.md), builds the fixed core, then applies Auto scale and relinks the second core. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
+The [full build](../README.md#build-from-pinned-inputs) applies the state changes to a copy of the verified r24u sources, applies the r25.2 and distribution patches followed by the r25.3 fast-forward, r26 rendering, r27 language and mod, r28 shader cache, r29 shader reuse and shared font patches, then the [r30 loader and shadow patches](../r30/README.md) the [r31 GPU geometry patch](../r31/README.md) and the [r34 fast-forward patches](../r34/BUILD.md), then applies the remaining r35net and LCD patches. OpenGL ES and Vulkan each get the automatic scale controller before compilation. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
 
 ```bash
 bash build-core.sh "$SRC" "$WORK/cores"
@@ -51,4 +51,4 @@ cd "$WORK/probe-home"
 HOME="$PWD" REPEAT=1 qemu-aarch64-static -L /usr/aarch64-linux-gnu "$WORK/test-core" "$WORK/cores/azahar_libretro.so" "$PROBE"
 ```
 
-For a hardware test, compile test-core.c with the same include path and add `-DPROBE_GLES -lgbm -lEGL -lGLESv2`. Run it natively with the packaged Mesa libraries on LD_LIBRARY_PATH, their gbm directory on GBM_BACKENDS_PATH, and HOME, XDG_CONFIG_HOME and MESA_SHADER_CACHE_DIR under a private scratch directory. It opens the render node only and does not take over either LCD. Use REPEAT=1 for three restores and LOAD_ONLY=1 in a second process to check persistence. For the dynamic core set PEEL_DYNAMIC_SCALE=2. A probe cannot establish compatibility with every game.
+For a hardware test, compile test-core.c with the same include path and add `-DPROBE_GLES -lgbm -lEGL -lGLESv2`. Run it natively with the packaged Mesa libraries on LD_LIBRARY_PATH, their gbm directory on GBM_BACKENDS_PATH, and HOME, XDG_CONFIG_HOME and MESA_SHADER_CACHE_DIR under a private scratch directory. It opens the render node only and does not take over either LCD. Use REPEAT=1 for three restores and LOAD_ONLY=1 in a second process to check persistence. For dual auto scale set `PEEL_DYNAMIC_SCALE=2`. A probe cannot establish compatibility with every game.

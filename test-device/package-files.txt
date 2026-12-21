@@ -7,7 +7,6 @@ store/apps/peel3ds/manage.py
 store/apps/peel3ds/play.sh
 store/apps/peel3ds/probe.3dsx
 store/apps/peel3ds/run-peel
-store/apps/peel3ds/runtime/azahar_dynamic_libretro.so
 store/apps/peel3ds/runtime/azahar_libretro.so
 store/apps/peel3ds/runtime/azahar_vulkan_libretro.so
 store/apps/peel3ds/runtime/cheats.db

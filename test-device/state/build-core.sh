@@ -52,12 +52,12 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
     cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
-if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then
-    mkdir "$out/vulkan"
-    cp -a . "$out/vulkan/core-src"
-    (cd "$out/vulkan/core-src" && apply_vulkan)
-    exit 0
-fi
+# Split before applying the renderer patches. Both cores select scaling at runtime.
+mkdir "$out/vulkan"
+cp -a . "$out/vulkan/core-src"
+apply_dynamic
+(cd "$out/vulkan/core-src" && apply_vulkan)
+if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667
 # Build in $1, which has the sources in core-src. GCC sees them at the paths of the release build.
@@ -120,15 +120,9 @@ build_core() {
     sha256sum "$out/$1"
 }
 build_core azahar_libretro.so
-# The Vulkan core is a build of its own from the same tree, so the two OpenGL cores stay as they were.
-mkdir "$out/vulkan"
-cp -a . "$out/vulkan/core-src"
 (
     cd "$out/vulkan/core-src"
-    apply_vulkan
     place "$out/vulkan"
     configure ON
     build_core azahar_vulkan_libretro.so
 )
-apply_dynamic
-build_core azahar_dynamic_libretro.so

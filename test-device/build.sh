@@ -28,7 +28,7 @@ mkdir -p build/bin/Release
 rm -rf build/vulkan-driver
 [[ -z $gpu_driver ]] || cp -R "$gpu_driver" build/vulkan-driver
 cp "$tmp/cores/azahar_libretro.so" build/bin/Release/
-cp "$tmp/cores/azahar_dynamic_libretro.so" "$tmp/cores/azahar_vulkan_libretro.so" build/
+cp "$tmp/cores/azahar_vulkan_libretro.so" build/
 bash standalone/play-card/build.sh "$src" "$src/mesa" "$src/build/runtime/mesa" "$tmp/ui"
 cp "$tmp/ui/library" build/library
 cp "$tmp/ui/runtime/peel" build/peel

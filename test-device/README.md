@@ -4,7 +4,7 @@ Both [r35net cores](r35net/BUILD.md) include the [shared font patch](r29/shared-
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
-This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the fixed and dynamic r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -56,7 +56,7 @@ To undo a manual load, open **F → Load state**, select slot 1, press **Left** 
 
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r35net build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. Each renderer supports automatic scaling at 1× in the same core as Fixed. Restart the game after changing the scale mode.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 

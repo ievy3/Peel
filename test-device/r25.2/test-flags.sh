@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
 }
 C
 aarch64-linux-gnu-gcc -std=gnu11 -Werror -I"$(dirname "$0")/cia" "$tmp/test.c" -ldl -o "$tmp/check"
-for file in azahar_libretro.so azahar_dynamic_libretro.so; do
+for file in azahar_libretro.so "${PEEL_TEST_SECOND_CORE:-azahar_vulkan_libretro.so}"; do
     qemu-aarch64 -L /usr/aarch64-linux-gnu "$tmp/check" "$runtime/$file"
     echo "PASS $file rejects nonzero install flags"
 done

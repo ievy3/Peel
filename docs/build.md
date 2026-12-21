@@ -16,12 +16,12 @@ Ubuntu serves arm64 packages from another server than the usual ones. The script
 
 No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. It also stops if apt itself would then read anything else differently. Disabled entries do not count. Running it again changes nothing.
 
-`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, the three cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
+`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both renderer cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
 | Output | Content |
 | --- | --- |
 | `Peel-3DS-local.zip` | the package, marked `+local` |
-| `azahar_libretro.so`, `azahar_dynamic_libretro.so`, `azahar_vulkan_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
+| `azahar_libretro.so`, `azahar_vulkan_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
 | `build.json` | commit, source archive, tool versions and file hashes |
 | `SHA256SUMS` | the hash of every file above |
 

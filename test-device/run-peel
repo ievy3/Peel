@@ -13,7 +13,6 @@ fi
 runtime=$(CDPATH= cd -- "$(dirname -- "$0")/runtime" && pwd) || exit 1
 frontend=$runtime/peel
 core=$runtime/azahar_libretro.so
-export PEEL_DYNAMIC_CORE="$runtime/azahar_dynamic_libretro.so"
 if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     echo "Peel runtime is missing" >&2
     exit 1
@@ -426,8 +425,6 @@ start_game() {
         [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
         case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
         if [ "$renderer" = vulkan ]; then
-            # The Vulkan library handles fixed and adaptive modes itself.
-            export PEEL_DYNAMIC_CORE="$runtime/azahar_vulkan_libretro.so"
             # Arm's libraries come after Peel's own
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"

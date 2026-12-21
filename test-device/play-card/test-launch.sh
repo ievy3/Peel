@@ -32,7 +32,6 @@ test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
-test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
@@ -311,7 +310,7 @@ mv runtime/peel peel.gles
 cat > runtime/peel <<'GAME'
 #!/bin/sh
 set -eu
-echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_DYNAMIC_CORE:+dynamic} ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
+echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
     sed "s|$PWD/||g" >> runs
 echo started > "$PEEL_LOG"
 if [ "${check_lcd:-0}" = 1 ]; then
@@ -319,7 +318,6 @@ if [ "${check_lcd:-0}" = 1 ]; then
     grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS"
 fi
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
-    test "$PEEL_DYNAMIC_CORE" = "$1"
     case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
     [ ! -e "$g/no-picture" ] || exit 2
 fi
@@ -342,7 +340,7 @@ game; used opengl other_kernel
 echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
 touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
 game; used vulkan ok; test "$(wc -l < runs)" = 1
-grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance dynamic lab always_on" runs
+grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance lab always_on" runs
 grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
 mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
@@ -356,11 +354,11 @@ game; used vulkan ok; test "$status" = 0
 echo 'peel_dynamic_scale = dual' >> "$PEEL_GAME_SETTINGS"
 game; used vulkan ok; test "$status" = 0
 touch "$g/busy"; game; used opengl gpu_busy; test "$status" = 0
-grep -Fq 'panfrost simple_ondemand dynamic' runs
+grep -Fq 'runtime/azahar_libretro.so 0:0  gpu_busy panfrost simple_ondemand' runs
 rm "$g/busy"
 unset check_lcd
 cp saved.conf "$PEEL_GAME_SETTINGS"
-echo 'PASS LCD and dual auto scale stay on Vulkan, driver fallback keeps dynamic OpenGL'
+echo 'PASS LCD and dual auto scale stay on Vulkan, driver fallback keeps unified OpenGL'
 echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
 echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
 cp saved.conf "$PEEL_GAME_SETTINGS"

@@ -511,6 +511,35 @@ class Tests(unittest.TestCase):
                 "cheat_db": {"schema": 1, "version": "20261219.1", "sha256": h("runtime/cheats.db"), "titles": 0, "cheats": 0}}
         return app, meta
 
+    def test_renderer_core_layout(self):
+        app, meta = self.cheat_app()
+        def check():
+            (app / u.MANIFEST).write_text(json.dumps(meta))
+            u.validate(app, meta["release"])
+        check()
+        (app / "runtime/azahar_dynamic_libretro.so").unlink()
+        with self.assertRaises(u.Failure):
+            check()
+        del meta["dynamic_core"]
+        with self.assertRaises(u.Failure):
+            check()
+        meta.update(release="v0.3.0-dev", core_layout="per-renderer")
+        with self.assertRaises(u.Failure):
+            check()
+        runtime = app / "runtime"
+        vk = runtime / "azahar_vulkan_libretro.so"
+        vk.write_bytes(b"vulkan")
+        meta["vulkan_core"] = {"sha256": u.sha(vk)}
+        (runtime / "vulkan.sh").write_bytes(b"helper")
+        meta["standalone_sha256"]["vulkan.sh"] = u.sha(runtime / "vulkan.sh")
+        check()
+        for path in (runtime / "azahar_libretro.so", vk, runtime / "vulkan.sh"):
+            original = path.read_bytes()
+            path.write_bytes(b"changed")
+            with self.assertRaises(u.Failure):
+                check()
+            path.write_bytes(original)
+
     def test_cheat_db_validation(self):
         app, meta = self.cheat_app()
         def check(change):

@@ -21,10 +21,6 @@ core_patches() {
     # each peel_api.h copy. PEEL_CHECK_ONLY stops before any compiler runs.
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
-dynamic_patch() {
-    patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/r25.2/dynamic-core-r25.patch"
-    cp "$td/play-card/peel_dynamic.h" "$work/core/core-src/src/video_core/"
-}
 changed_profile() {
     # A PGO build must stop before it configures anything when the profile is not the pinned one.
     local copy=$work/changed log=$work/changed.log
@@ -70,7 +66,6 @@ slots() {
 check "unpack source archive" unpack
 check "source hashes (r22/build.py --check-only, front-after)" source_hashes
 check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
-check "dynamic core patch at fuzz 0" dynamic_patch
 check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale
 check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale

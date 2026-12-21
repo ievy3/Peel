@@ -271,9 +271,16 @@ def validate(app, tag, legacy=False):
         "run-peel": meta["standalone_sha256"]["../run-peel"],
         "runtime/peel": meta["frontend_sha256"]["light"],
         "runtime/azahar_libretro.so": meta["core_sha256"],
-        "runtime/azahar_dynamic_libretro.so": meta["dynamic_core"]["sha256"],
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
+    if meta.get("core_layout") == "per-renderer":
+        if "dynamic_core" in meta or "vulkan_core" not in meta:
+            raise Failure("invalid")
+    elif "core_layout" not in meta and "dynamic_core" in meta:
+        # Older packages ship an additional OpenGL library for auto scale.
+        files["runtime/azahar_dynamic_libretro.so"] = meta["dynamic_core"].get("sha256")
+    else:
+        raise Failure("invalid")
     if "vulkan_core" in meta:
         files["runtime/azahar_vulkan_libretro.so"] = meta["vulkan_core"].get("sha256")
         files["runtime/vulkan.sh"] = meta["standalone_sha256"].get("vulkan.sh")

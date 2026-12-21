@@ -1860,14 +1860,14 @@ diff -ruN original/peel.c edit/peel.c
 +    meter.scale_mode=card_scale_mode(card_profile);
 +    setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
 +    rooms_startup();
-+    const char *dynamic_core=getenv("PEEL_DYNAMIC_CORE");
-+    void *core = meter.scale_mode && dynamic_core ? dlopen(dynamic_core, RTLD_NOW) : NULL;
-+    if (core) scale_status=dlsym(core,"peel_dynamic_status");
-+    if (!scale_status) {
-+        if (core) dlclose(core);
++    // Each renderer handles fixed and automatic scaling in the same library.
++    void *core = dlopen(argv[1], RTLD_NOW);
++    if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
++    if (core && meter.scale_mode && !scale_status) {
++        // Use fixed save slots with a legacy fixed-only core.
 +        meter.scale_mode=0;
 +        setenv("PEEL_DYNAMIC_SCALE","0",1);
-+        core=dlopen(argv[1], RTLD_NOW);
++        say("Auto scale unavailable, using fixed scale");
      }
 -    void *core = dlopen(argv[1], RTLD_NOW);
      if (!core) die("dlopen core: %s", dlerror());
