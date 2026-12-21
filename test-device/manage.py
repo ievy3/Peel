@@ -1017,7 +1017,7 @@ def session_summary(text):
         end = "memory_guard"
     elif status == 75 and "Quick save result=" in text:
         end = "quick_save_failed"
-    elif "State restore interrupted, stopping core" in text or "Quick restore rejected" in text:
+    elif "State restore interrupted, stopping core" in text or "Quick restore rejected" in text or "Emergency restore rejected" in text:
         end = "restore_failed"
     elif re.search(r"^\[peel\] FATAL:", text, re.M):
         end = "frontend_fatal"
@@ -1067,7 +1067,7 @@ def session_summary(text):
             current[key] = int(value) if key == "frames" and value.isdecimal() else float(value)
         if action in ("stop", "exit"):
             current["end"] = "stopped" if action == "stop" else "active_at_exit"
-    loads = re.findall(r"Load source=(manual|continue|undo) result=(\d{1,2})\b", text)
+    loads = re.findall(r"Load source=(manual|continue|undo|rescue) result=(\d{1,2})\b", text)
     probe = re.findall(r"^\[input\] (sd[12] (?:readable|missing|unreadable|short))$", text, re.M)
     sizes = re.findall(r"^\[input-size\] (\d{1,16})$", text, re.M)
     return {**extra,"input_header":probe[-1] if probe else None, "input_bytes":int(sizes[-1]) if sizes and probe else None,

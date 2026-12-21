@@ -279,8 +279,11 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_TRACK_FAILURE");unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
     if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
-        model.session.show(SessionTools::Recovery,model.session.reason>=128 && model.prefs.diagnostics()?3:
-                           model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);
+        auto& s=model.session;
+        if(s.reason==77 && s.findRescue(model.slots,model.prefs))
+            s.offerResume(model.slots,model.prefs);
+        else s.show(SessionTools::Recovery,s.reason>=128 && model.prefs.diagnostics()?3:
+                    s.reason==73 || s.reason==78?0:s.previous?4:1);
     }
     if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
        model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
@@ -499,7 +502,8 @@ static Launch choose(int argc, char** argv) {
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
         if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
-        if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
+        if(model.session.rescueLoad)setenv("PEEL_QUICK_LOAD","rescue",1);
+        else if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
     }
     unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
     unsetenv("PEEL_GAME_HALF");

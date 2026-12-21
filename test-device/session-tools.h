@@ -124,7 +124,8 @@ struct SessionTools {
         auto data=effective(p);
         return peel::unchanged(checkpoint(p),data) || peel::save(checkpoint(p),data);
     }
-    slot_info quick{};
+    slot_info quick{},rescue{};
+    bool emergency=false,alsoQuick=false,rescueLoad=false;
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
     struct Override {string key,label,value,base;};
@@ -169,7 +170,7 @@ struct SessionTools {
         previous=!changes.empty();
         return previous;
     }
-    int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2:5;}
+    int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2+int(alsoQuick):5;}
     static bool enabled(const peel::Preferences& p) {
         auto it=p.game.find("peel_quick_resume");
         return it!=p.game.end() && it->second=="on";
@@ -182,6 +183,20 @@ struct SessionTools {
         auto next=p.game;
         if(enabled(p))next.erase("peel_quick_resume");else next["peel_quick_resume"]="on";
         return write(p,std::move(next));
+    }
+    bool findRescue(const slot_set& slots,const peel::Preferences& p) {
+        unsigned mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        return slot_rescue_info(&rescue,&slots,mode) && rescue.bytes;
+    }
+    bool offerResume(const slot_set& slots,const peel::Preferences& p) {
+        load=rescueLoad=false;
+        emergency=findRescue(slots,p);
+        bool hasQuick=enabled(p) && findQuick(slots,p);
+        alsoQuick=emergency && hasQuick && compatible;
+        if(!emergency && !hasQuick)return false;
+        if(emergency)compatible=true;
+        show(Continue,compatible?0:1);
+        return true;
     }
     bool findQuick(const slot_set& slots,const peel::Preferences& p) {
         unsigned mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;

@@ -27,6 +27,14 @@ Before loading an occupied manual slot from the pause menu or with F + L1, Peel 
 
 To restore it, choose **F → Load state → slot 1 → Left → Undo**, then press **A** twice. Current unsaved progress will be lost. The recovery point survives restarts and is replaced by the next manual load attempt for that ROM and scale mode. It lives in `/data/peel/states/r24u/undo-<mode>/<key>.ps1`. The library's Continue action and Undo itself skip the backup. The five manual slots, their thumbnails and the Continue selection stay separate. This does not restore in-game save files or undo writes to SD or NAND.
 
+## Emergency recovery
+
+Peel keeps one emergency state per game and scale mode in `/data/peel/states/r24u/rescue-<mode>/<key>.ps1`. Choose **Restore checkpoint** on the next launch. Starting normally leaves it available. A deliberate quit after creating or restoring the checkpoint retires it unless a Quick Resume write failed. A signal or crash leaves the last completed state in place.
+
+After 60 frames, Peel checks MemAvailable about every 0.5 seconds between frames. Three consecutive readings at or below 144 MiB or one at or below 112 MiB trigger a save. Below 88 MiB it skips the write. The launcher's independent shutdown rules still apply throughout. Pending restores, keyboard input and multiplayer can prevent a save. A busy core gets up to two retries. After a completed attempt, another requires at least 120 seconds and 30 consecutive readings of 192 MiB or more.
+
+The checkpoint uses the existing temporary file and atomic replacement path without a thumbnail. It requires free storage of at least the larger of 64 MiB and the previous checkpoint size, plus 16 MiB. Neither memory nor storage checks guarantee completion.
+
 ## Implementation and limitations
 
 - The pause menu releases its buffers before calling `peel_state_v1` between frames. The core checks loader support and waits for outstanding asynchronous operations using r24u's existing helper. The supported audio path is the packaged HLE default.

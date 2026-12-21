@@ -136,6 +136,8 @@ Under **F → Select → Top minimum**, use Left/Right to choose 0.75×, 1× (de
 
 Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
 
+If memory runs low, Peel may pause for a few seconds to save an emergency checkpoint. Launch the same game with the same Auto scale mode and choose **Restore checkpoint** to resume. This works even with Quick Resume off and leaves the five manual slots and Undo intact. A sudden memory drop or a full card can prevent saving. Keep saving in-game.
+
 The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
 
 `/data/peel/states/r24u/<key>.ps1`

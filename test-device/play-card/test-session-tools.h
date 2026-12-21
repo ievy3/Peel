@@ -119,6 +119,35 @@ static void test_session_tools() {
     Catalog normal(games);normal.key(Key::A);normal.key(Key::DOWN);normal.key(Key::A);
     assert(normal.launch && !normal.session.load);
     {
+        slot_info emergency{};
+        assert(slot_rescue_info(&emergency,&m.slots,0));
+        fs::create_directories(emergency.dir);
+        std::ofstream(emergency.path)<<"recovery";
+        Catalog choose(games);
+        choose.key(Key::A);
+        assert(choose.session.emergency && choose.session.alsoQuick && choose.session.count()==3);
+        capture("rescue",choose);
+        choose.key(Key::DOWN);choose.key(Key::A);
+        assert(choose.launch && choose.session.load && !choose.session.rescueLoad);
+        Catalog cold(games);
+        cold.key(Key::A);cold.key(Key::UP);cold.key(Key::A);
+        assert(cold.launch && !cold.session.load && !cold.session.rescueLoad);
+        Catalog recover(games);
+        recover.prefs.game.erase("peel_quick_resume");
+        recover.key(Key::A);
+        assert(recover.session.emergency && !recover.session.alsoQuick && recover.session.count()==2);
+        recover.key(Key::B);
+        assert(!recover.launch && fs::exists(emergency.path));
+        recover.key(Key::A);recover.tap(310,433);
+        assert(recover.launch && recover.session.rescueLoad && !recover.session.load);
+        Catalog missing(games);
+        missing.key(Key::A);
+        fs::remove(emergency.path);
+        missing.key(Key::A);assert(!missing.launch && missing.session.notice==-4);
+        assert(fs::exists(q.path));
+        puts("PASS emergency prompt, Quick Resume choice, normal start, cancel, missing file");
+    }
+    {
         Catalog restored(games);
         auto& conf=restored.prefs;
         auto& dialog=restored.session;

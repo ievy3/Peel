@@ -119,7 +119,12 @@ void sessionView(const Labels& words,const Catalog& m) {
         caption=s.cache.valid?s.cache.id+"   ·   Mesa "+peel::options[10].choices[m.prefs.index(10,true)].value:tr({"Title ID unavailable","타이틀 ID 확인 불가","无法获取游戏 ID","無法取得遊戲 ID"});
     } else if(s.page==S::Continue) {
         name[0]=tr({"Resume","이어하기","继续","繼續"});value[0]=s.quick.date;
-        name[1]=tr({"Start normally","일반 실행","正常启动","正常啟動"});
+        if(s.emergency) {
+            name[0]=tr({"Restore checkpoint","긴급 저장 복원","恢复紧急存档","還原緊急存檔"});
+            value[0]=s.rescue.date;
+            if(s.alsoQuick){name[1]=titles[S::Continue];value[1]=s.quick.date;}
+        }
+        name[s.count()-1]=tr({"Start normally","일반 실행","正常启动","正常啟動"});
         detail=tr({"Use the same game version, settings and mods.","같은 게임 버전, 설정과 모드를 사용하세요.","请使用相同版本、设置和模组。","請使用相同版本、設定和模組。"});
     } else {
         name[0]=tr({"Try once without mods","이번만 모드 없이 실행","临时禁用模组","暫時停用模組"});
@@ -155,7 +160,12 @@ void sessionView(const Labels& words,const Catalog& m) {
     }
     resetTitles(-1);header(0);
     slot_picture pic{};
-    if(s.page==S::Continue && slot_picture_read(&s.quick,&pic)) {
+    const bool rescue=s.page==S::Continue && s.emergency;
+    if(rescue) {
+        caption=tr({"Low memory","메모리 부족","内存不足","記憶體不足"});
+        detail=tr({"Check the save time before restoring.","복원하기 전에 저장 시각을 확인하세요.","恢复前请确认保存时间。","還原前請確認儲存時間。"});
+    }
+    if(s.page==S::Continue && (!rescue || (s.alsoQuick && s.row==1)) && slot_picture_read(&s.quick,&pic)) {
         draw(0,rnds::resize(Catalog::previewImage(pic),px(432),px(260)),px(104),px(76));
         titleBlock(m.games[m.index()].title,368,580,20);
     } else {
@@ -165,16 +175,16 @@ void sessionView(const Labels& words,const Catalog& m) {
         label(0,name[s.row],0,323,23,gold,580,true);
     }
     label(0,detail,0,408,17,paper,590,true);
-    textAt(1,titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
+    textAt(1,rescue?tr({"Emergency recovery","긴급 복구","紧急恢复","緊急復原"}):titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
     static constexpr int actions[][5]={
         {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME,MARK_UNDO},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
-        {MARK_RESUME,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
+        {MARK_RESUME,MARK_PLAY,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
     };
     for(int i=0;i<s.count();i++) {
         int y=79+i*58;
         box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
         if(i==s.row)box(1,22,y+9,5,33,2,gold);
-        mark(1,39,y+15,21,actions[s.page][i],i==s.row?gold:muted);
+        mark(1,39,y+15,21,s.alsoQuick && rescue && i==1?MARK_RESUME:actions[s.page][i],i==s.row?gold:muted);
         rowText(1,name[i],71,y,51,18,i==s.row?gold:paper,value[i].empty()?520:326);
         rowText(1,value[i],404,y,51,16,muted,192,2);
     }
