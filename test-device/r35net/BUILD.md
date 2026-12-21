@@ -9,10 +9,11 @@ v0.2.10, so shader caches are filled again once.
 The Vulkan core in SHA256SUMS has its own notes in
 [vulkan/BUILD.md](../vulkan/BUILD.md).
 
-After the r34 patches, [build-core.sh](../state/build-core.sh) applies
-patches 1–6 in `core/src` and patches 7–8 in `core`, all with `-p1` and
-zero fuzz. Both variants share these changes. Only the second build
-applies the dynamic scaling patch.
+Through v0.2.11 these changes were eight patches in this folder. The same
+code is now in the [core patches sorted by feature](../patches/core/README.md),
+which also lists where each old patch went. The list below keeps the old
+names and describes what each one changed. All cores share these
+changes. Only the dynamic core applies the dynamic scaling patch.
 
 1. core-r35net.patch adds local wireless rooms, image camera and amiibo APIs.
 2. core-r35net.1-state-guard.patch rejects state loads while joining or in a
@@ -52,7 +53,7 @@ applies the dynamic scaling patch.
      assigned MAC on a collision (#53). PEEL_NET_ROOM_MAC=1 restores the old
      random MAC. PEEL_NET_DIAG=1 adds short local wireless lines to the log.
 
-   peel_api.h in this folder is the public API header after this patch. It
+   peel_api.h in this folder is the public API header of both cores. It
    adds peel_stall_report_v1.
 
 7. core-0211-memgrowth.patch reclaims memory after modules are unloaded.

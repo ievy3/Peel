@@ -11,10 +11,8 @@ out=$(realpath -m "${4:?new output directory}")
 includes=${TARGET_INCLUDE:-/usr/include}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-(cd "$base/front"; sha256sum -c "$base/r22/front-after.sha256")
 mkdir "$tmp/front"
-cp -R "$base/front/." "$tmp/front"
-patch -s -d "$tmp/front" -p1 < "$td/play-card/front.patch"
+cp "$td"/front/*.{c,h} "$tmp/front"
 cd "$tmp"
 ln -s "$base/core" core
 ln -s "$base/zest" zest

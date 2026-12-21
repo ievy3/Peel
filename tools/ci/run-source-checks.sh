@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks against the pinned release source archive: source hashes, every core patch at
-# fuzz 0 with its peel_api.h comparisons, and host tests that compile against that source.
+# fuzz 0, the complete patched trees against patches/core/tree.lock, and host tests that
+# compile against that source.
 # Usage: run-source-checks.sh <Peel-3DS-v0.2.10-source.tar.gz>
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -17,14 +18,16 @@ source_hashes() {
     (cd front && sha256sum -c --quiet ../r22/front-after.sha256)
 }
 core_patches() {
-    # Applies sparse.patch and the r25.2 ... r35net patches with --fuzz=0 and compares
-    # each peel_api.h copy. PEEL_CHECK_ONLY stops before any compiler runs.
+    # Applies test-device/patches/core with --fuzz=0, compares peel_api.h and checks the hash of
+    # the whole tree. PEEL_CHECK_ONLY stops before any compiler runs.
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
 dynamic_patch() {
-    patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/r25.2/dynamic-core-r25.patch"
-    cp "$td/play-card/peel_dynamic.h" "$work/core/core-src/src/video_core/"
+    patch --batch --fuzz=0 -p1 -d "$work/core/core-src" <"$td/patches/core/dynamic/dynamic-scaling.patch"
+    cmp "$td/play-card/peel_dynamic.h" "$work/core/core-src/src/video_core/peel_dynamic.h"
+    python3 -B "$td/patches/core/tree.py" check dynamic "$work/core/core-src"
 }
+patch_rules() { python3 -B "$td/patches/core/test-tree.py" "$src"; }
 changed_profile() {
     # A PGO build must stop before it configures anything when the profile is not the pinned one.
     local copy=$work/changed log=$work/changed.log
@@ -71,6 +74,7 @@ check "unpack source archive" unpack
 check "source hashes (r22/build.py --check-only, front-after)" source_hashes
 check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
 check "dynamic core patch at fuzz 0" dynamic_patch
+check "patches/core/test-tree.py" patch_rules
 check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale
 check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale

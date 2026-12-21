@@ -1,7 +1,9 @@
-diff -ruN a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
---- a/src/video_core/CMakeLists.txt	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/CMakeLists.txt	2026-12-17 08:15:56.129117725 +0900
-@@ -82,6 +82,8 @@
+Geometry shaders on the GPU with background compilation.
+
+diff --git a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
+--- a/src/video_core/CMakeLists.txt
++++ b/src/video_core/CMakeLists.txt
+@@ -82,6 +82,8 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
      shader/generator/glsl_fs_shader_gen.h
      shader/generator/glsl_shader_decompiler.cpp
      shader/generator/glsl_shader_decompiler.h
@@ -10,7 +12,7 @@ diff -ruN a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
      shader/generator/glsl_shader_gen.cpp
      shader/generator/glsl_shader_gen.h
      shader/generator/pica_fs_config.cpp
-@@ -148,6 +150,7 @@
+@@ -148,6 +150,7 @@ if (ENABLE_OPENGL)
          renderer_opengl/gl_pass_stats.h
          renderer_opengl/gl_driver.cpp
          renderer_opengl/gl_driver.h
@@ -18,10 +20,10 @@ diff -ruN a/src/video_core/CMakeLists.txt b/src/video_core/CMakeLists.txt
          renderer_opengl/gl_rasterizer.cpp
          renderer_opengl/gl_rasterizer.h
          renderer_opengl/gl_rasterizer_cache.cpp
-diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
---- a/src/video_core/pica/pica_core.cpp	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/pica/pica_core.cpp	2026-12-17 09:45:46.959835068 +0900
-@@ -293,6 +293,18 @@
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -293,6 +293,18 @@ union CommandHeader {
  };
  static_assert(sizeof(CommandHeader) == sizeof(u32), "CommandHeader has incorrect size!");
  
@@ -40,7 +42,7 @@ diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cp
  PicaCore::PicaCore(Memory::MemorySystem& memory_, std::shared_ptr<DebugContext> debug_context_)
      : memory{memory_}, debug_context{std::move(debug_context_)},
        geometry_pipeline{regs.internal, gs_unit, gs_setup},
-@@ -2504,6 +2516,10 @@
+@@ -2504,6 +2516,10 @@ void PicaCore::DrawImmediate() {
  
      // Send to geometry pipeline.
      ASSERT(!geometry_pipeline.NeedIndexInput());
@@ -51,7 +53,7 @@ diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cp
      geometry_pipeline.Setup(shader_engine.get());
      geometry_pipeline.SubmitVertex(output);
  
-@@ -3199,15 +3215,28 @@
+@@ -3199,15 +3215,28 @@ void PicaCore::DrawArrays(bool is_indexed) {
      const bool overwrites =
          (may_overwrite_color || may_overwrite_depth) && facts.CoversViewportExactly();
      const bool tells_overwrite = overwrites;
@@ -82,7 +84,7 @@ diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cp
      // Attempt to use hardware vertex shaders if possible.
      if (accelerate_draw && rasterizer->AccelerateDrawBatch(is_indexed)) {
          if (PeelSmallDraws() != 0) [[unlikely]] {
-@@ -3227,6 +3256,11 @@
+@@ -3227,6 +3256,11 @@ void PicaCore::DrawArrays(bool is_indexed) {
          CITRA_TRACE_SCOPE_DETAIL("PICA::SoftwareVertexShading");
          LoadVertices(is_indexed);
      }
@@ -94,7 +96,7 @@ diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cp
      if (PeelSmallDraws() != 0) [[unlikely]] {
          // The host's vertex shading starts every draw with an empty primitive assembler: a
          // small strip or fan shaded here leaves nothing behind for the next draw either
-@@ -4473,6 +4507,132 @@
+@@ -4473,6 +4507,132 @@ void PicaCore::DumpSmallDraw(bool is_indexed) {
  }
  #endif
  
@@ -227,10 +229,10 @@ diff -ruN a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cp
  void PicaCore::LoadVertices(bool is_indexed) {
      const VideoCore::Timeline::XScope peel_x_loadv{VideoCore::Timeline::XLoadV};
      VideoCore::Timeline::XCount(VideoCore::Timeline::XcLoadV);
-diff -ruN a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
---- a/src/video_core/pica/pica_core.h	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/pica/pica_core.h	2026-12-17 08:15:56.129117725 +0900
-@@ -428,6 +428,13 @@
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -436,6 +436,13 @@ private:
      std::vector<UniformsThatMatter> uniforms_that_matter;
  
      void LoadVertices(bool is_indexed);
@@ -244,10 +246,10 @@ diff -ruN a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
      /// LoadVertices with PEEL_PICA_SW_VERTEX_MEMO / PEEL_PICA_VS_WORKERS on (see peel_sw_vertex.h)
      void PeelLoadVertices(bool is_indexed, const VertexLoader& loader, PAddr base_address,
                            const u8* index_address_8, bool index_u16, u32 lowest, u32 highest);
-diff -ruN a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_interface.h
---- a/src/video_core/rasterizer_interface.h	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/rasterizer_interface.h	2026-12-17 08:15:56.133118384 +0900
-@@ -95,6 +95,17 @@
+diff --git a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_interface.h
+--- a/src/video_core/rasterizer_interface.h
++++ b/src/video_core/rasterizer_interface.h
+@@ -95,6 +95,17 @@ public:
          return false;
      }
  
@@ -265,10 +267,11 @@ diff -ruN a/src/video_core/rasterizer_interface.h b/src/video_core/rasterizer_in
      /// Says what the draw that comes next overwrites: every pixel of the colour buffer in the
      /// area it is confined to, every pixel of depth and stencil there. A renderer that would
      /// fetch what the area held before it draws need not. Said again, with false, after it.
-diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
---- a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp	1970-01-01 09:00:00.000000000 +0900
-+++ b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp	2026-12-17 10:07:47.606289082 +0900
-@@ -0,0 +1,1219 @@
+diff --git a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
+@@ -0,0 +1,1841 @@
 +// Copyright 2026 Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the misc/licenses/gplv2.txt file included.
@@ -283,11 +286,39 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +//      (same inputs, the unit's state uploaded from the CPU) and its triangles are read back and
 +//      compared with the CPU path's (counted: structure = triangle count, values exact / within
 +//      f24 tolerance / beyond, NaN differences).
++// HOTFIX-49 (PEEL_GL_GPU_GS_BACKGROUND, default 1): the compute programs are compiled on a
++//   thread of their own (an OpenGL context of its own, lowest priority) and handed over as
++//   program binaries; until one is there its draws run on the CPU, as with the GPU path off.
++//   The driver can take minutes for one program (register allocation of a long serial one),
++//   and the game stood still for it before. A program still compiling after
++//   PEEL_GL_GPU_GS_SLOW_S seconds (default 20) is counted in peel-gpugs-slow.txt in the shader
++//   folder; after 3 sessions in which it did not finish, later ones leave it on the CPU without
++//   compiling it (once it does finish it is taken off: the driver's cache has it from then on).
++// QUIT-20261218 (PEEL_GL_GPU_GS_CLEAN_QUIT, default 1; 0 = the detached thread of before): the
++//   end of a session (unload, reset, context destroy) stops the compiler thread and waits up to
++//   PEEL_GL_GPU_GS_QUIT_MS (default 500) for it. A compile cannot be cut short: a thread still in
++//   one is left to end on its own. It owns all it uses (shared_ptr, its own context), the core's
++//   code is kept loaded for it, and a later session's compiler waits for it (one geometry shader
++//   compile at a time in the process). peel-gpugs-slow.txt is changed one line at a time
++//   (read, change, write), also by a thread left running, and a compile past
++//   PEEL_GL_GPU_GS_SLOW_S is counted at the end of the session too.
 +// PEEL_GL_GPU_GS_SERIAL=1 (test aid): every program runs its invocations in order on one thread.
++// SERIAL-20261218 (PEEL_GL_GPU_GS_SERIAL_ON_GPU, default 0; 1 = as before): the draws of a
++//   serial program (its invocations depend on each other) stay on the CPU and it is not
++//   compiled. One GPU thread ran all its invocations, and the unit's state had to be read back
++//   (a wait for the GPU) whenever a CPU draw followed. Device, one game's map: 20.8 fps with
++//   such draws on the GPU, 52.1 on the CPU, GPU vertex/tiler unit 103 % -> 6 % busy. The long
++//   compiles of HOTFIX-49 were serial programs too. Parallel programs are as before.
 +// PEEL_GL_GPU_GS_DUMP=<dir>: every generated compute shader is written there.
 +// MEM-20261211 (device: MemAvailable fell below the guard at the first geometry shader draw):
 +// PEEL_GL_GPU_GS_MIN_MB=<n> (default 150): below n MB of MemAvailable at a geometry shader draw,
-+//   the GPU path stops for the session (all stays on the CPU) and its buffers are freed.
++//   the GPU path stops (all stays on the CPU) and its buffers are freed.
++//   LOWMEM-20261218: it comes back once MemAvailable has stayed at the floor +
++//   PEEL_GL_GPU_GS_MEM_RESUME_MB (default 32; 0 = off for the session, as before) for
++//   PEEL_GL_GPU_GS_MEM_RESUME_S seconds (default 10), at most 8 times a session. The compiler
++//   thread starts no compile below PEEL_GL_GPU_GS_COMPILE_MIN_MB (default: the floor; 0 = as
++//   before). A storage buffer that cannot grow (GL_OUT_OF_MEMORY) turns the path off as low
++//   memory does (PEEL_GL_GPU_GS_GROW_CHECK=0: not checked, as before).
 +// PEEL_GL_GPU_GS_MAX_SOURCE_KB=<n> (default 96): a bigger generated program is not compiled
 +//   (the driver's compile time and memory grow with it), the draws stay on the CPU.
 +// Every program is logged before and after its compile (source size, MemAvailable), the first
@@ -326,21 +357,39 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +#include <cmath>
 +#include <cstdio>
 +#include <cstdlib>
++#include <atomic>
 +#include <cstring>
++#include <condition_variable>
++#include <deque>
 +#include <map>
++#include <memory>
++#include <mutex>
++#include <set>
++#include <thread>
 +#include <optional>
 +#include <string>
 +#include <unordered_map>
 +#include <vector>
 +#include <fmt/format.h>
 +#include "common/alignment.h"
++#include "common/common_paths.h"
++#include "common/file_util.h"
 +#include "common/hash.h"
 +#include "common/logging/log.h"
++#include "common/peel_stall.h"
 +#include "common/settings.h"
 +#include "core/memory.h"
 +#include "video_core/pica/pica_core.h"
 +#include "video_core/renderer_opengl/gl_rasterizer.h"
 +#include "video_core/renderer_opengl/gl_vars.h"
++#include "video_core/gl_render_thread.h"
++#if defined(__linux__)
++#include <dlfcn.h>
++#include <sched.h>
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++#endif
 +#include "video_core/shader/generator/peel_gpu_gs.h"
 +#include "video_core/shader/generator/shader_gen.h"
 +
@@ -396,13 +445,97 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +    return bits;
 +}
 +
++/// QUIT-20261218 (PEEL_GL_GPU_GS_CLEAN_QUIT)
++bool CleanQuit() {
++    static const bool on = EnvInt("PEEL_GL_GPU_GS_CLEAN_QUIT", 1) != 0;
++    return on;
++}
++
++// QUIT-20261218: process-wide and never destroyed (a compiler thread left running may use them
++// while the process exits)
++std::mutex& SlowFileMutex() {
++    static std::mutex* const mutex = new std::mutex;
++    return *mutex;
++}
++/// One geometry shader compile at a time in the process (a compiler of an ended session may
++/// still be in its last one: two of the long ones at once could take all the memory)
++std::mutex& CompileTurn() {
++    static std::mutex* const mutex = new std::mutex;
++    return *mutex;
++}
++
++/// peel-gpugs-slow.txt: program text -> sessions it was still compiling after slow_s
++std::map<u64, u32> ReadSlowFile(const std::string& path) {
++    std::map<u64, u32> slow;
++    if (FILE* f = std::fopen(path.c_str(), "r")) {
++        char line[64];
++        while (std::fgets(line, sizeof(line), f) != nullptr) {
++            char* end = nullptr;
++            const u64 text = std::strtoull(line, &end, 16);
++            const unsigned long times = std::strtoul(end, nullptr, 10);
++            if (text != 0) {
++                slow[text] = static_cast<u32>(std::clamp(times, 1ul, 100ul));
++            }
++        }
++        std::fclose(f);
++    }
++    return slow;
++}
++
++void WriteSlowFile(const std::string& path, const std::map<u64, u32>& slow) {
++    const std::string tmp = path + ".tmp";
++    if (FILE* f = std::fopen(tmp.c_str(), "w")) {
++        for (const auto& [text, times] : slow) {
++            std::fprintf(f, "%016llx %u\n", static_cast<unsigned long long>(text), times);
++        }
++        std::fclose(f);
++        std::rename(tmp.c_str(), path.c_str());
++    }
++}
++
++/// QUIT-20261218: one line of the file changed as it is now (taken off, or one session more), so
++/// that compilers of several sessions of one process keep each other's lines
++void UpdateSlowFile(const std::string& path, u64 text, bool erase) {
++    std::scoped_lock lock{SlowFileMutex()};
++    std::map<u64, u32> slow = ReadSlowFile(path);
++    if (erase) {
++        if (slow.erase(text) == 0) {
++            return;
++        }
++    } else {
++        u32& times = slow[text];
++        times = std::min<u32>(times + 1, 100);
++    }
++    WriteSlowFile(path, slow);
++}
++
++/// QUIT-20261218: the core's code stays loaded (a frontend's dlclose does not unmap it) while a
++/// compiler thread left running may still return into it
++void KeepCodeLoaded() {
++#if defined(__linux__) && defined(RTLD_NODELETE)
++    static bool kept = false;
++    if (kept) {
++        return;
++    }
++    Dl_info info{};
++    if (dladdr(reinterpret_cast<void*>(&KeepCodeLoaded), &info) != 0 &&
++        info.dli_fname != nullptr) {
++        kept = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;
++    }
++#endif
++}
++
 +} // namespace
++
++class GpuGsCompiler;
++static void QuitGpuGsCompiler(GpuGsCompiler& compiler);
 +
 +struct PeelGpuGsData {
 +    /// A compiled program (one per distinct source text)
 +    struct Text {
 +        GLuint program = 0; ///< 0: did not compile
 +        std::string log;
++        bool pending = false; ///< HOTFIX-49: on the compiler thread
 +    };
 +    /// A configuration (with its bools) of the draw's programs
 +    struct Entry {
@@ -419,10 +552,14 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +        std::size_t source_bytes = 0;
 +        std::vector<u32> hoists;
 +        u32 counts_key = 0xFFFFFFFFu; ///< loop counts the bound below was found with
++        /// HOTFIX-49: the program whose text is on the compiler thread (its draws on the CPU)
++        std::optional<PG::Program> waiting;
 +        std::optional<PG::Bounds> bound;
 +    };
 +    std::unordered_map<u64, Entry> programs;
 +    std::unordered_map<u64, Text> texts;
++    std::shared_ptr<GpuGsCompiler> compiler; ///< HOTFIX-49
++    bool background = EnvInt("PEEL_GL_GPU_GS_BACKGROUND", 1) != 0;
 +    std::unordered_map<u64, PG::BoolVariants> variants; ///< by the key without the bools
 +    std::unordered_map<u64, u32> tested;                ///< program code hash -> TestedBools
 +
@@ -496,12 +633,55 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +    u64 draw_bytes = 0;      ///< storage the last GPU draw used
 +    u64 draw_bytes_max = 0;
 +    bool first_draw_logged = false;
++    // LOWMEM-20261218: PEEL_GL_GPU_GS_MEM_RESUME_MB=<n> (default 32; 0 = off for the session,
++    // as before): once off, the GPU path comes back when MemAvailable has stayed at min_mb + n
++    // or more for PEEL_GL_GPU_GS_MEM_RESUME_S seconds (default 10), looked at once a second;
++    // after MEM_RESUMES times it stays off for the session
++    long resume_mb = std::max(EnvInt("PEEL_GL_GPU_GS_MEM_RESUME_MB", 32), 0);
++    int resume_s = std::clamp(EnvInt("PEEL_GL_GPU_GS_MEM_RESUME_S", 10), 1, 3600);
++    static constexpr u32 MEM_RESUMES = 8;
++    u32 mem_trips = 0;
++    std::chrono::steady_clock::time_point mem_looked{};
++    std::chrono::steady_clock::time_point mem_high_since{}; ///< (epoch: not above the level)
++
++    /// While off for low memory: true once it may come back (LOWMEM-20261218)
++    bool MemoryBack() {
++        if (resume_mb == 0 || mem_trips > MEM_RESUMES) {
++            return false;
++        }
++        const auto now = std::chrono::steady_clock::now();
++        if (now - mem_looked < std::chrono::seconds(1)) {
++            return false;
++        }
++        // A gap with no look (no geometry shader draws) does not count as staying high
++        const bool gap = now - mem_looked > std::chrono::seconds(2);
++        mem_looked = now;
++        const long mb = MemAvailableMB();
++        if (mb < min_mb + resume_mb) {
++            mem_high_since = {};
++            return false;
++        }
++        if (gap || mem_high_since == std::chrono::steady_clock::time_point{}) {
++            mem_high_since = now;
++            return false;
++        }
++        if (now - mem_high_since < std::chrono::seconds(resume_s)) {
++            return false;
++        }
++        low_memory = false;
++        mem_high_since = {};
++        LOG_INFO(Render_OpenGL,
++                 "PEEL_GL_GPU_GS: MemAvailable {} MB, at {} MB or more for {} s: geometry shaders "
++                 "back on the GPU (PEEL_GL_GPU_GS_MEM_RESUME_MB)",
++                 mb, min_mb + resume_mb, resume_s);
++        return true;
++    }
 +
 +    /// MemAvailable at a geometry shader draw (each of the first 64, then every 16th); true if
-+    /// it is below the floor (the GPU path is then off for the session)
++    /// it is below the floor (the GPU path is then off, see MemoryBack)
 +    bool LowMemory(u64 draw) {
 +        if (low_memory) {
-+            return true;
++            return !MemoryBack();
 +        }
 +        if (draw > 64 && (draw & 15) != 0) {
 +            return false;
@@ -514,13 +694,25 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +        if (mb >= min_mb) {
 +            return false;
 +        }
++        MemoryOff(mb, draw);
++        return true;
++    }
++
++    void MemoryOff(long mb, u64 draw) {
 +        low_memory = true;
++        mem_trips++;
++        mem_looked = std::chrono::steady_clock::now();
++        mem_high_since = {};
++        const bool for_good = resume_mb == 0 || mem_trips > MEM_RESUMES;
 +        LOG_WARNING(Render_OpenGL,
 +                    "PEEL_GL_GPU_GS: MemAvailable {} MB is below {} MB (PEEL_GL_GPU_GS_MIN_MB) at "
-+                    "draw {}: geometry shaders stay on the CPU from now on, buffers freed",
-+                    mb, min_mb, draw);
++                    "draw {}: geometry shaders stay on the CPU {}, buffers freed",
++                    mb, min_mb, draw,
++                    for_good ? std::string{"from now on"}
++                             : fmt::format("till MemAvailable stays at {} MB or more for {} s "
++                                           "(time {} of {})",
++                                           min_mb + resume_mb, resume_s, mem_trips, MEM_RESUMES));
 +        FreeStorage();
-+        return true;
 +    }
 +
 +    void FreeStorage() {
@@ -542,6 +734,10 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +    }
 +
 +    ~PeelGpuGsData() {
++        if (compiler) {
++            // HOTFIX-49 (its thread ends after the compile at hand; QUIT-20261218: waited for)
++            QuitGpuGsCompiler(*compiler);
++        }
 +        for (auto& [hash, text] : texts) {
 +            if (text.program != 0) {
 +                glDeleteProgram(text.program);
@@ -603,6 +799,7 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +};
 +
 +static GLuint CompileCompute(const std::string& body, u64 key, std::string& log) {
++    PEEL_STALL_SCOPE("gpu-gs-compile", key);
 +    std::string src = GLES ? "#version 310 es\n" : "#version 430 core\n";
 +    src += body;
 +    if (const char* dir = std::getenv("PEEL_GL_GPU_GS_DUMP"); dir != nullptr && dir[0] != 0) {
@@ -650,6 +847,387 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +        return 0;
 +    }
 +    return program;
++}
++
++
++// HOTFIX-49: the background compiler
++class GpuGsCompiler : public std::enable_shared_from_this<GpuGsCompiler> {
++public:
++    struct Done {
++        u64 text = 0;
++        bool ok = false;
++        GLenum format = 0;
++        std::vector<u8> binary;
++        std::string log;
++        double ms = 0.0;
++    };
++
++    explicit GpuGsCompiler(long floor_mb) : slow_path(SlowPath()), compile_floor_mb(floor_mb) {
++        slow = ReadSlowFile(slow_path);
++    }
++    ~GpuGsCompiler() {
++        if (worker.joinable()) {
++            worker.detach(); // (only if Quit never ran; never the case through PeelGpuGsData)
++        }
++    }
++
++    /// Main thread: false if this compiler cannot be used (no context of its own)
++    bool Usable() const {
++        std::scoped_lock lock{mutex};
++        return !no_context;
++    }
++    /// Still compiling after slow_s in SLOW_SESSIONS sessions (none of which saw it finish)
++    bool KnownSlow(u64 text) const {
++        std::scoped_lock lock{mutex};
++        const auto it = slow.find(text);
++        return it != slow.end() && it->second >= SLOW_SESSIONS;
++    }
++    void Queue(u64 text, std::string source) {
++        {
++            std::scoped_lock lock{mutex};
++            jobs.push_back({text, std::move(source)});
++            if (!started) {
++                started = true;
++                // (`self` keeps this while the thread runs: a compile may not end before the
++                // game does. QUIT-20261218: kept to be joined by Quit; before, detached here)
++                std::thread thread([self = shared_from_this()] { self->Loop(); });
++                if (CleanQuit()) {
++                    worker = std::move(thread);
++                } else {
++                    thread.detach();
++                }
++            }
++        }
++        wake.notify_all();
++    }
++    /// Main thread: what is done since the last call; marks a compile that is taking long
++    std::vector<Done> Take() {
++        std::vector<Done> taken;
++        std::scoped_lock lock{mutex};
++        if (has_done) {
++            taken.swap(done);
++            has_done = false;
++            has_done_flag.store(false, std::memory_order_relaxed);
++            NoteFinished(taken);
++        }
++        NoteBusySlow();
++        if (slow_dirty) {
++            slow_dirty = false;
++            SaveSlow();
++        }
++        return taken;
++    }
++    bool HasDone() const {
++        return has_done_flag.load(std::memory_order_relaxed);
++    }
++    /// Main thread, once (end of the session)
++    void Quit() {
++        std::thread thread;
++        {
++            std::scoped_lock lock{mutex};
++            quit = true;
++            if (CleanQuit()) {
++                // QUIT-20261218: nothing more is started; what is done and what is slow by now
++                // is noted (no draw may have asked since)
++                jobs.clear();
++                NoteFinished(done);
++                done.clear();
++                has_done = false;
++                has_done_flag.store(false, std::memory_order_relaxed);
++                NoteBusySlow();
++                thread = std::move(worker);
++            }
++        }
++        wake.notify_all();
++        if (!thread.joinable()) {
++            return;
++        }
++        static const int quit_ms = std::clamp(EnvInt("PEEL_GL_GPU_GS_QUIT_MS", 500), 0, 5000);
++        bool ended = false;
++        {
++            std::unique_lock lock{mutex};
++            ended = stopped_cv.wait_for(lock, std::chrono::milliseconds(quit_ms),
++                                        [this] { return stopped; });
++        }
++        if (ended) {
++            thread.join();
++            return;
++        }
++        // A compile cannot be cut short: the thread ends after it, on its own (it uses only
++        // this object, which it keeps, and its own context)
++        u64 text = 0;
++        {
++            std::scoped_lock lock{mutex};
++            text = busy_text;
++        }
++        LOG_WARNING(Render_OpenGL,
++                    "PEEL_GL_GPU_GS: the compiler thread is still busy (program text {:016x}; 0: "
++                    "waiting for an earlier session's compile) after {} ms: left to end on its "
++                    "own",
++                    text, quit_ms);
++        KeepCodeLoaded();
++        thread.detach();
++    }
++
++    const int slow_s = std::clamp(EnvInt("PEEL_GL_GPU_GS_SLOW_S", 20), 1, 3600);
++
++private:
++    struct Job {
++        u64 text;
++        std::string source;
++    };
++
++    static std::string SlowPath() {
++        return FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + DIR_SEP "opengl" DIR_SEP
++                                                                       "peel-gpugs-slow.txt";
++    }
++    void SaveSlow() { // (mutex held)
++        WriteSlowFile(slow_path, slow);
++    }
++    /// (mutex held) compiles that did finish are no longer counted as slow
++    void NoteFinished(const std::vector<Done>& finished) {
++        for (const Done& d : finished) {
++            if (d.ok && slow.erase(d.text) != 0) {
++                if (CleanQuit()) {
++                    UpdateSlowFile(slow_path, d.text, true);
++                } else {
++                    slow_dirty = true;
++                }
++                LOG_INFO(Render_OpenGL,
++                         "PEEL_GL_GPU_GS: program text {:016x} did finish ({:.1f} s): no "
++                         "longer counted as slow",
++                         d.text, d.ms / 1000.0);
++            }
++        }
++    }
++    /// (mutex held) the compile at hand, once past slow_s: one session more
++    void NoteBusySlow() {
++        if (busy_text != 0 && !busy_marked &&
++            std::chrono::steady_clock::now() - busy_since > std::chrono::seconds(slow_s)) {
++            busy_marked = true;
++            slow[busy_text]++;
++            if (CleanQuit()) {
++                UpdateSlowFile(slow_path, busy_text, false);
++            } else {
++                slow_dirty = true;
++            }
++            LOG_WARNING(Render_OpenGL,
++                        "PEEL_GL_GPU_GS: program text {:016x} still compiling after {} s (session "
++                        "{} of {}): its draws stay on the CPU till it is done",
++                        busy_text, slow_s, slow[busy_text], SLOW_SESSIONS);
++        }
++    }
++
++    void Loop() {
++#if defined(__linux__)
++        // Lowest priority: the game runs on as before
++        setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19);
++#endif
++        void* const context = VideoCore::GlRenderThread::MakeLoneContextCurrent();
++        if (context == nullptr) {
++            LOG_WARNING(Render_OpenGL, "PEEL_GL_GPU_GS: no context for the compiler thread: "
++                                       "programs are compiled where they are drawn");
++        }
++        for (;;) {
++            Job job;
++            std::unique_lock turn{CompileTurn(), std::defer_lock};
++            {
++                std::unique_lock lock{mutex};
++                if (context == nullptr) {
++                    no_context = true;
++                }
++                wake.wait(lock, [this] { return quit || !jobs.empty(); });
++                if (quit) {
++                    break;
++                }
++                if (CleanQuit() && !turn.owns_lock()) {
++                    // QUIT-20261218: after a compiler of an ended session (waited for without
++                    // this object's lock, which draws take), and before the memory check
++                    // below, so that it sees the memory after that compile has ended
++                    lock.unlock();
++                    turn.lock();
++                    lock.lock();
++                }
++                // LOWMEM-20261218: a compile takes tens of MB of the driver's working memory;
++                // none starts while MemAvailable is below the floor (its draws stay on the CPU)
++                for (bool told = false; !quit && compile_floor_mb > 0;) {
++                    lock.unlock();
++                    const long mb = MemAvailableMB();
++                    lock.lock();
++                    if (quit || mb < 0 || mb >= compile_floor_mb) {
++                        break;
++                    }
++                    if (!told) {
++                        told = true;
++                        LOG_INFO(Render_OpenGL,
++                                 "PEEL_GL_GPU_GS: MemAvailable {} MB is below {} MB "
++                                 "(PEEL_GL_GPU_GS_COMPILE_MIN_MB): {} program(s) wait to be "
++                                 "compiled",
++                                 mb, compile_floor_mb, jobs.size());
++                    }
++                    wake.wait_for(lock, std::chrono::seconds(1));
++                }
++                if (quit) {
++                    break;
++                }
++                job = std::move(jobs.front());
++                jobs.pop_front();
++                busy_text = job.text;
++                busy_since = std::chrono::steady_clock::now();
++                busy_marked = false;
++            }
++            Done result{.text = job.text};
++            if (context != nullptr) {
++                const auto t0 = std::chrono::steady_clock::now();
++                const GLuint program = CompileCompute(job.source, job.text, result.log);
++                bool wanted = true;
++                if (program != 0 && CleanQuit()) {
++                    std::scoped_lock lock{mutex};
++                    wanted = !quit; // (QUIT-20261218: nobody takes the binary any more)
++                }
++                if (program != 0 && !wanted) {
++                    result.ok = true;
++                    glDeleteProgram(program);
++                } else if (program != 0) {
++                    GLint length = 0;
++                    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &length);
++                    result.binary.resize(static_cast<std::size_t>(std::max(length, 0)));
++                    GLsizei written = 0;
++                    if (length > 0) {
++                        glGetProgramBinary(program, length, &written, &result.format,
++                                           result.binary.data());
++                    }
++                    result.binary.resize(static_cast<std::size_t>(std::max(written, 0)));
++                    result.ok = written > 0;
++                    if (!result.ok) {
++                        result.log = "no program binary";
++                    }
++                    glDeleteProgram(program);
++                }
++                glFlush();
++                result.ms = std::chrono::duration<double, std::milli>(
++                                std::chrono::steady_clock::now() - t0)
++                                .count();
++            } else {
++                result.log = "no context";
++            }
++            {
++                std::scoped_lock lock{mutex};
++                busy_text = 0;
++                if (CleanQuit() && quit) {
++                    // QUIT-20261218: the session has ended, nobody takes this: a compile that
++                    // did finish is no longer counted as slow (no log: it may be stopped)
++                    if (result.ok && slow.erase(result.text) != 0) {
++                        UpdateSlowFile(slow_path, result.text, true);
++                    }
++                } else {
++                    done.push_back(std::move(result));
++                    has_done = true;
++                    has_done_flag.store(true, std::memory_order_relaxed);
++                }
++            }
++        }
++        VideoCore::GlRenderThread::DestroyLoneContext(context);
++        {
++            std::scoped_lock lock{mutex};
++            stopped = true;
++        }
++        stopped_cv.notify_all();
++    }
++
++    mutable std::mutex mutex;
++    std::condition_variable wake;
++    std::deque<Job> jobs;
++    std::vector<Done> done;
++    bool has_done = false;
++    std::atomic<bool> has_done_flag{false};
++    bool started = false;
++    bool quit = false;
++    bool no_context = false;
++    std::thread worker;               ///< QUIT-20261218 (joined or let go by Quit)
++    bool stopped = false;             ///< QUIT-20261218: Loop has ended
++    std::condition_variable stopped_cv;
++    u64 busy_text = 0;
++    std::chrono::steady_clock::time_point busy_since{};
++    bool busy_marked = false;
++    std::map<u64, u32> slow; ///< program text -> sessions it was still compiling after slow_s
++    static constexpr u32 SLOW_SESSIONS = 3;
++    bool slow_dirty = false;
++    std::string slow_path;
++    const long compile_floor_mb; ///< LOWMEM-20261218 (0: compiled at once, as before)
++};
++
++static void QuitGpuGsCompiler(GpuGsCompiler& compiler) {
++    compiler.Quit();
++}
++
++/// HOTFIX-49: programs made here of the binaries the compiler thread handed back
++static void TakeCompiledGs(PeelGpuGsData& d) {
++    if (!d.compiler) {
++        return;
++    }
++    for (GpuGsCompiler::Done& done : d.compiler->Take()) {
++        auto it = d.texts.find(done.text);
++        if (it == d.texts.end()) {
++            continue;
++        }
++        auto& text = it->second;
++        text.pending = false;
++        if (!done.ok) {
++            text.log = done.log;
++            LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program text {:016x} did not build: {}",
++                      done.text, done.log.substr(0, 2000));
++            continue;
++        }
++        const auto t0 = std::chrono::steady_clock::now();
++        const GLuint program = glCreateProgram();
++        glProgramBinary(program, done.format, done.binary.data(),
++                        static_cast<GLsizei>(done.binary.size()));
++        GLint linked = GL_FALSE;
++        glGetProgramiv(program, GL_LINK_STATUS, &linked);
++        if (linked != GL_TRUE) {
++            glDeleteProgram(program);
++            text.log = "program binary not taken";
++            LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program text {:016x}: binary not taken",
++                      done.text);
++            continue;
++        }
++        text.program = program;
++        LOG_INFO(Render_OpenGL,
++                 "PEEL_GL_GPU_GS: program text {:016x} compiled on its thread in {:.1f} ms, made "
++                 "here in {:.1f} ms",
++                 done.text, done.ms,
++                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
++                     .count());
++    }
++}
++
++/// HOTFIX-49: an entry whose text was on the compiler thread, once it is back
++static void AdoptWaiting(PeelGpuGsData& d, PeelGpuGsData::Entry& entry) {
++    if (!entry.waiting) {
++        return;
++    }
++    const auto it = d.texts.find(entry.text);
++    if (it == d.texts.end() || it->second.pending) {
++        return;
++    }
++    PG::Program program = std::move(*entry.waiting);
++    entry.waiting.reset();
++    if (it->second.program == 0) {
++        entry.why = "compute shader did not compile";
++        return;
++    }
++    entry.why.clear();
++    entry.ok = true;
++    entry.program = it->second.program;
++    entry.serial = program.serial;
++    entry.two_banks = program.two_banks;
++    entry.wide = program.wide;
++    entry.state_exact = program.state_exact;
++    entry.state_why = program.state_why;
++    entry.why_serial = program.why_serial;
++    entry.hoists = program.hoists;
++    entry.source_bytes = program.source.size();
 +}
 +
 +void RasterizerOpenGL::PeelGpuGsSyncState() {
@@ -943,8 +1521,12 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +            made ? std::move(made) : PG::Generate(cfg, pica.vs_setup, pica.gs_setup, why);
 +        const long mem_before = MemAvailableMB();
 +        bool compiled_now = false;
++        // SERIAL-20261218: see the head of this file
++        static const bool serial_on_gpu = EnvInt("PEEL_GL_GPU_GS_SERIAL_ON_GPU", 0) != 0;
 +        if (program && program->source.size() > d.max_source) {
 +            entry.why = "program too big (PEEL_GL_GPU_GS_MAX_SOURCE_KB)";
++        } else if (program && program->serial && !serial_on_gpu && !force_serial && phase == 0) {
++            entry.why = "serial program (PEEL_GL_GPU_GS_SERIAL_ON_GPU)";
 +        } else if (program) {
 +            entry.text = Common::ComputeHash64(program->source.data(), program->source.size());
 +            auto [text_it, new_text] = d.texts.try_emplace(entry.text);
@@ -956,10 +1538,37 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +                         "{} gs {} bytes of translation), MemAvailable {} MB",
 +                         key, program->source.size(), program->serial ? "serial" : "parallel",
 +                         program->vs_bytes, program->gs_bytes, mem_before);
-+                text_it->second.program = CompileCompute(program->source, key, text_it->second.log);
++                if (d.background && phase == 0 && !d.compiler) {
++                    // LOWMEM-20261218: PEEL_GL_GPU_GS_COMPILE_MIN_MB=<n> (default: the floor
++                    // PEEL_GL_GPU_GS_MIN_MB; 0 = compiles start whatever the memory)
++                    d.compiler = std::make_shared<GpuGsCompiler>(
++                        std::max(EnvInt("PEEL_GL_GPU_GS_COMPILE_MIN_MB",
++                                        static_cast<int>(d.min_mb)),
++                                 0));
++                }
++                if (d.compiler && d.compiler->KnownSlow(entry.text)) {
++                    text_it->second.log = "compiled too slowly in 3 earlier sessions";
++                    LOG_INFO(Render_OpenGL,
++                             "PEEL_GL_GPU_GS: program text {:016x} compiled too slowly in "
++                             "3 earlier sessions: left on the CPU (peel-gpugs-slow.txt)",
++                             entry.text);
++                } else if (d.compiler && d.compiler->Usable()) {
++                    text_it->second.pending = true;
++                    d.compiler->Queue(entry.text, program->source);
++                } else if (d.compiler) {
++                    // (No context for the compiler thread: never compiled here, where a slow
++                    // compile would stop the game; these draws stay on the CPU)
++                    text_it->second.log = "no context for the compiler thread";
++                } else {
++                    text_it->second.program =
++                        CompileCompute(program->source, key, text_it->second.log);
++                }
 +                compiled_now = true;
 +            }
-+            if (text_it->second.program == 0) {
++            if (text_it->second.pending) {
++                entry.waiting = std::move(*program);
++                entry.why = "program being compiled";
++            } else if (text_it->second.program == 0) {
 +                entry.why = "compute shader did not compile";
 +                if (compiled_now) {
 +                    LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: program {:016x} did not build: {}",
@@ -1006,6 +1615,10 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +                 cfg.vs_bools_mask, cfg.vs_bools_values, cfg.gs_bools_mask, cfg.gs_bools_values,
 +                 compiled_in ? "compiled in" : "tested as it runs", entry.hoists.size(),
 +                 mem_before, MemAvailableMB());
++    }
++    if (!entry.ok && entry.waiting) {
++        TakeCompiledGs(d);
++        AdoptWaiting(d, entry);
 +    }
 +    if (!entry.ok) {
 +        d.Refuse(entry.why);
@@ -1215,8 +1828,20 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +            d.storage_cap,
 +            Common::AlignUp(std::max<u64>({total, slot.capacity * 2, 256 * 1024}), u64{65536}));
 +        glBindBuffer(GL_COPY_WRITE_BUFFER, slot.buffer);
++        // LOWMEM-20261218 (PEEL_GL_GPU_GS_GROW_CHECK, default 1): a store the driver could not
++        // make is never written by a dispatch; the path goes off as for low memory
++        static const bool grow_check = EnvInt("PEEL_GL_GPU_GS_GROW_CHECK", 1) != 0;
++        for (int i = 0; grow_check && i < 8 && glGetError() != GL_NO_ERROR; ++i) {
++        }
 +        glBufferData(GL_COPY_WRITE_BUFFER, static_cast<GLsizeiptr>(grown), nullptr,
 +                     GL_DYNAMIC_COPY);
++        if (grow_check && glGetError() == GL_OUT_OF_MEMORY) {
++            LOG_ERROR(Render_OpenGL, "PEEL_GL_GPU_GS: storage buffer {} could not grow to {} KB",
++                      slot_index, grown / 1024);
++            d.MemoryOff(MemAvailableMB(), d.tried); // (every slot back to 16 bytes)
++            d.Refuse("storage buffer could not grow");
++            return false;
++        }
 +        slot.capacity = grown;
 +        d.storage_grown++;
 +        LOG_INFO(Render_OpenGL,
@@ -1488,10 +2113,10 @@ diff -ruN a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp b/src/video_core/r
 +}
 +
 +} // namespace OpenGL
-diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
---- a/src/video_core/renderer_opengl/gl_rasterizer.cpp	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp	2026-12-17 08:15:56.133118384 +0900
-@@ -2137,6 +2137,11 @@
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -2137,6 +2137,11 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
      } else {
          state.draw.vertex_array = sw_vao.handle;
          state.draw.vertex_buffer = vertex_buffer.GetHandle();
@@ -1503,7 +2128,7 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/re
          curr_shader_manager->UseTrivialVertexShader();
          curr_shader_manager->UseTrivialGeometryShader();
          // (Without its program, which is still being compiled, the batch is left out)
-@@ -2144,10 +2149,20 @@
+@@ -2144,10 +2149,20 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
          VideoCore::Timeline::DrawMark(VideoCore::Timeline::DShader);
          state.Apply();
          VideoCore::Timeline::DrawMark(VideoCore::Timeline::DApply);
@@ -1524,10 +2149,10 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/re
          std::size_t max_vertices = 3 * (VERTEX_BUFFER_SIZE / (3 * sizeof(HardwareVertex)));
          for (std::size_t base_vertex = has_program ? 0 : vertex_batch.size();
               base_vertex < vertex_batch.size();
-diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
---- a/src/video_core/renderer_opengl/gl_rasterizer.h	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/renderer_opengl/gl_rasterizer.h	2026-12-17 08:15:56.137119042 +0900
-@@ -37,6 +37,8 @@
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/renderer_opengl/gl_rasterizer.h
+--- a/src/video_core/renderer_opengl/gl_rasterizer.h
++++ b/src/video_core/renderer_opengl/gl_rasterizer.h
+@@ -37,6 +37,8 @@ struct ScreenInfo;
  class Driver;
  class ShaderProgramManager;
  
@@ -1536,7 +2161,7 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/rend
  class RasterizerOpenGL : public VideoCore::RasterizerAccelerated {
  public:
      explicit RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore& pica,
-@@ -63,6 +65,22 @@
+@@ -63,6 +65,22 @@ public:
      bool AccelerateDisplay(const Pica::FramebufferConfig& config, PAddr framebuffer_addr,
                             u32 pixel_stride, ScreenInfo& screen_info);
      bool AccelerateDrawBatch(bool is_indexed) override;
@@ -1559,10 +2184,10 @@ diff -ruN a/src/video_core/renderer_opengl/gl_rasterizer.h b/src/video_core/rend
  
      /// For the log: calls from another thread that found nothing to do for the thread
      /// OpenGL is used on, since this was last asked
-diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
---- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp	2026-12-17 08:15:56.137119042 +0900
-@@ -338,11 +338,12 @@
+diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+@@ -338,11 +338,12 @@ public:
                    const SwizzleData& swizzle_data, u32 main_offset,
                    const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
                    bool sanitize_mul, KnownBools known_bools, bool inline_branches,
@@ -1577,7 +2202,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
  
          Generate();
      }
-@@ -603,7 +604,15 @@
+@@ -603,7 +604,15 @@ private:
              case OpCode::Id::DPHI: {
                  OpCode::Id opcode = instr.opcode.Value().EffectiveOpCode();
                  std::string dot;
@@ -1594,7 +2219,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
                      if (sanitize_mul) {
                          dot = fmt::format("dot(vec3(sanitize_mul({}, {})), vec3(1.0))", src1, src2);
                      } else {
-@@ -636,7 +645,10 @@
+@@ -636,7 +645,10 @@ private:
                      // workaround to cheaply avoid NaN. Fixes graphical issues in one title.
                      shader.AddLine("if ({}.x != 0.0)", src1);
                  }
@@ -1606,7 +2231,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
                  break;
              }
  
-@@ -646,7 +658,10 @@
+@@ -646,7 +658,10 @@ private:
                      // workaround to cheaply avoid NaN. Fixes graphical issues in one title.
                      shader.AddLine("if ({}.x > 0.0)", src1);
                  }
@@ -1618,7 +2243,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
                  break;
              }
  
-@@ -704,12 +719,18 @@
+@@ -704,12 +719,18 @@ private:
              }
  
              case OpCode::Id::EX2: {
@@ -1639,7 +2264,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
                  break;
              }
  
-@@ -938,6 +959,18 @@
+@@ -938,6 +959,18 @@ private:
  
              case OpCode::Id::EMIT:
              case OpCode::Id::SETEMIT:
@@ -1658,7 +2283,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
                  LOG_ERROR(HW_GPU, "Geometry shader operation detected in vertex shader");
                  break;
  
-@@ -1067,9 +1100,19 @@
+@@ -1067,9 +1100,19 @@ private:
          if (sanitize_mul) {
              shader.AddLine("vec4 sanitize_mul(vec4 lhs, vec4 rhs) {{");
              ++shader.scope;
@@ -1681,7 +2306,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
              --shader.scope;
              shader.AddLine("}}\n");
          }
-@@ -1201,6 +1244,11 @@
+@@ -1201,6 +1244,11 @@ private:
      const KnownBools known_bools;
      const bool inline_branches;
      const bool straight_jumps;
@@ -1693,7 +2318,7 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
      /// Jumps written since the current case of a jmp_to dispatcher began
      std::vector<JumpWritten> jumps_written;
      /// Code ranges of the IF and LOOP blocks written since the current dispatcher began
-@@ -1217,19 +1265,42 @@
+@@ -1217,14 +1265,14 @@ std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData&
                               u32 main_offset, const RegGetter& inputreg_getter,
                               const RegGetter& outputreg_getter, bool sanitize_mul,
                               Pica::ShaderSetup::BoolSpecialization known_bools, bool inline_branches,
@@ -1710,10 +2335,10 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
          return generator.MoveShaderCode();
      } catch (const DecompileFail& exception) {
          LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());
-         return "";
+@@ -1232,4 +1280,27 @@ std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData&
      }
  }
-+
+ 
 +std::string DecompileGeometryProgram(const ProgramCode& program_code,
 +                                     const SwizzleData& swizzle_data, u32 main_offset,
 +                                     const RegGetter& inputreg_getter,
@@ -1736,12 +2361,12 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/vid
 +        return "";
 +    }
 +}
- 
++
  } // namespace Pica::Shader::Generator::GLSL
-diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.h b/src/video_core/shader/generator/glsl_shader_decompiler.h
---- a/src/video_core/shader/generator/glsl_shader_decompiler.h	2026-12-17 08:14:30.000000000 +0900
-+++ b/src/video_core/shader/generator/glsl_shader_decompiler.h	2026-12-17 08:15:56.137119042 +0900
-@@ -25,6 +25,19 @@
+diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.h b/src/video_core/shader/generator/glsl_shader_decompiler.h
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.h
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.h
+@@ -25,6 +25,19 @@ std::string DecompileProgram(const Pica::ProgramCode& program_code,
                               const Pica::SwizzleData& swizzle_data, u32 main_offset,
                               const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
                               bool sanitize_mul, Pica::ShaderSetup::BoolSpecialization known_bools,
@@ -1762,9 +2387,10 @@ diff -ruN a/src/video_core/shader/generator/glsl_shader_decompiler.h b/src/video
 +/// (GPUGS-SIZE-20261211: known_bools as in DecompileProgram)
  
  } // namespace Pica::Shader::Generator::GLSL
-diff -ruN a/src/video_core/shader/generator/peel_gpu_gs.cpp b/src/video_core/shader/generator/peel_gpu_gs.cpp
---- a/src/video_core/shader/generator/peel_gpu_gs.cpp	1970-01-01 09:00:00.000000000 +0900
-+++ b/src/video_core/shader/generator/peel_gpu_gs.cpp	2026-12-17 08:15:56.141119701 +0900
+diff --git a/src/video_core/shader/generator/peel_gpu_gs.cpp b/src/video_core/shader/generator/peel_gpu_gs.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/video_core/shader/generator/peel_gpu_gs.cpp
 @@ -0,0 +1,1744 @@
 +// Copyright 2026 Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
@@ -3510,9 +4136,10 @@ diff -ruN a/src/video_core/shader/generator/peel_gpu_gs.cpp b/src/video_core/sha
 +}
 +
 +} // namespace Pica::Shader::Generator::PeelGpuGs
-diff -ruN a/src/video_core/shader/generator/peel_gpu_gs.h b/src/video_core/shader/generator/peel_gpu_gs.h
---- a/src/video_core/shader/generator/peel_gpu_gs.h	1970-01-01 09:00:00.000000000 +0900
-+++ b/src/video_core/shader/generator/peel_gpu_gs.h	2026-12-17 10:07:47.606289082 +0900
+diff --git a/src/video_core/shader/generator/peel_gpu_gs.h b/src/video_core/shader/generator/peel_gpu_gs.h
+new file mode 100644
+--- /dev/null
++++ b/src/video_core/shader/generator/peel_gpu_gs.h
 @@ -0,0 +1,237 @@
 +// Copyright 2026 Azahar Emulator Project
 +// Licensed under GPLv2 or any later version

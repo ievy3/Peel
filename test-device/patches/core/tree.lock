@@ -1,0 +1,4 @@
+# SHA-256 of the complete core sources that are compiled (tree.py hash).
+# Includes LCD filters in both OpenGL cores.
+fixed   c5a9b4799e57a94313d0fb8544c9cc177bb26fac402f2ae620e1212c449a0dee
+dynamic d7c0b92fa7fbaff267dd2235bb9af838743a9227b03ef9cef67990505d33e5c8
