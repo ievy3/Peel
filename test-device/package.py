@@ -289,7 +289,8 @@ def package(src, dest, rebuilt=False):
         "runtime/vulkan.sh": HERE / "vulkan/vulkan.sh",
         "runtime/licenses/THIRD-PARTY-NOTICES.txt": HERE / "vendor/THIRD-PARTY-NOTICES.txt",
         "runtime/licenses/Dynarmic-LICENSE.txt": src / "licenses/Dynarmic-LICENSE.txt",
-        "runtime/licenses/Azahar-GPL-2.0.txt": src / "licenses/Azahar-GPL-2.0.txt",
+        # The archive copy of this file holds the GPLv3 text. Ship the GPLv2 text its name promises.
+        "runtime/licenses/Azahar-GPL-2.0.txt": HERE / "vulkan/driver/licenses/GPL-2.0.txt",
     }
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()

@@ -1,5 +1,8 @@
 Peel 3DS - Supplemental third-party notices
 Peel 3DS frontend modifications by Noctil Patchworks (@ievy3).
+Peel's own code is licensed under GNU GPL version 3 or (at your option)
+any later version. Azahar.txt contains the GPLv3 text and
+Azahar-GPL-2.0.txt the GPLv2 text for parts licensed GPL-2.0-or-later.
 The combined emulator is distributed under GNU GPL version 3, without
 warranty. See Azahar.txt for the license, including redistribution terms.
 For the corresponding source, select the matching version at

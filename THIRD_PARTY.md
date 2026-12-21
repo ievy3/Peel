@@ -32,11 +32,11 @@ The original standalone BananaOS AArch64 package used Peel r20. The [original ZI
 
 ## License guide
 
-These terms apply to the listed components. This guide does not grant a single license for the entire repository, the standalone app or the original artwork.
+Peel’s own code (frontend, library, launcher, updater, packaging, build and test scripts) is licensed under the GNU GPL version 3 or, at your option, any later version. See [LICENSE](LICENSE). A file that states other terms keeps them. The components below keep their own terms. This grant does not cover the original artwork.
 
 | Component | Terms and where to read them |
 | --- | --- |
-| Modified Azahar RF core | The ZIP includes `Azahar.txt` ([GPLv3](https://opensource.org/license/gpl-3.0)). Check individual headers. For example, `src/core/core.cpp` states GPL-3.0-or-later, while the [r20 GS Fast Emit header](https://github.com/ievy3/PeeledOS/blob/v8.6/tools/peeledos/v8.6/core/core-8.4-to-8.6.patch#L2364-L2623) states GPL-2.0-or-later. The [source guide below](#finding-the-sources-for-the-release) links the base, changes and build scripts. |
+| Modified Azahar RF core | The ZIP includes `Azahar.txt` ([GPLv3](https://opensource.org/license/gpl-3.0)). From v0.3.0 it also includes the GPLv2 text in `Azahar-GPL-2.0.txt` for the parts that state GPL-2.0-or-later. In v0.2.10 and v0.2.11 that file held the GPLv3 text by mistake. Check individual headers. For example, `src/core/core.cpp` states GPL-3.0-or-later, while the [r20 GS Fast Emit header](https://github.com/ievy3/PeeledOS/blob/v8.6/tools/peeledos/v8.6/core/core-8.4-to-8.6.patch#L2364-L2623) states GPL-2.0-or-later. The [source guide below](#finding-the-sources-for-the-release) links the base, changes and build scripts. |
 | BananaLinux UI code, SMDH reader, ROCKNIXDS RndsRaster and libretro API header | MIT. See `BananaLinux.txt`, `PeeledOS-LICENSE.txt` and the [supplement](test-device/vendor/THIRD-PARTY-NOTICES.txt) for the ROCKNIXDS and RetroArch team notices. The header’s license applies to that header. |
 | Mesa 26.3.1 and Panfrost | Mostly MIT. Check `Mesa-license.rst`, the source file SPDX identifiers and the `mesa/licenses/` directory in the r14 archive. |
 | Qualcomm SGSR 1 and Zstandard | BSD-3-Clause notices in `snapdragon-gsr.txt` and `ZSTD-LICENSE.txt`. |
