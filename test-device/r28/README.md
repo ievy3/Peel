@@ -2,7 +2,7 @@
 
 The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
 
-The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores write shader cache records on a background thread. The Panfrost driver can reuse fragment shader variants after a program binary is loaded by matching the vertex layout at draw time. The cache format, save format and [r27 API](../r27/peel_api.h) are unchanged.
+The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores write shader cache records on a background thread. The Panfrost driver can reuse fragment shader variants after a program binary is loaded by matching the vertex layout at draw time. The cache format, save format and [r27 API](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r27/peel_api.h) are unchanged.
 
 ## Package the pinned binaries
 

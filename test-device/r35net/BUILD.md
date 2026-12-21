@@ -53,8 +53,8 @@ changes. Only the dynamic core applies the dynamic scaling patch.
      assigned MAC on a collision (#53). PEEL_NET_ROOM_MAC=1 restores the old
      random MAC. PEEL_NET_DIAG=1 adds short local wireless lines to the log.
 
-   peel_api.h in this folder is the public API header of both cores. It
-   adds peel_stall_report_v1.
+   test-device/include/peel_api.h is the public API header of both cores.
+   It adds peel_stall_report_v1.
 
 7. core-0211-memgrowth.patch reclaims memory after modules are unloaded.
    - When at most half the compiled code is live, the JIT can clear its

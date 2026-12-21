@@ -6,9 +6,10 @@ base=$(realpath "$1")
 mkdir "$2"
 out=$(realpath "$2")
 python3 "$base/r22/build.py" --check-only
-# Other programs still compile against an older peel_api.h (peel-cia, the performance panel).
-(cd "$here/.." && sha256sum -c --quiet patches/core/headers.sha256) ||
-    { echo "a peel_api.h copy differs from patches/core/headers.sha256" >&2; exit 1; }
+# peel-cia, the frontend and the tests compile against include/peel_api.h, the only copy.
+copies=$(cd "$here/.." && find . -name peel_api.h | LC_ALL=C sort)
+[[ $copies == ./include/peel_api.h ]] ||
+    { echo "peel_api.h must exist once, in include/:" $copies >&2; exit 1; }
 cp -a "$base/core" "$out/core-src"
 cd "$out/core-src"
 # Files that are copied whole. The patches do not touch them.
@@ -26,7 +27,7 @@ while IFS= read -r name || [[ -n $name ]]; do
         exit 1
     fi
 done <"$patches/series"
-cmp "$here/../r35net/peel_api.h" src/citra_libretro/peel_api.h
+cmp "$here/../include/peel_api.h" src/citra_libretro/peel_api.h
 python3 -B "$patches/tree.py" check fixed .
 patch --batch --fuzz=0 -p1 --dry-run < "$here/../vulkan/core-0300-vulkan.patch" > /dev/null
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
