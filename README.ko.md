@@ -89,4 +89,6 @@
 
 [Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 RG DS Plus에 맞춰 Azahar RF 코어와 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다.
 
+Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
+
 [빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
