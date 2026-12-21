@@ -216,6 +216,7 @@ def package(src, dest, rebuilt=False):
         "peel_filter_strength": ["25","50","75","100"],
         "peel_filter_screen": ["both","top","bottom"],
         "peel_color_correction": ["off","on"],
+        "peel_vert_plus": ["off","auto","on"],
         "peel_right_stick": ["c_stick_and_touchscreen","touchscreen_pointer","c_stick","off"],
         "peel_deadzone": [str(n) for n in range(0,36,5)],
         "peel_menu_volume": [str(n) for n in range(0,101,5)],
@@ -235,6 +236,7 @@ def package(src, dest, rebuilt=False):
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
+        "PEEL_VERT_PLUS": "OpenGL top screen vertical expansion (off, auto, on)",
         "PEEL_TOP_MIN": "Per-game top minimum in dual mode (0.75, 1, 1.25 or 1.5, default 1)",
         "PEEL_DYNAMIC_SCALE": "0 fixed, 1 automatic bottom, 2 automatic on both screens",
         "PEEL_SCREEN_FILTER": "off (default), soft, classic or rgb",
@@ -356,6 +358,8 @@ def package(src, dest, rebuilt=False):
     manifest["vulkan_core"]["sha256"] = sha(vulkan)
     if not all(b"peel_dynamic_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])) or b"peel-scale renderer=vulkan" not in vulkan:
         raise SystemExit("Dynamic scale support missing")
+    if not all(b"peel_vert_status\0" in blob for blob in (opengl, files[RUNTIME + "peel"])):
+        raise SystemExit("OpenGL Vert+ support missing")
     manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
     manifest["prerelease"] = True
     if rebuilt:

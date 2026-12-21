@@ -107,6 +107,12 @@ GPU wait is the sum of time core threads spent waiting for graphics work. Thread
 
 A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use fixed scale and need valid measurements from both panels. Verify the scene and image quality when reviewing a test. No image is uploaded. Save a new A after updating from 0.1.7. The previous five-setting undo remains available while those overrides still match.
 
+## 4:3 Vert+ (experimental, OpenGL)
+
+Under Graphics → Advanced, use the game override or set a default. Launch again after changing it. The profile key is `peel_vert_plus` with values `off` (default), `auto` and `on`. Disable widescreen cheats first. Off uses the saved screen fit. Auto waits for repeated evidence of a top-screen 3D pass, then returns to 5:3 after 90 frames without it. On keeps 4:3 output even in menus. The panel fit temporarily takes precedence over the saved choice.
+
+The OpenGL vertex stage scales the vertical clip coordinate by 0.8 on recognized upper views. This preserves horizontal coverage and exposes up to 25% more height at a fixed distance. The game can still cull objects before submitting them. Small separate HUD elements can be corrected, while baked overlays, post-processing and unrecognized projections may stretch or leave gaps. Disable the option if those artifacts interfere. The bottom panel, touch mapping and resolution controller retain their own settings.
+
 ## Dynamic dual-screen resolution (experimental)
 
 Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay to change the mode in General. Set internal resolution to the desired maximum between 1× and 2×. Use Left/Right on **Top minimum** or tap its arrows to save 0.75×, 1× (default), 1.25× or 1.5× for this game. Both screens uses the lower of this setting and internal resolution as the top floor. The bottom can still drop to 0.75×. The frontend reads `peel_top_min` from the game profile and supplies `PEEL_TOP_MIN` before loading either core. Selecting 0.75× as the internal resolution keeps scaling fixed. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.

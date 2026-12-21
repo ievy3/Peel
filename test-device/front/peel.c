@@ -148,6 +148,8 @@ static int modeset_done, need_rects = 1;
 enum { FIT_ASPECT, FIT_STRETCH, FIT_CROP, FIT_HALF, FIT_16_10, FIT_N };
 static const char *const fit_name[FIT_N] = {"aspect", "stretch", "crop", "half", "16:10"};
 static int fit_mode, fit_shown, fit_pick;
+static unsigned (*vert_status)(void);
+static int vert_active = -1;
 static int hud_capacity, hud_shown, hud_refused;
 static double period = 1.0 / 60, flip_ts;       // 주사 주기, 마지막 플립 시각
 static FILE *trf;                               // 시험용 (PEEL_TRACE): 프레임·플립마다 한 줄
@@ -400,7 +402,7 @@ static void panel_rect(int s, int *x, int *y, int *w, int *h) {
 }
 // The new rectangles go out with the next presented frame (plane update only, no modeset).
 static void screen_fit_set(int fit) {
-    if (fit < 0 || fit >= FIT_N) return;
+    if (fit < 0 || fit >= FIT_N || vert_status) return;
     pthread_mutex_lock(&mx);
     if (fit!=fit_pick) meter.invalid=1;
     fit_pick = fit;
@@ -409,7 +411,7 @@ static void screen_fit_set(int fit) {
 }
 static int fit_notice_pending;
 static void screen_fit_next(void) {
-    screen_fit_set((fit_pick + 1) % FIT_N);
+    if (!vert_status) screen_fit_set((fit_pick + 1) % FIT_N);
     fit_notice_pending=1;
 }
 
@@ -1861,6 +1863,14 @@ static void menu_run(void) {
             }
             if (pv.page==PAGE_PAUSE) pv.help[M_FIT]=fit_help(fit_pick,lang);
             if (pv.page==PAGE_QUICK) pv.help[1]=fit_help(fit_pick,lang);
+            if (vert_status && (pv.page==PAGE_PAUSE || pv.page==PAGE_QUICK)) {
+                const int row=pv.page==PAGE_PAUSE ? M_FIT : 1;
+                pv.stepper[row]=0;
+                snprintf(pv.value[row],48,"Vert+ %s",vert_active>0 ? "4:3" : "5:3");
+                pv.help[row]=pm_pick(lang,"Disable Vert+ in Advanced and restart to change the fit.",
+                    "고급 설정에서 시야 확장을 끄고 다시 실행하면 변경할 수 있습니다.",
+                    "在高级设置中关闭视野扩展，重启后可调整。","在進階設定中關閉視野擴展，重新啟動後即可調整。");
+            }
             if (quick==PAGE_QUICK && card_key(quick,sel)==QUICK_SCALE && option_error && !card_scale_ready())
                 pv.notice=pm_pick(lang,"Set 1x or higher","1배 이상에서 사용","请设为 1x 或更高","請設為 1x 或更高");
             else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
@@ -1869,12 +1879,13 @@ static void menu_run(void) {
                 pm_bg(backdrop,PW,0,PW,PH,bg,FW,FH,tx,ty,tw,th);
                 preview_fit=-1;
             }
-            if (!pv.details && (preview_fit!=fit_pick || preview_layout!=layout_version)) {
+            const int preview_mode=vert_status ? fit_mode : fit_pick;
+            if (!pv.details && (preview_fit!=preview_mode || preview_layout!=layout_version)) {
                 int dx,dy,dw,dh;
                 panel_rect(0,&dx,&dy,&dw,&dh);
-                card_preview(backdrop,PW,PH,bg,FW,FH,th,top_cut(fit_pick),dx,dy,dw,dh);
+                card_preview(backdrop,PW,PH,bg,FW,FH,th,top_cut(preview_mode),dx,dy,dw,dh);
                 border_preview(backdrop,dy,dh);
-                preview_fit=fit_pick; preview_layout=layout_version;
+                preview_fit=preview_mode; preview_layout=layout_version;
             }
             int cue=0;
             if (shown_once && profile) {
@@ -1893,7 +1904,7 @@ static void menu_run(void) {
                 pm_oy=0;
             }else pm_draw(back, PW, PW, PH, backdrop, &pv);
             // Quick already displays the explanation in the lower help box.
-            if (!pv.details && pv.page==PAGE_PAUSE && sel==M_FIT) {
+            if (!pv.details && !vert_status && pv.page==PAGE_PAUSE && sel==M_FIT) {
                 fit_caption(fit_pick,lang);
             }
             if (report && !pv.page && report_row==M_SAVE && report==1) {
@@ -2149,6 +2160,7 @@ static void menu_run(void) {
                     vulkan=(struct vulkan_prompt){1,step};
                     play_card_cue(CARD_SELECT);
                 }
+                else if(vert_status && card_key(quick,sel)==1) continue;
                 else if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
                 else if(gfx==GFX_HALF || gfx==GFX_GPU) option_error=card_graphics_change(gfx,step);
                 else if(!alt) option_error=gl_adjust(gfx,step);
@@ -2209,6 +2221,7 @@ static void menu_run(void) {
         if (act && (sel == M_VOL || sel == M_BRIGHT || sel == M_FIT || sel == M_FPS || sel == M_FF)) adj = 1;
         if (adj && sel == M_VOL) { vol = volume(adj); redraw = 1; }
         if (adj && sel == M_BRIGHT) { bri = bright(adj); redraw = 1; }
+        if (vert_status && adj && sel==M_FIT) continue;
         if (hires && profile && adj && (sel==M_FIT || sel==M_FPS)) {
             option_error=!card_adjust(sel==M_FIT?1:4,adj);
             redraw=1;
@@ -2426,6 +2439,9 @@ int main(int argc, char **argv) {
         say("Auto scale unavailable, using fixed scale");
     }
     if (!core) die("dlopen core: %s", dlerror());
+    const char *vert = envs("PEEL_VERT_PLUS","off");
+    if (!vk_direct && (!strcmp(vert,"auto") || !strcmp(vert,"on")))
+        vert_status = dlsym(core,"peel_vert_status");
     rooms_bind(core);
     mod_select=dlsym(core,"peel_mod_select");
     devices_bind(core);
@@ -2747,6 +2763,19 @@ int main(int argc, char **argv) {
             if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
         }
         if (output != FG_HOLD) {
+            // The core has already changed the projection of this frame.
+            // Keep the user's original fit choice for the next Off launch.
+            if (vert_status) {
+                int active = !!vert_status();
+                if (active != vert_active) {
+                    pthread_mutex_lock(&mx);
+                    vert_active = active;
+                    fit_mode = active ? FIT_STRETCH : FIT_ASPECT;
+                    if (!fixed_top) need_rects = 1;
+                    pthread_mutex_unlock(&mx);
+                    say("Vert+ %s frame %ld", active ? "4:3" : "5:3", frame_no);
+                }
+            }
             if (fit_notice_pending) notice_fit();
             if (plugin_report && frame_no>=3 && !note.until) {
                 notice_render(0,0,0,plugin_rc!=0,plugin_message(plugin_rc,notice_language()));

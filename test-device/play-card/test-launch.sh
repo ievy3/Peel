@@ -34,6 +34,7 @@ test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
+test "$PEEL_VERT_PLUS" = "${expected_vert:-off}"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
 test "$PEEL_FF_LIMIT:$PEEL_FPS" = "${expected_ff_fps:-3:2}"
 test "${PEEL_GL_FRAMESKIP:-0}" = "${expected_skip:-1}"
@@ -84,6 +85,12 @@ expected_filter=soft:75:both:on sh ./run-peel Demo.3dsx
 printf 'peel_screen_filter = rgb\npeel_filter_strength = 999\npeel_filter_screen = bottom\n' >> "$PEEL_GAME_SETTINGS"
 expected_filter=rgb:75:bottom:on sh ./run-peel Demo.3dsx
 echo 'peel_screen_filter = off' >> "$PEEL_GAME_SETTINGS"
+expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = auto' >> data/peel/settings.conf
+expected_vert=auto expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = on' >> "$PEEL_GAME_SETTINGS"
+expected_vert=on expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = off' >> "$PEEL_GAME_SETTINGS"
 expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
 cp before-filter data/peel/settings.conf
 cp before-game "$PEEL_GAME_SETTINGS"

@@ -141,6 +141,7 @@ static void test_hud(void) {
 #include "test-flow.h"
 #include "test-tilt.h"
 
+static unsigned expanded_frame(void) { return 1; }
 static void test_fit_notice(const char *fonts) {
     int fds[2];
     assert(!pipe2(fds,O_NONBLOCK));
@@ -179,6 +180,16 @@ static void test_fit_notice(const char *fonts) {
     memcpy(pixels,note.pixels,sizeof pixels);
     notice_render(0,0,0,0,card_live_value(1,FIT_ASPECT,notice_language()));
     assert(w==note.w && !memcmp(pixels,note.pixels,w*note.h*sizeof *pixels));
+    note.until=0;
+    vert_status=expanded_frame;
+    fit_mode=fit_shown=FIT_STRETCH;
+    fit_pick=FIT_CROP;
+    screen_fit_next();
+    assert(fit_pick==FIT_CROP && fit_mode==FIT_STRETCH && fit_notice_pending);
+    notice_fit();
+    assert(!fit_notice_pending && note.until>now());
+    vert_status=NULL;
+    screen_fit_set(FIT_ASPECT);
     note.until=0;
     struct volume_watch v={.path="osd-fixture"};
     FILE *f=fopen(v.path,"w");assert(f);fputs("volume 50\n",f);fclose(f);
@@ -798,8 +809,8 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26},{3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={9,6,6,7,6,GFX_ROWS,5,4,6};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,10},{24,25,27,28,29,30}};
+    static const int count[]={9,6,6,7,6,GFX_ROWS,6,4,6};
     assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
@@ -827,6 +838,7 @@ static void test_menu_icons(void) {
     assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL+2);
     assert(card_section_hit(PAGE_QUICK,120,85)==-1);
     assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_DETAIL,4)==2);
+    assert(card_key(PAGE_DETAIL,5)==DISPLAY_VERT && card_option_index(DISPLAY_VERT)==DISPLAY_VERT);
     assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
     // The API row is an ordinary per-game setting, not one of the stored GLES switches.

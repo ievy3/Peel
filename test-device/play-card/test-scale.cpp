@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include "video_core/rasterizer_cache/peel_bottom.h"
+#include "video_core/peel_vert.h"
 
 using namespace PeelGL;
 struct Screen {
@@ -80,7 +81,55 @@ static void rotatingScreens() {
     puts("PASS rotated LCD outputs, padded upper depth and distinct map at one address");
 }
 
+static void verticalExpansion() {
+    assert(TopViewport(240,400,0,0,240,400));
+    assert(TopViewport(256,416,8,8,248,408));
+    assert(TopViewport(256,512,0,0,240,400));
+    assert(!TopViewport(240,400,0,0,240,320));
+    assert(!TopViewport(240,320,0,0,240,320));
+    assert(!TopViewport(256,256,0,0,256,256));
+    assert(SplitProjection(10.f/3.f,-1.f,0.f));
+    assert(SplitProjection(10.f/3.f,1.f,0.f));
+    assert(!SplitProjection(5.f/3.f,1.f,0.f));
+    assert(!SplitProjection(10.f/3.f,0.f,0.f));
+    assert(!SplitProjection(10.f/3.f,1.f,0.5f));
+    VertScene scene;
+    for (int i=0;i<300;++i) { scene.tick(1); assert(!scene.active); }
+    scene.observe(100);
+    for (int i=0;i<10;++i) { scene.tick(1); assert(!scene.active); }
+    for (int i=0;i<6;++i) {
+        scene.observe(12);
+        scene.observe(12);
+        scene.tick(1);
+        assert(scene.active==(i==5));
+        if (i<5) scene.tick(1);
+    }
+    for (int i=0;i<89;++i) { scene.tick(1); assert(scene.active); }
+    scene.tick(1);
+    assert(!scene.active);
+    scene.tick(2);
+    assert(scene.active);
+    scene.tick(0);
+    assert(!scene.active);
+
+    // Rotation history for Vert+ must work even with both scales fixed.
+    assert(!dynamicScale.mode);
+    BottomTargets upper;
+    Screen top{1,2,0,0,240,400}, bottom{3,4,0,0,240,320};
+    upper.SetScreens(top,bottom,true);
+    upper.SetScreens(Screen{5,6,0,0,240,400},bottom,true);
+    Image color{11,240,400,240,1,true}, dst{1,240,400,240,1};
+    bool changed=false;
+    assert(upper.UpperOutput(dst));
+    upper.Transfer(color,dst,changed);
+    assert(changed && upper.Upper3D(color,true));
+    upper.Transfer(color,Image{3,240,320,240,1},changed);
+    assert(!upper.Upper3D(color,true) && !upper.Matches(color,true));
+    puts("PASS Vert+ rotated LCDs, shared targets, menu fallback, hysteresis and overrides");
+}
+
 int main() {
+    verticalExpansion();
     targets();
     rotatingScreens();
     auto& c=dynamicScale;

@@ -216,6 +216,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
 - **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
+- **4:3 Vert+ (test)** is under **Graphics → Advanced** in OpenGL. Choose a game, select its settings and restart it after changing the mode. **Off** (default) uses your saved screen fit. **Auto** expands the top view for detected 3D scenes and returns to 5:3 after sustained 2D scenes. **On** keeps the panel filled. Disable widescreen cheats first. If objects disappear at the edges or text looks stretched, use Off. Bottom resolution and Auto scale work independently.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 

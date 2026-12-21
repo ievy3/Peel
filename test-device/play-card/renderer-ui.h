@@ -4,8 +4,10 @@
 #include <string.h>
 
 // Shared presentation settings follow the legacy graphics and mod rows.
-enum { DISPLAY_API=32, FILTER_MODE, FILTER_STRENGTH, FILTER_SCREEN, FILTER_COLOR, FILTER_END };
+enum { DISPLAY_API=32, FILTER_MODE, FILTER_STRENGTH, FILTER_SCREEN, FILTER_COLOR, FILTER_END, DISPLAY_VERT=FILTER_END, DISPLAY_END };
 static inline int filter_row(int id) { return id>=FILTER_MODE && id<FILTER_END; }
+
+static inline int presentation_row(int id) { return filter_row(id) || id==DISPLAY_VERT; }
 
 // Shared C/C++ UI contract. Page zero is the renderer tab, followed by
 // optional advanced pages. Rows are stable setting IDs, not menu indices.
@@ -28,7 +30,7 @@ struct RendererUI {
 static inline const struct RendererUI *display_renderer(void) {
     static const struct DisplayPage gles_pages[]={
         {5,{DISPLAY_API,FILTER_MODE,FILTER_STRENGTH,FILTER_SCREEN,FILTER_COLOR}},
-        {5,{2,5,6,9,26}},           // SGSR, sharpness, sampling, mul, bottom
+        {6,{2,5,6,9,26,DISPLAY_VERT}}, // Top and bottom display options
         {4,{3,7,8,10}},             // Skip, pacing, compilation, cache
         {6,{24,25,27,28,29,30}},    // GLES switches and two overrides
     };

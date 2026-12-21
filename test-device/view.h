@@ -456,7 +456,7 @@ struct View {
             hint = tr({"Applies immediately. X restores System Default.","즉시 적용됩니다. X를 누르면 시스템 언어로 돌아갑니다.","立即生效。按 X 恢复跟随系统。","立即生效。按 X 恢復跟隨系統。"});
         if (!shared && prefs.local)
             hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
-        if ((peel::gameGraphics(prefs.row) || filter_row(prefs.row)) && prefs.local)
+        if ((peel::gameGraphics(prefs.row) || presentation_row(prefs.row)) && prefs.local)
             hint=tr({"Next launch   ·   X  Use global value","다음 실행 시 적용   ·   X  전체 설정 따르기","下次启动   ·   X  跟随全局","下次啟動   ·   X  跟隨全域"});
         if (prefs.row==peel::halfRow && prefs.local && prefs.gameHalf)
             hint=tr({"Next launch   ·   X  Use game default","다음 실행 시 적용   ·   X  게임 기본값 사용","下次启动   ·   X  使用游戏默认","下次啟動   ·   X  使用遊戲預設"});

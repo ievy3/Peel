@@ -31,7 +31,7 @@ struct Setting {
 };
 
 inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
-inline const array<Setting,FILTER_END> options{{
+inline const array<Setting,DISPLAY_END> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
      {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
@@ -178,6 +178,12 @@ inline const array<Setting,FILTER_END> options{{
       "필터를 꺼도 채도를 조금 낮추고 따뜻한 색으로 보정합니다. 다음 실행 시 적용됩니다.",
       "略微降低饱和度并调暖色调，可单独使用。重启游戏后生效。","略微降低飽和度並調暖色調，可單獨使用。重新啟動遊戲後生效。"},
      {off,on},0},
+    {"peel_vert_plus", {"4:3 Vert+ (test)","4:3 시야 확장 (실험)","4:3 视野扩展 (实验)","4:3 視野擴展 (實驗)"},
+     {"OpenGL only. Auto keeps 2D at 5:3. Disable widescreen cheats and restart.",
+      "OpenGL 전용입니다. 자동은 2D에서 5:3을 유지합니다. 와이드 치트를 끄고 재실행하세요.",
+      "仅支持 OpenGL。自动模式下 2D 保持 5:3。请关闭宽屏金手指后重启游戏。",
+      "僅支援 OpenGL。自動模式下 2D 保持 5:3。請關閉寬螢幕金手指後重新啟動遊戲。"},
+     {off,{"auto",{"Auto","자동","自动","自動"}},on},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -194,7 +200,7 @@ struct SettingsLayout {
     static bool hit(int x,int left,int width) { return x>=left && x<left+width; }
 };
 // Legacy storage boundaries. Visible order lives in display-pages.h.
-inline constexpr int sections[]={0,5,11,18,24,FILTER_END};
+inline constexpr int sections[]={0,5,11,18,24,DISPLAY_END};
 inline constexpr int graphicsRow=sections[4], gpuRow=graphicsRow+graphics::Shared::mods, modRow=gpuRow+1, rendererRow=modRow+1;
 inline constexpr int halfRow=graphicsRow+graphics::Shared::halfScale;
 inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
