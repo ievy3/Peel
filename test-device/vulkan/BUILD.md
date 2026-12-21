@@ -3,8 +3,9 @@
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
 All three cores include the LCD presentation patch.
 
-`core-0300-vulkan.patch` applies in core/ with -p1 after the r35net and LCD patches and
-before the dynamic patch. state/build-core.sh builds it in a copy of the tree
+`core-0300-vulkan.patch` applies to the [core patch series](../patches/core/README.md) including the LCD filters.
+The dynamic patch applies only to the dynamic OpenGL core.
+`state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the fixed core.
 
 ## How a picture gets to the panels

@@ -59,6 +59,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 ## How to read the entries
 
 - **Read in** gives the file and line below `src/` in the patched v0.2.10 core.
+- **First seen in** names the patch as it was in v0.2.11. The [core patches](../test-device/patches/core/README.md) are sorted by feature since then.
 - **Core default** applies when the variable is not set. **Set by the app** is what a normal launch through `run-peel` gives.
 - **Fixed** means that `run-peel` overwrites a value from outside.
 - **Device notes** and **PC notes** are unpublished notes by the maintainers. They cover single scenes and different core versions, so do not add the numbers together. Device means an RG DS Plus. Points are percentage points of full speed.
@@ -231,7 +232,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Ends and logs a wait that would otherwise hang forever
 - **Values:** Seconds, 0 to 3600. 0 means no limit.
 - **Read in:** `video_core/renderer_opengl/gl_fence_wait.h:27`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Blocking waits for the GPU
 - **Performance:** Not measured
@@ -263,7 +264,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Skips only as many images as needed to catch up. For testing.
 - **Values:** Nonzero on
 - **Read in:** `video_core/peel_frameskip.h:81`
-- **First seen in:** `test-device/r26/render-r26.patch`
+- **First seen in:** [`test-device/r26/render-r26.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r26/render-r26.patch)
 - **Applies:** Always
 - **Affects:** Top-screen draws and transfers
 - **Performance:** Diagnosis only. Cost not measured.
@@ -448,7 +449,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Also uses the general shader for shadow passes
 - **Values:** 1 on
 - **Read in:** `video_core/shader/generator/glsl_fs_shader_gen.cpp:2442`
-- **First seen in:** `test-device/r29/core-r29.patch`
+- **First seen in:** [`test-device/r29/core-r29.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch)
 - **Applies:** Always
 - **Affects:** Shadow map passes
 - **Performance:** Device notes, three pairs: no better than the default, and the longest pause grew to 1.03 to 1.05 s
@@ -464,7 +465,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Reuses compiled vertex shaders for later programs
 - **Values:** 0 off, anything else on
 - **Read in:** `video_core/renderer_opengl/gl_shader_manager.cpp:1019`
-- **First seen in:** `test-device/r29/core-r29.patch`
+- **First seen in:** [`test-device/r29/core-r29.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch)
 - **Applies:** Always
 - **Affects:** Shader compilation
 - **Performance:** Device notes: total pause time fell from 5.30 to 5.07 s together with the r29 driver changes. Not measured on its own.
@@ -480,7 +481,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Logs a draw that waits this long for its program
 - **Values:** 0 to 3600000 ms. 0 means never.
 - **Read in:** `video_core/renderer_opengl/gl_shader_manager.cpp:599`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Log only
 - **Performance:** Diagnosis only. Cost not measured.
@@ -608,7 +609,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Longest wait for room in the write queue. The entry is written in a later run instead.
 - **Values:** Milliseconds. Negative means no limit.
 - **Read in:** `video_core/renderer_opengl/gl_shader_disk_cache.cpp:165`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Shader cache writes
 - **Performance:** Not measured
@@ -624,7 +625,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Longest wait for queued cache writes on exit
 - **Values:** Milliseconds. Negative means no limit.
 - **Read in:** `video_core/renderer_opengl/gl_shader_disk_cache.cpp:171`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Shader cache writes
 - **Performance:** Not measured
@@ -754,7 +755,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Skips a light outside its spot cone
 - **Values:** 0 off, anything else on
 - **Read in:** `video_core/renderer_opengl/gl_shader_manager.cpp:151`
-- **First seen in:** `test-device/r25.2/peel-core-r25.patch`
+- **First seen in:** [`test-device/r25.2/peel-core-r25.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/peel-core-r25.patch)
 - **Applies:** Always
 - **Affects:** Fragment lighting
 - **Performance:** Device notes: GPU drawing time fell from 99 to 78 % in one scene
@@ -1401,7 +1402,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Runs geometry shaders on the GPU
 - **Values:** 0 off, 2 compare, anything else on
 - **Read in:** `video_core/pica/pica_core.cpp:301`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Needs compute shaders
 - **Affects:** Geometry shader draws
 - **Performance:** Published in the r31 notes: 51.3 fps off and 59.6 fps on in the reported scene
@@ -1417,7 +1418,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Compiles these programs on a low-priority thread while draws use the CPU
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:288`
-- **First seen in:** `test-device/r35net/core-49-gpugs-background.patch`
+- **First seen in:** [`test-device/r35net/core-49-gpugs-background.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-49-gpugs-background.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1433,7 +1434,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Compile time after which a program counts as slow. After three such sessions it stays on the CPU.
 - **Values:** 1 to 3600 s
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:698`
-- **First seen in:** `test-device/r35net/core-49-gpugs-background.patch`
+- **First seen in:** [`test-device/r35net/core-49-gpugs-background.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-49-gpugs-background.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1449,7 +1450,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Stops the compiler thread cleanly when a session ends
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:176`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1465,7 +1466,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Longest wait for the compiler thread on exit
 - **Values:** 0 to 5000 ms
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:671`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1481,7 +1482,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Free memory below which the GPU path stops and frees its buffers
 - **Values:** MiB
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:350`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1497,7 +1498,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Extra free memory needed before the GPU path comes back
 - **Values:** MiB above the floor. 0 means off for the session.
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:366`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1513,7 +1514,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** How long memory must stay high before the GPU path comes back
 - **Values:** 1 to 3600 s
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:367`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1529,7 +1530,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Free memory needed before a compile starts
 - **Values:** MiB. 0 means no check.
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1271`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1545,7 +1546,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Checks that a storage buffer could really grow
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1559`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1561,7 +1562,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Largest storage for one draw. Bigger draws use the CPU.
 - **Values:** 64 to 65536 KiB
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:353`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1577,7 +1578,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Largest generated program that is compiled
 - **Values:** KiB
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:351`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1593,7 +1594,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Number of specialised versions kept per program
 - **Values:** 0 to 64
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:356`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1609,7 +1610,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Number of storage buffers, one for each recent render target
 - **Values:** 1 to 4 buffers
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1031`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1625,7 +1626,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Matches the arithmetic of the CPU path
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1064`, `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1173`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1641,7 +1642,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Works out some math on constants once per draw on the CPU
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1066`, `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1174`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1657,7 +1658,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Turns every NaN product into 0, also when a factor is already NaN
 - **Values:** 1 on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1067`, `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1175`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** ARM64 builds only
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1673,7 +1674,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Runs independent invocations in parallel
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1170`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Device notes: 46.3 fps in one early test screen, where the CPU path reached 50.5. No separate result for the released version.
@@ -1689,7 +1690,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Runs the last invocation on the CPU so the emulated state stays correct
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:329`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
@@ -1705,7 +1706,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Runs programs with dependent invocations on the GPU, as before 0.2.10
 - **Values:** 0 off, other numbers on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1251`
-- **First seen in:** `test-device/r35net/core-0210-stability.patch`
+- **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Source comment: 20.8 fps on the GPU and 52.1 fps on the CPU in one game's map
@@ -1721,7 +1722,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Forces every program to run its invocations in order
 - **Values:** 1 or 2 on
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:1167`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Diagnosis only. Cost not measured.
@@ -1737,7 +1738,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Purpose:** Writes every generated compute shader
 - **Values:** Folder path
 - **Read in:** `video_core/renderer_opengl/gl_peel_gpu_gs.cpp:531`
-- **First seen in:** `test-device/r31/core-r31.patch`
+- **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
 - **Performance:** Diagnosis only. Cost not measured.
