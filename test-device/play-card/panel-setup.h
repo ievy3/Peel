@@ -24,7 +24,7 @@ static int panels_make(struct buf *set,int want) {
 }
 static void panels_setup(void) {
     screens_set(want_swap);
-    if(vk_direct) { fixed_top=fixed_low=0; return; }   // these copies are made with GL
+    if(vk_direct) { fixed_top=fixed_low=0; border_prepare(); return; }   // these copies are made with GL
     int fixed=use_fixed_top(PW,PH,getenv("PEEL_FIXED_TOP"));
     fixed_top=panels_make(top_panel,fixed || border_on());
     fixed_low=panels_make(low_panel,fixed && screens_swapped);

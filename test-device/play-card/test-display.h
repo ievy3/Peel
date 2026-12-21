@@ -40,7 +40,31 @@ static void test_swap(void) {
     PW=old_pw;PH=old_ph;FW=old_fw;FH=old_fh;
     puts("PASS swapped screens, upper touchscreen, touchpad fallback and menus that stay in place");
 }
+static void test_border_planes(void) {
+    struct border_band bands[2];
+    struct border_plane a={.id=42,.prop={1,2,3,4,5,6,7,8,9,10}};
+    int w=PW,h=PH;
+    uint32_t crtc=scr[0].crtc;
+    PW=1024; PH=768; scr[0].crtc=72; border_fb=93;
+    assert(!border_bands(bands,0,768));
+    assert(border_bands(bands,0,614)==1 && bands[0].y==614 && bands[0].h==154);
+    assert(border_bands(bands,154,614)==1 && !bands[0].y && bands[0].h==154);
+    assert(border_bands(bands,77,614)==2);
+    for(int i=0;i<2;i++) {
+        int y=i?691:0;
+        assert(border_set(NULL,a,bands[i]));
+        uint64_t expected[]={0,93,72,0,(uint64_t)y<<16,1024u<<16,77u<<16,0,y,1024,77};
+        assert(!memcmp(plane_props,expected,sizeof expected));
+    }
+    border_live[0]=a;
+    assert(border_detach(NULL,42,0) && plane_props[1]==93 && plane_props[2]==72);
+    assert(border_detach(NULL,0,0) && !plane_props[1] && !plane_props[2]);
+    border_live[0]=(struct border_plane){0};
+    PW=w; PH=h; scr[0].crtc=crtc; border_fb=0;
+    puts("PASS Vulkan border source rows, one or two bands, no overlap and detach");
+}
 static void test_display(void) {
+    test_border_planes();
     struct tool_view t={.page=1};
     assert(light_change(0,0)==60 && light_change(1,0)==30);
     tools_event(&t,128,-1,-1);
@@ -99,6 +123,18 @@ static void test_display(void) {
     FILE *bad=fopen(PANEL_PNG,"wb"); assert(bad && fputs("broken",bad)>=0 && !fclose(bad));
     tools_event(&t,256,-1,-1); assert(top_art==BORDER_GRAY && t.error==3);
     tools_event(&t,64,-1,-1); assert(!top_art && t.error==3);
+    int old_w=PW,old_h=PH;
+    PW=2; PH=2;
+    uint32_t padded[]={0,0,42,0,0,43};
+    top_art=BORDER_PNG;
+    assert(!border_paint(padded,3,0,0)); // corrupt PNG
+    unsigned char sample[]={240,40,8,255,10,20,40,128};
+    png_image img={.version=PNG_IMAGE_VERSION,.width=1,.height=2,.format=PNG_FORMAT_RGBA};
+    assert(png_image_write_to_file(&img,PANEL_PNG,0,sample,0,NULL));
+    assert(border_paint(padded,3,0,0));
+    uint32_t expected[]={0xf02808,0xf02808,42,0x050a14,0x050a14,43};
+    assert(!memcmp(padded,expected,sizeof expected));
+    PW=old_w; PH=old_h; top_art=BORDER_OFF;
     unsigned char src[]={160,40,8,255,0,0,0,255};
     assert(!png_write(PANEL_PNG,src,2,1));
     unsigned char *px=art_decode();

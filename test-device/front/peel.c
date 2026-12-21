@@ -102,7 +102,7 @@ static void *gbm, *egl_dpy, *egl_ctx;
 
 // ---------------------------------------------------------------- 화면 (DRM/KMS)
 struct screen {            // 0 = 위 패널, 1 = 아래 패널
-    uint32_t conn, crtc, plane, blob;
+    uint32_t conn, crtc, crtc_mask, plane, blob;
     drmModeModeInfo mode;
     uint32_t p_fb, p_crtc, p_sx, p_sy, p_sw, p_sh, p_cx, p_cy, p_cw, p_ch, p_rot, p_in_fence;   // 플레인 속성 id
     uint32_t c_mode, c_active, n_crtc;                                              // CRTC / 커넥터 속성 id
@@ -216,7 +216,7 @@ static void drm_open(void) {
                 drmModeEncoder *en = drmModeGetEncoder(drm_fd, c->encoders[e]);
                 if (!en) continue;
                 for (int k = 0; k < res->count_crtcs; k++)
-                    if ((en->possible_crtcs & (1u << k)) && !(used_crtc & (1u << k))) { s->crtc = res->crtcs[k]; used_crtc |= 1u << k; s->blob = k; break; }
+                    if ((en->possible_crtcs & (1u << k)) && !(used_crtc & (1u << k))) { s->crtc = res->crtcs[k]; used_crtc |= 1u << k; s->crtc_mask = 1u << k; break; }
                 drmModeFreeEncoder(en);
             }
             if (s->crtc) n++;
@@ -227,11 +227,11 @@ static void drm_open(void) {
     if (strcmp(scr[0].name, top)) { struct screen t = scr[0]; scr[0] = scr[1]; scr[1] = t; }   // 위 = 이름이 맞는 것, 없으면 두 번째
     drmModePlaneRes *pr = drmModeGetPlaneResources(drm_fd);
     for (int k = 0; k < 2; k++) {
-        struct screen *s = &scr[k]; unsigned idx = s->blob; s->blob = 0;
+        struct screen *s = &scr[k];
         for (uint32_t i = 0; pr && i < pr->count_planes && !s->plane; i++) {
             drmModePlane *p = drmModeGetPlane(drm_fd, pr->planes[i]);
             if (!p) continue;
-            if ((p->possible_crtcs & (1u << idx)) && prop_val(p->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY) s->plane = p->plane_id;
+            if ((p->possible_crtcs & s->crtc_mask) && prop_val(p->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY) s->plane = p->plane_id;
             drmModeFreePlane(p);
         }
         if (!s->plane) die("%s: 기본 플레인 없음", s->name);
@@ -342,6 +342,7 @@ static int use_fixed_top(int w,int h,const char *override) {
     return w==640 && h==480;
 }
 static int panel_fit[NBUF];
+static void border_prepare(void);
 #include "panel-setup.h"
 static void bufs_make(int w, int h) {
     FW = w; FH = h;
@@ -470,6 +471,7 @@ static int frame_margin(int b) {
     return bufs[b].hud_rows && bufs[b].hud_rows==hud_margin()?bufs[b].hud_rows:0;
 }
 #include "top-panel.h"
+#include "vk-border.h"
 static void plane_rects(drmModeAtomicReq *r, struct screen *c, int s, int rows) {
     int sx, sy, sw, sh, dx, dy, dw, dh;
     screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
@@ -510,7 +512,8 @@ static int present(int b) {
         if (need_rects) game_rects(r, s, rows);
     }
     double t = now();
-    int e = drmModeAtomicCommit(drm_fd, r, flags, NULL);
+    int e = vk_direct && need_rects ? border_commit(r,flags,1) :
+            drmModeAtomicCommit(drm_fd, r, flags, NULL);
     commit_cost += now() - t;
     drmModeAtomicFree(r);
     if (e && !fixed_top && e!=-EBUSY && need_rects && rows) {
@@ -1551,7 +1554,7 @@ static void commit_fb(uint32_t fb) {
                                  fixed_top && !s ? game_fb(b_front,0) : fb);
         game_rects(r,s,0);
     }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,0);
     if (e) say("메뉴 commit 실패: %s", strerror(-e));
     drmModeAtomicFree(r);
 }
@@ -1563,7 +1566,7 @@ static int commit_menu_hires(uint32_t fb) {
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, fb);
         native_panel(r,s);
     }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,0);
     if (e) say("menu (panel size) commit failed: %s", strerror(-e));
     drmModeAtomicFree(r);
     return e;
@@ -1573,7 +1576,7 @@ static void commit_game(int b) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     int rows=frame_margin(b);
     for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); game_rects(r, s, rows); }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,1);
     if (e) { need_rects=1; say("game commit after menu failed: %s", strerror(-e)); }
     else {
         hud_shown=rows;
@@ -2860,7 +2863,8 @@ int main(int argc, char **argv) {
         drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, 0); drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_crtc, 0);
         if (scr[s].p_rot && scr[s].rot_0) drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_rot, scr[s].rot_0);
     }
-    drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
+    border_commit(r,0,0); drmModeAtomicFree(r);
+    border_release();
     drmDropMaster(drm_fd); close(drm_fd);
     if (card_profile && playtime.elapsed>=1 && !card_commit(card_profile,(unsigned long long)playtime.elapsed))
         say("Unable to record play time");
