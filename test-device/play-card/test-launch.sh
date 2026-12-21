@@ -35,7 +35,8 @@ test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
-test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
+test "$PEEL_FF_LIMIT:$PEEL_FPS" = "${expected_ff_fps:-3:2}"
+test "${PEEL_GL_FRAMESKIP:-0}" = "${expected_skip:-1}"
 test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN:$PEEL_COLOR_CORRECTION" = "${expected_filter:-:::}"
 case "$PEEL_SCREEN_FILTER" in
     off|'') if grep -q '^citra_output_resolution_factor =' "$PEEL_OPTS"; then exit 1; fi ;;
@@ -47,7 +48,7 @@ grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
 grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
 test "$PEEL_TILT_DEADZONE" = "${expected_zone:-15}"
 grep -Fxq "citra_analog_deadzone = \"$PEEL_TILT_DEADZONE\"" "$PEEL_OPTS"
-grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
+grep -Fxq "citra_resolution_factor = \"${expected_res:-0.75}\"" "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
 grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
@@ -122,6 +123,15 @@ cp saved.conf "$PEEL_GAME_SETTINGS"
 printf 'peel_language = invalid\npeel_region = outdated\n' >> "$PEEL_GAME_SETTINGS"
 sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"
+# Unknown per-game values fall back to the global ones, as in the library.
+sed -e 's/^peel_resolution = .*/peel_resolution = 9/' -e 's/^peel_ff_limit = .*/peel_ff_limit = 9/' \
+    -e 's/^peel_fps = .*/peel_fps = bogus/' -e 's/^peel_screen_fit = .*/peel_screen_fit = wide/' saved.conf > "$PEEL_GAME_SETTINGS"
+expected_res=2 expected_ff_fps=1.5:1 expected_fit=aspect sh ./run-peel Demo.3dsx
+# Only the last line of a file counts: an earlier valid line does not hide a later invalid one.
+printf 'peel_resolution = 1\npeel_resolution = 9\n' >> "$PEEL_GAME_SETTINGS"
+expected_res=2 expected_ff_fps=1.5:1 expected_fit=aspect sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "PASS invalid per-game values fall back to the global ones"
 sh ./run-peel Demo.3dsx
 cp data/peel/settings.conf defaults.conf
 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
@@ -186,6 +196,14 @@ grep -Fxq '[menu-trim] status=off' data/peel/last.log
 cp defaults.conf data/peel/settings.conf
 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+# Spaces and quotes around keys and values are trimmed as in the library.
+printf 'peel_frameskip = on\npeel_menu_trim = on\n' >> data/peel/settings.conf
+printf 'peel_frameskip = " off "\npeel_menu_trim = " off "\n"peel_resolution" = " 1.5 "\n' >> "$PEEL_GAME_SETTINGS"
+expected_skip=0 expected_res=1.5 sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
+cp saved.conf "$PEEL_GAME_SETTINGS"
+cp defaults.conf data/peel/settings.conf
+echo "PASS quoted values with spaces match the library"
 PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=off' data/peel/last.log
 echo rgds > platform/board

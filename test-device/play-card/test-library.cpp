@@ -315,6 +315,24 @@ int main() {
     }
     puts("PASS shared graphics help fits the library in all four languages");
     {
+        peel::Preferences p;
+        p.open("Fallback test");
+        auto row=[](const char* key){
+            for(size_t i=0;i<peel::options.size();++i) if(peel::options[i].key==key) return int(i);
+            abort();
+        };
+        int fps=row("peel_fps"), res=row("peel_resolution");
+        p.system.clear();
+        p.global={{"peel_fps","temp"},{"peel_resolution","2"}};
+        p.game={{"peel_fps","bogus"},{"peel_resolution","9"}};
+        assert(p.index(fps,true)==2 && p.index(res,true)==5);
+        p.global["peel_fps"]="bogus";
+        assert(p.index(fps,true)==peel::options[fps].initial);
+        p.system={{"peel_fps","detail"}};
+        assert(p.index(fps,true)==3);
+        puts("PASS an unknown value falls through to the layer below");
+    }
+    {
         namespace fs=std::filesystem;
         peel::Preferences p;
         p.open("Locale test");

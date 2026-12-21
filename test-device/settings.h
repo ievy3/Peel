@@ -536,8 +536,7 @@ struct Preferences {
             if (it==layer->end()) continue;
             for (size_t j=0;j<o.choices.size();++j)
                 if (it->second==o.choices[j].value) return int(j);
-            if ((consoleLocale(i) || i==gpuRow || i==rendererRow || filter_row(i)) && layer!=&base) continue;
-            break;
+            // An unknown value falls through to the layer below, as in run-peel.
         }
         return o.initial;
     }
