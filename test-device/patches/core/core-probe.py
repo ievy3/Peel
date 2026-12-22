@@ -26,6 +26,9 @@ def extract(path, start, end):
 rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
 pieces = {
+    'depth': extract('video_core/renderer_opengl/gl_rasterizer.cpp',
+                     '        using Stage = Pica::TexturingRegs::TevStageConfig;',
+                     '        if (!texture.enabled || unused_depth)'),
     'keep': extract(pica, 'template <typename Value>\nClipPolygon KeepWhere', '} // Anonymous namespace'),
     'clip': extract(pica, '        constexpr f32 BAND = 1.5f;', '        if (drawn.size() < 3)'),
     'seam': extract(pica, '    constexpr f32 SEAMS_AT_MOST', '    if (left > LEFT_BY_ROUNDING) {'),

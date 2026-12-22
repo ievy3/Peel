@@ -1,0 +1,32 @@
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -2394,8 +2394,26 @@
+     for (u32 texture_index = 0; texture_index < pica_textures.size(); ++texture_index) {
+         const auto& texture = pica_textures[texture_index];
+
+-        // If the texture unit is disabled unbind the corresponding gl unit
+-        if (!texture.enabled) {
++        // An enabled unit can still point at the live depth buffer. When the last
++        // combiner replaces both channels with vertex color, no earlier sample
++        // contributes. Avoid converting that entire buffer before every draw.
++        using Stage = Pica::TexturingRegs::TevStageConfig;
++        const auto& last = regs.texturing.tev_stage5;
++        const bool unused_depth =
++            texture.enabled && texture_index != 0 && framebuffer->depth_id &&
++            texture.config.GetPhysicalAddress() ==
++                regs.framebuffer.framebuffer.GetDepthBufferPhysicalAddress() &&
++            regs.lighting.disable && last.color_op == Stage::Operation::Replace &&
++            last.alpha_op == Stage::Operation::Replace &&
++            last.color_source1 == Stage::Source::PrimaryColor &&
++            last.alpha_source1 == Stage::Source::PrimaryColor &&
++            !Settings::values.custom_textures.GetValue() && !Settings::values.dump_textures.GetValue();
++
++        // The memo key omits combiner state. Never cache a substitute binding.
++        if (unused_depth) {
++            tex_memo_refuse = true;
++        }
++        if (!texture.enabled || unused_depth) {
+             switch (texture.config.type.Value()) {
+             case TextureType::TextureCube:
+             case TextureType::ShadowCube: {

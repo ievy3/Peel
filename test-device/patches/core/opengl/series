@@ -16,3 +16,4 @@ target-scale.patch
 vert-plus.patch
 stable-targets.patch
 vert-scenes.patch
+depth-sampling.patch

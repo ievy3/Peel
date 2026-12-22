@@ -146,6 +146,68 @@ namespace Shader { struct UserConfig {}; }
 namespace FramebufferRegs { enum CompareFunc { Always=0, NotEqual=5 }; }
 }
 
+namespace Pica::TexturingRegs {
+struct TevStageConfig {
+    enum class Operation { Replace, Modulate };
+    enum class Source { PrimaryColor, Previous, Texture1 };
+    Operation color_op{}, alpha_op{};
+    Source color_source1{}, alpha_source1{};
+};
+}
+
+namespace Settings {
+struct Option { bool on{}; bool GetValue() const { return on; } };
+struct { Option custom_textures, dump_textures; } values;
+}
+
+static void CheckDepthSampling() {
+    using Stage = Pica::TexturingRegs::TevStageConfig;
+    struct Target { bool depth_id = true; } target;
+    auto* framebuffer = &target;
+    struct { bool enabled = true; struct {
+        int addr = 8;
+        int GetPhysicalAddress() const { return addr; }
+    } config; } texture;
+    struct {
+        struct { Stage tev_stage5; } texturing;
+        struct { bool disable = true; } lighting;
+        struct { struct {
+            int GetDepthBufferPhysicalAddress() const { return 8; }
+        } framebuffer; } framebuffer;
+    } regs;
+    auto unbound = [&](int texture_index = 1) {
+        bool tex_memo_refuse = false;
+@depth@
+        assert(tex_memo_refuse == unused_depth);
+        return unused_depth;
+    };
+    assert(unbound() && unbound(2) && !unbound(0));
+    auto& stage = regs.texturing.tev_stage5;
+    stage.alpha_source1 = Stage::Source::Previous;
+    assert(!unbound());
+    stage = {};
+    stage.color_source1 = Stage::Source::Texture1;
+    assert(!unbound());
+    stage = {};
+    stage.color_op = Stage::Operation::Modulate;
+    assert(!unbound());
+    stage = {};
+    stage.alpha_op = Stage::Operation::Modulate;
+    assert(!unbound());
+    stage = {};
+    texture.config.addr = 16;
+    assert(!unbound());
+    texture.config.addr = 8;
+    for (bool* flag : {&target.depth_id, &texture.enabled, &regs.lighting.disable,
+                       &Settings::values.custom_textures.on, &Settings::values.dump_textures.on}) {
+        *flag = !*flag;
+        assert(!unbound());
+        *flag = !*flag;
+    }
+    assert(unbound());
+    std::cout << "PASS depth sampling and binding reuse guards\n";
+}
+
 struct LightingProbe {
     using u32 = uint32_t;
     struct Field {
@@ -374,6 +436,7 @@ void test() {
 } // namespace PresentProbe
 
 int main() {
+    CheckDepthSampling();
     PresentProbe::test();
     test_shadow();
     test_lighting();
