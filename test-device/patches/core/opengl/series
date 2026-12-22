@@ -17,3 +17,4 @@ vert-plus.patch
 stable-targets.patch
 vert-scenes.patch
 depth-sampling.patch
+26-gl-blocking-lookahead.patch

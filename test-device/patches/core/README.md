@@ -24,6 +24,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
 | [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |
+| [26-gl-blocking-lookahead](opengl/26-gl-blocking-lookahead.patch) | Prepare upcoming programs during mandatory waits in skip mode when memory allows |
 | [opengl/scale-probes](opengl/scale-probes.patch) | Skip probes during holds and require fresh lower-screen evidence before reducing resolution |
 | [opengl/stable-targets](opengl/stable-targets.patch) | Track rotating lower displays at fixed scale, prefer valid matching LCD copies and honor per-game bottom floors |
 | [opengl/depth-sampling](opengl/depth-sampling.patch) | Avoid unused depth conversions when the final combiner replaces color and alpha with vertex color |
