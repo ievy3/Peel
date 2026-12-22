@@ -21,9 +21,18 @@ cat >check.c <<'C'
 // The copied block also starts local wireless, which is not under test here.
 static void rooms_startup(void) {}
 static void say(const char *msg) {}
+static const char *envs(const char *key, const char *fallback) {
+    const char *value = getenv(key);
+    return value && *value ? value : fallback;
+}
 int main(int argc, char **argv) {
     assert(argc == 4 || argc == 5);
     int restore_mode = argc == 5 ? atoi(argv[4]) : -1;
+    int resume_slot = 0;
+C
+# Keep automatic resume failures distinct from user-selected restores.
+awk '/^enum .*EXIT_AUTO_FAILED=/ || /int quick_restore=/ || /const int automatic=/ || /const int restore_error=/' front/peel.c >> check.c
+cat >>check.c <<'C'
     unsigned (*scale_status)(void) = NULL;
     struct { int scale_mode; } meter = {atoi(argv[2])};
 C
@@ -37,6 +46,7 @@ cat >>check.c <<'C'
 }
 C
 cc -Wall -Werror check.c -ldl -o check
+unset PEEL_AUTO_RESUME PEEL_QUICK_LOAD
 for mode in 0 1 2; do
     # Ignore a stale library override from a previous launch script.
     PEEL_DYNAMIC_CORE=./vulkan.so ./check ./opengl.so "$mode" "$mode"
@@ -47,6 +57,12 @@ for mode in 0 1 2; do
     # An automatic state cannot be redirected into the fixed stream.
     rc=0
     ./check ./fixed.so "$mode" 0 "$mode" || rc=$?
+    if (( mode )); then test "$rc" -eq 74; else test "$rc" -eq 0; fi
+    rc=0
+    PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=1 ./check ./fixed.so "$mode" 0 "$mode" || rc=$?
+    if (( mode )); then test "$rc" -eq 88; else test "$rc" -eq 0; fi
+    rc=0
+    PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=rescue ./check ./fixed.so "$mode" 0 "$mode" || rc=$?
     if (( mode )); then test "$rc" -eq 74; else test "$rc" -eq 0; fi
 done
 echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
