@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 SessionTools session;
 void askLaunch() {
-    if(!empty() && !package() && SessionTools::enabled(prefs) && session.findQuick(slots,prefs))
-        session.show(SessionTools::Continue,session.compatible?0:1);
-    else launch=true;
+    if(!empty() && !package() && session.offerResume(slots,prefs))return;
+    launch=true;
 }
 // Only explicit, different values. Never rewrite a whole profile to reset one row.
 void showOverrides(int selected=0) {
@@ -118,8 +117,12 @@ void sessionKey(Key k) {
             if(s.armed){s.armed=false;s.notice=s.cache.erase(s.row)?1:-1;}
             else {s.armed=s.cache.arm(s.row);s.notice=s.armed?0:-3;}
         } else if(s.page==S::Continue) {
-            if(!s.row && (!s.findQuick(slots,prefs) || !s.compatible)){s.notice=-4;return;}
-            s.load=!s.row;s.show(S::Closed);launch=true;
+            const bool recover=s.emergency && s.row==0;
+            const bool quick=s.row==int(s.emergency) && (!s.emergency || s.alsoQuick);
+            if((recover || quick) && !s.unchangedState(slots,recover)){s.notice=-4;return;}
+            s.restoreMode=recover?s.rescueMode:quick?s.quickMode:-1;
+            s.rescueLoad=recover;s.load=quick;
+            s.show(S::Closed);launch=true;
         } else if(s.page==S::Recovery) {
             if(s.row<2) {
                 prefs.prepare(games[index()].file);

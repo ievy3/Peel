@@ -179,6 +179,11 @@ extern "C" int card_commit(const char* profile,unsigned long long seconds) {
     return 0;
 }
 
+extern "C" int card_restore_mode(void) {
+    const char* value=std::getenv("PEEL_RESTORE_MODE");
+    return value && value[0]>='0' && value[0]<='2' && !value[1]?value[0]-'0':-1;
+}
+
 namespace {
 std::string reportPath, launchCode, launchContext, measuredCode;
 bool guidedTrial=false;
@@ -192,6 +197,12 @@ extern "C" int card_scale_profile(const char* path,const char** top_min,const ch
     try {
         peel::Preferences p;
         p.game=peel::read(path);
+        // Mirror the launcher's temporary 1x ceiling in this in-memory copy.
+        const int saved=card_restore_mode();
+        if(saved>=0) {
+            p.game["peel_dynamic_scale"]=saved==2?"dual":saved==1?"bottom":"off";
+            if(saved && !peel::lab::scaleReady(p))p.game["peel_resolution"]="1";
+        }
         const int mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
         if (mode && bottom_min)
             *bottom_min=peel::options[0].choices[peel::lab::bottomMinimum(p)].value.c_str();

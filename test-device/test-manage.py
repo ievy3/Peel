@@ -682,6 +682,7 @@ class LibraryTests(unittest.TestCase):
         result = m.capture_metrics(prefix+end)
         self.assertEqual(result["ff_sessions"][-1]["end"], "stopped")
         self.assertEqual(result["loads"][-1], {"source":"manual", "result":8})
+        self.assertEqual(m.capture_metrics("Load source=rescue result=0\n")["loads"], [{"source":"rescue","result":0}])
         self.assertEqual(result["termination"], "clean")
         self.assertEqual(result["ff_sessions"][-1]["peak_ms"], 76.4)
         self.assertEqual(m.capture_metrics(end)["ff_sessions"][-1]["start_seen"], False)
@@ -692,6 +693,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(result["ff_sessions"]),2)
         self.assertEqual(m.capture_metrics("[launcher] exit=139 memory_guard=0")["termination"],"segfault")
         self.assertEqual(m.capture_metrics("State restore interrupted, stopping core\n[launcher] exit=74 memory_guard=0")["termination"],"restore_failed")
+        self.assertEqual(m.capture_metrics("Emergency restore rejected\n[launcher] exit=74 memory_guard=0")["termination"],"restore_failed")
         self.assertEqual(m.capture_metrics("[peel] FATAL: /secret")["termination"],"frontend_fatal")
         from urllib.parse import unquote_plus
         link=unquote_plus(m.issue_link("0.1.5-dev",{"runtime":result}))

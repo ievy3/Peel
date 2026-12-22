@@ -185,6 +185,15 @@ $1 = \"$2\""
             override_keys=$1
         fi
     }
+    case "${PEEL_QUICK_LOAD:-}:${PEEL_RESUME_SLOT:-}" in
+        1:|rescue:|:[1-5]) ;;
+        *) unset PEEL_RESTORE_MODE ;;
+    esac
+    # Auto scale needs a ceiling of at least 1x. Only lift a 0.75x
+    # ceiling for this restore. Leave the user's profile untouched.
+    case "${PEEL_RESTORE_MODE:-}:$resolution" in
+        1:0.75|2:0.75) resolution=1 ;;
+    esac
     [ -z "$resolution" ] || add_override citra_resolution_factor "$resolution"
     # Disabled by default. An explicit global or per-game On must still win.
     case "$accurate_mul" in

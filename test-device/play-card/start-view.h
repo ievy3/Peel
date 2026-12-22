@@ -92,8 +92,8 @@ void startView(const Labels& words,const Catalog& m) {
     }
     label(1,info.bytes?info.date:tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,227,23,gold,570,true);
     if (image) label(1,peel::lab::modeTitles[pic.mode].get(words.lang),0,271,17,muted,575,true);
-    label(1,mismatch?tr({"Match the saved Auto scale mode first","저장할 때의 자동 배율로 변경하세요","请先匹配动态分辨率","請先匹配動態解析度"}):
+    label(1,mismatch?tr({"Uses the saved scale mode for this session.","이번 실행에만 저장 당시 배율 모드를 적용합니다.","本次启动将使用保存时的缩放模式。","本次啟動將使用儲存時的縮放模式。"}):
         tr({"Use the same game version and settings.","저장 당시의 게임 버전과 설정을 사용하세요.","请使用相同版本和设置。","請使用相同版本和設定。"}),0,321,17,paper,582,true);
     cardButton(22,388,198,68,"B",tr({"Back","뒤로","返回","返回"}));
-    if (info.bytes && !mismatch) cardButton(238,388,380,68,"A",tr({"Load state","불러오기","读取存档","讀取存檔"}),true);
+    if (info.bytes) cardButton(238,388,380,68,"A",tr({"Load state","불러오기","读取存档","讀取存檔"}),true);
 }

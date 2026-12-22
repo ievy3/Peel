@@ -748,6 +748,36 @@ static void test_quick_save(void) {
     b_front=-1;meter.scale_mode=0;game_path=NULL;
     puts("PASS quit-time thumbnail and isolated state writes for all three scale modes with stubbed core");
 }
+static void test_rescue_pressure(void) {
+    struct rescue_watch w={0};
+    assert(!rescue_pressure(&w,RESCUE_LOW,0));
+    assert(!rescue_pressure(&w,RESCUE_LOW,0.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,20));
+    w=(struct rescue_watch){0};
+    assert(!rescue_pressure(&w,0,0));
+    assert(!rescue_pressure(&w,RESCUE_LOW,1));
+    assert(!rescue_pressure(&w,RESCUE_LOW+1,1.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,2));
+    assert(!rescue_pressure(&w,RESCUE_LOW,2.5));
+    assert(rescue_pressure(&w,RESCUE_LOW,3));
+    rescue_result(&w,SLOT_BUSY,3);
+    assert(!w.disarmed && w.next==3.5);
+    assert(rescue_pressure(&w,RESCUE_URGENT,3.5));
+    rescue_result(&w,SLOT_BUSY,3.5);
+    assert(rescue_pressure(&w,RESCUE_MIN,4));
+    rescue_result(&w,SLOT_BUSY,4);
+    assert(w.disarmed);
+    for(int i=0;i<250;i++)assert(!rescue_pressure(&w,100*1024,4.5+i*.5));
+    for(int i=0;i<30;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,130+i*.5));
+    assert(!w.disarmed && !w.retries);
+    assert(!rescue_pressure(&w,RESCUE_MIN-1,145));
+    assert(!rescue_pressure(&w,55000,145.5));
+    assert(rescue_pressure(&w,110*1024,146));
+    rescue_result(&w,0,150);
+    for(int i=0;i<60;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,151+i*.5));
+    assert(w.disarmed && !rescue_pressure(&w,RESCUE_LOW,182));
+    puts("PASS low-memory debounce, urgent checkpoint, floor, busy bound and rearm");
+}
 static void test_timing(void) {
     // Drive the same KMS callback used by the presenter, including both CRTCs.
     scr[0].crtc=5; scr[1].crtc=6;
@@ -972,6 +1002,7 @@ int main(int argc,char** argv) {
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();
+    test_rescue_pressure();
     test_session();
     test_timing();
     logf_=stderr;

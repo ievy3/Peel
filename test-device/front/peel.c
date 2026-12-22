@@ -1616,7 +1616,7 @@ static const char *state_message(int lang, int code) {
     case STATE_ROOM_CLOSING: return pm_pick(lang,"Leaving, retry shortly","방 나가는 중, 잠시 후 재시도","正在离开，请稍后重试","正在離開，請稍後重試");
     case STATE_IN_ROOM: return pm_pick(lang,"Leave room before loading","방에서 나간 뒤 불러오세요","请先离开房间再读取","請先離開房間再讀取");
     case SLOT_BACKUP_FAILED+1: return pm_pick(lang,"Backup failed, load canceled","백업 실패, 불러오기 취소","备份失败，已取消读取","備份失敗，已取消讀取");
-    case 8: return pm_pick(lang,"Match auto scale","자동 배율 설정 불일치","动态分辨率不匹配","動態解析度不符");
+    case 8: return pm_pick(lang,"Load via library START","게임 목록에서 START로 복원","请在游戏列表按 START 读取","請在遊戲清單按 START 讀取");
     case 1: return pm_pick(lang, "State saved", "상태 저장 완료", "即时存档已保存", "即時存檔已儲存");
     case 2: return pm_pick(lang, "No state yet", "저장된 상태 없음", "暂无即时存档", "尚無即時存檔");
     case 3: return pm_pick(lang, "Invalid state", "상태 파일 오류", "存档无效", "存檔無效");
@@ -2345,6 +2345,8 @@ static int hud_cooling(void) {
     }
     return 0;
 }
+#include "rescue.h"
+
 // Presenter is stopped. Capture before destroying the hardware context and
 // free the full image before the core allocates its serialization buffers.
 static int quick_save(slot_io peel_state_v1_p) {
@@ -2422,6 +2424,15 @@ int main(int argc, char **argv) {
     }
     diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
     refresh_stick_role();
+    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
+    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
+    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
+    int rescue_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD",""),"rescue");
+    if(quick_restore || rescue_restore)resume_slot=1;
+    // The renderer caches its mode at startup. Apply the picker's selection
+    // before dlopen and keep the stored profile for the next normal launch.
+    if(!resume_slot)unsetenv("PEEL_RESTORE_MODE");
+    const int restore_mode=card_restore_mode();
     struct run_window window={0};
     const char *top_min,*bottom_min;
     meter.scale_mode=card_scale_profile(card_profile,&top_min,&bottom_min);
@@ -2431,12 +2442,18 @@ int main(int argc, char **argv) {
     }
     setenv("PEEL_TOP_MIN",top_min,1);
     if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
+    unsetenv("PEEL_RESTORE_MODE");
+    if(restore_mode>=0) {
+        if((int)meter.scale_mode!=restore_mode)_exit(74);
+        say("Restore session auto scale mode=%d",restore_mode);
+    }
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
     // Each renderer handles fixed and automatic scaling in the same library.
     void *core = dlopen(argv[1], RTLD_NOW);
     if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
     if (core && meter.scale_mode && !scale_status) {
+        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(74);}
         // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
@@ -2506,10 +2523,10 @@ int main(int argc, char **argv) {
         if (!lab_matches(6,!strcmp(frameskip,"1")?"on":"off"))meter.invalid=1;
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
-    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
-    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
-    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
-    if(quick_restore)resume_slot=1;
+    struct rescue_watch pressure={0};
+    struct slot_info checkpoint={0};
+    int rescue_written=0, rescue_loaded=0;
+    const int rescue_enabled=peel_state_v1_p && !*envs("PEEL_RETRY","");
     int resume_retries=0, preserve_quick=0; long resume_at=0, preserve_from=0;
     if (resume_slot) {
         state_slot=resume_slot-1;
@@ -2598,7 +2615,13 @@ int main(int argc, char **argv) {
                 const int undo=load && undo_selected;
                 const struct slot_info *info=undo?&undo_info:&slots.item[state_slot];
                 struct slot_info quick;
-                if(from_picker && quick_restore) {
+                if(from_picker && rescue_restore) {
+                    if(!slot_rescue_info(&checkpoint,&slots,meter.scale_mode) || !checkpoint.bytes) {
+                        say("Emergency restore rejected");
+                        _exit(74);
+                    }
+                    info=&checkpoint;
+                } else if(from_picker && quick_restore) {
                     if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !quick.bytes || (slot_picture_read(&quick,&saved_picture)
                         && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(74);} /* the folder carries the mode; a missing or stale preview is not fatal */
                     info=&quick;
@@ -2615,7 +2638,8 @@ int main(int argc, char **argv) {
                     notice_src=notice_begin(load,undo,direct);
                     if (!load) rc=peel_state_v1_p(info->dir,game_path,0);
                     else rc=slot_protected_load(peel_state_v1_p,game_path,info,&undo_info,!from_picker && !undo);
-                    if (load) say("Load source=%s result=%d",undo?"undo":from_picker?"continue":"manual",rc);
+                    if (load) say("Load source=%s result=%d",undo?"undo":from_picker && rescue_restore?"rescue":from_picker?"continue":"manual",rc);
+                    if (load && !rc && from_picker && rescue_restore)rescue_loaded=1;
                     if (!rc) undo_selected=0;
                 }
                 if (!load && !rc) {
@@ -2639,7 +2663,7 @@ int main(int argc, char **argv) {
                 }
                 if (from_picker && rc==SLOT_BUSY) {
                     // Advance the core between attempts and recheck room state.
-                    if (quick_restore) { preserve_quick=1; preserve_from=frame_no; }
+                    if (quick_restore || rescue_restore) { preserve_quick=1; preserve_from=frame_no; }
                     if (slot_resume_retry(rc,&resume_retries)) { resume_slot=state_slot+1; resume_at=frame_no+SLOT_RESUME_GAP; }
                     else notice_prepare(1,0,0,rc);
                     state_status=state_action=0;
@@ -2671,6 +2695,43 @@ int main(int argc, char **argv) {
             sampler.next=0;
             window.start=0;
             t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
+        }
+        // A checkpoint is independent of manual slots, Undo and Quick Resume.
+        // Wait for an initialized game and never straddle a pending restore.
+        if(rescue_enabled && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
+           t_prev>=pressure.next && !keyboard_pending()) {
+            long kb=rescue_available();
+            if(rescue_pressure(&pressure,kb,t_prev) && !room_load_warning()) {
+                card_pause(&playtime,now());
+                audio_pause(1);
+                framegen_reset(top_fg);
+                double start=now(), start_cpu=tcpu();
+                say("Emergency save begin frame=%ld available_kib=%ld mode=%u",frame_no,kb,meter.scale_mode);
+                mkdir("/data/peel/states",0755);
+                mkdir(PEEL_SLOT_ROOT,0755);
+                refresh_slots();
+                int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
+                     ? rescue_write(peel_state_v1_p,&checkpoint) : 6;
+                rescue_result(&pressure,rc,now());
+                say("Emergency save result=%d %.2fs available_kib=%ld",rc,now()-start,rescue_available());
+                if(!rc)rescue_written=1;
+                if(quit_req)break;
+                if(!rc || pressure.disarmed)
+                    notice_render(0,0,0,rc,rc?
+                        pm_pick(notice_language(),"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
+                        pm_pick(notice_language(),"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成"));
+                audio_pause(0);
+                card_start(&playtime,now());
+                pthread_mutex_lock(&mx);
+                meter.invalid=1;
+                pthread_mutex_unlock(&mx);
+                speed_clock.deadline=0;
+                sampler.trial=0;
+                window.start=0;
+                t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+                seg_t0+=t_prev-start;
+                seg_cpu0+=tcpu()-start_cpu;
+            }
         }
         if (probe_at && frame_no == probe_at) {
             long r0 = rss_kb(); double a = now(); size_t sz = retro_serialize_size_p();
@@ -2946,6 +3007,10 @@ int main(int argc, char **argv) {
         else if (diagnostic_enabled) say("Diagnosis v1 result=%s holds_100ms=%llu",
                                         result,(unsigned long long)meter.run.holds);
     }
+    // A signal, crash, failed restore or failed quick save must leave the
+    // rescue point available. Never retire a slot ignored at launch.
+    if(manual_quit && !quick_failed && (rescue_written || rescue_loaded) && checkpoint.path[0])
+        unlink(checkpoint.path);
     say("clean exit");
     fflush(logf_);
     _exit(quick_failed?75:0);

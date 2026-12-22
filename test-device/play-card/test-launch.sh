@@ -70,6 +70,7 @@ set -eu
 test "$1" = --return
 test "$3" = 123
 test -f game-ran
+test -z "${PEEL_RESTORE_MODE:-}"
 touch picker-returned
 PICKER
 chmod +x runtime/peel library
@@ -80,6 +81,13 @@ sh ./play.sh Demo.3dsx 0 123 ""
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 cp data/peel/settings.conf before-filter
 cp "$PEEL_GAME_SETTINGS" before-game
+PEEL_RESTORE_MODE=2 PEEL_QUICK_LOAD=rescue expected_res=1 sh ./play.sh Demo.3dsx 0 123 ""
+PEEL_RESTORE_MODE=1 PEEL_QUICK_LOAD=1 expected_res=1 sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=2 PEEL_RESUME_SLOT=3 expected_res=1 sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=0 PEEL_QUICK_LOAD=rescue sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=2 sh ./run-peel Demo.3dsx
+cmp "$PEEL_GAME_SETTINGS" before-game
+echo "PASS restore-only scale ceiling, unchanged profile and normal launch"
 printf 'peel_screen_filter = soft\npeel_filter_strength = 75\npeel_filter_screen = both\npeel_color_correction = on\n' >> data/peel/settings.conf
 expected_filter=soft:75:both:on sh ./run-peel Demo.3dsx
 printf 'peel_screen_filter = rgb\npeel_filter_strength = 999\npeel_filter_screen = bottom\n' >> "$PEEL_GAME_SETTINGS"

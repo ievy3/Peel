@@ -225,6 +225,13 @@ static void test_lab(Catalog& m) {
         assert(card_scale_profile(profile.c_str(),&minimum,nullptr)==2);
         assert(peel::options[0].choices[expected].value==minimum);
     };
+    for(const auto* saved:{"0","1","2","3","12",""}) {
+        setenv("PEEL_RESTORE_MODE",saved,1);
+        int expected=string(saved)=="0"?0:string(saved)=="1"?1:2;
+        assert(card_scale_mode(profile.c_str())==expected);
+    }
+    unsetenv("PEEL_RESTORE_MODE");
+    assert(card_scale_mode(profile.c_str())==2 && peel::read(profile)==m.prefs.game);
     checkMinimum(1);
     m.key(Key::DOWN);
     assert(c.row==minimumRow);

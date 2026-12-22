@@ -15,13 +15,15 @@ echo 'unsigned fixed(void) { return 1; } unsigned peel_dynamic_status(void) { re
 cat >check.c <<'C'
 #include <assert.h>
 #include <dlfcn.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 // The copied block also starts local wireless, which is not under test here.
 static void rooms_startup(void) {}
 static void say(const char *msg) {}
 int main(int argc, char **argv) {
-    assert(argc == 4);
+    assert(argc == 4 || argc == 5);
+    int restore_mode = argc == 5 ? atoi(argv[4]) : -1;
     unsigned (*scale_status)(void) = NULL;
     struct { int scale_mode; } meter = {atoi(argv[2])};
 C
@@ -40,6 +42,12 @@ for mode in 0 1 2; do
     PEEL_DYNAMIC_CORE=./vulkan.so ./check ./opengl.so "$mode" "$mode"
     PEEL_DYNAMIC_CORE=./opengl.so ./check ./vulkan.so "$mode" "$mode"
     ./check ./fixed.so "$mode" 0
+    ./check ./opengl.so "$mode" "$mode" "$mode"
+    ./check ./vulkan.so "$mode" "$mode" "$mode"
+    # An automatic state cannot be redirected into the fixed stream.
+    rc=0
+    ./check ./fixed.so "$mode" 0 "$mode" || rc=$?
+    if (( mode )); then test "$rc" -eq 74; else test "$rc" -eq 0; fi
 done
 echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
 
