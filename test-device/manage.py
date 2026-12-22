@@ -928,7 +928,7 @@ _GRAPHICS_VALUES = {
     "sampling":"GameControlled NearestNeighbor Linear", "accurate":"disabled enabled",
     "model":"old new", "clock":"50 75 100 125 150", "pace":"off auto 2",
     "compile":"2 3", "cache":"default 512M 1G 2G", "geometry":"0 1 2",
-    **dict.fromkeys(("skip","half","reuse","dedup","depth"),"0 1")
+    **dict.fromkeys(("skip","half","reuse","dedup","depth","ahead"),"0 1")
 }
 
 def runtime_samples(text):

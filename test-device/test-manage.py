@@ -520,17 +520,18 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(m.issue_summary(run), {"finding":"unknown"})
 
     def test_graphics_and_checkpoint_diagnostics(self):
-        settings="[peel  0.123] Graphics v1 renderer=opengl internal=1 bottom=0.75 auto=2 filter=rgb clock=100\n"
-        bad="Graphics v1 fit=/private/name filter=unspecified game=secret output=300\n"
+        settings="[peel  0.123] Graphics v1 renderer=opengl internal=1 bottom=0.75 auto=2 filter=rgb clock=100 ahead=1\n"
+        bad="Graphics v1 fit=/private/name filter=unspecified game=secret output=300 ahead=2\n"
         event=("[peel   9.110] Emergency save begin frame=303 available_kib=110000 mode=2\n"
                "[peel  10.120] Emergency save result=0 1.01s available_kib=120000\n"
                "[peel  15.140] After checkpoint fps=59.8 under=1 dropped_ms=0 stretched_ms=10 available_kib=160000\n")
         self.assertEqual(m.runtime_samples(bad),{})
+        self.assertEqual(m.runtime_samples("Graphics v1 ahead=0")["launch_graphics"]["ahead"],"0")
         self.assertEqual(len(m.runtime_samples(event*10)["emergency_saves"]),8)
         Path("last.log").write_text(settings+bad+"x\n"*140000+event)
         m.diagnostics()
         run=json.loads(next(Path("diagnostics").glob("*.json")).read_text())["logs"]["runtime"]
-        self.assertEqual(run["launch_graphics"],dict(renderer="opengl",internal="1",bottom="0.75",auto="2",filter="rgb",clock="100"))
+        self.assertEqual(run["launch_graphics"],dict(renderer="opengl",internal="1",bottom="0.75",auto="2",filter="rgb",clock="100",ahead="1"))
         save=run["emergency_saves"][0]
         self.assertEqual((save["reason"],save["seconds"],save["after_5s"]["underruns"]),("urgent",1.01,1))
         self.assertNotIn("private",json.dumps(run))
