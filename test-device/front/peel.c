@@ -673,14 +673,15 @@ static double audio_drift(double previous, long fill, long target, long low, dou
 }
 #define AH 2048
 static int16_t a_hist[2 * AH]; static int a_hn; // 방금 내보낸 소리 (늘여 붙일 재료)
-static void audio_restart(int err) {
+static void audio_prime(int err, long fill) {
     static const int16_t z[2 * 1024];
     if (err) { a_under++; snd_pcm_recover(pcm, err, 1); }
     a_drift=0; a_pos=0; a_prev[0]=a_prev[1]=0;
-    long want = a_low;
+    long want = fill;
     while (want > 0) { snd_pcm_sframes_t n = snd_pcm_writei(pcm, z, want > 1024 ? 1024 : want); if (n <= 0) break; want -= n; }
-    a_fill=a_low-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
+    a_fill=fill-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
 }
+static void audio_restart(int err) { audio_prime(err,a_low); }
 // One retry per video frame for a short real-audio burst. The deadline
 // excludes the last millisecond of the remaining pacing budget.
 static double audio_deadline;
@@ -768,10 +769,16 @@ static void audio_open(double rate) {
     audio_restart(0);
 }
 // 메뉴를 열 때 소리를 멈추고, 닫을 때 다시 시작한다
-static void audio_pause(int on) {
-    rec_pause(on);
+static void audio_resume(long fill) {
+    rec_pause(0);
     if (!pcm) return;
-    if (on) snd_pcm_drop(pcm); else { snd_pcm_prepare(pcm); audio_restart(0); }
+    snd_pcm_prepare(pcm);
+    audio_prime(0,fill);
+}
+static void audio_pause(int on) {
+    if (!on) { audio_resume(a_low); return; }
+    rec_pause(1);
+    if (pcm) snd_pcm_drop(pcm);
 }
 static size_t audio_batch(const int16_t *d, size_t n) {
     a_frames += n;
@@ -2593,6 +2600,7 @@ int main(int argc, char **argv) {
             if(tilt.enabled)tilt_center();
             framegen_reset(top_fg);
             card_pause(&playtime,now());
+            after_save=0;
             audio_pause(1);
             keyboard_run();
             pause_active=0;
@@ -2612,6 +2620,7 @@ int main(int argc, char **argv) {
         if (menu_req || restoring) state_shortcut=0;
         int direct=first_frame && !resume_slot ? state_shortcut : 0;
         if (menu_req || restoring || direct) {
+            after_save=0;
             state_shortcut=0;
             speed_clock.deadline=0;
             resume_slot=0;
@@ -2757,7 +2766,9 @@ int main(int argc, char **argv) {
                     notice_render(0,0,0,rc,rc?
                         pm_pick(notice_language(),"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
                         pm_pick(notice_language(),"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成"));
-                audio_pause(0);
+                // The first frames after serialization can refill renderer caches.
+                // Start at the normal target rather than the underrun threshold.
+                audio_resume(a_target);
                 card_start(&playtime,now());
                 pthread_mutex_lock(&mx);
                 meter.invalid=1;
