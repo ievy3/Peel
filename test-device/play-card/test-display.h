@@ -45,14 +45,14 @@ static void test_border_planes(void) {
     struct border_plane a={.id=42,.prop={1,2,3,4,5,6,7,8,9,10}};
     int w=PW,h=PH;
     uint32_t crtc=scr[0].crtc;
-    PW=1024; PH=768; scr[0].crtc=72; border_fb=93;
+    PW=1024; PH=768; scr[0].crtc=72;
     assert(!border_bands(bands,0,768));
     assert(border_bands(bands,0,614)==1 && bands[0].y==614 && bands[0].h==154);
     assert(border_bands(bands,154,614)==1 && !bands[0].y && bands[0].h==154);
     assert(border_bands(bands,77,614)==2);
     for(int i=0;i<2;i++) {
         int y=i?691:0;
-        assert(border_set(NULL,a,bands[i]));
+        assert(border_set(NULL,a,bands[i],93));
         uint64_t expected[]={0,93,72,0,(uint64_t)y<<16,1024u<<16,77u<<16,0,y,1024,77};
         assert(!memcmp(plane_props,expected,sizeof expected));
     }
@@ -60,7 +60,7 @@ static void test_border_planes(void) {
     assert(border_detach(NULL,42,0) && plane_props[1]==93 && plane_props[2]==72);
     assert(border_detach(NULL,0,0) && !plane_props[1] && !plane_props[2]);
     border_live[0]=(struct border_plane){0};
-    PW=w; PH=h; scr[0].crtc=crtc; border_fb=0;
+    PW=w; PH=h; scr[0].crtc=crtc;
     puts("PASS Vulkan border source rows, one or two bands, no overlap and detach");
 }
 static void test_display(void) {

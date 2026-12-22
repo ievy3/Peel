@@ -2,7 +2,13 @@
 #pragma once
 // Vulkan hands the game buffers straight to the two primary planes. Keep the
 // picture in one immutable XRGB framebuffer, scanning only the uncovered rows.
-static uint32_t border_fb;
+struct border_surface {
+    uint32_t fb,*px;
+    size_t stride,size;
+    int height,last_w,last_h;
+};
+static struct border_surface border_image,bar_buf[2];
+static int bar_live=-1;
 static int border_art;
 struct border_band { int y,h; };
 static int border_bands(struct border_band out[2],int y,int h) {
@@ -12,35 +18,95 @@ static int border_bands(struct border_band out[2],int y,int h) {
     return n;
 }
 
+static void border_free(struct border_surface *s) {
+    if(s->fb) {
+        drmModeRmFB(drm_fd,s->fb);
+        munmap(s->px,s->size);
+    }
+    *s=(struct border_surface){0};
+}
+
 static void border_release(void) {
-    if(border_fb) drmModeRmFB(drm_fd,border_fb);
-    border_fb=0;
+    border_free(&border_image);
+    for(int i=0;i<2;i++) border_free(&bar_buf[i]);
+    bar_live=-1;
     border_art=BORDER_OFF;
 }
 
-// Only at startup or while paused. The framebuffer holds the GEM reference
-// after we release the mapping and dumb handle.
+static int border_make(struct border_surface *s,int height) {
+    struct drm_mode_create_dumb c={.width=PW,.height=height,.bpp=32};
+    if(drmIoctl(drm_fd,DRM_IOCTL_MODE_CREATE_DUMB,&c)) return 0;
+    struct drm_mode_map_dumb map={.handle=c.handle};
+    if(!drmIoctl(drm_fd,DRM_IOCTL_MODE_MAP_DUMB,&map)) {
+        void *px=mmap(NULL,c.size,PROT_READ|PROT_WRITE,MAP_SHARED,drm_fd,map.offset);
+        if(px!=MAP_FAILED) {
+            uint32_t handles[4]={c.handle},pitch[4]={c.pitch},offset[4]={0},fb;
+            if(!drmModeAddFB2(drm_fd,PW,height,DRM_FORMAT_XRGB8888,handles,pitch,offset,&fb,0))
+                *s=(struct border_surface){fb,px,c.pitch/4,c.size,height,0,0};
+            else munmap(px,c.size);
+        }
+    }
+    struct drm_mode_destroy_dumb d={.handle=c.handle};
+    drmIoctl(drm_fd,DRM_IOCTL_MODE_DESTROY_DUMB,&d);
+    return s->fb!=0;
+}
+
+// Only at startup or while paused. Keep the immutable picture mapped so a
+// shorter label can restore its background without decoding the PNG again.
 static void border_prepare(void) {
+    hud_refused=0;
     if(top_art==border_art) return;
     border_release();
     if(!top_art) return;
-    struct drm_mode_create_dumb c={.width=PW,.height=PH,.bpp=32};
-    if(!drmIoctl(drm_fd,DRM_IOCTL_MODE_CREATE_DUMB,&c)) {
-        struct drm_mode_map_dumb map={.handle=c.handle};
-        if(!drmIoctl(drm_fd,DRM_IOCTL_MODE_MAP_DUMB,&map)) {
-            void *px=mmap(NULL,c.size,PROT_WRITE,MAP_SHARED,drm_fd,map.offset);
-            if(px!=MAP_FAILED) {
-                uint32_t handles[4]={c.handle},pitch[4]={c.pitch},offset[4]={0};
-                if(border_paint(px,c.pitch/4,0,0) &&
-                   !drmModeAddFB2(drm_fd,PW,PH,DRM_FORMAT_XRGB8888,handles,pitch,offset,&border_fb,0))
-                    border_art=top_art;
-                munmap(px,c.size);
-            }
-        }
-        struct drm_mode_destroy_dumb d={.handle=c.handle};
-        drmIoctl(drm_fd,DRM_IOCTL_MODE_DESTROY_DUMB,&d);
+    if(border_make(&border_image,PH) && border_paint(border_image.px,border_image.stride,0,0)) border_art=top_art;
+    else {
+        border_free(&border_image);
+        say("Vulkan KMS border unavailable, keeping black bars");
     }
-    if(!border_fb) say("Vulkan KMS border unavailable, keeping black bars");
+}
+
+static int vk_hud_bar(void) {
+    int x,y,w,h;
+    panel_rect(0,&x,&y,&w,&h);
+    return !hud_refused && y>=7 ? y : 0;
+}
+
+// The presenter owns the two strips. It only writes the one not on screen,
+// after the last page flip. No extra plane, game readback or GPU wait.
+static void bar_paint(struct border_surface *s) {
+    const int x=ov_layer[0].x,y=ov_layer[0].y,w=ov_layer[0].w,h=ov_layer[0].h;
+    if(s->last_w!=w || s->last_h!=h) {
+        for(int j=0;j<s->height;j++) {
+            uint32_t *row=s->px+j*s->stride;
+            if(border_image.fb) memcpy(row,border_image.px+j*border_image.stride,PW*4);
+            else memset(row,0,PW*4);
+        }
+        s->last_w=w;
+        s->last_h=h;
+    }
+    for(int j=0;j<h;j++) {
+        uint32_t *row=s->px+(y+j)*s->stride+x;
+        for(int i=0;i<w;i++) {
+            uint32_t c=ov_layer[0].px[j*w+i];
+            row[i]=((c&255)<<16)|(c&0xff00)|((c>>16)&255);
+        }
+    }
+}
+
+static int bar_next(void) {
+    int height=vk_hud_bar();
+    if(!height) return -1;
+    pthread_mutex_lock(&ov_mx);
+    int next=bar_live==0?1:0;
+    struct border_surface *s=&bar_buf[next];
+    if(!ov_layer[0].on || ov_layer[0].bar!=height) next=-1;
+    else {
+        if(s->height!=height) border_free(s);
+        if(s->fb || border_make(s,height)) bar_paint(s);
+        else { hud_refused=1; next=-1; }
+    }
+    pthread_mutex_unlock(&ov_mx);
+    return next;
 }
 
 enum { B_FB,B_CRTC,B_SX,B_SY,B_SW,B_SH,B_X,B_Y,B_W,B_H,B_PROPS };
@@ -75,8 +141,8 @@ static int border_candidate(struct border_plane *out,const drmModePlane *p) {
     return overlay;
 }
 
-static int border_set(drmModeAtomicReq *r,struct border_plane p,struct border_band band) {
-    uint64_t value[B_PROPS]={border_fb,scr[0].crtc,0,(uint64_t)band.y<<16,
+static int border_set(drmModeAtomicReq *r,struct border_plane p,struct border_band band,uint32_t fb) {
+    uint64_t value[B_PROPS]={fb,scr[0].crtc,0,(uint64_t)band.y<<16,
         (uint64_t)PW<<16,(uint64_t)band.h<<16,0,band.y,PW,band.h};
     for(int i=0;i<B_PROPS;i++)
         if(drmModeAtomicAddProperty(r,p.id,p.prop[i],value[i])<0) return 0;
@@ -95,7 +161,7 @@ static int border_detach(drmModeAtomicReq *r,uint32_t keep1,uint32_t keep2) {
 
 // Try the complete transaction, including both game planes. Some VOP windows
 // advertise XRGB but cannot scan a linear buffer in a given display layout.
-static int border_attach(drmModeAtomicReq *base,unsigned flags,struct border_band bands[2],int n) {
+static int border_attach(drmModeAtomicReq *base,unsigned flags,struct border_band bands[2],int n,uint32_t first) {
     drmModePlaneRes *res=drmModeGetPlaneResources(drm_fd);
     if(!res) return 0;
     struct border_plane *planes=calloc(res->count_planes,sizeof *planes);
@@ -114,11 +180,11 @@ static int border_attach(drmModeAtomicReq *base,unsigned flags,struct border_ban
             struct border_plane a=planes[i],b=n==2?planes[j]:(struct border_plane){0};
             drmModeAtomicReq *r=drmModeAtomicDuplicate(base);
             if(!r) break;
-            if(border_detach(r,a.id,b.id) && border_set(r,a,bands[0]) &&
-               (n==1 || border_set(r,b,bands[1])) &&
+            if(border_detach(r,a.id,b.id) && border_set(r,a,bands[0],first) &&
+               (n==1 || border_set(r,b,bands[1],border_image.fb)) &&
                !drmModeAtomicCommit(drm_fd,r,test,NULL) && !drmModeAtomicCommit(drm_fd,r,flags,NULL)) {
                 border_live[0]=a; border_live[1]=b;
-                say("Vulkan KMS border fb=%u crtc=%u planes=%u,%u",border_fb,scr[0].crtc,a.id,b.id);
+                say("Vulkan KMS border fb=%u crtc=%u planes=%u,%u",first,scr[0].crtc,a.id,b.id);
                 ok=1;
             }
             drmModeAtomicFree(r);
@@ -128,22 +194,41 @@ static int border_attach(drmModeAtomicReq *base,unsigned flags,struct border_ban
     return ok;
 }
 
-// Called on rectangle changes, pause/resume and shutdown. Ordinary page flips
-// leave the overlay state alone. Never sacrifice a game mode for a border.
+// Probe planes only on layout changes. During play only the upper strip's
+// FB_ID changes, in the same atomic commit as the two game buffers.
 static int border_commit(drmModeAtomicReq *r,unsigned flags,int game) {
-    if(!border_fb && !border_live[0].id) return drmModeAtomicCommit(drm_fd,r,flags,NULL);
-    if(game && border_fb) {
+    int next=game && vk_direct ? bar_next() : -1;
+    if(game && !need_rects && (flags&DRM_MODE_ATOMIC_NONBLOCK) &&
+       (next>=0)==(bar_live>=0)) {
+        if(next>=0 && drmModeAtomicAddProperty(r,border_live[0].id,
+                border_live[0].prop[B_FB],bar_buf[next].fb)<0) return -ENOMEM;
+        int e=drmModeAtomicCommit(drm_fd,r,flags,NULL);
+        if(!e) bar_live=next;
+        return e;
+    }
+    if(game && (border_image.fb || next>=0)) {
         int x,y,w,h;
         panel_rect(0,&x,&y,&w,&h);
         struct border_band bands[2];
         int n=border_bands(bands,y,h);
-        if(n) {
-            if(border_attach(r,flags,bands,n)) return 0;
+        if(next>=0) {
+            if(border_attach(r,flags,bands,border_image.fb?n:1,bar_buf[next].fb)) {
+                bar_live=next;
+                return 0;
+            }
+            hud_refused=1;
+            say("Vulkan KMS counter unavailable, using in-frame counter");
+        }
+        if(border_image.fb && n) {
+            if(border_attach(r,flags,bands,n,border_image.fb)) { bar_live=-1; return 0; }
             say("Vulkan KMS border rejected, keeping black bars");
         }
     }
     if(!border_detach(r,0,0)) return -ENOMEM;
     int e=drmModeAtomicCommit(drm_fd,r,flags,NULL);
-    if(!e) memset(border_live,0,sizeof border_live);
+    if(!e) {
+        memset(border_live,0,sizeof border_live);
+        bar_live=-1;
+    }
     return e;
 }

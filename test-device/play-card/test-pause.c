@@ -37,7 +37,7 @@ static void test_live_scale(void) {
     const struct overlay_temps none={-1,-1};
     const unsigned sequence[]={1, 7, 15, 7|192, 3|192|(4u<<16), 16, 0};
     FW=400; FH=480; PW=640; PH=480; fit_mode=FIT_ASPECT;
-    hud_capacity=0; fps_on=1; vk_direct=1; scale_status=read_hud_status;
+    hud_capacity=0; fps_on=1; vk_direct=1; top_edge=EDGE_TOP; scale_status=read_hud_status;
     for (unsigned i=0;i<sizeof sequence/sizeof sequence[0];++i) {
         hud_status=sequence[i];
         hud_reads=0;
@@ -78,6 +78,34 @@ static void test_live_scale(void) {
             assert(t.glyph[pos+3]==digits[q*25/10%10] && t.glyph[pos+4]==digits[q*25%10]);
         }
     }
+    // Vulkan must publish a label to exactly one destination. These rows
+    // are separate KMS buffers, not an extension of the game's framebuffer.
+    static uint32_t pixels[1024*160],copy[OV_PX];
+    int box[4];
+    for(PW=640;PW<=1024;PW+=384) {
+        PH=PW*3/4;
+        for(top_edge=0;top_edge<EDGE_N;top_edge++) for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
+            int x,y,w,h;
+            panel_rect(0,&x,&y,&w,&h);
+            for(FW=300;FW<=800;FW+=100) for(fps_on=3;fps_on;--fps_on) {
+                FH=FW*480/400;
+                fps_draw(60,60,60);
+                int n=peel_vk_overlay_v1(0,box,copy,OV_PX);
+                assert(!frame_margin(cur) && ov_layer[0].on && ov_layer[0].bar==y);
+                if(!y) { assert(n>0 && box[1]>=0); continue; }
+                assert(!n && ov_layer[0].y+ov_layer[0].h<=y && ov_layer[0].x+ov_layer[0].w<=PW);
+                struct border_surface s={.px=pixels,.height=y,.stride=PW};
+                bar_paint(&s);
+                int gold=0;
+                for(int j=0;j<y*PW;j++) if(pixels[j]==0xffd91a) gold++;
+                assert(gold);
+            }
+        }
+    }
+    top_edge=EDGE_CENTER; fit_mode=FIT_ASPECT; FW=400; FH=480; PW=640; PH=480;
+    hud_refused=1; fps_on=1; fps_draw(60,60,60);
+    assert(peel_vk_overlay_v1(0,box,copy,OV_PX)>0);
+    hud_refused=0;
     ov_off(0); vk_direct=0; scale_status=NULL; fps_on=0;
     puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
 }

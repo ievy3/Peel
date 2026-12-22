@@ -514,7 +514,7 @@ static int present(int b) {
         if (need_rects) game_rects(r, s, rows);
     }
     double t = now();
-    int e = vk_direct && need_rects ? border_commit(r,flags,1) :
+    int e = vk_direct ? border_commit(r,flags,1) :
             drmModeAtomicCommit(drm_fd, r, flags, NULL);
     commit_cost += now() - t;
     drmModeAtomicFree(r);
@@ -1400,10 +1400,16 @@ static void fps_draw(int v, double rate, double nominal) {
     int k = FW / 200 > 2 ? FW / 200 : 2;
     pthread_mutex_lock(&mx);
     int rows=hud_margin(), cut=top_cut(fit_mode);
+    int bar=vk_direct ? vk_hud_bar() : 0;
     pthread_mutex_unlock(&mx);
     bufs[cur].hud_rows=rows;
     if (rows && rows<7*k && rows>=7) k=rows/7;
-    int x0=cut+2*k, yt=(rows && rows<8*k?k:2*k)-rows;
+    // KMS margin labels use panel pixels independently of the core resolution.
+    int width=bar?PW:FW-2*cut;
+    if(bar) {
+        k=PW/200;
+        if(7*k>bar) k=bar/7;
+    }
     int p = nominal > 0 ? (int)(rate / nominal * 100 + 0.5) : 0;
     static struct thermal_reader sensors;
     struct overlay_temps temp={-1,-1};
@@ -1411,15 +1417,16 @@ static void fps_draw(int v, double rate, double nominal) {
     // Read the core once per displayed frame, independently of the FPS averaging period.
     unsigned status=scale_status?scale_status():0;
     int graph=fps_on==3?34:0;
-    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>FW-2*cut;
+    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>width;
     struct overlay_text text=overlay_glyphs(v,p,temp,status,compact);
     if(graph)hud_detail(&text,&hud);
     int n=text.count;
-    while(k>1 && (4*n+graph+4)*k>FW-2*cut)--k;
-    x0=cut+2*k;yt=(rows && rows<8*k?k:2*k)-rows;
+    while(k>1 && (4*n+graph+4)*k>width)--k;
+    int x0=(bar?0:cut)+2*k;
+    int yt=bar ? (bar-7*k)/2+k : (rows && rows<8*k?k:2*k)-rows;
     bufs[cur].hud_width=(4*n+graph+3)*k;
     if (vk_direct) {
-        if (!ov_open(0,x0-k,yt-k,(4*(n-1)+5+graph)*k,7*k)) return;
+        if (!ov_begin(0,x0-k,yt-k,(4*(n-1)+5+graph)*k,7*k,bar)) return;
     } else { glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11); }
     // Erase the complete band on buffer reuse, including longer previous labels.
     if (rows>=7*k) ov_scissor(0,FH,FW,rows);

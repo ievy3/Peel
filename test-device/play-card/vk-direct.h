@@ -69,19 +69,25 @@ __attribute__((visibility("default"))) int peel_vk_scanout_submit_v2(int index,i
 }
 // What Peel draws over the game: layer 0 the FPS label, layer 1 a notice. Drawn here, copied into the next frames by
 // the core on the GPU. Top row first, R in the low byte.
+// The presenter also reads the counter. Never block it on a scanout fence.
+static pthread_mutex_t ov_mx=PTHREAD_MUTEX_INITIALIZER;
 enum { OV_N=2, OV_PX=96*1024 };
-static struct { int on,x,y,w,h; uint32_t px[OV_PX]; } ov_layer[OV_N];
+static struct { int on,x,y,w,h,bar; uint32_t px[OV_PX]; } ov_layer[OV_N];
 static uint32_t ov_c;
 static int ov_x,ov_y,ov_w,ov_h;
-static void ov_off(int l) { pthread_mutex_lock(&vk_mx); ov_layer[l].on=0; pthread_mutex_unlock(&vk_mx); }
+static void ov_off(int l) { pthread_mutex_lock(&ov_mx); ov_layer[l].on=0; pthread_mutex_unlock(&ov_mx); }
 // Starts a label of w x h at x,y from the top; 0: does not fit, nothing to draw
-static int ov_open(int l,int x,int y,int w,int h) {
-    if(x<0 || y<0 || w<=0 || h<=0 || x+w>FW || y+h>FH || w*h>OV_PX) { ov_off(l); return 0; }
-    pthread_mutex_lock(&vk_mx);
+static int ov_begin(int l,int x,int y,int w,int h,int bar) {
+    if(x<0 || y<0 || w<=0 || h<=0 || x+w>(bar?PW:FW) || y+h>(bar?bar:FH) || w*h>OV_PX) {
+        ov_off(l); return 0;
+    }
+    pthread_mutex_lock(&ov_mx);
+    ov_layer[l].bar=bar;
     ov_layer[l].x=x; ov_layer[l].y=y; ov_layer[l].w=w; ov_layer[l].h=h; ov_layer[l].on=1;
     return 1;
 }
-static void ov_close(void) { pthread_mutex_unlock(&vk_mx); }
+static int ov_open(int l,int x,int y,int w,int h) { return ov_begin(l,x,y,w,h,0); }
+static void ov_close(void) { pthread_mutex_unlock(&ov_mx); }
 // The three GL calls the FPS label is drawn with, same arguments (rows counted from the bottom)
 static void ov_scissor(int x,int y,int w,int h) { if(!vk_direct) glScissor(x,y,w,h); ov_x=x; ov_y=y; ov_w=w; ov_h=h; }
 static void ov_color(float r,float g,float b,float a) {
@@ -98,12 +104,12 @@ static void ov_clear(void) {
 __attribute__((visibility("default"))) int peel_vk_overlay_v1(int l,int box[4],uint32_t *px,int cap) {
     int n=0;
     if(l<0 || l>=OV_N) return -1;
-    pthread_mutex_lock(&vk_mx);
-    if(ov_layer[l].on && (n=ov_layer[l].w*ov_layer[l].h)<=cap) {
+    pthread_mutex_lock(&ov_mx);
+    if(ov_layer[l].on && !ov_layer[l].bar && (n=ov_layer[l].w*ov_layer[l].h)<=cap) {
         box[0]=ov_layer[l].x; box[1]=ov_layer[l].y; box[2]=ov_layer[l].w; box[3]=ov_layer[l].h;
         memcpy(px,ov_layer[l].px,(size_t)n*4);
     } else n=0;
-    pthread_mutex_unlock(&vk_mx);
+    pthread_mutex_unlock(&ov_mx);
     return n;
 }
 // Called by the core when Vulkan cannot start: nothing would ever be shown

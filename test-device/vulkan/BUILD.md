@@ -1,4 +1,4 @@
-# Vulkan core and driver helper (0.3.0, experimental)
+# Vulkan core and driver helper (experimental)
 
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
 Both renderer cores include LCD filters and select fixed or automatic scaling at startup.
@@ -17,7 +17,7 @@ and no EGL or GL context. The core finds these functions in the frontend:
 
 - `peel_vk_scanout_acquire_v2`, `peel_vk_scanout_submit_v2`: a buffer to copy the
   finished frame into, and the fence that says when the copy is done.
-- `peel_vk_overlay_v1`: the FPS label and notices, written on the GPU.
+- `peel_vk_overlay_v1`: notices and the in-frame FPS fallback, written on the GPU.
 - `peel_vk_failed_v1`: Vulkan cannot start. The frontend ends with an error so
   that run-peel can start the game on OpenGL.
 
@@ -67,6 +67,12 @@ The overlay follows the upper game image on swap and detaches for the menu.
 
 On layout changes the frontend tests the full atomic request with compatible
 overlay planes. If none work, both game screens continue with black bars.
-Ordinary page flips only change the game buffers. Look for
+From 0.3.1 the FPS counter can share the top border plane. The frontend
+alternates between two XRGB strips and updates the active strip in the same
+atomic commit as the game. At 1024 × 768, two 77-row strips use 616 KiB
+before pitch padding. The game buffers and their source rectangles do not
+change. With no space above the game or no compatible plane, the core draws
+the counter in the game image. Turning the counter off restores the original
+border. Without a margin counter, page flips only change the game buffers. Look for
 `Vulkan KMS border fb=` in `last.log` and check the plane rectangles on the
 device. Game-buffer screenshots do not include display overlays.
