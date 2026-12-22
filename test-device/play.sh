@@ -83,9 +83,30 @@ SAFE
         exec sh ./run-peel "$3"
     ' sh "$tmp/empty" "$dir" "$1"
 }
-status=0
-launch "$1" || status=$?
-cleanup
+# Keep temporary recovery settings scoped to a single launch. The child
+# returns 87 only after the user confirms a restart and the core shuts down.
+original_profile=${PEEL_GAME_SETTINGS:-}
+while :; do
+    if [ "${PEEL_AUTO_RESUME:-}" = fallback ]; then
+        # Do not overwrite the rejected slot during the fallback session.
+        unset PEEL_QUICK_LOAD PEEL_RESTORE_MODE PEEL_QUICK_SAVE
+    fi
+    status=0
+    launch "$1" || status=$?
+    cleanup
+    tmp=
+    case "$status:${PEEL_AUTO_RESUME:-}" in
+        88:load) export PEEL_AUTO_RESUME=fallback ;;
+        87:*) unset PEEL_QUICK_LOAD PEEL_RESUME_SLOT PEEL_RESTORE_MODE
+              if [ "${PEEL_AUTO_RESUME:-}" != fallback ]; then unset PEEL_AUTO_RESUME; fi ;;
+        *) break ;;
+    esac
+    # Start a fresh process with the configured scale, never a partially
+    # restored core. Rebuild any one-shot profile from its original source.
+    if [ -n "$original_profile" ]; then export PEEL_GAME_SETTINGS="$original_profile"
+    else unset PEEL_GAME_SETTINGS; fi
+done
+unset PEEL_AUTO_RESUME
 if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}" ] && [ -f ./manage.py ]; then
     title=$(printf '%s' "$PEEL_BACKUP_TITLE" | tr 'A-F' 'a-f')
     if [ -f "/data/peel/vault/$title/auto.enabled" ] && grep -q 'clean exit$' /data/peel/last.log; then

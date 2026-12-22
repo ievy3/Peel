@@ -14,9 +14,9 @@ static void card_center(double x,double y,double size,int bold,uint32_t ink,cons
 // index conversion as card_get and card_change, including Auto scale.
 static inline int card_mark(int page,int row) {
     static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SCREENS,MARK_FIT,
-        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_QUIT};
+        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_UNDO,MARK_QUIT};
     if(row<0 || page<0 || page>=PAGE_DETAIL+display_advanced_count())return -1;
-    if(page==PAGE_PAUSE)return row<9 ? actions[row] : -1;
+    if(page==PAGE_PAUSE)return row<10 ? actions[row] : -1;
     if(page==PAGE_GRAPHICS) {
         int start=CONTROL_TILT+2;
         int count=DISPLAY_MODS+1-start;

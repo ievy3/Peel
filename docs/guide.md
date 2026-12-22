@@ -148,6 +148,10 @@ Under **F → Select → Top minimum**, use Left/Right to choose 0.75×, 1× (de
 
 Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
 
+In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
+
+To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
+
 **Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.
 
 **Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact.

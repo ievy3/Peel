@@ -103,8 +103,10 @@ void sessionView(const Labels& words,const Catalog& m) {
         name[2]=tr({"Performance advice","실측 기반 추천","性能建议","效能建議"});
         name[3]=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
         name[4]=summary;
-        value[0]=S::enabled(m.prefs)?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"});
+        value[0]=S::policyName(m.prefs,words.lang);
         const char* hints[]={
+            S::policy(m.prefs)==S::Automatic?
+            tr({"Saves on quit and resumes without asking.","종료 시 저장하고 다음 실행 때 바로 이어합니다.","退出时保存，下次直接继续。","退出時儲存，下次直接繼續。"}):
             tr({"Saves separately on Quit. Keep in-game saves.","게임 종료 시 별도 저장합니다. 게임 내 저장도 해 주세요.","退出时单独保存。请保留游戏内存档。","退出時單獨儲存。請保留遊戲內存檔。"}),
             tr({"Inspect sizes before clearing cache files.","캐시 용량을 확인하고 정리합니다.","查看容量并清理缓存。","查看容量並清理快取。"}),
             tr({"Review this game's measurements and suggestions.","이 게임의 측정 기록과 권장 조치를 확인합니다.","查看该游戏的测量记录和建议。","查看此遊戲的測量記錄和建議。"}),

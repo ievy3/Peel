@@ -229,7 +229,7 @@ def package(src, dest, rebuilt=False):
         "peel_library_order": ["name","recent","time"],
         "peel_fps": ["off", "on", "temp", "detail"],
         "peel_screen_fit": ["aspect", "stretch", "crop", "half", "16:10"],
-        "peel_quick_resume": ["off", "on"],
+        "peel_quick_resume": ["off", "on", "auto"],
         "peel_ff_audio": ["game", "normal"],
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
     })

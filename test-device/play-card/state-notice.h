@@ -120,7 +120,7 @@ static int notice_top(int h) {
     int k=FW/200>2 ? FW/200 : 2;
     return fps_on && h/36<9*k ? 9*k : h/36;
 }
-static int notice_begin(int load,int undo,int quick) {
+static int notice_begin(int load,int undo,int quick,int resume) {
     struct timespec ts; clock_gettime(CLOCK_REALTIME,&ts); ts.tv_sec++;
     pthread_mutex_lock(&mx);
     while (b_ready>=0 || pending>0) if (pthread_cond_timedwait(&cv,&mx,&ts)) break;
@@ -129,7 +129,9 @@ static int notice_begin(int load,int undo,int quick) {
     pthread_mutex_unlock(&mx);
     if (quick) have_picture=0;
     if (src<0) return -1;
-    notice_prepare(load,undo,1,0);
+    if(resume) notice_render(1,0,1,0,pm_pick(notice_language(),"Resuming...",
+        "빠른 이어하기 중","正在快速继续","正在快速繼續"));
+    else notice_prepare(load,undo,1,0);
     if (!note.w || m_make()) {m_free();return -1;}
     unsigned char *bg=malloc((size_t)FW*FH*4);
     if (!bg) {m_free();return -1;}

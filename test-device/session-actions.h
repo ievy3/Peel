@@ -31,7 +31,7 @@ void showOverrides(int selected=0) {
         list.push_back({"peel_bottom_min",lab::bottomMinimumLabel.get(lang),options[0].choices[floor].title.get(lang),
                         options[0].choices[lab::defaultBottomMinimum].title.get(lang)});
     if(SessionTools::enabled(prefs))list.push_back({"peel_quick_resume",
-        Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),on.title.get(lang),off.title.get(lang)});
+        Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),SessionTools::policyName(prefs,lang),off.title.get(lang)});
     auto base=resolveMap(prefs.global),own=resolveMap(prefs.global,prefs.game);
     const char* physical[]={"Stick","D-pad","A","B","X","Y","L1","R1","L2","R2","START","SELECT"};
     const char* target[]={"B","Y","SELECT","START","↑","↓","←","→","A","X","L","R","ZL","ZR","","","Circle Pad","D-pad",off.title.get(lang),Text{"Swap with right stick","오른쪽 스틱과 교환","与右摇杆互换","與右搖桿互換"}.get(lang)};

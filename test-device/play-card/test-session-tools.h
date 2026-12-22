@@ -44,7 +44,12 @@ static void test_session_tools() {
     assert(peel::options[10].key=="peel_shader_cache");
     assert(!S::enabled(p));
     m.key(Key::MENU);capture("card",m);m.tap(390,31);assert(s.page==S::Desk);
-    m.key(Key::A);assert(S::enabled(p));capture("desk",m);
+    m.key(Key::A);assert(S::policy(p)==S::Ask);capture("desk",m);
+    m.key(Key::A);assert(S::policy(p)==S::Automatic);capture("auto",m);
+    Catalog noSave(games);
+    noSave.key(Key::A);assert(noSave.launch && !noSave.session.load && !noSave.session.autoLoad);
+    m.key(Key::A);assert(!S::enabled(p));
+    m.key(Key::A);assert(S::policy(p)==S::Ask);
     m.key(Key::UP);assert(s.row==4);m.key(Key::UP);assert(s.row==3);
     m.key(Key::A);assert(m.renaming);
     capture("rename",m);
@@ -111,6 +116,10 @@ static void test_session_tools() {
     m.key(Key::A);assert(!m.launch && s.page==S::Continue && s.compatible && !s.row);m.key(Key::B);
     std::ofstream(q.path)<<"auto";
     pic.mode=2;assert(slot_picture_write(&q,&pic));
+    Catalog mismatch(games);
+    mismatch.prefs.game["peel_quick_resume"]="auto";
+    mismatch.key(Key::A);
+    assert(mismatch.launch && mismatch.session.autoLoad && !mismatch.session.load);
     m.key(Key::A);assert(!m.launch && s.page==S::Continue && !s.compatible && s.row==1);
     m.key(Key::UP);m.key(Key::A);assert(!m.launch);m.key(Key::B);
     pic.mode=0;assert(slot_picture_write(&q,&pic));
@@ -123,6 +132,10 @@ static void test_session_tools() {
         assert(slot_rescue_info(&emergency,&m.slots,0));
         fs::create_directories(emergency.dir);
         std::ofstream(emergency.path)<<"recovery";
+        Catalog priority(games);
+        priority.prefs.game["peel_quick_resume"]="auto";
+        priority.key(Key::A);
+        assert(!priority.launch && priority.session.emergency && priority.session.alsoQuick && !priority.session.autoLoad);
         Catalog choose(games);
         choose.key(Key::A);
         assert(choose.session.emergency && choose.session.alsoQuick && choose.session.count()==3);
@@ -173,7 +186,9 @@ static void test_session_tools() {
         std::ofstream(bottom.path)<<"bottom";
         fs::last_write_time(bottom.path,fs::file_time_type::clock::now()+std::chrono::minutes(10));
         Catalog autoQuick(games);
-        autoQuick.key(Key::A);autoQuick.key(Key::A);
+        autoQuick.prefs.game["peel_quick_resume"]="auto";
+        autoQuick.key(Key::A);
+        assert(autoQuick.session.autoLoad && !autoQuick.session.page);
         assert(autoQuick.launch && autoQuick.session.load && autoQuick.session.restoreMode==1);
         fs::remove(bottom.path);
         auto& manual=m.slots.item[0];

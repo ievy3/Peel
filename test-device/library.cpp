@@ -491,7 +491,7 @@ static Launch choose(int argc, char** argv) {
         setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
     unsetenv("PEEL_RESTORE_MODE");
-    unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");
+    unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");unsetenv("PEEL_AUTO_RESUME");
     unsetenv("PEEL_RETRY");unsetenv("PEEL_MOD_DIR");
     unsetenv("PEEL_ADVICE");unsetenv("PEEL_ADVICE_ORIGINAL");
     if(!model.lab.trialChange.empty()) {
@@ -506,6 +506,7 @@ static Launch choose(int argc, char** argv) {
            setenv("PEEL_RESTORE_MODE",std::to_string(model.session.restoreMode).c_str(),1))
             throw std::runtime_error("Could not select saved scale mode");
         if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
+        if(model.session.autoLoad)setenv("PEEL_AUTO_RESUME",model.session.load?"load":"fallback",1);
         if(model.session.rescueLoad)setenv("PEEL_QUICK_LOAD","rescue",1);
         else if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
     }

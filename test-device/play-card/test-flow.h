@@ -92,16 +92,22 @@ static void simulate_press(void) {
             t_y=pm_row_y(M_N,event_i==2 && state_check==5?M_SAVE:M_LOAD)+15;
             t_tap=1;
         } else if (state_check==1) {
-            // Up wraps to Quit, then Load and Save. Confirm with two presses.
-            assert(event_i<=6);
-            if (PW==640 && event_i==5) {
+            // Up wraps to Quit, then Restart, Load and Save.
+            assert(event_i<=7);
+            if (PW==640 && event_i==6) {
                 char name[48];
                 snprintf(name,sizeof name,"states-%s.rgb",getenv("PEEL_MENU_LANGUAGE"));
                 FILE* f=fopen(name,"wb");
                 assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
                 fclose(f);
             }
-            pad_hit=event_i<=4 ? 1<<4 : 1<<8;
+            pad_hit=event_i<=5 ? 1<<4 : 1<<8;
+        } else if (state_check==7 || state_check==8) {
+            // Two taps confirm. B first cancels the warning, then closes.
+            assert(event_i<=4);
+            if(event_i==2 || state_check==8) {
+                t_x=150; t_y=pm_row_y(M_N,M_RESTART)+15; t_tap=1;
+            } else pad_hit=1;
         } else if (state_check==4) {
             assert(event_i<=4);
             t_x=event_i==2?410:150;
@@ -384,7 +390,13 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(!quit_req && !m_px && !pm_ft.lib);
         assert(pm_light==(i==2));
         assert(state_action==(i==1?M_SAVE:i==2?M_LOAD:0));
-        assert(event_i==(i==1?6:4));
+        assert(event_i==(i==1?7:4));
+    }
+    for(int i=7;i<=8;++i) {
+        state_check=i; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(restart_game==(i==8) && quit_req==(i==8) && !manual_quit && !state_action);
+        restart_game=quit_req=0;
     }
     setenv("PEEL_MENU_LANGUAGE","ko",1);
     state_check=0;

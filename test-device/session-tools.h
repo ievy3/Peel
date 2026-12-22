@@ -127,7 +127,7 @@ struct SessionTools {
     }
     slot_info quick{},rescue{};
     int quickMode=-1,rescueMode=-1,restoreMode=-1;
-    bool emergency=false,alsoQuick=false,rescueLoad=false;
+    bool emergency=false,alsoQuick=false,rescueLoad=false,autoLoad=false;
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
     struct Override {string key,label,value,base;};
@@ -179,9 +179,19 @@ struct SessionTools {
         return previous;
     }
     int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2+int(alsoQuick):5;}
-    static bool enabled(const peel::Preferences& p) {
+    enum ResumePolicy { Off, Ask, Automatic };
+    static ResumePolicy policy(const peel::Preferences& p) {
         auto it=p.game.find("peel_quick_resume");
-        return it!=p.game.end() && it->second=="on";
+        if(it==p.game.end())return Off;
+        return it->second=="auto"?Automatic:it->second=="on"?Ask:Off;
+    }
+    static bool enabled(const peel::Preferences& p) { return policy(p)!=Off; }
+    static const char* policyName(const peel::Preferences& p,peel::Language lang) {
+        static const peel::Text names[]={
+            {"Off","끄기","关","關"},
+            {"Ask first","확인 후 이어하기","先询问","先詢問"},
+            {"Automatic","자동 이어하기","自动继续","自動繼續"}};
+        return names[policy(p)].get(lang);
     }
     static bool write(peel::Preferences& p,peel::Values next) {
         if(!peel::unchanged(p.path,p.game) || !peel::save(p.path,next))return false;
@@ -189,7 +199,8 @@ struct SessionTools {
     }
     static bool toggle(peel::Preferences& p) {
         auto next=p.game;
-        if(enabled(p))next.erase("peel_quick_resume");else next["peel_quick_resume"]="on";
+        if(policy(p)==Automatic)next.erase("peel_quick_resume");
+        else next["peel_quick_resume"]=enabled(p)?"auto":"on";
         return write(p,std::move(next));
     }
     static int currentMode(const peel::Preferences& p) {
@@ -228,12 +239,19 @@ struct SessionTools {
         return rescueMode>=0;
     }
     bool offerResume(const slot_set& slots,const peel::Preferences& p) {
-        load=rescueLoad=false;
+        load=rescueLoad=autoLoad=false;
         restoreMode=-1;
         emergency=findRescue(slots,p);
         bool hasQuick=enabled(p) && findQuick(slots,p);
         alsoQuick=emergency && hasQuick && compatible;
         if(!emergency && !hasQuick)return false;
+        // Never choose between an emergency checkpoint and a regular save silently.
+        if(!emergency && policy(p)==Automatic) {
+            autoLoad=true;
+            load=compatible && unchangedState(slots,false);
+            if(load)restoreMode=quickMode;
+            return false;
+        }
         if(emergency)compatible=true;
         show(Continue,compatible?0:1);
         return true;

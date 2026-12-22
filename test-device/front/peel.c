@@ -53,7 +53,10 @@ static int trial_available, metrics_fd=-1;
 static unsigned (*scale_status)(void);
 static double t_start;
 static volatile sig_atomic_t quit_req, shot_req, menu_req, rec_req, dev_req;
-static int manual_quit;
+static int manual_quit, restart_game;
+// Private results consumed by play.sh. A manual load error (74) must
+// never reboot a game just because it originally resumed automatically.
+enum { EXIT_RESTART_GAME=87, EXIT_AUTO_FAILED=88 };
 static int ff_on, fps_on;                       // 빨리 감기, FPS 표시
 #include "session.h"
 #include "log-checkpoint.h"
@@ -1612,7 +1615,7 @@ static int battery_pct(void) {
     }
     return -1;
 }
-enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_QUIT, M_N };
+enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_RESTART, M_QUIT, M_N };
 // State I/O is deferred until all pause-menu buffers have been released.
 #include "../state/slots.h"
 static int state_action, state_status, state_slot, have_picture;
@@ -1718,10 +1721,10 @@ static void menu_run(void) {
         pv.keys = pm_pick(lang, "F+START Quit · F+SELECT Screenshot · F+R2 Fast-forward · F+Y FPS", "F+START 끝내기 · F+SELECT 화면 저장 · F+R2 빨리 감기 · F+Y FPS",
                           "F+START 退出 · F+SELECT 截图 · F+R2 快进 · F+Y FPS", "F+START 結束 · F+SELECT 截圖 · F+R2 快轉 · F+Y FPS");
         static const char *lt[4][M_N] = {
-            {"Resume", "Volume", "Brightness", "Screen fit", "FPS counter", "Fast-forward", "Save state", "Load state", "Quit game"},
-            {"계속하기", "음량", "밝기", "화면 맞춤", "FPS 표시", "빨리 감기", "상태 저장", "상태 불러오기", "끝내기"},
-            {"继续游戏", "音量", "亮度", "画面比例", "FPS 显示", "快进", "即时存档", "读取即时存档", "退出游戏"},
-            {"繼續遊戲", "音量", "亮度", "畫面比例", "FPS 顯示", "快轉", "即時存檔", "讀取即時存檔", "結束遊戲"}};
+            {"Resume", "Volume", "Brightness", "Screen fit", "FPS counter", "Fast-forward", "Save state", "Load state", "Restart game", "Quit game"},
+            {"계속하기", "음량", "밝기", "화면 맞춤", "FPS 표시", "빨리 감기", "상태 저장", "상태 불러오기", "게임 재시작", "끝내기"},
+            {"继续游戏", "音量", "亮度", "画面比例", "FPS 显示", "快进", "即时存档", "读取即时存档", "重新启动游戏", "退出游戏"},
+            {"繼續遊戲", "音量", "亮度", "畫面比例", "FPS 顯示", "快轉", "即時存檔", "讀取即時存檔", "重新啟動遊戲", "結束遊戲"}};
         static const char *ht[4][M_N] = {
           {"Back to the game. B or START also closes this menu.",
            "The handheld's volume, in steps of 5%.",
@@ -1731,6 +1734,7 @@ static void menu_run(void) {
            "F+R2 toggles fast-forward. Set the speed limit in Controls.",
            "Left/right selects a slot. Press A twice to save. Keep regular game saves.",
            "Left/right selects a slot. Loading replaces unsaved progress. B cancels.",
+           "Start from the title screen without saving. Unsaved progress will be lost. A confirms, B cancels.",
            "Closes the game and goes back to the menu. Progress not saved in the game is lost. F+START also quits."},
           {"게임으로 돌아갑니다. B나 START로도 메뉴를 닫을 수 있습니다.",
            "본체 음량입니다. 좌우로 5%씩 바꿉니다.",
@@ -1740,6 +1744,7 @@ static void menu_run(void) {
            "F+R2로 켜고 끕니다. 입력 탭에서 최대 배속을 설정합니다.",
            "좌우로 슬롯을 고르고 A를 두 번 눌러 저장하세요. 게임 안에서도 저장하세요.",
            "좌우로 슬롯을 고르세요. 불러오면 저장하지 않은 진행이 사라집니다. B로 취소합니다.",
+           "저장하지 않고 처음부터 다시 실행합니다. 저장하지 않은 진행은 사라집니다. A로 확인하거나 B로 취소하세요.",
            "게임을 끝내고 메뉴로 돌아갑니다. 게임 안에서 저장하지 않은 진행은 사라집니다. F+START로도 끝냅니다."},
           {"返回游戏。按 B 或 START 也可以关闭此菜单。",
            "掌机音量，每次调整 5%。",
@@ -1749,6 +1754,7 @@ static void menu_run(void) {
            "F+R2 开关快进。在输入选项卡中设置速度上限。",
            "左右选择存档位，按两次 A 保存。请同时使用游戏内存档。",
            "左右选择存档位。读取将丢失未保存的进度。按 B 取消。",
+           "不保存并重新启动游戏。未保存的进度将丢失。按 A 确认，按 B 取消。",
            "结束游戏并返回主菜单。未在游戏内存档的进度会丢失。也可按 F+START 退出。"},
           {"返回遊戲。按 B 或 START 也可以關閉此選單。",
            "掌機音量，每次調整 5%。",
@@ -1758,6 +1764,7 @@ static void menu_run(void) {
            "F+R2 開關快轉。在輸入選項中設定速度上限。",
            "左右選擇存檔位，按兩次 A 儲存。請同時使用遊戲內存檔。",
            "左右選擇存檔位。讀取將遺失未儲存的進度。按 B 取消。",
+           "不儲存並重新啟動遊戲。未儲存的進度將遺失。按 A 確認，按 B 取消。",
            "結束遊戲並返回主選單。未在遊戲內存檔的進度會遺失。也可按 F+START 結束。"}};
         for (int i = 0; i < M_N; i++) { pv.label[i] = lt[lang][i]; pv.help[i] = ht[lang][i]; pv.stepper[i] = i >= M_VOL && i <= M_FF; }
     }
@@ -1835,6 +1842,8 @@ static void menu_run(void) {
             if (armed==M_SAVE && !slots.item[state_slot].bytes)
                 pv.label[M_SAVE]=pm_pick(lang,"Confirm save","저장 확인","确认保存","確認儲存");
             if (armed == M_LOAD) pv.label[M_LOAD] = pm_pick(lang, "Confirm load", "불러오기 확인", "确认读取", "確認讀取");
+            if (armed==M_RESTART) pv.label[M_RESTART]=pm_pick(lang,
+                "Restart without saving?", "저장하지 않고 재시작할까요?", "不保存并重启？", "不儲存並重啟？");
             if (report) pv.label[sel] = state_message(lang, report);
             if (report==STATE_IN_ROOM) pv.help[M_LOAD]=pm_pick(lang,
                 "Open Display & tools, then Local wireless and Leave room. You can still save.",
@@ -1984,6 +1993,8 @@ static void menu_run(void) {
                     if (i==M_LOAD && undo_selected) snprintf(t,sizeof t,"%s < Undo >",text);
                     else snprintf(t, sizeof t, "%s < %d/5 >", text, state_slot+1);
                 }
+                else if (i==M_RESTART) snprintf(t,sizeof t,"%s",armed==i ?
+                    (korean?"저장 없이 재시작?":"Restart without saving?"):(korean?"게임 재시작":"Restart game"));
                 else snprintf(t, sizeof t, korean ? "끝내기" : "Quit");
                 int y = ry0 + i * rh;
                 m_rect(bx + 16 * k, y + 2 * k, bw - 32 * k, rh - 4 * k, i == sel ? 0xFFD21C : 0x303030);
@@ -2231,6 +2242,12 @@ static void menu_run(void) {
             redraw=1; continue;
         }
         if (act && sel == M_RESUME) done = 1;
+        if (!done && act && sel==M_RESTART) {
+            if (armed==M_RESTART) {
+                restart_game=1; quit_req=1; done=1;
+            } else { armed=M_RESTART; report=0; redraw=1; }
+            continue;
+        }
         if (act && sel == M_QUIT) { manual_quit = 1; quit_req = 1; done = 1; }
         if (act && (sel == M_VOL || sel == M_BRIGHT || sel == M_FIT || sel == M_FPS || sel == M_FF)) adj = 1;
         if (adj && sel == M_VOL) { vol = volume(adj); redraw = 1; }
@@ -2469,6 +2486,9 @@ int main(int argc, char **argv) {
     if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
     int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
     int rescue_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD",""),"rescue");
+    const int automatic=quick_restore && !strcmp(envs("PEEL_AUTO_RESUME",""),"load");
+    const int restore_error=automatic?EXIT_AUTO_FAILED:74;
+    int resume_fallback=!strcmp(envs("PEEL_AUTO_RESUME",""),"fallback");
     if(quick_restore || rescue_restore)resume_slot=1;
     // The renderer caches its mode at startup. Apply the picker's selection
     // before dlopen and keep the stored profile for the next normal launch.
@@ -2485,7 +2505,7 @@ int main(int argc, char **argv) {
     if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
     unsetenv("PEEL_RESTORE_MODE");
     if(restore_mode>=0) {
-        if((int)meter.scale_mode!=restore_mode)_exit(74);
+        if((int)meter.scale_mode!=restore_mode)_exit(restore_error);
         say("Restore session auto scale mode=%d",restore_mode);
     }
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
@@ -2494,7 +2514,7 @@ int main(int argc, char **argv) {
     void *core = dlopen(argv[1], RTLD_NOW);
     if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
     if (core && meter.scale_mode && !scale_status) {
-        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(74);}
+        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(restore_error);}
         // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
@@ -2649,6 +2669,7 @@ int main(int argc, char **argv) {
                 }
                 if (!state_action || quit_req) break;
                 if (block_room_restore(state_action)) {
+                    if(from_picker && automatic)_exit(EXIT_AUTO_FAILED);
                     state_status=state_action=0;
                     pad_after_state(direct);
                     break;
@@ -2669,7 +2690,7 @@ int main(int argc, char **argv) {
                     info=&checkpoint;
                 } else if(from_picker && quick_restore) {
                     if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !quick.bytes || (slot_picture_read(&quick,&saved_picture)
-                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(74);} /* the folder carries the mode; a missing or stale preview is not fatal */
+                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(restore_error);} /* the folder carries the mode; a missing or stale preview is not fatal */
                     info=&quick;
                 }
                 if (!load) mkdir(PEEL_SLOT_ROOT,0755);
@@ -2681,7 +2702,7 @@ int main(int argc, char **argv) {
                 else if (mismatched) rc=7;
                 else if (load && !info->bytes) rc=1;
                 else {
-                    notice_src=notice_begin(load,undo,direct);
+                    notice_src=notice_begin(load,undo,direct,from_picker && quick_restore);
                     if (!load) rc=peel_state_v1_p(info->dir,game_path,0);
                     else rc=slot_protected_load(peel_state_v1_p,game_path,info,&undo_info,!from_picker && !undo);
                     if (load) say("Load source=%s result=%d",undo?"undo":from_picker && rescue_restore?"rescue":from_picker?"continue":"manual",rc);
@@ -2705,12 +2726,13 @@ int main(int argc, char **argv) {
                 // Never resume a partially deserialized system.
                 notice_end(notice_src);
                 if (rc == SLOT_RESTORE_FAILED || (from_picker && rc && rc!=SLOT_BUSY)) {
-                    say("State restore interrupted, stopping core"); _exit(74);
+                    say("State restore interrupted, stopping core"); _exit(from_picker?restore_error:74);
                 }
                 if (from_picker && rc==SLOT_BUSY) {
                     // Advance the core between attempts and recheck room state.
                     if (quick_restore || rescue_restore) { preserve_quick=1; preserve_from=frame_no; }
                     if (slot_resume_retry(rc,&resume_retries)) { resume_slot=state_slot+1; resume_at=frame_no+SLOT_RESUME_GAP; }
+                    else if(automatic)_exit(EXIT_AUTO_FAILED);
                     else notice_prepare(1,0,0,rc);
                     state_status=state_action=0;
                     framegen_reset(top_fg);
@@ -2726,6 +2748,9 @@ int main(int argc, char **argv) {
                 if (mismatch) {
                     plugin_report=0;
                     notice_render(0,0,0,1,plugin_message(mismatch,notice_language()));
+                } else if(from_picker && quick_restore && !rc) {
+                    notice_render(1,0,0,0,pm_pick(notice_language(),"Quick resume complete",
+                        "빠른 이어하기 완료","已快速继续","已快速繼續"));
                 } else if (direct || (load && !rc)) notice_prepare(load,undo,0,rc);
                 else { note.until=0; say("State notice %s slot=%d rc=%d",rc?"failed":"saved",state_slot+1,rc); }
                 pad_after_state(direct);
@@ -2901,6 +2926,11 @@ int main(int argc, char **argv) {
                 }
             }
             if (fit_notice_pending) notice_fit();
+            if (resume_fallback && frame_no>=3 && !note.until) {
+                resume_fallback=0;
+                notice_render(0,0,0,1,pm_pick(notice_language(),"Resume failed. Quick save off this run.",
+                    "복원 실패 · 이번 실행은 빠른 저장 꺼짐","恢复失败，本次关闭快速保存","還原失敗，本次關閉快速儲存"));
+            }
             if (plugin_report && frame_no>=3 && !note.until) {
                 notice_render(0,0,0,plugin_rc!=0,plugin_message(plugin_rc,notice_language()));
                 plugin_report=0;
@@ -3072,5 +3102,5 @@ int main(int argc, char **argv) {
         unlink(checkpoint.path);
     say("clean exit");
     fflush(logf_);
-    _exit(quick_failed?75:0);
+    _exit(restart_game?EXIT_RESTART_GAME:quick_failed?75:0);
 }

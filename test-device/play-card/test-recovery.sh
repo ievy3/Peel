@@ -51,7 +51,10 @@ case "${PEEL_RETRY:-}" in
         echo mods > ran ;;
     *)
         echo normal > ran
-        test "$PEEL_QUICK_SAVE" = 1 ;;
+        if [ -n "${scenario:-}" ]; then
+            echo "${PEEL_AUTO_RESUME:-}:${PEEL_QUICK_LOAD:-}:${PEEL_QUICK_SAVE:-}:${PEEL_RESTORE_MODE:-}" >> attempts
+            if [ "$(wc -l <attempts)" = 1 ]; then exit "$scenario"; fi
+        else test "$PEEL_QUICK_SAVE" = 1; fi ;;
 esac
 echo "$log_line" > "$PEEL_LOG"
 exit "$rc"
@@ -81,6 +84,18 @@ check() {
     test -z "$(find run -name 'peel-retry.*' -print -quit)"
 }
 check 0 normal
+for scenario in 88 87; do
+    : >attempts
+    PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=1 PEEL_RESTORE_MODE=2 scenario=$scenario check 0 normal
+    test "$(wc -l <attempts)" = 2
+    grep -Fxq 'load:1:1:2' attempts
+    if [ "$scenario" = 88 ]; then grep -Fxq 'fallback:::' attempts
+    else grep -Fxq '::1:' attempts; fi
+done
+unset scenario
+PEEL_QUICK_LOAD=rescue rc=74 check 74 normal
+PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=1 rc=74 check 74 normal
+echo "PASS auto fallback, clean restart, explicit emergency restore"
 plugin="$tmp/plugin choice.3gx"
 PEEL_3GX=stale check 0 normal
 PEEL_PLUGIN_PATH="$plugin" expected_plugin="$plugin" check 0 normal
