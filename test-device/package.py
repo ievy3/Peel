@@ -358,7 +358,7 @@ def package(src, dest, rebuilt=False):
     manifest["cheat_db"] = cheat_db()
     if sha(files[RUNTIME+"cheats.db"]) != manifest["cheat_db"]["sha256"]:
         raise SystemExit("Cheat DB changed while packaging")
-    manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0 or 0.8.0"
+    manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0, 0.8.0 or 0.8.1"
     manifest["core_sha256"] = sha(opengl)
     manifest["vulkan_core"]["sha256"] = sha(vulkan)
     if not all(b"peel_dynamic_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])) or b"peel-scale renderer=vulkan" not in vulkan:

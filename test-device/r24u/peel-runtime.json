@@ -229,7 +229,7 @@
     "bottom_scale": "inherit",
     "shader_cache_limit": "2G",
     "dynamic_scale": "fixed",
-    "menu_trim": "on for RG DS Plus on BananaOS 0.7.0 or 0.8.0"
+    "menu_trim": "on for RG DS Plus on BananaOS 0.7.0, 0.8.0 or 0.8.1"
   },
   "release": "v0.1.2",
   "dynamic_core": {

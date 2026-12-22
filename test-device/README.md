@@ -4,7 +4,7 @@ The [core patches](patches/core/README.md) are sorted by feature. Both [r35net c
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
-This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This build targets the RG DS Plus running stock BananaOS 0.7.0, 0.8.0 or 0.8.1. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -86,7 +86,7 @@ In the game list press **X** for the defaults. Press **Y** there to edit only th
 
 Open **Advanced** with **X → Graphics → Advanced** in the library or **F → X** during play. The first six graphics rows share `peel-gles.cfg` in the active save directory. Half-scale targets default to Off in 0.1.7. Luigi's Mansion 2, recognized by its product code, is the one game that starts with them on (PEEL_GAME_HALF). Older five-field settings keep their values and start with this option off. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. In the library, X resets a row. During play, press Select to see the same help on the top screen. On Half-scale targets or GPU geometry shaders press Y to switch to a game override, then X to reset it. During play the row is per game and Y restores inheritance. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
 
-On RG DS Plus with BananaOS 0.7.0 or 0.8.0 (0.8.0 support starts in Peel 0.2.6), the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
+On RG DS Plus with BananaOS 0.7.0, 0.8.0 or 0.8.1 (0.8.0 support starts in Peel 0.2.6), the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
 
 The library and pause menu synthesize five 48 kHz cues for navigation, selection, back, save and unavailable actions. BananaOS `sounds = off` silences them. The ALSA stream closes before gameplay.
 

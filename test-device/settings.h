@@ -84,7 +84,7 @@ inline const array<Setting,DISPLAY_END> options{{
      {"Changes the virtual 3DS clock. Lower values can affect timing.","가상 3DS의 CPU 클럭입니다. 낮추면 게임 타이밍이 달라질 수 있습니다.","降低虚拟 3DS 的频率可能影响游戏时序。","降低虛擬 3DS 的時脈可能影響遊戲時序。"},
      {Choice("50","50%"),Choice("75","75%"),Choice("100","100%"),Choice("125","125%"),Choice("150","150%")},2},
     {"peel_menu_trim", {"Reclaim menu memory","메뉴 메모리 회수","回收菜单内存","回收選單記憶體"},
-     {"Free unused home menu memory at launch on RG DS Plus with BananaOS 0.7.0 or 0.8.0.","RG DS Plus의 BananaOS 0.7.0과 0.8.0에서 게임 실행 시 홈 메뉴의 남는 메모리를 회수합니다.","在 RG DS Plus 的 BananaOS 0.7.0 或 0.8.0 上，启动游戏时回收主菜单空闲内存。","在 RG DS Plus 的 BananaOS 0.7.0 或 0.8.0 上，啟動遊戲時回收主選單閒置記憶體。"},
+     {"Free unused home menu memory at launch on RG DS Plus with BananaOS 0.7.0, 0.8.0 or 0.8.1.","RG DS Plus의 BananaOS 0.7.0, 0.8.0, 0.8.1에서 게임 실행 시 홈 메뉴의 남는 메모리를 회수합니다.","在 RG DS Plus 的 BananaOS 0.7.0、0.8.0 或 0.8.1 上，启动游戏时回收主菜单空闲内存。","在 RG DS Plus 的 BananaOS 0.7.0、0.8.0 或 0.8.1 上，啟動遊戲時回收主選單閒置記憶體。"},
      {off,on},1},
     {"peel_right_stick", {"Right stick","오른쪽 스틱","右摇杆","右搖桿"},
      {"On Plus, connect a controller with a right stick before launch. Direct touch always works.","Plus에서는 실행 전에 오른쪽 스틱이 있는 패드를 연결하세요. 꺼도 화면 터치는 됩니다.","Plus 需在启动前连接带右摇杆的手柄。关闭后仍可触屏。","Plus 需在啟動前連接帶右搖桿的控制器。關閉後仍可觸控。"},
