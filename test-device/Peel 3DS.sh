@@ -12,7 +12,7 @@ if [ -f "$work/pending" ]; then
             mv "$app" "$work/failed-$(date +%s)-$$"
         fi
         mv "$work/previous" "$app"
-        echo "Restored the previous Peel 3DS installation"
+        echo "Restored the previous Peel installation"
     fi
     [ -x "$app/library" ] && rm -f "$work/pending"
 fi

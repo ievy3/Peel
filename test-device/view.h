@@ -278,7 +278,7 @@ struct View {
         motion={};
         tabSlide={};
         picture(0,logo,282,26,76,19);
-        label(0,"Peel 3DS",0,113,33,paper,586,true);
+        label(0,"Peel",0,113,33,paper,586,true);
         label(0,version,0,161,17,gold,570,true);
         box(0,22,206,596,225,19,0x24252d);
         label(0,tr({"Development","개발","开发","開發"}),0,227,17,muted,565,true);
@@ -288,7 +288,7 @@ struct View {
         label(0,"Azahar   /   Citra   /   Mesa   /   BananaOS",0,377,17,muted,565,true);
         label(1,tr({"Credits & licenses","크레딧 및 라이선스","致谢与许可","致謝與授權"}),25,19,23,paper,590);
         box(1,22,72,596,196,16,0x24252d);
-        label(1,"© 2026 Noctil Patchworks  ·  Peel 3DS",40,91,18,paper,555);
+        label(1,"© 2026 Noctil Patchworks  ·  Peel",40,91,18,paper,555);
         label(1,"© 2014–2026 Citra and Azahar contributors",40,126,17,muted,555);
         label(1,tr({"Redistribution allowed under GNU GPL v3.","GNU GPL v3에 따라 재배포할 수 있습니다.","可按 GNU GPL v3 条款再分发。","可按 GNU GPL v3 條款再散布。"}),40,164,17,paper,555);
         label(1,tr({"No warranty. See included terms for each component.","보증 없이 제공됩니다. 구성 요소별 조건은 동봉된 파일을 참조하세요.","不提供担保。各组件条款见随附文件。","不提供擔保。各元件條款見隨附檔案。"}),40,200,16,muted,555);
@@ -419,7 +419,7 @@ struct View {
             drawButtons(preview,words.lang,true);
         }
         else {
-        rowText(0,"Peel 3DS",PEEL_EDGE,12,44,PEEL_HEADING,gold,160);
+        rowText(0,"Peel",PEEL_EDGE,12,44,PEEL_HEADING,gold,160);
         rowText(0,perGame?game.title.c_str():scope,184,12,44,PEEL_BODY,muted,434,2);
         const bool diagram=prefs.row<peel::interfaceRow || (prefs.row>=peel::graphicsRow && prefs.row<peel::modRow);
         if(diagram) {
@@ -682,8 +682,7 @@ struct View {
     }
     void header(int total) {
         picture(0,logo,24,16,40,10);
-        rowText(0,"Peel",75,16,40,25,paper,55);
-        rowText(0,"3DS",132,16,40,25,gold,68);
+        rowText(0,"Peel",75,16,40,25,paper,65);
         auto now=time(nullptr);
         char clock[12]={};
         std::strftime(clock,sizeof clock,"%H:%M",std::localtime(&now));
@@ -704,8 +703,8 @@ struct View {
         }
         if (total) {
             const auto count=std::to_string(total);
-            box(0,202,25,54,23,11,0x303038);
-            rowText(0,count,202,25,23,14,muted,54,1);
+            box(0,142,25,54,23,11,0x303038);
+            rowText(0,count,142,25,23,14,muted,54,1);
         }
     }
     void keyboard(const Labels& words,const Catalog& m) {
@@ -872,7 +871,7 @@ struct View {
         rowText(1,origin,152,140,28,15,muted,136);
         badge(1,303,143,"F");
         rowText(1,m.package()?tr({"CIA details","CIA 정보","CIA 详情","CIA 詳情"}):tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),336,140,28,15,paper,163);
-        auto folder=game.builtIn?string("Peel 3DS"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
+        auto folder=game.builtIn?string("Peel"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
         if (!m.played.empty()) {
             string summary=m.played+"   ·   "+m.lastPlayed;
             if (m.lastFPS>0) summary+="   ·   "+std::to_string((m.lastFPS+5)/10)+" FPS";

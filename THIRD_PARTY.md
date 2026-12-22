@@ -1,4 +1,4 @@
-# Peel 3DS v0.3.0 · Credits and source guide
+# Peel · Credits and source guide
 
 [English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.0) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 

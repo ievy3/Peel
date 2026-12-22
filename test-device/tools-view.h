@@ -464,7 +464,7 @@ void toolsView(const Labels& words,const Catalog& m) {
                 t.package?tr({"CIA installer","CIA 설치","CIA 安装","CIA 安裝"}):
                 tr({"Game details","게임 정보","游戏信息","遊戲資訊"});
     textAt(0,head,27,18,17,gold,585);
-    textAt(0,t.page==2?"Peel 3DS  "+m.updates.current:m.games[m.index()].title,26,49,25,paper,580);
+    textAt(0,t.page==2?"Peel  "+m.updates.current:m.games[m.index()].title,26,49,25,paper,580);
     // With two cheat tabs the side boxes page and L/R switch the tab, so they show arrows.
     const bool tabs=t.cheatList() && t.dbPresent;
     if(!t.file.empty() && !t.package && !t.dbSearching) {

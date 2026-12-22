@@ -11,7 +11,7 @@ void startView(const Labels& words,const Catalog& m) {
             tr({"Controls","조작 설정","按键设置","按鍵設定"}),
             tr({"In game","게임 중","游戏中","遊戲中"})};
         const char* heads[]={
-            tr({"Welcome to Peel 3DS","Peel 3DS 시작하기","欢迎使用 Peel 3DS","歡迎使用 Peel 3DS"}),
+            tr({"Welcome to Peel","Peel 시작하기","欢迎使用 Peel","歡迎使用 Peel"}),
             tr({"Set up your controls","내 손에 맞는 버튼 배치","自定义按键布局","自訂按鍵配置"}),
             tr({"Save and pick up later","저장하고 이어하기","保存并继续游戏","儲存並繼續遊戲"})};
         const char* hints[]={

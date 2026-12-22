@@ -101,11 +101,14 @@ class BundleTests(unittest.TestCase):
         head = [line for line in good.splitlines() if line.startswith("#")]
         lines = [line for line in good.splitlines() if not line.startswith("#")]
         swap = lambda i, a, c: [line.replace(a, c) if n == i else line for n, line in enumerate(lines)]
+        digest, size, _ = lines[1].split("\t", 2)
+        changed_digest = ("1" if digest[0] == "0" else "0") + digest[1:]
         cases = {
             "entry removed": lines[1:], "notice removed": [x for x in lines if "Azahar.txt" not in x],
             "entry repeated": lines + lines[-1:], "other order": lines[::-1], "no entries": [],
             "other license": swap(0, "OFL-1.1", "MIT"), "other origin": swap(0, "Adobe", "nobody"),
-            "other size": swap(1, "\t3379\t", "\t3380\t"), "other hash": swap(1, "eaf4", "eaf5"),
+            "other size": swap(1, f"\t{size}\t", f"\t{int(size)+1}\t"),
+            "other hash": swap(1, digest, changed_digest),
             "field missing": [lines[0].rsplit("\t", 1)[0]] + lines[1:],
             "outside": swap(0, "vendor/NotoSansKR", "../NotoSansKR"),
             "absolute": swap(0, "vendor/NotoSansKR", "/vendor/NotoSansKR"),

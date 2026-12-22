@@ -13,8 +13,8 @@ import sys
 import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
-ASSETS_SHA256 = "f3008aeeec9de918bc9258973f484445243c825edb9076a4008bfebd86b61771"
-RELEASE = "v0.3.0"
+ASSETS_SHA256 = "35cd458cd035301df2344ef5b4b5f4c3398dea827944d510a8813bef9079b0da"
+RELEASE = "v0.3.1-dev"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -153,6 +153,7 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-0210", "v0.2.10"),
         ("r35net.1-0211", "v0.2.11"),
         ("r35net.1-0300", "v0.3.0"),
+        ("r35net.1-0301", "v0.3.1-dev"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base manifest or key blob configuration")
@@ -161,7 +162,7 @@ def package(src, dest, rebuilt=False):
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
         # A "+local" manifest under a release name is rejected by the updater.
         raise SystemExit("Locally rebuilt packages must not use a release file name")
-    manifest.update(version="r35net.1-0300", release=RELEASE, core_build_date="2026-12-22",
+    manifest.update(version="r35net.1-0301", release=RELEASE, core_build_date="2026-12-22",
                     core_note="r35net.1 OpenGL ES and Vulkan cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)

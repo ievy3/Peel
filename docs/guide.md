@@ -1,8 +1,10 @@
-# Peel 3DS · User guide
+# Peel · User guide
 
 [Installation](../README.md#install-on-bananaos) · **English** · [한국어](guide.ko.md) · [简体中文](guide.zh-CN.md)
 
 ## Start here
+
+Starting with 0.3.1, the app is called **Peel**. BananaOS may still list it as **Peel 3DS**. Your saves, settings and update paths stay the same.
 
 Open **Apps → Peel 3DS**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. Vulkan can switch GPU drivers for the game. Peel restores the regular driver on exit.
 
@@ -113,6 +115,8 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 **Export & GitHub QR** adds a compact JSON summary to the issue draft. Check the draft before submitting it. The full report stays in `peel/diagnostics/`.
 
 Choose **General → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
+
+In 0.3.1, the Vulkan FPS counter uses the space above the picture when the display can show it there. The counter stays over the picture when there is no top margin or the display cannot provide a layer.
 
 ## Play Card and performance
 

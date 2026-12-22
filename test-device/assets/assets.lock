@@ -1,10 +1,10 @@
 # Files of the app that no build step makes. Tab-separated:
 # sha256, size, path in the app folder, path below test-device, licence, origin
 # package.py pins the SHA-256 of all entries. See README.md for how to change one.
-e6542ed6d4decde87ca2e8a9bddefe45626efae93cf2c2083a7988c16f7d500e	3135256	NotoSansKR-600.ttf	vendor/NotoSansKR-600.ttf	OFL-1.1	Noto Sans KR by Adobe, static weight 600 subset made for Peel 3DS
-eaf44016dbc83280d73ce90c0fbbc5d796f7d4cd8f566370d975baebfa41fc8b	3379	icon.png	assets/files/icon.png	Peel-artwork	Noctil Patchworks, same file as assets/icon.png
-664308c056dd0a7e527306b70d1ec452dc5a74c031958e52679734ac468e284c	2179479	logo.png	assets/files/logo.png	Peel-artwork	Noctil Patchworks, same file as assets/logo.png
-442646a802868217210ebda742e169501f24bf1259a264323ce5aea9d50dba28	110820	probe.3dsx	assets/files/probe.3dsx	see-notices	Built from test-device/probe.c by assets/build-probe.sh. Links libctru and Newlib
+e6542ed6d4decde87ca2e8a9bddefe45626efae93cf2c2083a7988c16f7d500e	3135256	NotoSansKR-600.ttf	vendor/NotoSansKR-600.ttf	OFL-1.1	Noto Sans KR by Adobe, static weight 600 subset made for Peel
+8840cab5aaf92af08b19df9859e077dccf7e97f60a7fe653a5b8e3b4467ea5fa	2955	icon.png	assets/files/icon.png	Peel-artwork	Noctil Patchworks, same file as assets/icon.png
+9bf899e25d19c7d5e2f86ab642239fdf6ee9710f8787486709c9627ceedacdab	1856609	logo.png	assets/files/logo.png	Peel-artwork	Noctil Patchworks, same file as assets/logo.png
+36ca5a94948319f4071a02226db39a913e8e25418fb63ed2c1a87c33f6a41538	110812	probe.3dsx	assets/files/probe.3dsx	see-notices	Built from test-device/probe.c by assets/build-probe.sh. Links libctru and Newlib
 52b66866c785f554207a4685d3d6f5f067938050f61c4cdc0a05b4bf20c6e037	36597	runtime/licenses/Azahar.txt	assets/files/licenses/Azahar.txt	notice	GPL-3.0 text, LICENSE.txt of the Azahar RF core
 642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401	1114	runtime/licenses/BananaLinux.txt	vendor/PeeledOS-LICENSE.txt	notice	MIT, LICENSE of BananaLinux v0.7.0
 0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615	1816	runtime/licenses/Mesa-license.rst	assets/files/licenses/Mesa-license.rst	notice	docs/license.rst of Mesa 26.3.1

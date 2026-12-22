@@ -31,7 +31,7 @@ inline const peel::Text unsignedNote{"Nothing was installed. Check again later."
 inline const peel::Text badSignature{"Signature does not match","서명이 올바르지 않습니다","签名不匹配","簽章不符"};
 inline const peel::Text badSignatureNote{"Nothing was installed. Your current version is unchanged.","설치하지 않았습니다. 지금 버전은 그대로입니다.","未安装任何内容，当前版本保持不变。","未安裝任何內容，目前版本保持不變。"};
 inline const peel::Text noCrypto{"Cannot check the signature","서명을 확인할 수 없습니다","无法验证签名","無法驗證簽章"};
-inline const peel::Text noCryptoNote{"Nothing was installed. See the Peel 3DS page on GitHub.","설치하지 않았습니다. GitHub의 Peel 3DS 페이지를 확인하세요.","未安装任何内容，请查看 GitHub 上的 Peel 3DS 页面。","未安裝任何內容，請查看 GitHub 上的 Peel 3DS 頁面。"};
+inline const peel::Text noCryptoNote{"Nothing was installed. See the Peel page on GitHub.","설치하지 않았습니다. GitHub의 Peel 페이지를 확인하세요.","未安装任何内容，请查看 GitHub 上的 Peel 页面。","未安裝任何內容，請查看 GitHub 上的 Peel 頁面。"};
 inline const peel::Text oldBackup{"That version does not check update signatures.","복구할 버전은 업데이트 서명을 확인하지 않습니다.","该版本不验证更新签名。","該版本不驗證更新簽章。"};
 inline const peel::Text noNewerStable{"No newer stable release","더 새로운 안정판이 없습니다",
     "没有更新的稳定版","沒有更新的穩定版"};
