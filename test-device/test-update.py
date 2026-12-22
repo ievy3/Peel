@@ -95,6 +95,79 @@ class Tests(unittest.TestCase):
             self.assertEqual(t.read_bytes(), b"smooth")
             self.assertEqual(list(t.parent.iterdir()), [t])
 
+    def test_launcher_title_only_replaces_stock_name(self):
+        other = b'<game><path>./Other.sh</path><name>Peel 3DS</name></game>'
+        data = (b'<?xml version="1.0" encoding="UTF-8"?>\r\n<gameList><!-- shared -->\r\n'
+                + other + b'<game><name>Peel 3DS</name><path>./Peel 3DS.sh</path>'
+                b'<desc>one &amp; two</desc></game>\r\n</gameList>')
+        expected = data.replace(b'Peel 3DS</name><path>', b'Peel</name><path>')
+        self.assertEqual(u.launcher_xml(data), expected)
+        self.assertEqual(u.launcher_xml(expected), expected)
+        custom = data.replace(b'Peel 3DS</name>', b'Personal &amp; private</name>')
+        self.assertEqual(u.launcher_xml(custom), custom)
+        duplicate = data.replace(b'Other.sh', b'Peel 3DS.sh')
+        self.assertEqual(u.launcher_xml(duplicate), duplicate)
+
+    def test_launcher_missing_metadata(self):
+        from xml.etree import ElementTree as ET
+        for data in (None, b'<gameList/>', b'<gameList></gameList>',
+                     b'<gameList><game><path>Peel 3DS.sh</path><name /></game></gameList>',
+                     b'<gameList><game><path>./Peel 3DS.sh</path></game></gameList>'):
+            with self.subTest(data=data):
+                result = u.launcher_xml(data)
+                self.assertEqual(u.launcher_xml(result), result)
+                game, = ET.fromstring(result).findall("game")
+                self.assertEqual(game.findtext("name"), "Peel")
+                self.assertIn(game.findtext("path"), ("./Peel 3DS.sh", "Peel 3DS.sh"))
+
+    def test_launcher_title_first_frame(self):
+        store = self.root / "store"
+        app = store / "apps/peel3ds"
+        app.mkdir(parents=True)
+        (app / u.MANIFEST).parent.mkdir()
+        (app / u.MANIFEST).write_text(json.dumps({"release": "v0.3.1"}))
+        folder = store / "tiles"
+        folder.mkdir()
+        script = folder / "Peel 3DS.sh"
+        script.write_bytes(b"original")
+        xml = folder / "gamelist.xml"
+        stamp = self.work / "launcher-title-v1"
+        with patch.object(u, "APP", app), patch.object(u, "WORK", self.work), patch.object(u, "sync_artwork") as art:
+            (self.work / "pending").touch()
+            with self.assertRaises(u.Failure):
+                u.run(["launcher-title"])
+            self.assertFalse(xml.exists() or stamp.exists())
+            (self.work / "pending").unlink()
+            u.run(["launcher-title"])
+            art.assert_not_called()
+            self.assertIn(b"<name>Peel</name>", xml.read_bytes())
+            self.assertTrue(stamp.is_file())
+            xml.write_bytes(xml.read_bytes().replace(b"Peel</", b"Peel 3DS</"))
+            u.run(["artwork"])
+            art.assert_called_once()
+            self.assertIn(b"<name>Peel</name>", xml.read_bytes())
+            self.assertEqual(script.read_bytes(), b"original")
+
+    def test_launcher_title_preserves_shared_file_on_failure(self):
+        folder = self.root / "tiles"
+        folder.mkdir()
+        path = folder / "gamelist.xml"
+        (folder / "Peel 3DS.sh").touch()
+        for bad in (b"<gameList>", b"<not-a-list/>", b'<!DOCTYPE gameList><gameList/>'):
+            path.write_bytes(bad)
+            u.sync_launcher_title(self.root, self.work)
+            self.assertEqual(path.read_bytes(), bad)
+        path.write_bytes(b"<gameList/>")
+        with patch.object(u.os, "replace", side_effect=OSError("no space")), self.assertRaises(OSError):
+            u.sync_launcher_title(self.root, self.work)
+        self.assertEqual(path.read_bytes(), b"<gameList/>")
+        self.assertEqual(len(list(folder.iterdir())), 2)
+        path.rename(self.root / "other")
+        path.symlink_to(self.root / "other")
+        u.sync_launcher_title(self.root, self.work)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(path.read_bytes(), b"<gameList/>")
+
     def test_filter(self):
         items = [release("v0.1.9"), release("v0.1.10", True), release("v1.0.0", draft=True),
                  release("v2.0.0-test"), release("v3.0.0")]

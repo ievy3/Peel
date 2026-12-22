@@ -72,6 +72,8 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel 3DS**](assets/screenshots/bananaos-apps.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
 
+In 0.3.1, **Apps → Peel 3DS** becomes **Apps → Peel** after the first launch and a launcher refresh. Custom names are preserved.
+
 <details><summary>Verify the installation ZIP · SHA-256</summary><code>d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389</code></details>
 
 ## Quick controls

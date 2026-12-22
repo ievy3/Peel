@@ -4,9 +4,9 @@
 
 ## Start here
 
-Starting with 0.3.1, the app is called **Peel**. BananaOS may still list it as **Peel 3DS**. Your saves, settings and update paths stay the same.
+Starting with 0.3.1, the default name in Apps changes to **Peel** after the first successful launch. If you still see **Peel 3DS**, open it and restart the launcher to refresh the list. Custom names, saves, settings and update paths stay the same.
 
-Open **Apps → Peel 3DS**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. Vulkan can switch GPU drivers for the game. Peel restores the regular driver on exit.
+Open **Apps → Peel**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. Vulkan can switch GPU drivers for the game. Peel restores the regular driver on exit.
 
 If you see `store/store/`, extract the ZIP one level higher. The launcher should be at `store/tiles/Peel 3DS.sh`.
 
@@ -61,7 +61,7 @@ From 0.1.9, Peel removes the older backup after the new library displays its fir
 
 **Saves and settings stay on the card.** Restoring the app leaves game progress unchanged. Save in the game before changing versions and load save states only with the version that created them.
 
-**If an update fails**, check Wi-Fi and free space on the first SD card. If the release changed or verification failed, start again with **Check for updates**. If the library never opens after installation, relaunch **Apps → Peel 3DS**. The launcher restores the backup if the new version failed to finish showing its first screen and a backup is available.
+**If an update fails**, check Wi-Fi and free space on the first SD card. If the release changed or verification failed, start again with **Check for updates**. If the library never opens after installation, relaunch **Apps → Peel**. The launcher restores the backup if the new version failed to finish showing its first screen and a backup is available.
 
 <details>
 <summary>RG DS Plus test results and confirmation screens</summary>
@@ -77,7 +77,7 @@ On BananaOS 0.7.0 we restored a private test build, then reinstalled v0.1.4 from
 
 ## Find and play games
 
-If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
+If BananaOS asks for `.sh` launchers, open **Apps → Peel** directly. Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
 
 | In the library | Action |
 | --- | --- |

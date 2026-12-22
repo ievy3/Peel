@@ -1,6 +1,6 @@
 # Peel · v0.3.1 development build · BananaOS
 
-Peel keeps the existing BananaOS launcher name, update filenames and save directories.
+After the first successful launch, BananaOS lists the app as **Peel** unless you set a custom name. Restart the launcher if the old name is cached. The launcher script, update filenames and save directories keep their existing paths.
 
 The [core patches](patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
@@ -43,7 +43,7 @@ The development package includes both r35net cores and the matching CIA helper. 
 1. Back up any existing `peel` and `3ds-dev` data on the system card. The launcher reuses existing saves and settings. The driver in the releases up to v0.2.10 keeps existing shader caches. A driver built from source with [mesa/build.sh](mesa/README.md#build-id-and-shader-cache) has its own build ID. After an update to it, the driver cache and the stored GL programs are made again, so scenes can stutter for a moment the first time you visit them, including places you have been before. Saves and settings are not affected.
 2. With the device off, extract the ZIP into the root of the **data partition** on the first card. Merge the `store` folder with the existing one. Keep all other apps. The tile should be at `store/tiles/Peel 3DS.sh`.
 3. Optionally place your own decrypted games or homebrew in `roms/3ds` on either card. The picker scans that folder and up to seven levels of subfolders when it opens. It ignores hidden files, symlinks and Pocket Native scripts.
-4. Open **Apps → Peel 3DS**. Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. The **Homebrew** tab includes **Display & input test** even when no games are on the card. User-added homebrew also appears in **All**. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
+4. Open **Apps → Peel** (initially **Peel 3DS**). Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. The **Homebrew** tab includes **Display & input test** even when no games are on the card. User-added homebrew also appears in **All**. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
 5. Check `peel/standalone.log` for the selected path and `peel/last.log` for frontend diagnostics. A low-memory exit is recorded in `peel/guard.log`. The package leaves kernel memory settings and the system graphics stack unchanged.
 
 To remove this build, delete only `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png` and `store/apps/peel3ds/`. Keep `peel/` and `3ds-dev/` for your saves.
