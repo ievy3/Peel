@@ -116,8 +116,8 @@ void sessionKey(Key k) {
         } else if(s.page==S::Continue) {
             const bool recover=s.emergency && s.row==0;
             const bool quick=s.row==int(s.emergency) && (!s.emergency || s.alsoQuick);
-            if(recover && !s.findRescue(slots,prefs)){s.notice=-4;return;}
-            if(quick && (!s.findQuick(slots,prefs) || !s.compatible)){s.notice=-4;return;}
+            if((recover || quick) && !s.unchangedState(slots,recover)){s.notice=-4;return;}
+            s.restoreMode=recover?s.rescueMode:quick?s.quickMode:-1;
             s.rescueLoad=recover;s.load=quick;
             s.show(S::Closed);launch=true;
         } else if(s.page==S::Recovery) {

@@ -125,6 +125,7 @@ struct SessionTools {
         return peel::unchanged(checkpoint(p),data) || peel::save(checkpoint(p),data);
     }
     slot_info quick{},rescue{};
+    int quickMode=-1,rescueMode=-1,restoreMode=-1;
     bool emergency=false,alsoQuick=false,rescueLoad=false;
     TitleCache cache;
     void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
@@ -184,12 +185,44 @@ struct SessionTools {
         if(enabled(p))next.erase("peel_quick_resume");else next["peel_quick_resume"]="on";
         return write(p,std::move(next));
     }
+    static int currentMode(const peel::Preferences& p) {
+        return peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+    }
+    // Prefer the most recent checkpoint. On a timestamp tie start with the
+    // configured mode. Never silently switch files after showing the picker.
+    static int latest(slot_info& out,const slot_set& slots,const peel::Preferences& p,bool emergency) {
+        int best=-1;
+        out={};
+        const int first=currentMode(p);
+        auto scan=emergency?slot_rescue_info:slot_quick_info;
+        for(int i=0;i<3;++i) {
+            int mode=(first+i)%3;
+            slot_info file{};
+            if(!scan(&file,&slots,mode) || !file.bytes)continue;
+            if(best<0 || file.when>out.when || (file.when==out.when && file.ns>out.ns)) {
+                out=file;
+                best=mode;
+            }
+        }
+        return best;
+    }
+    bool unchangedState(const slot_set& slots,bool recover) const {
+        const auto& selected=recover?rescue:quick;
+        int mode=recover?rescueMode:quickMode;
+        auto scan=recover?slot_rescue_info:slot_quick_info;
+        slot_info now{};
+        if(mode<0 || !scan(&now,&slots,mode) || !now.bytes || strcmp(now.path,selected.path) ||
+           now.bytes!=selected.bytes || now.when!=selected.when || now.ns!=selected.ns)return false;
+        slot_picture pic{};
+        return recover || !slot_picture_read(&now,&pic) || int(pic.mode)==mode;
+    }
     bool findRescue(const slot_set& slots,const peel::Preferences& p) {
-        unsigned mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
-        return slot_rescue_info(&rescue,&slots,mode) && rescue.bytes;
+        rescueMode=latest(rescue,slots,p,true);
+        return rescueMode>=0;
     }
     bool offerResume(const slot_set& slots,const peel::Preferences& p) {
         load=rescueLoad=false;
+        restoreMode=-1;
         emergency=findRescue(slots,p);
         bool hasQuick=enabled(p) && findQuick(slots,p);
         alsoQuick=emergency && hasQuick && compatible;
@@ -199,16 +232,9 @@ struct SessionTools {
         return true;
     }
     bool findQuick(const slot_set& slots,const peel::Preferences& p) {
-        unsigned mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
-        compatible=false;
-        for(unsigned i=0;i<3;++i) {
-            if(!slot_quick_info(&quick,&slots,(mode+i)%3) || !quick.bytes)continue;
-            // The folder (quick-<mode>) carries the mode. The thumbnail is only a
-            // preview: a missing or stale one must not lock out a good state.
-            slot_picture pic{};
-            compatible=i==0 && (!slot_picture_read(&quick,&pic) || pic.mode==mode);
-            return true;
-        }
-        return false;
+        quickMode=latest(quick,slots,p,false);
+        slot_picture pic{};
+        compatible=quickMode>=0 && (!slot_picture_read(&quick,&pic) || int(pic.mode)==quickMode);
+        return quickMode>=0;
     }
 };

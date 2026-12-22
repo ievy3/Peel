@@ -165,6 +165,15 @@ void sessionView(const Labels& words,const Catalog& m) {
         caption=tr({"Low memory","메모리 부족","内存不足","記憶體不足"});
         detail=tr({"Check the save time before restoring.","복원하기 전에 저장 시각을 확인하세요.","恢复前请确认保存时间。","還原前請確認儲存時間。"});
     }
+    if(s.page==S::Continue && s.row<s.count()-1 && s.compatible) {
+        int mode=rescue && !s.row?s.rescueMode:s.quickMode;
+        if(mode>=0 && mode!=S::currentMode(m.prefs)) {
+            detail=tr({"This session only","이번 실행에만 적용","仅本次启动","僅本次啟動"});
+            detail+="  ·  ";
+            detail+=peel::lab::modeTitles[mode].get(words.lang);
+            if(mode && !peel::lab::scaleReady(m.prefs))detail+="  (1×)";
+        }
+    }
     if(s.page==S::Continue && (!rescue || (s.alsoQuick && s.row==1)) && slot_picture_read(&s.quick,&pic)) {
         draw(0,rnds::resize(Catalog::previewImage(pic),px(432),px(260)),px(104),px(76));
         titleBlock(m.games[m.index()].title,368,580,20);
@@ -192,7 +201,7 @@ void sessionView(const Labels& words,const Catalog& m) {
     const char* notices[]={"",tr({"Could not apply. Check files and try again.","적용 실패. 파일을 확인하고 다시 시도하세요.","操作失败，请检查文件。","操作失敗，請檢查檔案。"}),
         "",
         tr({"No matching cache files","정리할 캐시 없음","没有匹配的缓存","沒有相符的快取"}),
-        tr({"Check saved Auto scale mode or missing preview.","저장 당시의 자동 배율과 미리보기를 확인하세요.","检查动态分辨率或预览。","檢查動態解析度或預覽。"}),
+        tr({"State changed or inconsistent. Reopen the menu.","저장 정보가 바뀌었거나 일치하지 않습니다. 다시 열어 주세요.","存档信息有变或不一致，请重新打开菜单。","存檔資訊有變或不一致，請重新開啟選單。"}),
         tr({"No active mod profile","적용 중인 모드 없음","无启用的模组","無啟用的模組"}),
         tr({"No compatibility settings to undo","적용된 호환성 설정 없음","没有兼容设置","沒有相容設定"})};
     if(s.armed || status)label(1,s.armed?tr({"Delete selected cache? Rebuilding may stutter.","선택한 캐시를 지울까요? 재생성 시 끊길 수 있습니다.","清除所选缓存？重建时可能卡顿。","清除所選快取？重建時可能卡頓。"}):

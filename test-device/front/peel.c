@@ -1614,7 +1614,7 @@ static const char *state_message(int lang, int code) {
     case STATE_ROOM_CLOSING: return pm_pick(lang,"Leaving, retry shortly","방 나가는 중, 잠시 후 재시도","正在离开，请稍后重试","正在離開，請稍後重試");
     case STATE_IN_ROOM: return pm_pick(lang,"Leave room before loading","방에서 나간 뒤 불러오세요","请先离开房间再读取","請先離開房間再讀取");
     case SLOT_BACKUP_FAILED+1: return pm_pick(lang,"Backup failed, load canceled","백업 실패, 불러오기 취소","备份失败，已取消读取","備份失敗，已取消讀取");
-    case 8: return pm_pick(lang,"Match auto scale","자동 배율 설정 불일치","动态分辨率不匹配","動態解析度不符");
+    case 8: return pm_pick(lang,"Load via library START","게임 목록에서 START로 복원","请在游戏列表按 START 读取","請在遊戲清單按 START 讀取");
     case 1: return pm_pick(lang, "State saved", "상태 저장 완료", "即时存档已保存", "即時存檔已儲存");
     case 2: return pm_pick(lang, "No state yet", "저장된 상태 없음", "暂无即时存档", "尚無即時存檔");
     case 3: return pm_pick(lang, "Invalid state", "상태 파일 오류", "存档无效", "存檔無效");
@@ -2411,17 +2411,32 @@ int main(int argc, char **argv) {
     }
     diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
     refresh_stick_role();
+    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
+    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
+    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
+    int rescue_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD",""),"rescue");
+    if(quick_restore || rescue_restore)resume_slot=1;
+    // The renderer caches its mode at startup. Apply the picker's selection
+    // before dlopen and keep the stored profile for the next normal launch.
+    if(!resume_slot)unsetenv("PEEL_RESTORE_MODE");
+    const int restore_mode=card_restore_mode();
     struct run_window window={0};
     const char *top_min;
     meter.scale_mode=card_scale_profile(card_profile,&top_min);
     setenv("PEEL_TOP_MIN",top_min,1);
     if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
+    unsetenv("PEEL_RESTORE_MODE");
+    if(restore_mode>=0) {
+        if((int)meter.scale_mode!=restore_mode)_exit(74);
+        say("Restore session auto scale mode=%d",restore_mode);
+    }
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
     // Each renderer handles fixed and automatic scaling in the same library.
     void *core = dlopen(argv[1], RTLD_NOW);
     if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
     if (core && meter.scale_mode && !scale_status) {
+        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(74);}
         // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
@@ -2488,11 +2503,6 @@ int main(int argc, char **argv) {
         if (!lab_matches(6,!strcmp(frameskip,"1")?"on":"off"))meter.invalid=1;
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
-    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
-    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
-    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
-    int rescue_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD",""),"rescue");
-    if(quick_restore || rescue_restore)resume_slot=1;
     struct rescue_watch pressure={0};
     struct slot_info checkpoint={0};
     int rescue_written=0, rescue_loaded=0;

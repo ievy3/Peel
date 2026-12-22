@@ -490,6 +490,7 @@ static Launch choose(int argc, char** argv) {
     if (setenv("PEEL_MAP_TITLE",chosen.title.c_str(),1)!=0 ||
         setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
+    unsetenv("PEEL_RESTORE_MODE");
     unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");
     unsetenv("PEEL_RETRY");unsetenv("PEEL_MOD_DIR");
     unsetenv("PEEL_ADVICE");unsetenv("PEEL_ADVICE_ORIGINAL");
@@ -501,6 +502,9 @@ static Launch choose(int argc, char** argv) {
         if(!model.prefs.shared.root.empty() && model.prefs.shared.profile!=".off")
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
+        if(model.session.restoreMode>=0 &&
+           setenv("PEEL_RESTORE_MODE",std::to_string(model.session.restoreMode).c_str(),1))
+            throw std::runtime_error("Could not select saved scale mode");
         if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
         if(model.session.rescueLoad)setenv("PEEL_QUICK_LOAD","rescue",1);
         else if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
@@ -512,7 +516,8 @@ static Launch choose(int argc, char** argv) {
         model.prefs.prepare(chosen.file);
         if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
-        if (!model.session.retry && !ctx.empty()) {
+        if (!model.session.retry && !ctx.empty() &&
+            (model.session.restoreMode<0 || model.session.restoreMode==SessionTools::currentMode(model.prefs))) {
             setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
             auto learning=peel::lab::context(model.prefs,chosen.file,true);
             if(!learning.empty())setenv("PEEL_LEARN_CONTEXT",learning.c_str(),1);

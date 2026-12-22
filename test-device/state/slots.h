@@ -101,7 +101,7 @@ static inline int slot_extra_info(struct slot_info *out,const struct slot_set *s
     struct stat st;
     if (!lstat(out->path,&st) && S_ISREG(st.st_mode) && st.st_size>0) {
         out->bytes=st.st_size;
-        out->when=st.st_mtime;
+        out->when=st.st_mtime; out->ns=st.st_mtim.tv_nsec;
         struct tm local;
         if (localtime_r(&out->when,&local))
             strftime(out->date,sizeof out->date,"%Y-%m-%d %H:%M",&local);

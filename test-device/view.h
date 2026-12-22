@@ -848,13 +848,13 @@ struct View {
         auto& game=m.games[m.index()];
         // Leave the selected game unboxed so its artwork and title lead.
         slot_info quick{};
-        bool autoState=m.currentQuick(quick);
+        int quickMode=m.currentQuickMode(quick);
+        bool autoState=quickMode>=0;
         auto latest=autoState?&quick:m.hasSlots()?&m.slots.item[m.slots.latest]:nullptr;
         bool showSave=false;
         if(latest){
             slot_picture pic{};
-            unsigned mode=peel::lab::scaleReady(m.prefs)?peel::lab::scaleMode(m.prefs):0;
-            showSave=slot_picture_read(latest,&pic) && pic.mode==mode;
+            showSave=slot_picture_read(latest,&pic) && (!autoState || int(pic.mode)==quickMode);
             if(showSave){
                 draw(1,rnds::resize(Catalog::previewImage(pic),px(107),px(64)),px(32),px(103));
                 textAt(1,string(latest->date).size()==16?string(latest->date).substr(5):"—",30,176,14,gold,111,1);

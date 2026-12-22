@@ -244,10 +244,9 @@ struct Catalog {
     int resume=-1;
     // Keep only tiny, downsampled tiles while browsing manual saves.
     std::array<rnds::Bitmap,SLOT_COUNT> tiles{};
-    bool currentQuick(slot_info& q) const {
-        unsigned mode=peel::lab::scaleReady(prefs)?peel::lab::scaleMode(prefs):0;
-        return !empty() && !package() && SessionTools::enabled(prefs) &&
-            slot_quick_info(&q,&slots,mode) && q.bytes;
+    int currentQuickMode(slot_info& q) const {
+        return !empty() && !package() && SessionTools::enabled(prefs) ?
+            SessionTools::latest(q,slots,prefs,false):-1;
     }
     static rnds::Bitmap previewImage(const slot_picture& pic) {
         rnds::Bitmap b;b.w=SLOT_W;b.h=SLOT_H;b.px.resize(SLOT_W*SLOT_H*4);
@@ -327,8 +326,7 @@ struct Catalog {
             resume=(resume+(k==Key::LEFT?SLOT_COUNT-1:1))%SLOT_COUNT;
         else if (k==Key::A && slots.item[resume].bytes) {
             slot_picture pic{};
-            if (slot_picture_read(&slots.item[resume],&pic) &&
-                int(pic.mode)!=(peel::lab::scaleReady(prefs)?peel::lab::scaleMode(prefs):0)) return;
+            session.restoreMode=slot_picture_read(&slots.item[resume],&pic)?int(pic.mode):-1;
             launch=true;
         }
     }

@@ -13,9 +13,11 @@ Hold **F** first, then tap **R1** to save or **L1** to load. The active slot is 
 
 **Quick save overwrites the active slot without a second prompt.** Quick load creates the same recovery point as a manual load. The upper screen shows the slot and the current action. A successful shortcut shows a completion message for about 1.6 seconds. An empty slot or a failed backup leaves you in the current game.
 
-Both renderer cores support the new format in fixed and automatic scale modes. Keep the same scale mode and game settings when loading. The r20 test directory and header are separate. There is no automatic conversion or deletion of r20 slots.
+Both renderer cores support the new format in fixed and automatic scale modes. Keep game versions and other game settings consistent when loading. The r20 test directory and header are separate. There is no automatic conversion or deletion of r20 slots.
 
-In the library, **A** launches normally. **Start** opens Continue when states exist. It selects the most recently written slot and shows its date and preview. Use Left/Right to choose a slot, A to load it or B to cancel. Match the saved Auto scale mode before loading. Older slots without a matching preview cannot be checked for a mode mismatch.
+In the library, **A** launches normally. **Start** opens Continue when states exist. It selects the most recently written slot and shows its date and preview. Use Left/Right to choose a slot, A to load it or B to cancel. The picker applies the saved Auto scale mode before the core starts. Manual slots without a valid preview use the current mode. Use Start in the library to switch modes when a running game cannot load a manual slot.
+
+The picker separately finds the newest emergency and Quick Resume file for the ROM across all three modes. Each directory identifies its own mode. With equal timestamps it prefers the current mode. The selected mode applies to this session only. Automatic modes need a ceiling of at least 1×, so a 0.75× internal resolution is temporarily raised to 1×. The game profile and the per-screen minimum preferences stay intact.
 
 There are five manual slots per ROM. Slot 1 keeps the original path `/data/peel/states/r24u/<key>.ps1`. Slots 2–5 use the subdirectories `slot2/` through `slot5/`. An optional `.ps1.thumb` file stores the preview and scale mode. The key uses the path, length and three 16 KiB samples. Moving or renaming the ROM changes the key. Keep game updates, settings and build identical. Use only states created locally by this build. The checksums detect accidental corruption and do not authenticate files.
 
