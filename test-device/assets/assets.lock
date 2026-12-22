@@ -2,8 +2,8 @@
 # sha256, size, path in the app folder, path below test-device, licence, origin
 # package.py pins the SHA-256 of all entries. See README.md for how to change one.
 e6542ed6d4decde87ca2e8a9bddefe45626efae93cf2c2083a7988c16f7d500e	3135256	NotoSansKR-600.ttf	vendor/NotoSansKR-600.ttf	OFL-1.1	Noto Sans KR by Adobe, static weight 600 subset made for Peel
-380afc0f30c24386bcf843ab46d5068e24f61af2ef9e2aedb2c9970cfbdddf65	3010	icon.png	assets/files/icon.png	Peel-artwork	Noctil Patchworks, same file as assets/icon.png
-8c8fe88edec80042f78ae90d388550236ca267998c74a8a7bfc7541e6bf00b5b	1583033	logo.png	assets/files/logo.png	Peel-artwork	Noctil Patchworks, same file as assets/logo.png
+c0bd8216a699f3be61958b180528dbb15a9967b3a3978e3a0c909f8c9dfda58e	3010	icon.png	assets/files/icon.png	Peel-artwork	Noctil Patchworks, same file as assets/icon.png
+58cca269da5b47b1fe60ce47675b454daf0612d3478f7c86ed417a300d8cc5aa	1583323	logo.png	assets/files/logo.png	Peel-artwork	Noctil Patchworks, same file as assets/logo.png
 36ca5a94948319f4071a02226db39a913e8e25418fb63ed2c1a87c33f6a41538	110812	probe.3dsx	assets/files/probe.3dsx	see-notices	Built from test-device/probe.c by assets/build-probe.sh. Links libctru and Newlib
 52b66866c785f554207a4685d3d6f5f067938050f61c4cdc0a05b4bf20c6e037	36597	runtime/licenses/Azahar.txt	assets/files/licenses/Azahar.txt	notice	GPL-3.0 text, LICENSE.txt of the Azahar RF core
 642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401	1114	runtime/licenses/BananaLinux.txt	vendor/PeeledOS-LICENSE.txt	notice	MIT, LICENSE of BananaLinux v0.7.0

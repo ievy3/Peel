@@ -13,7 +13,7 @@ import sys
 import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
-ASSETS_SHA256 = "f1a1e7f1e46c24722a5b1beb2923c15ca4028019b9d2bc73ca4a38269144f491"
+ASSETS_SHA256 = "6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc"
 RELEASE = "v0.3.1-dev"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
