@@ -917,7 +917,23 @@ _PLAYBACK_TOTALS = re.compile(
 )
 
 
+# Export only bounded, known launch settings. Never echo raw option strings.
+_SCALE_VALUES = "0.75 1 1.25 1.5 1.75 2"
+_GRAPHICS_VALUES = {
+    "renderer":"opengl vulkan", "internal":_SCALE_VALUES, "bottom":"0 "+_SCALE_VALUES,
+    "auto":"0 1 2", "top_min":_SCALE_VALUES, "bottom_min":_SCALE_VALUES,
+    "fit":"aspect stretch crop half 16:10", "vert":"off on auto", "fps":"0 1 2 3",
+    "filter":"off soft classic rgb", "strength":"25 50 75 100", "screen":"both top bottom",
+    "color":"off on", "output":"default 1 2", "upscaling":"off sgsr1 sgsr1_edge",
+    "sampling":"GameControlled NearestNeighbor Linear", "accurate":"disabled enabled",
+    "model":"old new", "clock":"50 75 100 125 150", "pace":"off auto 2",
+    "compile":"2 3", "cache":"default 512M 1G 2G", "geometry":"0 1 2",
+    **dict.fromkeys(("skip","half","reuse","dedup","depth"),"0 1")
+}
+
 def runtime_samples(text):
+    graphics={}
+    checkpoints=[]
     health=[]
     segments=[]
     totals=None
@@ -931,6 +947,31 @@ def runtime_samples(text):
     normal=None
     for line in text.splitlines():
         line=re.sub(r"^\[peel +[\d.]+\] ","",line)
+        if line.startswith("Graphics v1 "):
+            for field in line[12:].split():
+                key,_,value=field.partition("=")
+                if value in _GRAPHICS_VALUES.get(key,"").split():
+                    graphics[key]=value
+            continue
+        if line.startswith("Emergency save begin "):
+            event=re.fullmatch(r"Emergency save begin frame=([0-9]{1,10}) available_kib=([0-9]{1,9}) mode=([012])",line)
+            if event:
+                frame,kb,mode=map(int,event.groups())
+                checkpoints.append(dict(frame=frame,available_kib=kb,mode=mode,
+                                        reason="urgent" if kb<=112*1024 else "sustained"))
+                checkpoints=checkpoints[-8:]
+            continue
+        if checkpoints and line.startswith("Emergency save result="):
+            end=re.fullmatch(r"Emergency save result=(-?[0-9]{1,4}) ([0-9]{1,5}\.[0-9]{2})s available_kib=([0-9]{1,9})",line)
+            if end and "result" not in checkpoints[-1]:
+                checkpoints[-1].update(result=int(end[1]),seconds=float(end[2]),end_available_kib=int(end[3]))
+            continue
+        if checkpoints and line.startswith("After checkpoint "):
+            post=re.fullmatch(r"After checkpoint fps=([0-9]{1,4}\.[0-9]) under=([0-9]{1,7}) dropped_ms=([0-9]{1,8}) stretched_ms=([0-9]{1,8}) available_kib=([0-9]{1,9})",line)
+            if post and checkpoints[-1].get("result")==0:
+                checkpoints[-1]["after_5s"]=dict(fps=float(post[1]),underruns=int(post[2]),
+                    dropped_ms=int(post[3]),stretched_ms=int(post[4]),available_kib=int(post[5]))
+            continue
         if line.startswith("seg "):
             seg=_PLAYBACK_SEGMENT.fullmatch(line)
             if seg:
@@ -983,6 +1024,8 @@ def runtime_samples(text):
             sticks[key]={"target":("circle_pad","dpad","off","c_stick")[route-16],
                          "uncalibrated":v[:2],"calibrated":v[2:4],"mapped":v[4:]}
     info={}
+    if graphics: info["launch_graphics"]=graphics
+    if checkpoints: info["emergency_saves"]=checkpoints
     if segments: info["playback_segments"]=segments
     if totals: info["playback_totals"]=totals
     if diagnosis: info["diagnosis"]=diagnosis
@@ -1138,8 +1181,16 @@ def diagnostics():
         if not path.is_file():
             continue
         with path.open("rb") as stream:
-            stream.seek(max(0, path.stat().st_size - 256*1024))
-            text = stream.read().decode("utf8", "replace")
+            offset=max(0,path.stat().st_size-256*1024)
+            # Launch settings precede noisy runtime logs. Keep only complete,
+            # typed records from the head so partial lines cannot join the tail.
+            head=stream.read(min(offset,32*1024)).decode("utf8","replace")
+            stream.seek(offset)
+            text=stream.read().decode("utf8","replace")
+            if offset:
+                prefix=[line for line in head.split("\n")[:-1]
+                        if re.match(r"^\[peel +[\d.]+\] Graphics v1 ",line)]
+                text="\n".join(prefix+[text])
         report[key] = {**capture_metrics(text), "modified": int(path.stat().st_mtime),
                        "events": {s:text.lower().count(s) for s in
                                   ["low memory", "error", "failed", "fatal", "out of memory", "signal"]},

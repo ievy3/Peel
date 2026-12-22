@@ -2347,6 +2347,33 @@ static int hud_cooling(void) {
 }
 #include "rescue.h"
 
+// Report launch values after the restore overrides and renderer fallback.
+// Only known options are queried. Do not dump the environment or profile.
+static const char *graphics_option(const char *key,const char *fallback) {
+    for(int i=0;i<n_opts;i++)if(!strcmp(opts[i].k,key))return opts[i].v;
+    return fallback;
+}
+static void graphics_report(void) {
+    say("Graphics v1 renderer=%s internal=%s bottom=%s auto=%u top_min=%s bottom_min=%s fit=%s vert=%s fps=%d",
+        vk_direct?"vulkan":"opengl",graphics_option("citra_resolution_factor","1"),
+        envs("PEEL_BOTTOM_SCALE","0"),meter.scale_mode,envs("PEEL_TOP_MIN","1"),
+        envs("PEEL_BOTTOM_MIN","0.75"),fit_name[fit_pick],envs("PEEL_VERT_PLUS","off"),fps_on);
+    say("Graphics v1 filter=%s strength=%s screen=%s color=%s output=%s upscaling=%s sampling=%s accurate=%s model=%s clock=%s",
+        envs("PEEL_SCREEN_FILTER","off"),envs("PEEL_FILTER_STRENGTH","50"),
+        envs("PEEL_FILTER_SCREEN","both"),envs("PEEL_COLOR_CORRECTION","off"),
+        graphics_option("citra_output_resolution_factor","default"),
+        graphics_option("citra_screen_upscaling","off"),graphics_option("citra_texture_sampling","GameControlled"),
+        graphics_option("citra_shaders_accurate_mul","disabled"),
+        !strcmp(graphics_option("citra_is_new_3ds","New 3DS"),"Old 3DS")?"old":"new",
+        graphics_option("citra_cpu_clock_percentage","100"));
+    if(!vk_direct)
+        say("Graphics v1 skip=%s pace=%s compile=%s cache=%s geometry=%s half=%s reuse=%s dedup=%s depth=%s",
+            envs("PEEL_GL_FRAMESKIP","0"),envs("PEEL_GL_RENDER_PACE","off"),
+            envs("AZAHAR_GL_ASYNC_SHADERS","2"),envs("MESA_SHADER_CACHE_MAX_SIZE","default"),
+            envs("PEEL_GL_GPU_GS","1"),envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),
+            envs("PEEL_GL_BOTTOM_REUSE","1"),envs("PEEL_GL_REACHABLE_VS","1"),envs("PEEL_GL_VERTEX_W","1"));
+}
+
 // Presenter is stopped. Capture before destroying the hardware context and
 // free the full image before the core allocates its serialization buffers.
 static int quick_save(slot_io peel_state_v1_p) {
@@ -2494,6 +2521,7 @@ int main(int argc, char **argv) {
     ff_limit=ff_choice(getenv("PEEL_FF_LIMIT"));
     for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
     if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
+    if(diagnostic_enabled)graphics_report();
     bufs_make(av.geometry.base_width, av.geometry.base_height);
     if (present(0)) die("화면을 못 켬 (플레인 확대/뒤집기가 안 되는 기기?): %s", strerror(errno));
     audio_open(av.timing.sample_rate);
@@ -2524,6 +2552,8 @@ int main(int argc, char **argv) {
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
     struct rescue_watch pressure={0};
+    double after_save=0;
+    long save_frame=0, save_under=0, save_drop=0, save_stretch=0;
     struct slot_info checkpoint={0};
     int rescue_written=0, rescue_loaded=0;
     const int rescue_enabled=peel_state_v1_p && !*envs("PEEL_RETRY","");
@@ -2696,6 +2726,13 @@ int main(int argc, char **argv) {
             window.start=0;
             t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
         }
+        if(after_save && (t_prev-after_save>6.0 || ff_active))after_save=0;
+        if(after_save && t_prev-after_save>=5.0) {
+            say("After checkpoint fps=%.1f under=%ld dropped_ms=%ld stretched_ms=%ld available_kib=%ld",
+                (frame_no-save_frame)/(t_prev-after_save),a_under-save_under,
+                (a_drop-save_drop)/48,(a_stretch-save_stretch)/48,rescue_available());
+            after_save=0;
+        }
         // A checkpoint is independent of manual slots, Undo and Quick Resume.
         // Wait for an initialized game and never straddle a pending restore.
         if(rescue_enabled && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
@@ -2729,6 +2766,10 @@ int main(int argc, char **argv) {
                 sampler.trial=0;
                 window.start=0;
                 t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+                if(diagnostic_enabled && !rc) {
+                    after_save=t_prev;save_frame=frame_no;
+                    save_under=a_under;save_drop=a_drop;save_stretch=a_stretch;
+                }
                 seg_t0+=t_prev-start;
                 seg_cpu0+=tcpu()-start_cpu;
             }
