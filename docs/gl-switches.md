@@ -62,7 +62,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in** names the patch as it was in v0.2.11. The [core patches](../test-device/patches/core/README.md) are sorted by feature since then.
 - **Core default** applies when the variable is not set. **Set by the app** is what a normal launch through `run-peel` gives.
 - **Fixed** means that `run-peel` overwrites a value from outside.
-- **Device notes** and **PC notes** are unpublished notes by the maintainers. They cover single scenes and different core versions, so do not add the numbers together. Device means an RG DS Plus. Points are percentage points of full speed.
+- **PC notes** refer to local engineering notes. Performance depends on the driver, rendering settings and workload.
 - **Removal risk** is a judgement from the code and the default, not a test result.
 
 ## Render thread, presentation and pacing
@@ -107,7 +107,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Only with images made on the render thread
 - **Affects:** Presentation
-- **Performance:** Device notes: no change in one GPU-heavy scene (73 to 77 % of full speed either way)
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** Can add one VBlank of display delay in heavy scenes
 - **Depends on:** None found
@@ -139,7 +139,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Presentation
-- **Performance:** Device notes: one game lost about 10 points of speed and another dropped many frames
+- **Performance:** Can reduce speed or increase frame drops.
 - **Memory:** Not measured
 - **Compatibility:** Can add a frame of input delay
 - **Depends on:** Needs `AZAHAR_GL_RT_LATE_PRESENT=1`
@@ -171,7 +171,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Completion of top-screen images
-- **Performance:** Device notes: no improvement on the tested controls screen
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Not needed by `PEEL_GL_RENDER_PACE`. The experiment script describes using it with `PEEL_GL_RENDER_PACE=2`.
@@ -187,9 +187,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Composition and the copy to the frontend
-- **Performance:** Device notes: 83.8 to 91.0 % of full speed in one game
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: in-game events came about 90 VBlanks later when combined with other switches
+- **Compatibility:** Combining options can change event timing.
 - **Depends on:** Needs the render thread
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -203,7 +203,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Full-surface copies
-- **Performance:** Device notes: no measurable change in two scenes, and no change in GPU time on a third
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found
@@ -219,7 +219,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Fence after composition
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
 - **Compatibility:** Falls back to the flush with any other driver
 - **Depends on:** Needs `PAN_GLTHREAD_ASYNC_FENCE=1` and Mesa patch 06
@@ -251,7 +251,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Top-screen draws and transfers
-- **Performance:** Device notes: one heavy screen went from 49.8 to 60.0 fps of game speed, with fewer distinct images
+- **Performance:** May trade distinct frames for higher emulation speed.
 - **Memory:** Not measured
 - **Compatibility:** Two images in a row are never skipped. Games with one buffer or stereo output are not skipped.
 - **Depends on:** `run-peel` sets `PEEL_FS_KEEP_FILLS=1` with it and passes only 1
@@ -324,7 +324,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Shader compilation
-- **Performance:** Device notes: mode 3 cut the longest first-visit pause from 7.8 to 7.9 s down to 0.64 to 1.1 s in one scene
+- **Performance:** Mode 3 can reduce pauses at first use.
 - **Memory:** Not measured
 - **Compatibility:** Mode 3 shows objects late while their programs compile. `run-peel` does not pass 1.
 - **Depends on:** Needs the render thread, non-separable programs and a driver without geometry shaders. `PEEL_GL_GENERAL_FS` draws with general shaders only in mode 2.
@@ -420,7 +420,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** `test-device/r24u/core-r22.1-to-r24u.patch`
 - **Applies:** Always
 - **Affects:** Fragment shaders of new draws
-- **Performance:** Device notes: the general shader is slow. One game ran at 25 to 32 fps for about 80 s after entering a new place.
+- **Performance:** A general shader can slow rendering until specialized shaders are ready.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
 - **Depends on:** Drawing with a general shader needs `AZAHAR_GL_ASYNC_SHADERS=2`, `PEEL_GL_DIRECT_FS_UNIFORMS=1`, `PEEL_GL_LIGHT_BOUNDS` on and `AZAHAR_GL_HALF_COMBINERS` off. The switch still selects the shader cache file without them. It also lowers the default of `AZAHAR_GL_ASYNC_WORKER3_FLOOR_MB`.
@@ -452,7 +452,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r29/core-r29.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch)
 - **Applies:** Always
 - **Affects:** Shadow map passes
-- **Performance:** Device notes, three pairs: no better than the default, and the longest pause grew to 1.03 to 1.05 s
+- **Performance:** Longer pauses are possible.
 - **Memory:** Not measured
 - **Compatibility:** The r29 notes say to keep it off
 - **Depends on:** Needs `PEEL_GL_GENERAL_FS` and everything that switch needs, including `AZAHAR_GL_ASYNC_SHADERS=2`
@@ -468,7 +468,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r29/core-r29.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/core-r29.patch)
 - **Applies:** Always
 - **Affects:** Shader compilation
-- **Performance:** Device notes: total pause time fell from 5.30 to 5.07 s together with the r29 driver changes. Not measured on its own.
+- **Performance:** Not measured on its own.
 - **Memory:** At most four shaders per thread, dropped below 200 MiB of free memory
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found
@@ -533,7 +533,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Applies:** Always
 - **Affects:** Program cache
 - **Performance:** Not measured on its own
-- **Memory:** Device notes: up to 223 programs were alive in one long run
+- **Memory:** Usage depends on the number of live programs.
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Works with `AZAHAR_GL_PROGRAM_CAP`
 - **Recovery use:** None recorded
@@ -694,7 +694,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Depth range and scissor
-- **Performance:** Device notes: no change at 1x in one scene together with `AZAHAR_GL_HALF_COMBINERS` (12.58 against 12.68 ms)
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
 - **Depends on:** Needs the render thread, OpenGL ES and GL_EXT_clip_control
@@ -710,7 +710,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Colour combiner stages
-- **Performance:** Device notes: 31.06 to 31.39 % of full speed in one scene and no change in another
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** Colours differ by up to 4 levels. Selects another shader cache file.
 - **Depends on:** Turns off `PEEL_GL_FS_CONFIG_HOIST` on OpenGL ES, and the general shader of `PEEL_GL_GENERAL_FS`
@@ -726,7 +726,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Vertex shader code
-- **Performance:** Device notes: linking four shaders was 4.4 to 9.0 % faster. Game speed not recorded.
+- **Performance:** Linking several shaders at once can affect latency.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
 - **Depends on:** Works on the same shader code as `PEEL_GL_VS_STRAIGHT_JUMPS`. Both can be on.
@@ -758,7 +758,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r25.2/peel-core-r25.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/peel-core-r25.patch)
 - **Applies:** Always
 - **Affects:** Fragment lighting
-- **Performance:** Device notes: GPU drawing time fell from 99 to 78 % in one scene
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** The source says the picture is the same. Selects another shader cache file.
 - **Depends on:** Needs `PEEL_GL_LIGHT_BOUNDS`
@@ -790,7 +790,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Colour combiner stages
-- **Performance:** Device notes describe the gain as almost none
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** PC notes: every compared frame was identical. Selects another shader cache file.
 - **Depends on:** Off with `AZAHAR_GL_HALF_COMBINERS` on OpenGL ES
@@ -806,9 +806,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Vertex shader code
-- **Performance:** Device notes, three runs each in four scenes: no change, +3.5, +2.0 and +16.9 points of full speed
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: picture differences stayed within run-to-run noise. Selects another shader cache file.
+- **Compatibility:** Selects another shader cache file.
 - **Depends on:** Works on the same shader code as `AZAHAR_GL_INLINE_BRANCHES`. Both can be on.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -822,7 +822,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** OpenGL ES only
 - **Affects:** Fragment shader uniforms
-- **Performance:** Device notes: fragment work fell by 9 %. On one CPU-bound screen, turning this and `PEEL_GL_VS_DIRECT_UNIFORMS` off was faster (36.2 and 36.8 against 45.0 and 44.6 fps), but another game then dropped to 55 to 57 fps.
+- **Performance:** Check together with `PEEL_GL_VS_DIRECT_UNIFORMS`.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
 - **Depends on:** Needed by `PEEL_GL_GENERAL_FS`, `PEEL_GL_FS_UBO_SKIP`, `PEEL_GL_FS_UNIFORM_DELTA` and `PEEL_GL_FS_UNIFORM_READ`
@@ -838,7 +838,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** OpenGL ES only
 - **Affects:** Vertex shader uniforms
-- **Performance:** Device notes: turning only this off raised one CPU-bound screen from 36.2 and 36.8 to 38.7 and 38.5 fps. See `PEEL_GL_DIRECT_FS_UNIFORMS` for the opposite case.
+- **Performance:** See `PEEL_GL_DIRECT_FS_UNIFORMS` for the interaction.
 - **Memory:** Not measured
 - **Compatibility:** Selects another shader cache file
 - **Depends on:** `run-peel` passes only 1
@@ -878,7 +878,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Fragment uniform block
-- **Performance:** Device notes: -0.4 points in one scene, within noise
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** PC notes: check mode found no program that still read the block
 - **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`
@@ -894,7 +894,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Fragment uniforms
-- **Performance:** Device notes, three runs each: 74.5 to 75.0 and 83.2 to 83.8 % of full speed, both within noise. Upload time did not drop on another screen.
+- **Performance:** Workload dependent.
 - **Memory:** Source comment: 1376 bytes per program
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1` and `PEEL_GL_FS_UNIFORM_READ=0`. With the default settings it has no effect. A removal must keep the element count, the per-program records and the DirtyRun type, which `PEEL_GL_FS_UNIFORM_READ` also uses, and the DirtyRuns() helper, which `PEEL_GL_VS_DIRECT_UNIFORMS` also calls.
@@ -912,7 +912,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Affects:** Fragment uniforms
 - **Performance:** Source comment: 2 % less CPU time
 - **Memory:** Not measured
-- **Compatibility:** Device notes: check mode found no mismatch
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** Needs `PEEL_GL_DIRECT_FS_UNIFORMS=1`. Takes precedence over `PEEL_GL_FS_UNIFORM_DELTA`. Both use the same element count and per-program records, but this switch finds changes in its own way.
 - **Recovery use:** Yes, for comparison
 - **Tests:** No automated test sets it
@@ -963,7 +963,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Stream buffers
-- **Performance:** Device notes, three runs each: one scene went from 70.0 to 72.9 % of full speed and another did not change
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Needs `PEEL_GL_STREAM_RING=1`
@@ -979,9 +979,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Needs buffer storage
 - **Affects:** Vertex data uploads
-- **Performance:** Device notes: +6.0, +0.7 and +3.0 points of full speed in three scenes and no change in two
+- **Performance:** Workload dependent.
 - **Memory:** Uses the buffer set by `PEEL_GL_VERTEX_CACHE_MB`. Also adds page tracking in core memory.
-- **Compatibility:** Device notes: check mode found no mismatch
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** Reuse is off while `PEEL_GL_VERTEX_COPY_FAST` is 1 or 2. Its page tracking is needed by `PEEL_GL_DRAW_MEMO_VTX`. The measuring mode m turns off `PEEL_GL_INDEX_ONE_PASS`. `run-peel` passes only 1.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1027,7 +1027,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Vertex data uploads
-- **Performance:** Device notes: 75.8 against 75.3 % of full speed, no gain
+- **Performance:** Workload dependent.
 - **Memory:** Keeps up to 1 MiB of copies
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Values 1 and 2 both turn off the reuse of `PEEL_GL_VERTEX_CACHE=1` or 2. A comparison with the app defaults therefore also measures the loss of that cache.
@@ -1043,9 +1043,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Vertex and index copies
-- **Performance:** Device notes: copies of 4 KiB and more were 2.9 and 2.1 % faster in two scenes, timed in mode 2. That is copy speed, not game speed. The separate game-speed comparison was skipped because the gain was below the 10 % target.
+- **Performance:** Copy timing alone does not establish a change in overall speed.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: mode 2 found no copy mismatch
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1059,9 +1059,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Needs OpenGL ES 3.1 or OpenGL 4.3
 - **Affects:** Vertex array setup
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
+- **Compatibility:** Check for small pixel differences when enabling the per-draw group.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1091,9 +1091,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Index uploads
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
+- **Compatibility:** Check for small pixel differences when enabling the per-draw group.
 - **Depends on:** Needs `PEEL_GL_INDEX_SINGLE_READ`. Off while `PEEL_GL_DRAW_MEMO_VTX`, `PEEL_GL_CHECK_INDEX=1` or `PEEL_GL_VERTEX_CACHE=m` is set.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1123,7 +1123,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Small draws such as text
-- **Performance:** Device notes: 51.0 against 49.8 fps on one screen, with GPU load down from 77.4 to 72.8 %. An earlier run on the same screen showed no gain.
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** Only draws without lighting, depth, fog or geometry shaders
 - **Depends on:** None found
@@ -1139,9 +1139,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** OpenGL state changes
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
+- **Compatibility:** Check for small pixel differences when enabling the per-draw group.
 - **Depends on:** With 1 it returns first when the state is the same. `PEEL_GL_DRAW_MEMO` then gets no state hits and cannot check them. When the state differs, that switch still compares and counts the call.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1155,9 +1155,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Shader selection and OpenGL state per draw
-- **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
+- **Compatibility:** The shared mismatch counter covers all memo steps and the state comparison. A mismatch cannot be assigned to one switch from this counter alone.
 - **Depends on:** State hits and their check need `PEEL_GL_APPLY_LEAN` at 0 or 2. With 1, the app default, the comparison runs only for states that differ.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1171,9 +1171,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Texture setup per draw
-- **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
+- **Compatibility:** The shared mismatch counter covers all memo steps and the state comparison. A mismatch cannot be assigned to one switch from this counter alone.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1187,9 +1187,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Index setup per draw
-- **Performance:** Device notes for the three memo switches: 37.6 against 36.7 fps on one screen
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: one run with all three memo switches at 2 logged 2197 mismatches in total and none in its last window. The count joins all steps and the state comparison, so it cannot be assigned to one switch. The cause is not recorded.
+- **Compatibility:** The shared mismatch counter covers all memo steps and the state comparison. A mismatch cannot be assigned to one switch from this counter alone.
 - **Depends on:** A hit needs the index copy of `PEEL_GL_INDEX_SINGLE_READ` and valid page stamps from `PEEL_GL_VERTEX_CACHE`. Without either it analyses the indices as usual. Values 1 and 2 both turn off `PEEL_GL_INDEX_ONE_PASS`, even on a miss.
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1218,7 +1218,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Render target size
-- **Performance:** Device notes: 49.8 fps on and 41.4 fps off on one heavy screen
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** Can damage the picture in some games, so it is off by default
 - **Depends on:** None found
@@ -1266,7 +1266,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Not with custom textures or texture dumps
 - **Affects:** Copies between overlapping surfaces
-- **Performance:** Device notes: 16.8 to 19.0 fps in one battle scene
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found
@@ -1298,9 +1298,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Surface invalidation
-- **Performance:** Device notes: decoder thread load fell from 62.0 to 58.9 %. The speed change was within noise.
+- **Performance:** Lower decoder load does not guarantee faster emulation.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: no picture change
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1330,9 +1330,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Surface write-back
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: check mode found no wrong answer
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1346,9 +1346,9 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Always
 - **Affects:** Surface invalidation
-- **Performance:** Not measured on its own. Device notes: the per-draw group together with the asynchronous fence of the driver raised one heavy screen from 45.5 and 44.6 to 49.0 and 49.0 fps.
+- **Performance:** Not measured on its own.
 - **Memory:** Not measured
-- **Compatibility:** Device notes: with the per-draw group on, 250 to 506 pixels of a frame differed by at most 2 levels
+- **Compatibility:** Check for small pixel differences when enabling the per-draw group.
 - **Depends on:** None found
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1362,7 +1362,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** Already in the base source, before the public patches
 - **Applies:** Render thread on
 - **Affects:** CPU writes next to GPU output
-- **Performance:** Device notes: the shortcut was not faster (12.62 against 12.68 to 12.87 ms)
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found
@@ -1405,7 +1405,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Needs compute shaders
 - **Affects:** Geometry shader draws
-- **Performance:** Published in the r31 notes: 51.3 fps off and 59.6 fps on in the reported scene
+- **Performance:** See the [r31 notes](../test-device/r31/README.md) for the GPU geometry shader option.
 - **Memory:** Stops when free memory is low. See `PEEL_GL_GPU_GS_MIN_MB`.
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found
@@ -1631,7 +1631,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **Affects:** Geometry shader draws
 - **Performance:** Not measured
 - **Memory:** Not measured
-- **Compatibility:** Device notes: about 400 million compared values were identical in exact mode
+- **Compatibility:** Check the output against the default path before enabling this option.
 - **Depends on:** Needs `PEEL_GL_GPU_GS` on
 - **Recovery use:** None recorded
 - **Tests:** No automated test sets it
@@ -1677,7 +1677,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
-- **Performance:** Device notes: 46.3 fps in one early test screen, where the CPU path reached 50.5. No separate result for the released version.
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Needs `PEEL_GL_GPU_GS` on
@@ -1709,7 +1709,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r35net/core-0210-stability.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch)
 - **Applies:** Always
 - **Affects:** Geometry shader draws
-- **Performance:** Source comment: 20.8 fps on the GPU and 52.1 fps on the CPU in one game's map
+- **Performance:** Workload dependent.
 - **Memory:** Not measured
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** Needs `PEEL_GL_GPU_GS` on

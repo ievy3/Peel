@@ -1,4 +1,4 @@
-# Peel 3DS · v0.2.11 · BananaOS
+# Peel 3DS · v0.3.0 · BananaOS
 
 The [core patches](patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 

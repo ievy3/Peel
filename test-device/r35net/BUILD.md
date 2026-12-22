@@ -1,8 +1,8 @@
-# Peel 0.2.11 cores (r35net.1)
+# Peel 0.3.0 cores (r35net.1)
 
 Run [build.sh](../../build.sh) to build OpenGL ES and Vulkan together.
 Each core supports fixed and automatic scaling. The [build guide](../../docs/build.md)
-describes the tools and inputs. [SHA256SUMS](SHA256SUMS) records earlier builds.
+describes the tools and inputs. [SHA256SUMS](SHA256SUMS) pins both release cores and Mesa for v0.3.0.
 See the [Vulkan notes](../vulkan/BUILD.md) for the driver and renderer patches.
 
 Through v0.2.11 these changes were eight patches in this folder. The same
@@ -64,5 +64,4 @@ changes. Both renderer cores apply the shared scaling patch.
    - The service reuses the read buffer for distribution and releases it
      on shutdown.
 
-The save state format, shader cache pin and public API are unchanged
-from 0.2.10. The experimental extra input poll is excluded.
+The patches listed above retained the 0.2.10 save state format, shader cache pin and public API. The experimental extra input poll is excluded.

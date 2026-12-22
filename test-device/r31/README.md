@@ -16,6 +16,6 @@ The launcher resolves `peel_gpu_gs` in system, global and game order. An explici
 
 Use the [build instructions](../README.md#build-from-pinned-inputs). The [core script](../state/build-core.sh) applies [core-r31.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) after the [r30 shadow fix](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r30/shadow-image.patch). Only the dynamic build also takes the r25.2 dynamic patch. The r31 patch uses the same generic comment wording as the public source. Both variants retain the core's GPL-2.0-or-later license and upstream notices.
 
-The final core handoff measured 51.3 FPS with GPU geometry shaders off and 59.6 FPS with them on in the reported slowdown scene. The dynamic build also reached 59.6 FPS with the option on. These measurements used the 0.2.3 frontend on RG DS Plus. Other scenes may see little change.
+GPU geometry shaders can improve performance, but the benefit depends on the workload.
 
 Host verification covered the 0.2.4 menus, settings inheritance, launcher and one-time retry. Both ARM64 cores passed the [shadow regression probe](../r30/README.md#shadow-regression-check) in QEMU. The updater test upgraded from 0.2.3, rolled back and upgraded again with the test saves and preferences intact. The bundled input demo ran for 480 frames in each of two sessions on an RG DS Plus running BananaOS 0.7.0. Both used the 16:10 top-screen mode and exited cleanly.

@@ -1,14 +1,14 @@
-# Peel 3DS v0.2.11 · Credits and source guide
+# Peel 3DS v0.3.0 · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.11) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.0) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.2.11 · Peel r35net.1-0211
+## Peel 3DS v0.3.0 · Peel r35net.1-0300
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.3.0/Peel-3DS-v0.3.0-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
-- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. The 0.2.11 patches reclaim unused JIT code, clear stale texture bindings and improve Download Play discovery. Both cores use the r29 Mesa driver.
+- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. The 0.2.11 patches reclaim unused JIT code, clear stale texture bindings and improve Download Play discovery. OpenGL uses Mesa. The [Vulkan driver](test-device/vulkan/driver/licenses/SOURCES.txt) has its own notices and corresponding sources in the archive under `vulkan-driver/`.
 - The [r34 patches](test-device/r34/BUILD.md) keep video clock control active during fast-forward and add optional normal-speed audio. Both cores use the same save format.
-- The [r31 core patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering. Both builds use the existing r29 Mesa driver.
+- The [r31 core patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering.
 - [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) contributed the original shared font patch. Peel adds [per-game selection and validation](test-device/r29/README.md).
 - [OpenDSP v1.3.1](https://github.com/Cellenseres/OpenDSP/tree/f115ee7564f1d09a3110bda4bdbd70a8d4cb7a63) by Cellenseres provides the optional, unmodified `firmware/opendsp.cdc`. Its [BSD 2-Clause notice](test-device/vendor/OpenDSP-LICENSE.txt) also ships in `runtime/licenses/`.
 - The [r21 patch notes](test-device/changes/README.md) trace the AArch64 PICA JIT, Dynarmic, scheduler and save I/O backports.

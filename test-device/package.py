@@ -14,7 +14,7 @@ import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
 ASSETS_SHA256 = "f3008aeeec9de918bc9258973f484445243c825edb9076a4008bfebd86b61771"
-RELEASE = "v0.3.0-dev"
+RELEASE = "v0.3.0"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -152,6 +152,7 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-43.1", "v0.2.8"), ("r35net.1-49", "v0.2.9"),
         ("r35net.1-0210", "v0.2.10"),
         ("r35net.1-0211", "v0.2.11"),
+        ("r35net.1-0300", "v0.3.0"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base manifest or key blob configuration")
@@ -160,7 +161,7 @@ def package(src, dest, rebuilt=False):
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
         # A "+local" manifest under a release name is rejected by the updater.
         raise SystemExit("Locally rebuilt packages must not use a release file name")
-    manifest.update(version="r35net.1-0211", release=RELEASE, core_build_date="2026-12-19",
+    manifest.update(version="r35net.1-0300", release=RELEASE, core_build_date="2026-12-22",
                     core_note="r35net.1 OpenGL ES and Vulkan cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
@@ -172,7 +173,7 @@ def package(src, dest, rebuilt=False):
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
     manifest["core_note"] += " Both cores include fixed and automatic scaling, the per-game shared font patch and LCD filters."
-    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling and bounded presentation waits."
+    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, bounded presentation waits and optional 4:3 Vert+."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
                                            "standalone/vulkan/auto-scale.patch"],
@@ -182,7 +183,8 @@ def package(src, dest, rebuilt=False):
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
     set_core_layout(manifest, files)
-    manifest["auto_scale"] = {"maximum": "peel_resolution", "minimum": 0.75, "step": 0.25}
+    manifest["auto_scale"] = {"maximum": "peel_resolution", "minimum": 0.75, "step": 0.25,
+                              "top_minimum_default": 1.0, "opengl_bottom_minimum_default": 0.75}
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
@@ -204,6 +206,8 @@ def package(src, dest, rebuilt=False):
     manifest["local_wireless"] = {"automatic_join": False, "disable_on_restart": True,
                                   "frontend_load_guard": True, "port": 24872}
     manifest["save_states"]["slots_per_rom"] = 5
+    manifest["save_states"]["emergency_checkpoint"] = "best effort, per game and scale mode, manual restore"
+    manifest["save_states"]["restore_scale_mode"] = "library loads, one session when recorded"
     manifest["save_states"]["quick_resume"] = "per game, opt-in, separate by scale mode"
     manifest["frontend_pause_menu"]["options"] = (
         "L/R for settings, X for advanced renderer settings. Save and load use Left/Right "
@@ -394,7 +398,7 @@ def package(src, dest, rebuilt=False):
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 18, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 22, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
