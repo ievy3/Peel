@@ -1,4 +1,4 @@
-# Peel · v0.3.1 development build · BananaOS
+# Peel · v0.3.1 · BananaOS
 
 After the first successful launch, BananaOS lists the app as **Peel** unless you set a custom name. Restart the launcher if the old name is cached. The launcher script, update filenames and save directories keep their existing paths.
 

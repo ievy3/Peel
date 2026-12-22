@@ -1,8 +1,8 @@
-# Peel 0.3.0 cores (r35net.1)
+# Peel 0.3.1 cores (r35net.1)
 
 Run [build.sh](../../build.sh) to build OpenGL ES and Vulkan together.
 Each core supports fixed and automatic scaling. The [build guide](../../docs/build.md)
-describes the tools and inputs. [SHA256SUMS](SHA256SUMS) pins both release cores and Mesa for v0.3.0.
+describes the tools and inputs. [SHA256SUMS](SHA256SUMS) pins both release cores and Mesa for v0.3.1.
 See the [Vulkan notes](../vulkan/BUILD.md) for the driver and renderer patches.
 
 Through v0.2.11 these changes were eight patches in this folder. The same

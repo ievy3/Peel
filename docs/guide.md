@@ -12,11 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Trying 0.3.0
+### Getting started with 0.3.1
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
-[Full 0.3.0 notes and credits](releases/v0.3.0.md) · [Read notes on the device](#whats-new)
+**Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
+
+[Full 0.3.1 notes and credits](releases/v0.3.1.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -44,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.0, use Left and Right to browse 20 items across five pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.1, use Left and Right to browse seven items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -154,7 +156,7 @@ To start fresh, press **F → Restart game** and confirm with **A**. Press **B**
 
 **Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.
 
-**Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact.
+**Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact. After a successful save, another checkpoint requires both a five-minute wait and about a minute of sustained memory recovery.
 
 1. Select the same game in the library and press **A**.
 2. Check the time of the newest checkpoint. Choose **Restore checkpoint** to resume or **Start normally** to skip it. If Quick Resume is also available, compare the times before choosing.
@@ -232,7 +234,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
-**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel 0.2.6 adds BananaOS 0.8.0 support. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
+**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel also supports stock BananaOS 0.8.0 and, since 0.3.1, 0.8.1. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
 With run diagnostics enabled, v0.2.6 records the menu memory request status in `menu_trim`. When the memory guard stops a session, `memory_at_guard` reports the available RAM and free swap in KiB.
 
