@@ -881,8 +881,8 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,4,6};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30}};
+    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
     assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
@@ -1061,6 +1061,19 @@ int main(int argc,char** argv) {
     gl_options_load(".");
     assert(!strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"1"));
     assert(gl_adjust(GFX_HALF,-1)==0 && !picks[GFX_HALF]);
+    assert(card_open(profile));
+    struct card_row ahead;
+    assert(card_key(PAGE_DETAIL+1,3)==DISPLAY_LOOKAHEAD);
+    assert(card_get(DISPLAY_LOOKAHEAD,0,&ahead) && !ahead.index);
+    card_close();
+    setenv("PEEL_GAME_LOOKAHEAD","1",1);
+    assert(card_open(profile) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && ahead.index && !ahead.custom);
+    assert(card_change(DISPLAY_LOOKAHEAD,1,-1));
+    card_close();
+    assert(card_open(profile) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && !ahead.index && ahead.custom);
+    assert(card_change(DISPLAY_LOOKAHEAD,0,-1) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && ahead.index);
+    unsetenv("PEEL_GAME_LOOKAHEAD");
+    card_close();
     assert(card_open(profile));
     int inherited;
     assert(card_gpu_mode(&inherited) && inherited);

@@ -221,6 +221,7 @@ def package(src, dest, rebuilt=False):
         "peel_filter_strength": ["25","50","75","100"],
         "peel_filter_screen": ["both","top","bottom"],
         "peel_color_correction": ["off","on"],
+        "peel_shader_lookahead": ["off","on"],
         "peel_vert_plus": ["off","auto","on"],
         "peel_right_stick": ["c_stick_and_touchscreen","touchscreen_pointer","c_stick","off"],
         "peel_deadzone": [str(n) for n in range(0,36,5)],

@@ -32,7 +32,7 @@ test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
-test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
+test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = "1:${expected_ahead:-1}:1"
 test -f "$PEEL_GAME_SETTINGS"
 test "$PEEL_VERT_PLUS" = "${expected_vert:-off}"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
@@ -80,6 +80,21 @@ export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 cp data/peel/settings.conf before-filter
+cp "$PEEL_GAME_SETTINGS" before-ahead
+echo 'peel_shader_freeze = skip' >> data/peel/settings.conf
+expected_ahead=0 sh ./run-peel Demo.3dsx
+PEEL_GAME_LOOKAHEAD=1 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = off' >> data/peel/settings.conf
+PEEL_GAME_LOOKAHEAD=1 expected_ahead=0 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = on' >> "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+PEEL_GL_SHADER_AHEAD=0 expected_ahead=0 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = off' >> "$PEEL_GAME_SETTINGS"
+PEEL_GAME_LOOKAHEAD=1 expected_ahead=0 sh ./run-peel Demo.3dsx
+cp before-filter data/peel/settings.conf
+sh ./run-peel Demo.3dsx
+cp before-ahead "$PEEL_GAME_SETTINGS"
+echo "PASS skip lookahead default, overrides, environment opt-out and unchanged wait mode"
 cp "$PEEL_GAME_SETTINGS" before-game
 PEEL_RESTORE_MODE=2 PEEL_QUICK_LOAD=rescue expected_res=1 sh ./play.sh Demo.3dsx 0 123 ""
 PEEL_RESTORE_MODE=1 PEEL_QUICK_LOAD=1 expected_res=1 sh ./run-peel Demo.3dsx

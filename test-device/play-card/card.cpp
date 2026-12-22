@@ -50,6 +50,8 @@ extern "C" int card_open(const char* profile) {
         p->game=peel::read(p->path);
         p->local=true;
         p->gameHalf=card_half_default();
+        const char* ahead=getenv("PEEL_GAME_LOOKAHEAD");
+        p->gameLookahead=ahead && !strcmp(ahead,"1");
         menu=std::move(p);
         return 1;
     } catch (...) { return 0; }

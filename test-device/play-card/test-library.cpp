@@ -1716,6 +1716,25 @@ for i in range(5):
                 pick.prepare({});assert(!pick.gameHalf);
                 fs::remove("Mansion.cci");
             }
+            {
+                peel::Preferences pick;
+                auto image=cci;
+                uint64_t target=0x000400000011C500ULL;
+                memcpy(image.data()+0x318,&target,sizeof target);
+                std::ofstream("Renamed.cci",std::ios::binary).write((char*)image.data(),image.size());
+                pick.prepare("Renamed.cci");
+                assert(pick.gameLookahead && pick.index(DISPLAY_LOOKAHEAD,true) && !pick.index(DISPLAY_LOOKAHEAD,false));
+                pick.global["peel_shader_lookahead"]="off";
+                assert(!pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.game["peel_shader_lookahead"]="on";
+                assert(pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.game.clear();pick.global.clear();
+                pick.prepare("Region.cci");
+                assert(!pick.gameLookahead && !pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.prepare({});
+                assert(!pick.gameLookahead);
+                fs::remove("Renamed.cci");
+            }
             // Space padding is trimmed like NUL padding.
             memset(cxi+0x15a,' ',6);
             std::ofstream("Region.cxi",std::ios::binary).write((char*)cxi,sizeof cxi);

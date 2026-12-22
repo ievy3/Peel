@@ -169,6 +169,8 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
     }
     if (!p.index(rendererRow,true) && p.index(DISPLAY_VERT,true))
         add("vert+"+to_string(p.index(DISPLAY_VERT,true)));
+    if (!p.index(rendererRow,true) && p.index(8,true) && p.index(DISPLAY_LOOKAHEAD,true))
+        add("skip-lookahead");
     add(p.shared.profile);
     auto plugin=field(p.game,"peel_3gx");
     if(!plugin.empty()) {

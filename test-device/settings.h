@@ -184,6 +184,12 @@ inline const array<Setting,DISPLAY_END> options{{
       "仅支持 OpenGL。自动模式下 2D 保持 5:3。请关闭宽屏金手指后重启游戏。",
       "僅支援 OpenGL。自動模式下 2D 保持 5:3。請關閉寬螢幕金手指後重新啟動遊戲。"},
      {off,{"auto",{"Auto","자동","自动","自動"}},on},0},
+    {"peel_shader_lookahead", {"Shader lookahead","셰이더 선행 컴파일","着色器预编译","著色器預先編譯"},
+     {"With Skip draws, prepare shaders early. May slow some games. Restart to apply.",
+      "일부 생략 모드에서 셰이더를 미리 준비합니다. 느려지면 끄고 게임을 다시 실행하세요.",
+      "跳过绘制时提前编译着色器。若游戏变慢，请关闭并重启游戏。",
+      "略過繪製時預先編譯著色器。若遊戲變慢，請關閉並重新啟動遊戲。"},
+     {off,on},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -294,6 +300,10 @@ inline int graphicsOverride(const Values& game,int row) {
 // half-scale targets on. An explicit choice for the game always wins.
 inline bool halfByDefault(const string& code) {
     return code.size()==10 && code.compare(0,4,"CTR-")==0 && code.compare(5,4,"-AGG")==0;
+}
+// Match the application header, independent of filename and container.
+inline bool lookaheadByDefault(uint64_t title) {
+    return title==0x000400000011C500ULL;
 }
 inline const fs::path namesPath="/data/peel/names.conf";
 inline string displayName(const Values& names,const string& id) {
@@ -424,12 +434,14 @@ struct Preferences {
         return !failed;
     }
     graphics::Shared shared;
+    bool gameLookahead=false;
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
         auto dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
         uint64_t title=0;
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
+        gameLookahead=lookaheadByDefault(title);
         shared.load(dir,title);
         row=0;
         local=failed=false;
@@ -459,8 +471,13 @@ struct Preferences {
                         "舊版模組從下方目錄讀取 code.bps 和 exheader.bin。"}.get(lang);
         return options[modRow].help.get(lang);
     }
+    bool gameDefault(int i) const {
+        if(i==halfRow) return gameHalf;
+        return i==DISPLAY_LOOKAHEAD && gameLookahead &&
+               graphicsOverride(global,i)<0 && graphicsOverride(system,i)<0;
+    }
     std::string value(int i,Language lang) const {
-        if (i==halfRow && local && gameHalf && graphicsOverride(game,i)<0)
+        if (local && gameDefault(i) && graphicsOverride(game,i)<0)
             return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[1].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
@@ -523,7 +540,7 @@ struct Preferences {
         path=profile(id);
         game=loadOptional(path,&gameReadable);
         row=0;
-        local=gameHalf=false;
+        local=gameHalf=gameLookahead=false;
         failed=!gameReadable || !globalReadable;
     }
 
@@ -545,6 +562,7 @@ struct Preferences {
                 if (it->second==o.choices[j].value) return int(j);
             // An unknown value falls through to the layer below, as in run-peel.
         }
+        if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
         return o.initial;
     }
     // Preview the effective API without writing settings or clearing the failed-launch marker.

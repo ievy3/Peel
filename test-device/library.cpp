@@ -512,9 +512,11 @@ static Launch choose(int argc, char** argv) {
     }
     unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
     unsetenv("PEEL_GAME_HALF");
+    unsetenv("PEEL_GAME_LOOKAHEAD");
     try {
         peel::ConsoleInfo::apply();
         model.prefs.prepare(chosen.file);
+        if(model.prefs.gameLookahead)setenv("PEEL_GAME_LOOKAHEAD","1",1);
         if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
         if (!model.session.retry && !ctx.empty() &&

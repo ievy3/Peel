@@ -102,7 +102,7 @@ struct SessionTools {
     bool armed=false,load=false,compatible=false;
     bool previous=false,review=false,successfulTrial=false;
     peel::Values recovered;
-    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT};
+    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT,DISPLAY_LOOKAHEAD};
     static fs::path checkpoint(const peel::Preferences& p) {
         return fs::path(p.path).replace_extension(".good");
     }
@@ -138,6 +138,7 @@ struct SessionTools {
         auto prior=read(checkpoint(p)),now=effective(p);
         // Settings kept by a version before the choice existed were played on OpenGL.
         if(!prior.empty())prior.emplace(options[rendererRow].key,options[rendererRow].choices[0].value);
+        if(!prior.empty())prior.emplace(options[DISPLAY_LOOKAHEAD].key,off.value);
         if(!prior.empty())prior.emplace(options[DISPLAY_VERT].key,off.value);
         if(!prior.empty())prior.emplace("peel_bottom_min",options[0].choices[lab::defaultBottomMinimum].value);
         if(!prior.empty())prior.emplace("peel_top_min",options[0].choices[lab::defaultTopMinimum].value);

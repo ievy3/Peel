@@ -450,6 +450,15 @@ start_game() {
             export PEEL_RENDERER_MARK="$vulkan_mark"
             exec "$frontend" "$runtime/azahar_vulkan_libretro.so" "$1" </dev/null
         fi
+        # Keep the existing wait-mode policy. In skip mode the game default
+        # applies only when neither the profile nor global settings chose a value.
+        if [ "$async_shaders" = 3 ]; then
+            case $(peel_setting peel_shader_lookahead '^(on|off)$') in
+                on) ;;
+                off) export PEEL_GL_SHADER_AHEAD=0 ;;
+                *) [ "${PEEL_GAME_LOOKAHEAD:-0}" = 1 ] || export PEEL_GL_SHADER_AHEAD=0 ;;
+            esac
+        fi
         exec "$frontend" "$core" "$1" </dev/null
     ) &
     game_pid=$!

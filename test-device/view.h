@@ -458,10 +458,11 @@ struct View {
             hint = tr({"* Game override    X  Use global value","* 게임별 설정    X  전체 설정 따르기","* 游戏专用    X  跟随全局","* 遊戲專用    X  跟隨全域"});
         if ((peel::gameGraphics(prefs.row) || presentation_row(prefs.row)) && prefs.local)
             hint=tr({"Next launch   ·   X  Use global value","다음 실행 시 적용   ·   X  전체 설정 따르기","下次启动   ·   X  跟随全局","下次啟動   ·   X  跟隨全域"});
-        if (prefs.row==peel::halfRow && prefs.local && prefs.gameHalf)
+        if (prefs.local && prefs.gameDefault(prefs.row))
             hint=tr({"Next launch   ·   X  Use game default","다음 실행 시 적용   ·   X  게임 기본값 사용","下次启动   ·   X  使用游戏默认","下次啟動   ·   X  使用遊戲預設"});
         if (shared) hint=tr({"All games   ·   Next launch","전체 게임 적용   ·   다음 실행 시 적용","所有游戏   ·   下次启动","所有遊戲   ·   下次啟動"});
-        if (peel::gameGraphics(prefs.row) && !prefs.local && (peel::graphicsOverride(prefs.game,prefs.row)>=0 || (prefs.row==peel::halfRow && prefs.gameHalf)) && !empty)
+        if ((peel::gameGraphics(prefs.row) || prefs.row==DISPLAY_LOOKAHEAD) && !prefs.local &&
+            (peel::graphicsOverride(prefs.game,prefs.row)>=0 || prefs.gameDefault(prefs.row)) && !empty)
             hint=tr({"This game has its own value. Press Y to edit.","이 게임에 별도 설정이 있습니다. Y로 확인하세요.","此游戏有单独设置。按 Y 查看。","此遊戲有單獨設定。按 Y 查看。"});
         const bool modPath=mods && !prefs.shared.root.empty();
         if (mods) {

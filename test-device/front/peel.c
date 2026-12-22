@@ -2398,11 +2398,12 @@ static void graphics_report(void) {
         !strcmp(graphics_option("citra_is_new_3ds","New 3DS"),"Old 3DS")?"old":"new",
         graphics_option("citra_cpu_clock_percentage","100"));
     if(!vk_direct)
-        say("Graphics v1 skip=%s pace=%s compile=%s cache=%s geometry=%s half=%s reuse=%s dedup=%s depth=%s",
+        say("Graphics v1 skip=%s pace=%s compile=%s cache=%s geometry=%s half=%s reuse=%s dedup=%s depth=%s ahead=%s",
             envs("PEEL_GL_FRAMESKIP","0"),envs("PEEL_GL_RENDER_PACE","off"),
             envs("AZAHAR_GL_ASYNC_SHADERS","2"),envs("MESA_SHADER_CACHE_MAX_SIZE","default"),
             envs("PEEL_GL_GPU_GS","1"),envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),
-            envs("PEEL_GL_BOTTOM_REUSE","1"),envs("PEEL_GL_REACHABLE_VS","1"),envs("PEEL_GL_VERTEX_W","1"));
+            envs("PEEL_GL_BOTTOM_REUSE","1"),envs("PEEL_GL_REACHABLE_VS","1"),envs("PEEL_GL_VERTEX_W","1"),
+            envs("PEEL_GL_SHADER_AHEAD","1"));
 }
 
 // Presenter is stopped. Capture before destroying the hardware context and

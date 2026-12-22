@@ -109,6 +109,8 @@ A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use
 
 ## 4:3 Vert+ (experimental, OpenGL)
 
+Under OpenGL ES → Advanced, Shader lookahead prepares upcoming programs during unavoidable waits in Skip draws mode. The default is off except for a built-in title profile. Game settings take precedence over explicit global settings, then the built-in default. Reset clears the selected layer. Relaunch to apply. Wait mode and Vulkan keep their existing behavior.
+
 Under Graphics → Advanced, use the game override or set a default. Launch again after changing it. The profile key is `peel_vert_plus` with values `off` (default), `auto` and `on`. Disable widescreen cheats first. Off uses the saved screen fit. Auto looks for six 3D votes in twelve ticks. It returns to 5:3 after 18 flat-only top passes or 90 ticks without a qualifying 3D pass. A short fade or a held frame alone does not trigger an immediate switch. A dense, screen-spanning software overlay can count as a menu even when a 3D scene continues behind it. On keeps 4:3 output even in menus. The panel fit temporarily takes precedence over the saved choice.
 
 The OpenGL vertex stage scales the vertical clip coordinate by 0.8 on recognized upper views. This preserves horizontal coverage and exposes up to 25% more height at a fixed distance. The game can still cull objects before submitting them. Small separate HUD elements can be corrected, while baked overlays, post-processing and unrecognized projections may stretch or leave gaps. Disable the option if those artifacts interfere. The bottom panel, touch mapping and resolution controller retain their own settings.
