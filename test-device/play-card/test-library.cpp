@@ -966,19 +966,19 @@ int main() {
             m.tap(131,440); assert(!m.editing);
             m.editing=true;
         }
-        bool seen[FILTER_END]={};
+        bool seen[DISPLAY_END]={};
         assert(display_advanced_count()==3);
         for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1,DISPLAY_DETAIL+2}) {
             const auto& page=*display_page(group);
             assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
                 int id=page.ids[j];
-                assert(id<FILTER_END && !seen[id]);seen[id]=true;
+                assert(id<DISPLAY_END && !seen[id]);seen[id]=true;
                 p.row=id;
                 assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
             }
         }
-        for(int i=0;i<FILTER_END;i++)assert(seen[i]==(i<11 || i>=24));
+        for(int i=0;i<DISPLAY_END;i++)assert(seen[i]==(i<11 || i>=24));
         m.editing=true;m.changePage(DISPLAY_RENDERER);
         m.key(Key::DOWN);assert(p.row==FILTER_MODE && !p.local);
         m.key(Key::RIGHT);assert(p.index(p.row,false)==1);
@@ -991,7 +991,31 @@ int main() {
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
         m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
         m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
-        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==26);
+        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==DISPLAY_VERT);
+        assert(!p.local && p.index(DISPLAY_VERT,true)==0);
+        m.key(Key::Y);assert(p.local);
+        m.key(Key::RIGHT);assert(p.index(DISPLAY_VERT,true)==1 && p.index(DISPLAY_VERT,false)==0);
+        assert(peel::read(p.path).at("peel_vert_plus")=="auto");
+        for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+            auto words=language(tag);
+            View v(w,w*3/4,words.lang);
+            v.settings(words,games[0],p,false,&m);
+            rnds::TextStyle style{v.font,float(v.px(18))};
+            char lines[3][HELP_BYTES];
+            int n=help_wrap(peel::options[p.row].help.get(words.lang),v.px(514),lines,3,[](const char* text,void* ctx) {
+                auto& st=*static_cast<rnds::TextStyle*>(ctx);
+                return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
+            },&style);
+            assert(n>0 && !strstr(lines[n-1],"…"));
+            if(w==640)for(int j=0;j<2;++j) {
+                std::ofstream f("vert-"+string(tag)+std::to_string(j)+".rgb",std::ios::binary);
+                f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+            }
+        }
+        m.key(Key::RIGHT);assert(peel::read(p.path).at("peel_vert_plus")=="on");
+        m.key(Key::X);assert(!peel::read(p.path).count("peel_vert_plus"));
+        m.key(Key::Y);assert(!p.local && p.index(DISPLAY_VERT,true)==0);
+        puts("PASS Vert+ profile Auto, On and reset to inherited Off");
         m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==3);
         m.key(Key::B);assert(p.section()==DISPLAY_RENDERER && m.settingAction==DISPLAY_MORE);
         m.key(Key::L);assert(p.section()==DISPLAY_COMMON);

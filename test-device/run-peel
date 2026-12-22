@@ -141,6 +141,10 @@ if [ -r "$settings" ]; then
     resolution=$(peel_setting peel_resolution '^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$')
     upscaling=$(peel_setting peel_upscaling '^(off|sgsr1|sgsr1_edge)$')
     # Both renderers read these once when compiling the presentation shaders.
+    PEEL_VERT_PLUS=$(peel_setting peel_vert_plus '^(off|auto|on)$')
+    case "$PEEL_VERT_PLUS" in auto|on) ;; *) PEEL_VERT_PLUS=off ;; esac
+    [ "${PEEL_RETRY:-}" != safe ] || PEEL_VERT_PLUS=off
+    export PEEL_VERT_PLUS
     PEEL_SCREEN_FILTER=$(peel_setting peel_screen_filter '^(off|soft|classic|rgb)$')
     PEEL_FILTER_STRENGTH=$(peel_setting peel_filter_strength '^(25|50|75|100)$')
     PEEL_FILTER_SCREEN=$(peel_setting peel_filter_screen '^(both|top|bottom)$')

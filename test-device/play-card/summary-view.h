@@ -27,7 +27,7 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
         const int ceiling=autoCeiling(m.prefs,i!=0);
         const string maximum=peel::options[0].choices[ceiling].title.get(words.lang);
         const bool automatic=effective==2 || (i && effective==1);
-        const int floor=i?0:std::min(ceiling,topMinimum(m.prefs));
+        const int floor=std::min(ceiling,i?(m.prefs.index(peel::rendererRow,true)?0:bottomMinimum(m.prefs)):topMinimum(m.prefs));
         const bool variable=automatic && ceiling>floor;
         const string low=peel::options[0].choices[floor].title.get(words.lang);
         int index=i?peel::graphicsRow+2:0;

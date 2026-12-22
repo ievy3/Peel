@@ -103,7 +103,7 @@ extern "C" int card_get(int i,int lang,card_row* row) {
         *row={peel::menuVolumeLabel.get(l),peel::menuVolumeHelp.get(l),level,n,0};
         return 1;
     }
-    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API && !filter_row(i))) return 0;
+    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API && !presentation_row(i))) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
@@ -129,7 +129,7 @@ extern "C" int card_asks_vulkan(int step) {
     return menu && menu->asksVulkan(step);
 }
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API && !filter_row(i)) || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API && !presentation_row(i)) || step < -1 || step > 1) return 0;
     try {
         if(i==CARD_MENU_VOLUME)return menu->changeApp(peel::AppVolume,step);
         if (i==QUICK_SCALE) {
@@ -185,13 +185,16 @@ bool guidedTrial=false;
 bool comparable=false, logRequired=false;
 bool specified[std::size(peel::lab::rows)];
 }
-extern "C" int card_scale_profile(const char* path,const char** top_min) {
+extern "C" int card_scale_profile(const char* path,const char** top_min,const char** bottom_min) {
     if (top_min) *top_min="1";
+    if (bottom_min) *bottom_min="0.75";
     if (!path || !*path) return 0;
     try {
         peel::Preferences p;
         p.game=peel::read(path);
         const int mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        if (mode && bottom_min)
+            *bottom_min=peel::options[0].choices[peel::lab::bottomMinimum(p)].value.c_str();
         if (mode==2 && top_min)
             *top_min=peel::options[0].choices[peel::lab::topMinimum(p)].value.c_str();
         return mode;

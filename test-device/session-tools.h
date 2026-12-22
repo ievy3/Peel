@@ -102,7 +102,7 @@ struct SessionTools {
     bool armed=false,load=false,compatible=false;
     bool previous=false,review=false,successfulTrial=false;
     peel::Values recovered;
-    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow};
+    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT};
     static fs::path checkpoint(const peel::Preferences& p) {
         return fs::path(p.path).replace_extension(".good");
     }
@@ -113,6 +113,7 @@ struct SessionTools {
             data[o.key]=o.choices[p.index(i,true)].value;
         }
         data["peel_dynamic_scale"]=peel::lab::scaleMode(p)==1?"bottom":peel::lab::scaleMode(p)==2?"dual":"off";
+        data["peel_bottom_min"]=peel::options[0].choices[peel::lab::bottomMinimum(p)].value;
         data["peel_top_min"]=peel::options[0].choices[peel::lab::topMinimum(p)].value;
         data[peel::GameFonts::key]=peel::GameFonts::selected(p);
         data[peel::plugin::key]=peel::plugin::selected(p);
@@ -135,6 +136,8 @@ struct SessionTools {
         auto prior=read(checkpoint(p)),now=effective(p);
         // Settings kept by a version before the choice existed were played on OpenGL.
         if(!prior.empty())prior.emplace(options[rendererRow].key,options[rendererRow].choices[0].value);
+        if(!prior.empty())prior.emplace(options[DISPLAY_VERT].key,off.value);
+        if(!prior.empty())prior.emplace("peel_bottom_min",options[0].choices[lab::defaultBottomMinimum].value);
         if(!prior.empty())prior.emplace("peel_top_min",options[0].choices[lab::defaultTopMinimum].value);
         if(prior.size()!=now.size())return false;
         for(const auto& pair:now)if(!prior.count(pair.first))return false;
@@ -154,10 +157,14 @@ struct SessionTools {
         if(mode!="off" && mode!="bottom" && mode!="dual")return false;
         add("peel_dynamic_scale",Text{"Auto scale","자동 배율","动态分辨率","動態解析度"}.get(lang),
             lab::modeTitles[lab::scaleMode(p)].get(lang),lab::modeTitles[mode=="bottom"?1:mode=="dual"?2:0].get(lang),mode=="off");
-        const int floor=lab::topMinimumIndex(prior.at("peel_top_min"));
+        const int floor=lab::minimumIndex(prior.at("peel_top_min"),lab::defaultTopMinimum);
         if(options[0].choices[floor].value!=prior.at("peel_top_min"))return false;
         add("peel_top_min",lab::topMinimumLabel.get(lang),options[0].choices[lab::topMinimum(p)].title.get(lang),
             options[0].choices[floor].title.get(lang),floor==lab::defaultTopMinimum);
+        const int bottom=lab::minimumIndex(prior.at("peel_bottom_min"),lab::defaultBottomMinimum);
+        if(options[0].choices[bottom].value!=prior.at("peel_bottom_min"))return false;
+        add("peel_bottom_min",lab::bottomMinimumLabel.get(lang),options[0].choices[lab::bottomMinimum(p)].title.get(lang),
+            options[0].choices[bottom].title.get(lang),bottom==lab::defaultBottomMinimum);
         auto font=prior.at(GameFonts::key);
         if(!font.empty() && !peel_font::validName(font))return false;
         add(GameFonts::key,GameFonts::label.get(lang),GameFonts::title(p,lang),

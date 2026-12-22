@@ -12,10 +12,11 @@ static void test_lab(Catalog& m) {
             View v(w,w*3/4,words.lang);
             v.render(words,m);
             if(name=="auto") {
-                for(int row=0;row<=minimumRow;++row)
+                for(int row=0;row<c.length();++row)
                     checkInkCenter(v,1,71,scaleTop+scalePitch*row,278,scaleHeight);
                 checkInkCenter(v,1,487,scaleTop+2*scalePitch+7,117,32);
-                checkInkCenter(v,1,450,scaleTop+minimumRow*scalePitch,122,scaleHeight);
+                for(int i=minimumRow;i<c.length();++i)
+                    checkInkCenter(v,1,450,scaleTop+i*scalePitch,122,scaleHeight);
                 if (words.lang==peel::EN) {
                     // The leading B in both English labels must start on the
                     // same scanline relative to its own row, despite the y.
@@ -221,7 +222,7 @@ static void test_lab(Catalog& m) {
     const char* minimum=nullptr;
     auto checkMinimum=[&](int expected) {
         assert(topMinimum(m.prefs)==expected);
-        assert(card_scale_profile(profile.c_str(),&minimum)==2);
+        assert(card_scale_profile(profile.c_str(),&minimum,nullptr)==2);
         assert(peel::options[0].choices[expected].value==minimum);
     };
     checkMinimum(1);
@@ -242,6 +243,41 @@ static void test_lab(Catalog& m) {
     m.key(Key::RIGHT);
     checkMinimum(1);
     assert(!peel::read(profile).count("peel_top_min"));
+    assert(c.length()==bottomMinimumRow+1);
+    {
+        auto alt=m.prefs;
+        alt.game["peel_renderer"]="vulkan";
+        Controls other;
+        other.go(3,alt);
+        assert(other.length()==minimumRow+1);
+        other.tap(alt,580,scaleTop+bottomMinimumRow*scalePitch+20);
+        assert(other.row==2 && !alt.game.count("peel_bottom_min"));
+    }
+    m.key(Key::DOWN);
+    assert(c.row==bottomMinimumRow && bottomMinimum(m.prefs)==0);
+    m.key(Key::RIGHT);
+    const char* bottom=nullptr;
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==2);
+    assert(std::string(bottom)=="1" && std::string(minimum)=="1");
+    const int shared=m.prefs.shared.picks[2];
+    m.prefs.shared.picks[2]=5;
+    assert(autoCeiling(m.prefs,true)==1);
+    capture("auto-bottom");
+    assert(setScale(m.prefs,1));
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==1);
+    assert(std::string(bottom)=="1" && std::string(minimum)=="1");
+    assert(setScale(m.prefs,0));
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==0);
+    assert(std::string(bottom)=="0.75" && bottomMinimum(m.prefs)==1);
+    assert(setScale(m.prefs,2));
+    m.tap(420,scaleTop+scalePitch*bottomMinimumRow+22);
+    assert(!peel::read(profile).count("peel_bottom_min") && autoCeiling(m.prefs,true)==0);
+    m.key(Key::LEFT);
+    assert(bottomMinimum(m.prefs)==3 && autoCeiling(m.prefs,true)==2);
+    m.key(Key::RIGHT);
+    m.prefs.shared.picks[2]=shared;
+    assert(!peel::read(profile).count("peel_bottom_min"));
+    m.key(Key::UP);
     m.key(Key::UP);
     assert(!lab_begin(profile.c_str(),ctx.c_str()));
     display_meter autoMeter{};

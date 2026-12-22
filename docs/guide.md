@@ -130,6 +130,8 @@ In History or Advice, press **Y** and use Left and Right for panel rates, estima
 
 Auto scale is experimental. Set internal resolution to the maximum you want (1× to 2×), select Bottom only or Both screens and relaunch. Each screen starts at its own maximum and adjusts in 0.25× steps.
 
+On OpenGL, use **F → Select → Bottom minimum** to select 0.75× (default), 1×, 1.25× or 1.5× for this game. Both automatic modes use the setting. For example, you can keep a shared 0.75× bottom setting and raise the minimum to 1× for one title. Internal resolution remains the upper limit. Relaunch to apply.
+
 Under **F → Select → Top minimum**, use Left/Right to choose 0.75×, 1× (default), 1.25× or 1.5× for this game. Only Both screens uses this setting. When the minimum equals or exceeds internal resolution, the top stays at internal resolution. Bottom resolution can cap the bottom at 0.75× while Both screens still adjusts eligible top 3D scenes. Setting internal resolution to 0.75× fixes both scales. On OpenGL and Vulkan, press **F + Y** to see the current top (↑) and bottom (↓) scales next to the speed. **↑1.00× ↓0.75×** means only the bottom is reduced. Arrows are orange below the maximum and white at the maximum. Fixed mode hides both readings.
 
 ## Save states
@@ -216,6 +218,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
 - **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
+- **4:3 Vert+ (test)** is under **Graphics → Advanced** in OpenGL. Choose a game, select its settings and restart it after changing the mode. **Off** (default) uses your saved screen fit. **Auto** expands the top view for detected 3D scenes and returns to 5:3 after sustained 2D scenes. **On** keeps the panel filled. Disable widescreen cheats first. If objects disappear at the edges or text looks stretched, use Off. Bottom resolution and Auto scale work independently.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 

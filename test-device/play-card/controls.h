@@ -3,13 +3,14 @@
 #include "learning.h"
 
 namespace peel::lab {
-inline constexpr int scaleTop=162,scalePitch=50,scaleHeight=46,minimumRow=3;
+inline constexpr int scaleTop=120,scalePitch=50,scaleHeight=46,minimumRow=3,bottomMinimumRow=4;
 inline constexpr int comparePitch=35,compareTop=108,compareCount=int(size(rows));
 inline constexpr int compareActions=compareCount+1;
 inline int compareMarker(int row) {
     return row==0?73:row>=compareActions?338:compareTop+5+(row-1)*comparePitch;
 }
 struct Controls {
+    bool bottomOption=false;
     bool sensors=false, details=false, open=false, previewA=false, error=false, confirm=false, saved=false;
     int page=0, row=0, revision=0, editStep=1;
     Values data;
@@ -33,10 +34,11 @@ struct Controls {
     }
     string get(string k) const { return field(data,k); }
     bool ready() const { return valid(get("A")) && valid(get("B")); }
-    int length() const { return page==3?minimumRow+1:page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
+    int length() const { return page==3?minimumRow+1+int(bottomOption):page==1?(ready()?9:1):page==0 && pending(data)<0?1:3; }
     void go(int tab,const Preferences& p) {
         details=sensors=diagnosis=flipAdvice=false;
         page=tab;
+        bottomOption=tab==3 && !p.index(rendererRow,true);
         row=tab==3?scaleMode(p):0;
         confirm=saved=error=false;
     }
@@ -99,8 +101,8 @@ struct Controls {
     void act(Preferences& p,int step) {
         auto d=data;
         if (page==3) {
-            if (row==minimumRow) {
-                saved=changeTopMinimum(p,step);
+            if (row>=minimumRow) {
+                saved=changeMinimum(p,step,row==bottomMinimumRow);
                 error=!saved;
                 return;
             }
@@ -230,7 +232,7 @@ struct Controls {
             sensors=i==1;diagnosis=i==2;
         }
         else if (k==Key::Y && page==1 && ready() && !confirm) { previewA=!previewA; confirm=false; }
-        else if (k==Key::A || (((page==1 && row>0 && row<=6) || (page==3 && row==minimumRow)) &&
+        else if (k==Key::A || (((page==1 && row>0 && row<=6) || (page==3 && row>=minimumRow)) &&
                                (k==Key::LEFT || k==Key::RIGHT))) {
             try { act(p,k==Key::LEFT?-1:1); }
             catch (...) { error=true; confirm=false; }
@@ -256,7 +258,7 @@ struct Controls {
             if (page==3) {
                 if (y<scaleTop || y>=scaleTop+scalePitch*length() || (y-scaleTop)%scalePitch>=scaleHeight) return;
                 i=(y-scaleTop)/scalePitch;
-                if (i==minimumRow) {
+                if (i>=minimumRow) {
                     if (x<404) {
                         row=i; confirm=error=saved=false; ++revision;
                         return;

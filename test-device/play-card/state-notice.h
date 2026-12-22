@@ -64,7 +64,9 @@ static void notice_fit(void) {
     pthread_mutex_unlock(&mx);
     if (!ready) return;
     fit_notice_pending=0;
-    notice_render(0,0,0,0,card_live_value(1,shown,notice_language()));
+    const char *label=vert_status ? (shown==FIT_STRETCH ? "Vert+ 4:3" : "Vert+ 5:3")
+                                  : card_live_value(1,shown,notice_language());
+    notice_render(0,0,0,0,label);
 }
 
 #include <sys/stat.h>

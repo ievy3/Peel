@@ -13,3 +13,6 @@
 25-gl-stand-in-budget.patch
 scale-probes.patch
 target-scale.patch
+vert-plus.patch
+stable-targets.patch
+vert-scenes.patch
