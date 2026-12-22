@@ -10,11 +10,12 @@
 enum {
     RESCUE_LOW = 144 * 1024, RESCUE_URGENT = 112 * 1024,
     RESCUE_MIN = 88 * 1024, RESCUE_RECOVERED = 192 * 1024,
-    RESCUE_RETRIES = 2
+    RESCUE_FAST = 128 * 1024, RESCUE_RETRIES = 2,
+    RESCUE_RECOVERY_SAMPLES = 30, RESCUE_SUCCESS_SAMPLES = 120
 };
 struct rescue_watch {
     double next, cooldown;
-    int low, healthy, disarmed, retries;
+    int low, healthy, disarmed, retries, recovery_samples;
 };
 
 static long rescue_available(void) {
@@ -36,8 +37,8 @@ static int rescue_pressure(struct rescue_watch *w,long kb,double t) {
     if(w->disarmed) {
         // Repeated dips must not stall gameplay or churn the SD card.
         if(kb<RESCUE_RECOVERED)w->healthy=0;
-        else if(w->healthy<30)++w->healthy;
-        if(w->healthy==30 && t>=w->cooldown) {
+        else if(w->healthy<w->recovery_samples)++w->healthy;
+        if(w->healthy==w->recovery_samples && t>=w->cooldown) {
             w->disarmed=w->healthy=w->retries=0;
         }
         return 0;
@@ -46,7 +47,10 @@ static int rescue_pressure(struct rescue_watch *w,long kb,double t) {
         w->low=0;
         return 0;
     }
-    if(++w->low<3 && kb>RESCUE_URGENT)return 0;
+    // Filter transient loading peaks. Count earlier low readings toward a
+    // faster response if available memory keeps falling.
+    ++w->low;
+    if(kb>RESCUE_URGENT && w->low<(kb<=RESCUE_FAST ? 3 : 6))return 0;
     w->low=0;
     return 1;
 }
@@ -58,7 +62,10 @@ static void rescue_result(struct rescue_watch *w,int rc,double t) {
         return;
     }
     w->disarmed=1;
-    w->cooldown=t+120;
+    // A failed attempt provides no new fallback. Keep the shorter retry
+    // window for failures, including exhausted busy retries.
+    w->cooldown=t+(rc ? 120 : 300);
+    w->recovery_samples=rc ? RESCUE_RECOVERY_SAMPLES : RESCUE_SUCCESS_SAMPLES;
 }
 
 // Called on the emulation thread between frames. Reuse the core's

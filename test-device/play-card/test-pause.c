@@ -759,7 +759,14 @@ static void test_rescue_pressure(void) {
     assert(!rescue_pressure(&w,RESCUE_LOW+1,1.5));
     assert(!rescue_pressure(&w,RESCUE_LOW,2));
     assert(!rescue_pressure(&w,RESCUE_LOW,2.5));
-    assert(rescue_pressure(&w,RESCUE_LOW,3));
+    assert(!rescue_pressure(&w,RESCUE_LOW,3));
+    assert(!rescue_pressure(&w,RESCUE_LOW,3.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,4));
+    assert(rescue_pressure(&w,RESCUE_LOW,4.5));
+    w=(struct rescue_watch){0};
+    assert(!rescue_pressure(&w,RESCUE_LOW,2));
+    assert(!rescue_pressure(&w,RESCUE_FAST+1,2.5));
+    assert(rescue_pressure(&w,RESCUE_FAST,3));
     rescue_result(&w,SLOT_BUSY,3);
     assert(!w.disarmed && w.next==3.5);
     assert(rescue_pressure(&w,RESCUE_URGENT,3.5));
@@ -776,6 +783,13 @@ static void test_rescue_pressure(void) {
     rescue_result(&w,0,150);
     for(int i=0;i<60;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,151+i*.5));
     assert(w.disarmed && !rescue_pressure(&w,RESCUE_LOW,182));
+    for(int i=0;i<120;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,183+i*.5));
+    assert(w.disarmed);
+    assert(!rescue_pressure(&w,RESCUE_RECOVERED-1,243));
+    for(int i=0;i<119;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,400+i*.5));
+    assert(w.disarmed);
+    assert(!rescue_pressure(&w,RESCUE_RECOVERED,459.5));
+    assert(!w.disarmed && rescue_pressure(&w,RESCUE_URGENT,460));
     puts("PASS low-memory debounce, urgent checkpoint, floor, busy bound and rearm");
 }
 static void test_timing(void) {
