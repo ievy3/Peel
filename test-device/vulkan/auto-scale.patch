@@ -46,7 +46,7 @@
          if (vertices > 6 || !SmallDrawMustShow(is_indexed)) {
              return true;
          }
-@@ -1497,6 +1520,9 @@
+@@ -1510,6 +1533,9 @@
  bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
      bound_target.valid = false;
      CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");

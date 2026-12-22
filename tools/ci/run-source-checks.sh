@@ -23,7 +23,8 @@ core_patches() {
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
 core_probes() {
-    python3 -B "$td/patches/core/core-probe.py" "$work/core/core-src" "$work/core-probe"
+    python3 -B "$td/patches/core/core-probe.py" "$work/core/core-src" "$work/core-probe" \
+        --vulkan-tree "$work/core/vulkan/core-src"
     timeout 30 "$work/core-probe"
 }
 patch_rules() { python3 -B "$td/patches/core/test-tree.py" "$src"; }
@@ -72,7 +73,7 @@ slots() {
 check "unpack source archive" unpack
 check "source hashes (r22/build.py --check-only, front-after)" source_hashes
 check "core patches at fuzz 0 (state/build-core.sh, check only)" core_patches
-check "OpenGL save, viewport, RomFS, compressed reads and shader jobs" core_probes
+check "Core save, viewport, reads, shader jobs and depth sampling on both renderers" core_probes
 check "patches/core/test-tree.py" patch_rules
 check "changed PGO profile is refused" changed_profile
 check "play-card/test-scale.cpp (ASan, UBSan)" scale

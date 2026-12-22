@@ -76,7 +76,7 @@ Then update [tree.lock](tree.lock). The common hash covers the completed series 
 
 ## Checks
 
-- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. The [source checks](../../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
+- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. Pass `--vulkan-tree` with the Vulkan source directory to exercise both depth sampling guards on the same inputs. The [source checks](../../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
 
 - **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
 - **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.

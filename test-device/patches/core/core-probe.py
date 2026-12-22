@@ -8,6 +8,7 @@ import tempfile
 parser = argparse.ArgumentParser()
 parser.add_argument('tree', type=Path, help='patched core-src')
 parser.add_argument('output', type=Path, help='test executable')
+parser.add_argument('--vulkan-tree', type=Path, help='also check the patched Vulkan core-src')
 parser.add_argument('--arm-zstd', type=Path, help='AArch64 libzstd.a from the core build')
 args = parser.parse_args()
 root = args.tree.resolve()
@@ -15,8 +16,8 @@ zstd = root / 'externals/zstd'
 seek = zstd / 'contrib/seekable_format'
 
 
-def extract(path, start, end):
-    text = (root / 'src' / path).read_text()
+def extract(path, start, end, tree=root):
+    text = (tree / 'src' / path).read_text()
     a = text.index(start)
     return text[a:text.index(end, a)]
 
@@ -57,6 +58,18 @@ pieces = {
     'zread': extract('common/file_derived.cpp', '    size_t Read(void* data, std::size_t length) {\n        if (!m_good)',
                      '    bool Seek(s64 off, int origin) {'),
 }
+pieces['vk_depth_check'] = ''
+if args.vulkan_tree:
+    vk_guard = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
+                       '        using Stage = Pica::TexturingRegs::TevStageConfig;',
+                       '        if (!texture.enabled || unused_depth)', args.vulkan_tree)
+    pieces['vk_depth_check'] = """
+        const auto vk_unused = [&] {
+""" + vk_guard + """
+            return unused_depth;
+        };
+        assert(vk_unused() == unused_depth);
+"""
 template = Path(__file__).with_name('core-probe.cpp.in').read_text()
 for key, value in pieces.items():
     assert template.count('@'+key+'@') == 1

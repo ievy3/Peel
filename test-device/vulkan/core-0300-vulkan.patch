@@ -793,7 +793,27 @@
  
      vertex_buffers.fill(stream_buffer.Handle());
      // What the cache writes back into the emulated memory may be vertex or index data that a
-@@ -1186,7 +1207,7 @@
+@@ -1181,12 +1202,25 @@
+     for (u32 texture_index = 0; texture_index < pica_textures.size(); ++texture_index) {
+         const auto& texture = pica_textures[texture_index];
+
+-        // If the texture unit is disabled bind a null surface to it
+-        if (!texture.enabled) {
++        // A final replacement from vertex color discards both earlier channels.
++        // Keep unit 0 and custom textures on the full path. For unused depth
++        // aliases, bind the fallback before lookup can dispatch a conversion.
++        using Stage = Pica::TexturingRegs::TevStageConfig;
++        const auto& last = regs.texturing.tev_stage5;
++        const bool unused_depth =
++            texture.enabled && texture_index != 0 && framebuffer->depth_id &&
++            texture.config.GetPhysicalAddress() ==
++                regs.framebuffer.framebuffer.GetDepthBufferPhysicalAddress() &&
++            regs.lighting.disable && last.color_op == Stage::Operation::Replace &&
++            last.alpha_op == Stage::Operation::Replace &&
++            last.color_source1 == Stage::Source::PrimaryColor &&
++            last.alpha_source1 == Stage::Source::PrimaryColor &&
++            !Settings::values.custom_textures.GetValue() && !Settings::values.dump_textures.GetValue();
++        if (!texture.enabled || unused_depth) {
              switch (texture.config.type.Value()) {
              case TextureType::TextureCube:
              case TextureType::ShadowCube: {
@@ -802,7 +822,7 @@
                  if (instance.IsNullDescriptorSupported()) {
                      bind(texture_index, vk::ImageView{}, null_sampler.Handle());
                  } else {
-@@ -1196,7 +1217,7 @@
+@@ -1196,7 +1230,7 @@
                  break;
              }
              default: {

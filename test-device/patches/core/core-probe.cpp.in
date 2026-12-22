@@ -178,6 +178,7 @@ static void CheckDepthSampling() {
     auto unbound = [&](int texture_index = 1) {
         bool tex_memo_refuse = false;
 @depth@
+@vk_depth_check@
         assert(tex_memo_refuse == unused_depth);
         return unused_depth;
     };
