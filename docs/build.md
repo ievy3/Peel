@@ -16,12 +16,12 @@ Ubuntu serves arm64 packages from another server than the usual ones. The script
 
 No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. It also stops if apt itself would then read anything else differently. Disabled entries do not count. Running it again changes nothing.
 
-`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
+`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both renderer cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
 | Output | Content |
 | --- | --- |
 | `Peel-3DS-local.zip` | the package, marked `+local` |
-| `azahar_libretro.so`, `azahar_dynamic_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
+| `azahar_libretro.so`, `azahar_vulkan_libretro.so`, `peel`, `library`, `peel-cia`, `menutrim`, `mesa/` | the programs inside it |
 | `build.json` | commit, source archive, tool versions and file hashes |
 | `SHA256SUMS` | the hash of every file above |
 
@@ -37,6 +37,7 @@ No other entry is changed. If one is in the way, such as a mirror of Ubuntu that
 | --- | --- |
 | `JOBS=4` | limit the load |
 | `MESA_DRIVER=<directory>` | reuse a finished `test-device/mesa/build.sh` output. It is taken as it is |
+| `GPU_DRIVER=<directory>` | add the [Vulkan driver](../test-device/vulkan/BUILD.md#driver) binaries. Without them the package has no Vulkan driver of its own |
 | `PEEL_MESON` | directory of the pinned Meson, as for `setup-ubuntu.sh` |
 | `PEEL_MESA_GIT` | another server for the pinned Mesa commit |
 | `PEEL_CI_CACHE` | directory with downloaded inputs. They must have the pinned hashes |
@@ -56,7 +57,7 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building either variant. Their complete result is pinned in `tree.lock`. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.2.11+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) identify the matching PGO and LTO pair. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
+The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.1+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.1. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 

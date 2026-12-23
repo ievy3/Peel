@@ -7,9 +7,9 @@ int main(void) {
     consoleInit(GFX_TOP, &top);
     consoleInit(GFX_BOTTOM, &bottom);
     consoleSelect(&top);
-    printf("Peel 3DS - upper screen\n\nPress A to test the button.\n");
+    printf("Peel - upper screen\n\nPress A to test the button.\n");
     consoleSelect(&bottom);
-    printf("Peel 3DS - lower screen\n\nTouch this screen to see coordinates.\n");
+    printf("Peel - lower screen\n\nTouch this screen to see coordinates.\n");
     unsigned presses = 0;
     while (aptMainLoop()) {
         hidScanInput();

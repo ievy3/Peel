@@ -1,16 +1,26 @@
-# Peel 3DS · User guide
+# Peel · User guide
 
 [Installation](../README.md#install-on-bananaos) · **English** · [한국어](guide.ko.md) · [简体中文](guide.zh-CN.md)
 
 ## Start here
 
-Open **Apps → Peel 3DS**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. The bundled graphics libraries load only for Peel. Your system graphics driver and kernel stay in place.
+Starting with 0.3.1, the default name in Apps changes to **Peel** after the first successful launch. If you still see **Peel 3DS**, open it and restart the launcher to refresh the list. Custom names, saves, settings and update paths stay the same.
+
+Open **Apps → Peel**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. Vulkan can switch GPU drivers for the game. Peel restores the regular driver on exit.
 
 If you see `store/store/`, extract the ZIP one level higher. The launcher should be at `store/tiles/Peel 3DS.sh`.
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### New options in 0.2.4
+### Getting started with 0.3.1
+
+Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
+
+**Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
+
+[Full 0.3.1 notes and credits](releases/v0.3.1.md) · [Read notes on the device](#whats-new)
+
+### More options
 
 - **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **Graphics → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
 - **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
@@ -20,7 +30,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 ## In-app updates
 
-**v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install the v0.1.4 ZIP manually](../README.md#install-on-bananaos) first. Use these steps for later releases.
+**v0.1.4 is the first public build with an updater.** If you have an earlier public version, [install a current ZIP manually](../README.md#install-on-bananaos) first. Use these steps for later releases.
 
 1. Save in your game and press **F + START** to return to the library. Connect to Wi-Fi.
 2. Press **X** for settings, then press the **L** shoulder button twice to reach [System (4/5)](../assets/screenshots/system-en.png). Press **START** or tap **Updates** at the bottom.
@@ -36,7 +46,7 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 ### What's new
 
-Starting with 0.1.7, notes open once per version after an in-app or manual install. Select an item on the lower screen to read the details above. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.1, use Left and Right to browse seven items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -53,7 +63,7 @@ From 0.1.9, Peel removes the older backup after the new library displays its fir
 
 **Saves and settings stay on the card.** Restoring the app leaves game progress unchanged. Save in the game before changing versions and load save states only with the version that created them.
 
-**If an update fails**, check Wi-Fi and free space on the first SD card. If the release changed or verification failed, start again with **Check for updates**. If the library never opens after installation, relaunch **Apps → Peel 3DS**. The launcher restores the backup if the new version failed to finish showing its first screen and a backup is available.
+**If an update fails**, check Wi-Fi and free space on the first SD card. If the release changed or verification failed, start again with **Check for updates**. If the library never opens after installation, relaunch **Apps → Peel**. The launcher restores the backup if the new version failed to finish showing its first screen and a backup is available.
 
 <details>
 <summary>RG DS Plus test results and confirmation screens</summary>
@@ -69,7 +79,7 @@ On BananaOS 0.7.0 we restored a private test build, then reinstalled v0.1.4 from
 
 ## Find and play games
 
-If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
+If BananaOS asks for `.sh` launchers, open **Apps → Peel** directly. Peel scans `roms/3ds/` on both cards and up to seven levels of subfolders for `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.zcci` and `.cia` files. Hidden files, symbolic links and Pocket Native `.sh` launchers are skipped. The grid shows up to eight games per page. Wait briefly on a long title to see the full name scroll on both screens.
 
 | In the library | Action |
 | --- | --- |
@@ -78,7 +88,7 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 | Y or the star | Add or remove a favorite |
 | Select | [Search the current tab](../assets/screenshots/search-en.png) |
 | X | Open settings for all games. Press Y there for the selected game |
-| A | Play, or confirm Quick Resume if available |
+| A | Launch the game or choose between recovery, Quick Resume and a normal start when offered |
 | START | When manual saves exist, use **Save slots** in the middle to compare five slots and timestamps. Otherwise launch the selection |
 | B | Clear an active filter, then exit to BananaOS |
 
@@ -108,6 +118,8 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel 3DS** directly. Peel 
 
 Choose **General → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
 
+In 0.3.1, the Vulkan FPS counter uses the space above the picture when the display can show it there. The counter stays over the picture when there is no top margin or the display cannot provide a layer.
+
 ## Play Card and performance
 
 Select a game and press **F**. Use **X** for history, **Y** for advice or **Select** for Auto scale. During play, pause with **F** and press **Y** to pin a screenshot. This image contains no save state. **F → R** opens General for this game.
@@ -128,11 +140,27 @@ For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed
 
 In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
-Auto scale is experimental. Use 1× internal resolution, select Bottom only or Both screens and relaunch. A separate r35net variant can lower eligible targets to 0.75×. Select Fixed and relaunch to return to the standard core.
+On OpenGL and Vulkan, select a game in the library and open **F → Select**. Choose **Bottom only** to keep the top at its maximum or **Both screens** to let eligible top 3D scenes adjust too. Set internal resolution to the maximum you want (1× to 2×) and relaunch. Auto scale changes in 0.25× steps.
+
+On OpenGL, use **F → Select → Bottom minimum** to select 0.75× (default), 1×, 1.25× or 1.5× for this game. Both automatic modes use the setting. For example, you can keep a shared 0.75× bottom setting and raise the minimum to 1× for one title. Internal resolution remains the upper limit. Relaunch to apply.
+
+Under **F → Select → Top minimum**, use Left/Right to choose 0.75×, 1× (default), 1.25× or 1.5× for this game. Only Both screens uses this setting. When the minimum equals or exceeds internal resolution, the top stays at internal resolution. With the default bottom minimum, Bottom resolution can cap the bottom at 0.75× while Both screens still adjusts eligible top 3D scenes. Setting internal resolution to 0.75× fixes both scales. On OpenGL and Vulkan, press **F + Y** to see the current top (↑) and bottom (↓) scales next to the speed. **↑1.00× ↓0.75×** means only the bottom is reduced. Arrows are orange below the maximum and white at the maximum. Fixed mode hides both readings.
 
 ## Save states
 
 Choose one of five slots with **Left/Right** in the pause menu and press **A** twice to save or load. **F + R1** overwrites the selected slot immediately. **F + L1** loads it. To return to the point before a manual load, go left from slot 1 on the Load row and choose **Undo**.
+
+In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
+
+To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
+
+**Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.
+
+**Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact. After a successful save, another checkpoint requires both a five-minute wait and about a minute of sustained memory recovery.
+
+1. Select the same game in the library and press **A**.
+2. Check the time of the newest checkpoint. Choose **Restore checkpoint** to resume or **Start normally** to skip it. If Quick Resume is also available, compare the times before choosing.
+3. Save in-game as soon as you can. A sudden memory drop, an interrupted write or a full card can prevent a new checkpoint. This feature does not save on sleep or automatically load a state.
 
 The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
 
@@ -165,13 +193,13 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | Page | What to adjust |
 | --- | --- |
 | General | Internal resolution, top-screen fit, FPS counter, Game Mods, Auto scale and Performance advice |
-| Graphics | Upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution and Advanced |
-| Graphics → Advanced | Auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
+| Graphics | Graphics API, screen filter, filter strength, screen selection, color correction and Advanced |
+| Graphics → Advanced | upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution |, auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and tilt button |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Manage | Top row for CIA installation, diagnostics and console info. Bottom row for the selected game’s details, cheats and saves |
 
-**0.2.8 layout** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
+**Menu navigation** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
 
 **Right stick (0.2.5)**
 
@@ -206,7 +234,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
-**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel 0.2.6 adds BananaOS 0.8.0 support. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
+**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel also supports stock BananaOS 0.8.0 and, since 0.3.1, 0.8.1. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
 With run diagnostics enabled, v0.2.6 records the menu memory request status in `menu_trim`. When the memory guard stops a session, `memory_at_guard` reports the available RAM and free swap in KiB.
 
@@ -214,6 +242,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
 - **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
+- **4:3 Vert+ (test)** is under **Graphics → Advanced** in OpenGL. Choose a game, select its settings and restart it after changing the mode. **Off** (default) uses your saved screen fit. **Auto** expands the top view for detected 3D scenes and returns to 5:3 after sustained 2D scenes. **On** keeps the panel filled. Disable widescreen cheats first. If objects disappear at the edges or text looks stretched, use Off. Bottom resolution and Auto scale work independently.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
@@ -239,12 +268,16 @@ The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel us
 
 Press **X → Graphics → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
 
-Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution and the first four options on page 2 of Advanced apply to all games. **Game Mods** selects one profile per title.
+Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution is shared across games. In OpenGL a higher per-game Bottom minimum takes priority when Auto scale is active. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
+- **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a warning in the library or pause menu. Confirm and relaunch to try it. Some games may run slower or show glitches. Recording and Vert+ require OpenGL.
+- **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
+- **Vulkan borders** use a spare hardware layer for a color or PNG. The border follows screen swaps. If there are too few layers, the bars stay black.
+- **Screen filter** works on both renderers. Choose LCD Soft for fine lines, LCD Classic for a grid or LCD RGB for colored stripes. Set **Filter strength** to 25%, 50%, 75% or 100%. **Color correction** works even with the filter off. Use **Apply to** to select the top, bottom or both. Both effects follow the selected game screen when swapped. Relaunch after changes.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.
 
 ## Cheats

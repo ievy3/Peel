@@ -1,6 +1,6 @@
 # Peel 3DS v0.2.7 · Play Card
 
-Fixed mode uses the state-enabled r34 core. Auto scale uses a second build from the same sources, with the dynamic patch and controller. Both use the [r29 Mesa driver](../r29/README.md).
+OpenGL ES and Vulkan each use one core for fixed scale, bottom-only auto scale and dual auto scale. The frontend sets `PEEL_DYNAMIC_SCALE` before loading the selected renderer. OpenGL ES uses the [r29 Mesa driver](../r29/README.md).
 
 Both variants support [manual save states](../state/README.md) from the Pause tab. Pinning a scene with Y saves a picture only.
 
@@ -10,7 +10,7 @@ The first launch opens a three-page guide to the library, controls and save stat
 
 Press F on a game, then Down for Game tools and choose Rename game. The library uses your display name in the Play Card, save previews and in-game Info. Long titles can wrap across two lines. Use X → Controls → Button mapping to edit the controls. Press Y before entering the editor to choose the scope. START applies the layout and B cancels.
 
-- In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. A starts the selected game or offers a Quick Resume preview when enabled.
+- In the library select a title and press **F**, or tap its title or the **Play card** button on the lower panel. Switch cards with L/R or Left/Right. B or F returns to the grid. Press F then Down to open Game tools. Quick resume defaults to Off. Ask first keeps the preview on launch, and Automatic resumes immediately unless an emergency checkpoint needs attention. During play, choose Restart game in the pause menu and confirm to boot again without loading a state.
 - The card has three shortcuts. **X** opens History and comparison, **Y** goes straight to Advice, and **Select** opens Auto scale. Tap the matching keycap or label to perform the same action. Orange shows focus. A green Saved badge marks the selected mode for the next launch.
 - In a running game, tap **F** and release it. The upper panel keeps the paused scene. Press **Y** on the Pause tab to pin a picture of both displays. A new picture replaces the previous one for that title. Save progress inside the game before quitting.
 - Use **L/R** or tap the tabs. **F → R** opens this game's quick settings. A or Left/Right changes the value. **Y** on this tab removes the selected game override. Fit and FPS apply immediately. Resolution, upscaling, automatic frame skip and auto scale take effect at launch. The sixth row uses the same per-game auto scale preference as the library. Y on that row returns to Fixed. Fit and FPS changes made from the Pause tab are saved to this game's profile too. F + Y and F + L3 during gameplay are temporary overrides.
@@ -107,19 +107,27 @@ GPU wait is the sum of time core threads spent waiting for graphics work. Thread
 
 A lower bottom-screen FPS or more bottom holds also blocks advice. A/B tests use fixed scale and need valid measurements from both panels. Verify the scene and image quality when reviewing a test. No image is uploaded. Save a new A after updating from 0.1.7. The previous five-setting undo remains available while those overrides still match.
 
+## 4:3 Vert+ (experimental, OpenGL)
+
+Under OpenGL ES → Advanced, Shader lookahead prepares upcoming programs during unavoidable waits in Skip draws mode. The default is off except for a built-in title profile. Game settings take precedence over explicit global settings, then the built-in default. Reset clears the selected layer. Relaunch to apply. Wait mode and Vulkan keep their existing behavior.
+
+Under Graphics → Advanced, use the game override or set a default. Launch again after changing it. The profile key is `peel_vert_plus` with values `off` (default), `auto` and `on`. Disable widescreen cheats first. Off uses the saved screen fit. Auto looks for six 3D votes in twelve ticks. It returns to 5:3 after 18 flat-only top passes or 90 ticks without a qualifying 3D pass. A short fade or a held frame alone does not trigger an immediate switch. A dense, screen-spanning software overlay can count as a menu even when a 3D scene continues behind it. On keeps 4:3 output even in menus. The panel fit temporarily takes precedence over the saved choice.
+
+The OpenGL vertex stage scales the vertical clip coordinate by 0.8 on recognized upper views. This preserves horizontal coverage and exposes up to 25% more height at a fixed distance. The game can still cull objects before submitting them. Small separate HUD elements can be corrected, while baked overlays, post-processing and unrecognized projections may stretch or leave gaps. Disable the option if those artifacts interfere. The bottom panel, touch mapping and resolution controller retain their own settings.
+
 ## Dynamic dual-screen resolution (experimental)
 
-Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay and select the last row. Set internal resolution to 1× first. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
+Select a game, press **F → Select** or tap **Auto scale** on the card. You can also use **F → R** during gameplay to change the mode in General. Set internal resolution to the desired maximum between 1× and 2×. Use Left/Right on **Top minimum** or tap its arrows to save 0.75×, 1× (default), 1.25× or 1.5× for this game. Both screens uses the lower of this setting and internal resolution as the top floor. On OpenGL, **Bottom minimum** sets a floor for both automatic modes. Set it to 0.75× (default), 1×, 1.25× or 1.5×. The game override can raise the shared bottom limit, up to the internal resolution. The profile key is `peel_bottom_min` and the frontend supplies `PEEL_BOTTOM_MIN` at startup. The frontend reads `peel_top_min` from the game profile and supplies `PEEL_TOP_MIN` before loading either core. Selecting 0.75× as the internal resolution keeps scaling fixed. Confirm the mode with A and relaunch. The choice is local to this game. Use **Fixed** to restore the existing resolution choices. Switching back to Fixed also makes the A/B test available again.
 
 | Mode | What the renderer does |
 | --- | --- |
 | Fixed (default) | Leaves both scales under the previous controls. |
-| Bottom only | Starts at 1× on both displays. Can reduce independent bottom targets to 0.75×. |
-| Both | Reduces the bottom first. Can then reduce a separate upper 3D target to 0.75×. Restores upper quality first. |
+| Bottom only | Keeps the top at the selected maximum. Can reduce independent bottom targets down to the bottom minimum (default 0.75×). |
+| Both | Prefers the bottom on ties. Eligible upper 3D targets can scale independently even when the bottom is already at 0.75× or is not observed. |
 
-The renderer learns which addresses feed each LCD from complete display transfers. It excludes shared addresses, shadows and multisampled surfaces. A target must have been seen with depth to qualify as upper 3D. The outer display layout, user interface and touch coordinates stay unchanged. Automatic mode temporarily takes precedence over a fixed bottom override. Pause shows the current target levels in top / bottom order. Auto scale shows the previous session's lowest requested levels and transition count.
+On OpenGL, the renderer tracks recent LCD addresses across buffer rotations. It keeps distinct layouts at one address separate and ignores ambiguous LCD destinations. If a game crops the bottom screen from a larger image, only the LCD copy gets the bottom scale. A shared source may still render at its original resolution. Upper 3D targets require depth evidence. Shadows and multisampled targets are excluded. The outer display layout, user interface and touch coordinates stay unchanged. Bottom resolution can set a lower ceiling for the bottom screen. Selecting 0.75× keeps that target at the floor and does not count as an automatic drop. Pause shows the current target levels in top / bottom order. Auto scale shows which screens were reduced in the previous session and how many changes occurred.
 
-A nonblocking GL fence probes queued GPU work roughly every 80 ms. The renderer starts voting after 4 seconds. A reduction needs 16 outstanding fences at least 16 ms old out of 24 samples, repeated lower-target observations and fresh evidence. The upper step also requires upper 3D activity. Recovery needs 22 early completions and no late fences. Transitions have an 8 second cooldown. Large time gaps and measured shader waits of at least 1 ms reset the vote. This is a queue-delay heuristic. It does not measure GPU utilization directly. Each scale change flushes cached surfaces and may cause a visible hitch. Test on the handheld before enabling for a title. No game performance claim is implied.
+A nonblocking GL fence probes queued GPU work roughly every 80 ms. The renderer starts voting after 4 seconds. A reduction normally requires 16 pending fences out of 24 polls. Both can also react to 12 upper 3D samples still pending after at least 32 ms in one window. Late CPU frames with completed fences do not count as pressure. Bottom steps require at least 12 distinct observations and a recent lower target. Recovery requires no pressure and at least 22 early completions or two clean 30 Hz windows on GL. Transitions have an 8 second cooldown. Large time gaps and measured shader waits of at least 1 ms reset the vote. This is a queue-delay heuristic. It does not measure GPU utilization directly. OpenGL reuses dirty surfaces on demand across transitions. A scale change can still cause a visible hitch. Test on the handheld before enabling for a title. No game performance claim is implied.
 
 ## Data
 
@@ -133,14 +141,13 @@ The library supplies a profile path based on SD slot and relative game path. Bes
 
 These files are local. They contain no emulator memory state. Moving a game or switching card slots changes the profile key. Back up and restore these files with the profile. Removing only the PNG clears the picture. If a picture is absent or unreadable, the card displays the title artwork.
 
-## Build the dynamic core and test its controller
+## Build both cores and test the OpenGL controller
 
 Build the pair using [the release build](../README.md#build-from-pinned-inputs). For the controller test, prepare the patched sources in a new directory. Run from the extracted source root.
 
 ```sh
 out=$(mktemp -d)
 PEEL_CHECK_ONLY=1 bash standalone/state/build-core.sh "$PWD" "$out/test"
-patch --batch --fuzz=0 -p1 -d "$out/test/core-src" < standalone/patches/core/dynamic/dynamic-scaling.patch
 g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer -I"$out/test/core-src/src" -I"$out/test/core-src/externals/fmt/include" standalone/play-card/test-scale.cpp -o "$out/test-scale"
 UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 ```
@@ -175,6 +182,8 @@ The test loads inert example data in a temporary directory. It never executes th
 
 ## Top display verification
 
-640 × 480 panels keep the top plane upright and at panel size for both play and pause. An OpenGL ES blit applies the fit and any counter margin before the buffer is queued. Four 640 × 480 XRGB buffers use about 4.7 MiB. Larger panels retain the direct scanout path. For comparison only, set PEEL_FIXED_TOP=1 to force the blit or PEEL_FIXED_TOP=0 to select direct scanout before launching. Look for "Panel copies" in the game log. A border color or PNG uses the same blit on every model while it is on, about 12 MiB for four 1024 × 768 buffers. A swapped 640 × 480 model also copies the lower image for its upper panel.
+640 × 480 panels keep the top plane upright and at panel size for both play and pause. An OpenGL ES blit applies the fit and any counter margin before the buffer is queued. Four 640 × 480 XRGB buffers use about 4.7 MiB. Larger panels retain the direct scanout path. For comparison only, set PEEL_FIXED_TOP=1 to force the blit or PEEL_FIXED_TOP=0 to select direct scanout before launching. Look for "Panel copies" in the game log. With OpenGL, a border color or PNG uses the same blit on every model while it is on, about 12 MiB for four 1024 × 768 buffers. A swapped 640 × 480 model also copies the lower image for its upper panel.
+
+Vulkan keeps both game images on the primary planes and uses [KMS overlays](../vulkan/BUILD.md#borders) for the bars.
 
 Cycle Stretch, Crop sides, Half-way, 16:10, Keep aspect and Stretch with both Pause and Quick. In 16:10, check that the top image is centered at 640 × 400 or 1024 × 640, with no crop and no change to the bottom display. Check the game after resuming, with and without the FPS overlay, then reopen the library. Reconnect both displays in Manage explicitly cycles both display controllers. Check for a visible picture on each physical panel. A successful commit or a framebuffer dump alone cannot verify panel output.

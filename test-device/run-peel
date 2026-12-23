@@ -13,7 +13,6 @@ fi
 runtime=$(CDPATH= cd -- "$(dirname -- "$0")/runtime" && pwd) || exit 1
 frontend=$runtime/peel
 core=$runtime/azahar_libretro.so
-export PEEL_DYNAMIC_CORE="$runtime/azahar_dynamic_libretro.so"
 if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     echo "Peel runtime is missing" >&2
     exit 1
@@ -92,34 +91,40 @@ if [ "$profile" != /dev/null ]; then
 fi
 if [ -r "$settings" ]; then
     peel_setting() {
+        # Like the library: the last line of each file counts, and an invalid value
+        # falls through to the layer below (game, Peel settings, BananaOS settings).
         awk -v key="$1" -v allowed="${2:-}" '
+            function take() {
+                if (found && (!allowed || candidate ~ allowed)) value = candidate
+                found = 0
+            }
+            FNR == 1 { take() }
             { eq = index($0, "=") }
             eq {
+                # Same as trim() in settings.h: spaces, tabs, CR and quotes at either end.
                 name = substr($0, 1, eq - 1)
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+                gsub(/^[ \t\r"\047]+|[ \t\r"\047]+$/, "", name)
                 if (name != key) next
                 candidate = substr($0, eq + 1)
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", candidate)
-                if (candidate ~ /^".*"$/ || candidate ~ /^\047.*\047$/)
-                    candidate = substr(candidate, 2, length(candidate) - 2)
-                if (!allowed || candidate ~ allowed) value = candidate
+                gsub(/^[ \t\r"\047]+|[ \t\r"\047]+$/, "", candidate)
+                found = 1
             }
-            END { print value }
+            END { take(); print value }
         ' "$settings" "$defaults" "$profile"
     }
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
-    case $(peel_setting peel_screen_fit) in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit) ;; esac
-    case $(peel_setting peel_fs_hoist) in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
-    case $(peel_setting peel_gpu_overlap) in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
-    case $(peel_setting peel_vs_uniforms) in on) vs_uniforms=1 ;; off) vs_uniforms=0 ;; esac
-    case $(peel_setting peel_keep_attachments) in on) keep_attachments=1 ;; off) keep_attachments=0 ;; esac
-    case $(peel_setting peel_vertex_cache) in on) vertex_cache=1 ;; off) vertex_cache=0 ;; esac
-    case $(peel_setting peel_straight_jumps) in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
-    case $(peel_setting peel_render_pace) in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
-    case $(peel_setting peel_shader_cache) in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache) ;; esac
-    case $(peel_setting peel_fps) in on) fps=1 ;; temp) fps=2 ;; detail) fps=3 ;; off) fps=0 ;; esac
-    ff_cap=$(peel_setting peel_ff_limit)
+    case $(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') ;; esac
+    case $(peel_setting peel_fs_hoist '^(on|off)$') in on) fs_hoist=1 ;; off) fs_hoist=0 ;; esac
+    case $(peel_setting peel_gpu_overlap '^(on|off)$') in on) gpu_overlap=1 ;; off) gpu_overlap=0 ;; esac
+    case $(peel_setting peel_vs_uniforms '^(on|off)$') in on) vs_uniforms=1 ;; off) vs_uniforms=0 ;; esac
+    case $(peel_setting peel_keep_attachments '^(on|off)$') in on) keep_attachments=1 ;; off) keep_attachments=0 ;; esac
+    case $(peel_setting peel_vertex_cache '^(on|off)$') in on) vertex_cache=1 ;; off) vertex_cache=0 ;; esac
+    case $(peel_setting peel_straight_jumps '^(on|off)$') in on) straight_jumps=1 ;; off) straight_jumps=0 ;; esac
+    case $(peel_setting peel_render_pace '^(off|auto|2)$') in off) render_pace=off ;; auto) render_pace=auto ;; 2) render_pace=2 ;; esac
+    case $(peel_setting peel_shader_cache '^(512M|1G|2G)$') in 512M|1G|2G) shader_cache_size=$(peel_setting peel_shader_cache '^(512M|1G|2G)$') ;; esac
+    case $(peel_setting peel_fps '^(off|on|temp|detail)$') in on) fps=1 ;; temp) fps=2 ;; detail) fps=3 ;; off) fps=0 ;; esac
+    ff_cap=$(peel_setting peel_ff_limit '^(1[.]5|2|3|4|unlimited)$')
     case "$ff_cap" in 1.5|2|3|4|unlimited) ;; *) ff_cap=2 ;; esac
     export PEEL_FF_LIMIT="$ff_cap"
     # The core selects its audio mode at startup. Only explicit opt-in enables it.
@@ -127,24 +132,34 @@ if [ -r "$settings" ]; then
         normal) export PEEL_FF_AUDIO=normal ;;
         *) unset PEEL_FF_AUDIO ;;
     esac
-    case $(peel_setting peel_shader_freeze) in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
+    case $(peel_setting peel_shader_freeze '^(wait|skip)$') in wait) async_shaders=2 ;; skip) async_shaders=3 ;; esac
     # Precise multiplication: the Settings value, then this game's own line in peel-per-game-accmul.conf ("<ROM file name> = on|off").
-    accurate_mul=$(peel_setting peel_accurate_mul)
+    accurate_mul=$(peel_setting peel_accurate_mul '^(on|off)$')
     game_accmul=$(awk -v rom="${1##*/}" '{ off = 0; t = $0; while ((i = index(t, " = ")) > 0) { off += i; t = substr(t, i + 1) } if (off && substr($0, 1, off - 1) == rom) v = substr($0, off + 3) } END { gsub(/[[:space:]]/, "", v); print v }' "$(dirname "$settings")/peel-per-game-accmul.conf" 2>/dev/null)
     case "$game_accmul" in on|off) accurate_mul=$game_accmul ;; esac
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
-    resolution=$(peel_setting peel_resolution)
-    upscaling=$(peel_setting peel_upscaling)
+    resolution=$(peel_setting peel_resolution '^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$')
+    upscaling=$(peel_setting peel_upscaling '^(off|sgsr1|sgsr1_edge)$')
+    # Both renderers read these once when compiling the presentation shaders.
+    PEEL_VERT_PLUS=$(peel_setting peel_vert_plus '^(off|auto|on)$')
+    case "$PEEL_VERT_PLUS" in auto|on) ;; *) PEEL_VERT_PLUS=off ;; esac
+    [ "${PEEL_RETRY:-}" != safe ] || PEEL_VERT_PLUS=off
+    export PEEL_VERT_PLUS
+    PEEL_SCREEN_FILTER=$(peel_setting peel_screen_filter '^(off|soft|classic|rgb)$')
+    PEEL_FILTER_STRENGTH=$(peel_setting peel_filter_strength '^(25|50|75|100)$')
+    PEEL_FILTER_SCREEN=$(peel_setting peel_filter_screen '^(both|top|bottom)$')
+    PEEL_COLOR_CORRECTION=$(peel_setting peel_color_correction '^(off|on)$')
+    export PEEL_SCREEN_FILTER PEEL_FILTER_STRENGTH PEEL_FILTER_SCREEN PEEL_COLOR_CORRECTION
     # Invalid old overrides must not mask a valid global console setting.
     language=$(peel_setting peel_language '^(English|Japanese|French|Spanish|German|Italian|Dutch|Portuguese|Russian|Korean|Traditional Chinese|Simplified Chinese)$')
-    sharpness=$(peel_setting peel_sharpness)
+    sharpness=$(peel_setting peel_sharpness '^(50|100|150|200)$')
     region=$(peel_setting peel_region '^(Auto|Japan|USA|Europe|Australia|China|Korea|Taiwan)$')
-    model=$(peel_setting peel_model)
-    cpu_clock=$(peel_setting peel_cpu_clock)
-    texture_sampling=$(peel_setting peel_texture_sampling)
-    right_stick=$(peel_setting peel_right_stick)
-    deadzone=$(peel_setting peel_deadzone)
-    mic=$(peel_setting peel_mic)
+    model=$(peel_setting peel_model '^(new|old)$')
+    cpu_clock=$(peel_setting peel_cpu_clock '^(50|75|100|125|150)$')
+    texture_sampling=$(peel_setting peel_texture_sampling '^(GameControlled|NearestNeighbor|Linear)$')
+    right_stick=$(peel_setting peel_right_stick '^(c_stick_and_touchscreen|touchscreen_pointer|c_stick|off)$')
+    deadzone=$(peel_setting peel_deadzone '^(0|5|10|15|20|25|30|35)$')
+    mic=$(peel_setting peel_mic '^(none|static_noise)$')
     case "$resolution" in 0.75|1|1.25|1.5|1.75|2) ;; *) resolution= ;; esac
     case "$upscaling" in off|sgsr1|sgsr1_edge) ;; *) upscaling= ;; esac
     case "$sharpness" in 50|100|150|200) ;; *) sharpness= ;; esac
@@ -170,6 +185,15 @@ $1 = \"$2\""
             override_keys=$1
         fi
     }
+    case "${PEEL_QUICK_LOAD:-}:${PEEL_RESUME_SLOT:-}" in
+        1:|rescue:|:[1-5]) ;;
+        *) unset PEEL_RESTORE_MODE ;;
+    esac
+    # Auto scale needs a ceiling of at least 1x. Only lift a 0.75x
+    # ceiling for this restore. Leave the user's profile untouched.
+    case "${PEEL_RESTORE_MODE:-}:$resolution" in
+        1:0.75|2:0.75) resolution=1 ;;
+    esac
     [ -z "$resolution" ] || add_override citra_resolution_factor "$resolution"
     # Disabled by default. An explicit global or per-game On must still win.
     case "$accurate_mul" in
@@ -178,6 +202,8 @@ $1 = \"$2\""
     esac
     [ -z "$language" ] || add_override citra_language_value "$language"
     [ -z "$upscaling" ] || add_override citra_screen_upscaling "$upscaling"
+    # Two presentation pixels per guest pixel, independent of internal 3D scale.
+    case "$PEEL_SCREEN_FILTER" in soft|classic|rgb) add_override citra_output_resolution_factor 2 ;; esac
     [ -z "$sharpness" ] || add_override citra_screen_upscaling_sharpness "$sharpness"
     [ -z "$region" ] || add_override citra_region_value "$region"
     case "$model" in
@@ -272,7 +298,7 @@ case $(peel_setting peel_gpu_gs '^(on|off)$') in on) gpu_gs=1 ;; off) gpu_gs=0 ;
 case "$gpu_gs" in 0|2) export PEEL_GL_GPU_GS="$gpu_gs" ;; *) unset PEEL_GL_GPU_GS ;; esac
 # peel_frameskip = off, or PEEL_GL_FRAMESKIP=0 from the environment.
 frameskip=${PEEL_GL_FRAMESKIP:-1}
-[ ! -r "$settings" ] || case $(awk -F= '{gsub(/[[:space:]]/,"",$1); gsub(/[[:space:]"]/,"",$2)} $1=="peel_frameskip"{v=$2} END{print v}' "$settings" "$defaults" "$profile") in off) frameskip=0 ;; on) frameskip=1 ;; esac
+case $(peel_setting peel_frameskip '^(on|off)$') in off) frameskip=0 ;; on) frameskip=1 ;; esac
 case "$frameskip" in 1) export PEEL_GL_FRAMESKIP=1 PEEL_FS_KEEP_FILLS=1 ;; *) unset PEEL_GL_FRAMESKIP ;; esac
 # v8.6 (frame-skip rebuild): draw-command savings measured with frame skip (picture unchanged).
 export PEEL_GLTHREAD_BATCHES="${PEEL_GLTHREAD_BATCHES:-64}" PEEL_PICA_SW_VERTEX_MEMO="${PEEL_PICA_SW_VERTEX_MEMO:-1}" PEEL_PICA_VS_WORKERS="${PEEL_PICA_VS_WORKERS:-1}" PEEL_WORK_RULES_DORMANT="${PEEL_WORK_RULES_DORMANT:-1}" PEEL_GL_APPLY_LEAN="${PEEL_GL_APPLY_LEAN:-1}" PEEL_GL_VERTEX_BINDING="${PEEL_GL_VERTEX_BINDING:-1}" PEEL_GL_FLUSH_FAST_NEG="${PEEL_GL_FLUSH_FAST_NEG:-1}" PEEL_GL_INDEX_ONE_PASS="${PEEL_GL_INDEX_ONE_PASS:-1}" PEEL_GL_FBH_INVALIDATE_SKIP="${PEEL_GL_FBH_INVALIDATE_SKIP:-1}" PEEL_GL_COMPOSE_NODRAIN="${PEEL_GL_COMPOSE_NODRAIN:-1}" PAN_GLTHREAD_ASYNC_FENCE="${PAN_GLTHREAD_ASYNC_FENCE:-1}" PEEL_PICA_GS_FASTEMIT="${PEEL_PICA_GS_FASTEMIT:-1}" PEEL_GL_SMALL_DRAWS="${PEEL_GL_SMALL_DRAWS:-6}"
@@ -331,11 +357,11 @@ esac
 
 # The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
 # the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
-trim=$(peel_setting peel_menu_trim)
+trim=$(peel_setting peel_menu_trim '^(on|off)$')
 [ "$trim" = off ] && trim=0 || trim=1
 # Report the effective policy per launch, never the contents of a stale helper log.
 case "$(cat /etc/banana/version 2>/dev/null)" in
-    0.7.0|0.8.0) trim_supported=1 ;;
+    0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
     *) trim_supported=0 ;;
 esac
 if [ "${PEEL_MENU_TRIM:-$trim}" != 1 ]; then
@@ -379,15 +405,66 @@ if [ -n "$record" ]; then
     export PEEL_EXIT_RECORD="$record"
 fi
 
+# Graphics API: OpenGL unless the player chose Vulkan and it can run here. A Vulkan start that shows no picture is
+# started again on OpenGL, and later launches stay there until the kernel, the driver or Peel changes or the setting is
+# chosen again. The mark is written first, so a handheld that had to be switched off does not try again either.
+renderer=opengl
+renderer_reason=''
+vulkan_mark=$state/vulkan-failed
+if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
+    if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
+        renderer_reason=no_core
+    elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+        vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
+        if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
+            renderer_reason=failed_before
+        elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
+            renderer=vulkan
+            renderer_reason=ok
+            setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
+            echo "$vulkan_key" > "$vulkan_mark"
+            sync
+        else
+            renderer_reason=driver_error
+        fi
+    else
+        renderer_reason=${vulkan_dir:-no_driver}
+    fi
+    if [ "$renderer" = opengl ]; then
+        # Measurements are filed under the chosen renderer. Keep none of a run on the other one.
+        unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+    fi
+fi
+
 # Bound kernel evidence to this launch, including when a PID has been reused.
 read -r started_at unused < /proc/uptime || started_at=''
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
-(
-    [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
-    exec "$frontend" "$core" "$1" </dev/null
-) &
-game_pid=$!
+start_game() {
+    (
+        [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
+        case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
+        if [ "$renderer" = vulkan ]; then
+            # Arm's libraries come after Peel's own
+            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
+            export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
+            export PEEL_RENDERER_MARK="$vulkan_mark"
+            exec "$frontend" "$runtime/azahar_vulkan_libretro.so" "$1" </dev/null
+        fi
+        # Keep the existing wait-mode policy. In skip mode the game default
+        # applies only when neither the profile nor global settings chose a value.
+        if [ "$async_shaders" = 3 ]; then
+            case $(peel_setting peel_shader_lookahead '^(on|off)$') in
+                on) ;;
+                off) export PEEL_GL_SHADER_AHEAD=0 ;;
+                *) [ "${PEEL_GAME_LOOKAHEAD:-0}" = 1 ] || export PEEL_GL_SHADER_AHEAD=0 ;;
+            esac
+        fi
+        exec "$frontend" "$core" "$1" </dev/null
+    ) &
+    game_pid=$!
+}
 stop_asked=0
+start_game "$1"
 trap 'stop_asked=1; kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
 guard_stop=0
@@ -398,39 +475,57 @@ stop_base=40
 stop_limit=$stop_base
 # An open recording moves the limit: up to 65 s to close the AVI, then 8 s for the core to unload.
 stop_cap=$((stop_base + 146))
-while kill -0 "$game_pid" 2>/dev/null; do
-    if [ "$stop_asked" = 1 ]; then
-        # Only a recorder still writing an AVI needs the longer grace period.
-        stop_ticks=$((stop_ticks + 1))
-        if [ "$stop_ticks" -ge "$stop_base" ] && [ "$stop_ticks" -lt "$stop_cap" ]; then
-            for fd in /proc/"$game_pid"/fd/*; do
-                case "$(readlink "$fd" 2>/dev/null)" in
-                    */Peel-*.avi) stop_limit=$((stop_ticks + 17)); break ;;
-                esac
-            done
+while :; do
+    while kill -0 "$game_pid" 2>/dev/null; do
+        if [ "$stop_asked" = 1 ]; then
+            # Only a recorder still writing an AVI needs the longer grace period.
+            stop_ticks=$((stop_ticks + 1))
+            if [ "$stop_ticks" -ge "$stop_base" ] && [ "$stop_ticks" -lt "$stop_cap" ]; then
+                for fd in /proc/"$game_pid"/fd/*; do
+                    case "$(readlink "$fd" 2>/dev/null)" in
+                        */Peel-*.avi) stop_limit=$((stop_ticks + 17)); break ;;
+                    esac
+                done
+            fi
+            if [ "$stop_ticks" -ge "$stop_limit" ]; then
+                printf '%s Peel did not stop, ending it\n' "$(date)" >> "$state/guard.log" || :
+                kill -KILL "$game_pid" 2>/dev/null || :
+                break
+            fi
+        elif guard_sample=$(awk '
+            /^MemAvailable:/ { available = $2 }
+            /^SwapFree:/ { swap = $2 }
+            END {
+                if (!(available > 0 && (available < 15000 || available + swap * 0.6 < 60000))) exit 1
+                printf "available_kib=%d swap_free_kib=%d", available, swap
+            }
+        ' /proc/meminfo 2>/dev/null); then
+            guard_stop=1
+            printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
+            kill -TERM "$game_pid" 2>/dev/null || :
+            stop_asked=1
         fi
-        if [ "$stop_ticks" -ge "$stop_limit" ]; then
-            printf '%s Peel did not stop, ending it\n' "$(date)" >> "$state/guard.log" || :
-            kill -KILL "$game_pid" 2>/dev/null || :
-            break
-        fi
-    elif guard_sample=$(awk '
-        /^MemAvailable:/ { available = $2 }
-        /^SwapFree:/ { swap = $2 }
-        END {
-            if (!(available > 0 && (available < 15000 || available + swap * 0.6 < 60000))) exit 1
-            printf "available_kib=%d swap_free_kib=%d", available, swap
-        }
-    ' /proc/meminfo 2>/dev/null); then
-        guard_stop=1
-        printf '%s Low memory, stopping Peel\n' "$(date)" >> "$state/guard.log"
-        kill -TERM "$game_pid" 2>/dev/null || :
-        stop_asked=1
-    fi
-    sleep 0.5
+        sleep 0.5
+    done
+    wait "$game_pid"
+    status=$?
+    [ "$renderer" = vulkan ] || break
+    sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+    # Peel removes the mark at its first picture.
+    [ -f "$vulkan_mark" ] || break
+    if [ "$status" = 0 ] || [ "$stop_asked" = 1 ]; then rm -f "$vulkan_mark"; break; fi
+    renderer=opengl
+    renderer_reason=no_picture
+    unset PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+    [ ! -f "$PEEL_LOG" ] || mv -f "$PEEL_LOG" "$state/vulkan.log"
+    [ -z "$ranges" ] || : > "$ranges"
+    [ -z "$record" ] || : > "$record"
+    gles_mark=$(mktemp /run/peel-picture.XXXXXX 2>/dev/null) || gles_mark=''
+    export PEEL_RENDERER_MARK="$gles_mark"
+    start_game "$1"
 done
-wait "$game_pid"
-status=$?
+# No picture on OpenGL either: the game did not start, Vulkan was not the reason.
+if [ -n "${gles_mark:-}" ] && [ -f "$gles_mark" ]; then rm -f "$gles_mark" "$vulkan_mark"; fi
 read -r ended_at unused < /proc/uptime || ended_at=''
 # Only undo the last Peel adjustment on each panel. Leave OS overrides alone.
 if [ -n "$PEEL_LIGHT_RESTORE" ]; then
@@ -464,6 +559,9 @@ if [ -f "$PEEL_LOG" ]; then
         if [ "$guard_stop" = 1 ]; then
             printf '[memory-guard] %s\n' "$guard_sample" >> "$PEEL_LOG" || :
         fi
+    fi
+    if [ -n "$renderer_reason" ]; then
+        printf '\n[renderer] requested=vulkan used=%s reason=%s\n' "$renderer" "$renderer_reason" >> "$PEEL_LOG" || :
     fi
     if [ "${title_recovery:-}" = failed ]; then
         printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :

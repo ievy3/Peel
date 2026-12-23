@@ -53,7 +53,10 @@ static int trial_available, metrics_fd=-1;
 static unsigned (*scale_status)(void);
 static double t_start;
 static volatile sig_atomic_t quit_req, shot_req, menu_req, rec_req, dev_req;
-static int manual_quit;
+static int manual_quit, restart_game;
+// Private results consumed by play.sh. A manual load error (74) must
+// never reboot a game just because it originally resumed automatically.
+enum { EXIT_RESTART_GAME=87, EXIT_AUTO_FAILED=88 };
 static int ff_on, fps_on;                       // 빨리 감기, FPS 표시
 #include "session.h"
 #include "log-checkpoint.h"
@@ -102,9 +105,9 @@ static void *gbm, *egl_dpy, *egl_ctx;
 
 // ---------------------------------------------------------------- 화면 (DRM/KMS)
 struct screen {            // 0 = 위 패널, 1 = 아래 패널
-    uint32_t conn, crtc, plane, blob;
+    uint32_t conn, crtc, crtc_mask, plane, blob;
     drmModeModeInfo mode;
-    uint32_t p_fb, p_crtc, p_sx, p_sy, p_sw, p_sh, p_cx, p_cy, p_cw, p_ch, p_rot;   // 플레인 속성 id
+    uint32_t p_fb, p_crtc, p_sx, p_sy, p_sw, p_sh, p_cx, p_cy, p_cw, p_ch, p_rot, p_in_fence;   // 플레인 속성 id
     uint32_t c_mode, c_active, n_crtc;                                              // CRTC / 커넥터 속성 id
     uint64_t rot_reflect_y, rot_0;
     unsigned last_seq; int have_seq;
@@ -119,7 +122,8 @@ struct buf { void *bo, *img; unsigned tex, fbo; uint32_t fb;
 };
 static int drm_fd = -1, PW, PH;                 // 패널 크기
 static struct screen scr[2];
-#define NBUF 4
+#define NBUF 5
+static int vk_spare = -1;        // Vulkan with a decoder thread: the slot the core copies into
 // Keep the original RG DS top plane at native size, including while paused.
 // Each output belongs to the same queue slot as its source, never the next frame.
 static struct buf top_panel[NBUF];
@@ -128,6 +132,7 @@ static struct buf low_panel[NBUF];
 static int fixed_top,fixed_low,screens_swapped;
 static struct buf bufs[NBUF];                   // 코어가 그리는 버퍼: 화면에 있는 것 / 플립 대기 / 완성돼 차례를 기다리는 것 / 그리는 중
 static unsigned depth_rb;
+static int vk_direct;                           // PEEL_VK_DIRECT=1: Vulkan core, no EGL/GL in this process
 static struct framegen *top_fg;
 static int want_top_fg;
 static int FW, FH;                              // 코어 프레임 크기 (400x480 @1x)
@@ -146,6 +151,8 @@ static int modeset_done, need_rects = 1;
 enum { FIT_ASPECT, FIT_STRETCH, FIT_CROP, FIT_HALF, FIT_16_10, FIT_N };
 static const char *const fit_name[FIT_N] = {"aspect", "stretch", "crop", "half", "16:10"};
 static int fit_mode, fit_shown, fit_pick;
+static unsigned (*vert_status)(void);
+static int vert_active = -1;
 static int hud_capacity, hud_shown, hud_refused;
 static double period = 1.0 / 60, flip_ts;       // 주사 주기, 마지막 플립 시각
 static FILE *trf;                               // 시험용 (PEEL_TRACE): 프레임·플립마다 한 줄
@@ -214,7 +221,7 @@ static void drm_open(void) {
                 drmModeEncoder *en = drmModeGetEncoder(drm_fd, c->encoders[e]);
                 if (!en) continue;
                 for (int k = 0; k < res->count_crtcs; k++)
-                    if ((en->possible_crtcs & (1u << k)) && !(used_crtc & (1u << k))) { s->crtc = res->crtcs[k]; used_crtc |= 1u << k; s->blob = k; break; }
+                    if ((en->possible_crtcs & (1u << k)) && !(used_crtc & (1u << k))) { s->crtc = res->crtcs[k]; used_crtc |= 1u << k; s->crtc_mask = 1u << k; break; }
                 drmModeFreeEncoder(en);
             }
             if (s->crtc) n++;
@@ -225,16 +232,17 @@ static void drm_open(void) {
     if (strcmp(scr[0].name, top)) { struct screen t = scr[0]; scr[0] = scr[1]; scr[1] = t; }   // 위 = 이름이 맞는 것, 없으면 두 번째
     drmModePlaneRes *pr = drmModeGetPlaneResources(drm_fd);
     for (int k = 0; k < 2; k++) {
-        struct screen *s = &scr[k]; unsigned idx = s->blob; s->blob = 0;
+        struct screen *s = &scr[k];
         for (uint32_t i = 0; pr && i < pr->count_planes && !s->plane; i++) {
             drmModePlane *p = drmModeGetPlane(drm_fd, pr->planes[i]);
             if (!p) continue;
-            if ((p->possible_crtcs & (1u << idx)) && prop_val(p->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY) s->plane = p->plane_id;
+            if ((p->possible_crtcs & s->crtc_mask) && prop_val(p->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY) s->plane = p->plane_id;
             drmModeFreePlane(p);
         }
         if (!s->plane) die("%s: 기본 플레인 없음", s->name);
 #define PP(f, nm) s->f = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, nm, NULL, NULL)
         PP(p_fb, "FB_ID"); PP(p_crtc, "CRTC_ID"); PP(p_sx, "SRC_X"); PP(p_sy, "SRC_Y"); PP(p_sw, "SRC_W"); PP(p_sh, "SRC_H");
+        PP(p_in_fence, "IN_FENCE_FD");
         PP(p_cx, "CRTC_X"); PP(p_cy, "CRTC_Y"); PP(p_cw, "CRTC_W"); PP(p_ch, "CRTC_H");
         s->p_rot = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, "rotation", &s->rot_reflect_y, &s->rot_0);
         s->c_mode = prop_id(s->crtc, DRM_MODE_OBJECT_CRTC, "MODE_ID", NULL, NULL);
@@ -283,6 +291,11 @@ static void egl_open(void) {
     say("GL: %s / %s", glGetString(0x1F02), glGetString(0x1F01));
 }
 
+#include "vk-direct.h"
+static void read_frame(int b, unsigned char *px) {
+    if (vk_direct) { vk_read(b, px); return; }
+    glBindFramebuffer(0x8D40, bufs[b].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, px); glBindFramebuffer(0x8D40, 0);
+}
 static void buf_make(struct buf *b, int w, int h, int with_depth) {
     b->bo = gbm_bo_create(gbm, w, h, DRM_FORMAT_XRGB8888, 1 /*SCANOUT*/ | 4 /*RENDERING*/ | 16 /*LINEAR*/);
     if (!b->bo) die("gbm_bo_create %dx%d", w, h);
@@ -310,6 +323,7 @@ static void buf_make(struct buf *b, int w, int h, int with_depth) {
     glBindFramebuffer(0x8D40, 0); glBindTexture(0x0DE1, 0);
 }
 static void buf_free(struct buf *b) {
+    if (vk_direct) { if (b->map) vk_buf_free(b - bufs); return; }
     if (!b->bo) return;
     if (b->map) { munmap(b->map, b->length); close(b->dma_fd); }
     glDeleteFramebuffers(1, &b->fbo); glDeleteTextures(1, &b->tex);
@@ -333,9 +347,19 @@ static int use_fixed_top(int w,int h,const char *override) {
     return w==640 && h==480;
 }
 static int panel_fit[NBUF];
+static void border_prepare(void);
 #include "panel-setup.h"
 static void bufs_make(int w, int h) {
     FW = w; FH = h;
+    if (vk_direct) {
+        for (int i = 0; i < NBUF; i++) vk_buf_make(i, w, h);
+        layout_init();
+        panels_setup();
+        cur = 0; need_rects = 1;
+        vk_spare = !strcmp(envs("PEEL_VK_DECODER", "0"), "1") ? NBUF - 1 : -1;
+        say("Vulkan output %dx%d x%d, KMS fence %s", w, h, NBUF, scr[0].p_in_fence && scr[1].p_in_fence ? "yes" : "no");
+        return;
+    }
     hud_capacity=margin_capacity(w);
     hud_shown=hud_refused=0;
     h+=hud_capacity;
@@ -355,7 +379,7 @@ static void bufs_make(int w, int h) {
     say("버퍼 %dx%d x%d (%.1f MB)", w, h, NBUF, w * h * 4 * NBUF / 1048576.0);
 }
 static uintptr_t get_fb(void) { return bufs[cur].fbo; }
-static retro_proc_address_t get_proc(const char *n) { return (retro_proc_address_t)gl_sym(n); }
+static retro_proc_address_t get_proc(const char *n) { return vk_direct ? NULL : (retro_proc_address_t)gl_sym(n); }
 
 // 코어 프레임 안에서 위/아래 화면이 있는 곳 (기본 배치: 위 400x240, 그 아래 가운데 320x240). 화면 좌표(위가 0).
 static void screen_rect(int s, int *x, int *y, int *w, int *h) {
@@ -381,7 +405,7 @@ static void panel_rect(int s, int *x, int *y, int *w, int *h) {
 }
 // The new rectangles go out with the next presented frame (plane update only, no modeset).
 static void screen_fit_set(int fit) {
-    if (fit < 0 || fit >= FIT_N) return;
+    if (fit < 0 || fit >= FIT_N || vert_status) return;
     pthread_mutex_lock(&mx);
     if (fit!=fit_pick) meter.invalid=1;
     fit_pick = fit;
@@ -390,7 +414,7 @@ static void screen_fit_set(int fit) {
 }
 static int fit_notice_pending;
 static void screen_fit_next(void) {
-    screen_fit_set((fit_pick + 1) % FIT_N);
+    if (!vert_status) screen_fit_set((fit_pick + 1) % FIT_N);
     fit_notice_pending=1;
 }
 
@@ -452,19 +476,20 @@ static int frame_margin(int b) {
     return bufs[b].hud_rows && bufs[b].hud_rows==hud_margin()?bufs[b].hud_rows:0;
 }
 #include "top-panel.h"
+#include "vk-border.h"
 static void plane_rects(drmModeAtomicReq *r, struct screen *c, int s, int rows) {
     int sx, sy, sw, sh, dx, dy, dw, dh;
     screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
     if (s == 0) { int cut = top_cut(fit_mode); sx += cut; sw -= 2 * cut; }
     // 코어는 아래가 원점(GL)으로 그리므로 버퍼 안에서는 위아래가 뒤집혀 있다: 자를 곳을 뒤집어 잡고, 플레인이 다시 뒤집는다
-    int my = FH - (sy + sh);
+    int my = vk_direct ? sy : FH - (sy + sh);
     if (!s && rows) { int band=hud_band(dy,dh); sh+=rows; dh+=band; dy-=band; }
     drmModeAtomicAddProperty(r, c->plane, c->p_crtc, c->crtc);
     drmModeAtomicAddProperty(r, c->plane, c->p_sx, (uint64_t)sx << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sy, (uint64_t)my << 16);
     drmModeAtomicAddProperty(r, c->plane, c->p_sw, (uint64_t)sw << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sh, (uint64_t)sh << 16);
     drmModeAtomicAddProperty(r, c->plane, c->p_cx, dx); drmModeAtomicAddProperty(r, c->plane, c->p_cy, dy);
     drmModeAtomicAddProperty(r, c->plane, c->p_cw, dw); drmModeAtomicAddProperty(r, c->plane, c->p_ch, dh);
-    drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | c->rot_reflect_y);
+    drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | (vk_direct ? 0 : c->rot_reflect_y));
     if (!modeset_done) say("%s: 버퍼 (%d,%d %dx%d) -> 패널 (%d,%d %dx%d)", c->name, sx, my, sw, sh, dx, dy, dw, dh);
 }
 static void game_rects(drmModeAtomicReq *r, int s, int rows) {
@@ -476,6 +501,8 @@ static int present(int b) {
     int rows=frame_margin(b);
     if (!fixed_top && rows!=hud_shown) need_rects=1;
     drmModeAtomicReq *r = drmModeAtomicAlloc();
+    const int fence = vk_direct ? vk_fence[b] : -1;
+    if (fence >= 0 && !(scr[0].p_in_fence && scr[1].p_in_fence)) vk_wait(b);
     // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
     unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
     for (int s = 0; s < 2; s++) {
@@ -486,10 +513,12 @@ static int present(int b) {
             drmModeAtomicAddProperty(r, c->crtc, c->c_active, 1);
         }
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
+        if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
         if (need_rects) game_rects(r, s, rows);
     }
     double t = now();
-    int e = drmModeAtomicCommit(drm_fd, r, flags, NULL);
+    int e = vk_direct ? border_commit(r,flags,1) :
+            drmModeAtomicCommit(drm_fd, r, flags, NULL);
     commit_cost += now() - t;
     drmModeAtomicFree(r);
     if (e && !fixed_top && e!=-EBUSY && need_rects && rows) {
@@ -552,34 +581,81 @@ static void presenter_stop(void) {
     while (pending > 0 && now() - t < 0.3) if (poll(&pf, 1, 50) > 0) { drmEventContext ev = {.version = 3, .page_flip_handler2 = on_flip}; drmHandleEvent(drm_fd, &ev); }
     pending = 0; b_ready = b_queued = -1;
 }
-// 주 스레드: 방금 그린 버퍼(cur)를 내놓고, 다음에 그릴 빈 버퍼를 고른다
-static long pub_frame;
-static void publish(double t0) {
-    pthread_mutex_lock(&mx);
-    if (b_ready >= 0) dropped++;                        // 차례를 기다리던 그림이 아직 못 나갔다: 더 새 그림으로 바꾼다
-    b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
-    for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready) { cur = i; break; }
-    pthread_mutex_unlock(&mx);
-    uint64_t one = 1; if (write(wake_fd, &one, sizeof one) < 0) {}
-}
 // 내놓은 그림을 화면 스레드가 가져갈 때까지(= 앞 플립이 끝날 때까지) 기다린다.
 // limit = seconds the caller may still wait. The game loop passes the time left before
-// it falls half a period behind, so a flip held back by the GPU never stalls emulation.
-static void wait_taken(double limit) {
+// the allowed presentation lag runs out, so a late flip cannot block indefinitely.
+static void wait_taken_locked(double limit) {
     struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
     long ns = limit > 0.25 ? 250000000L : limit < 0 ? 0 : (long)(limit * 1e9);
     ts.tv_nsec += ns; while (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
-    pthread_mutex_lock(&mx);
     while (b_ready >= 0) if (pthread_cond_timedwait(&cv, &mx, &ts)) break;
+}
+
+static void wait_taken(double limit) {
+    pthread_mutex_lock(&mx);
+    wait_taken_locked(limit);
     pthread_mutex_unlock(&mx);
+}
+
+// Keep an already rendered frame only within the current frame's spare
+// time. The normal post-publish wait uses the remaining budget.
+static double ready_budget(double period, double remaining) {
+    if (remaining <= 0) return 0;
+    return remaining < 0.45 * period ? remaining : 0.45 * period;
+}
+static long ready_attempts, ready_taken;
+
+// 주 스레드: 방금 그린 버퍼(cur)를 내놓고, 다음에 그릴 빈 버퍼를 고른다
+static long pub_frame;
+static void publish(double t0, double deadline) {
+    pthread_mutex_lock(&mx);
+    if (b_ready >= 0 && deadline > 0) {
+        double spare = ready_budget(period, deadline - now());
+        if (spare > 0) {
+            ++ready_attempts;
+            wait_taken_locked(spare);
+            if (b_ready < 0) ++ready_taken;
+        }
+    }
+    if (b_ready >= 0) dropped++;                        // 차례를 기다리던 그림이 아직 못 나갔다: 더 새 그림으로 바꾼다
+    b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
+    for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready && i != vk_spare) { cur = i; break; }
+    pthread_mutex_unlock(&mx);
+    uint64_t one = 1; if (write(wake_fd, &one, sizeof one) < 0) {}
+}
+// With a flip already queued, a pair of short frames leaves room to poll
+// the next input closer to scanout. Never wait for a second refresh.
+static double poll_phase(double period, double lag, double last, double run) {
+    if (lag >= 0.45 * period || last >= 0.55 * period || run >= 0.55 * period) return 0;
+    // Predict the next run conservatively. Keep the existing phase for
+    // marginal pairs and reserve at least 28% of a refresh for fast pairs.
+    double target = 0.92 * period - (last > run ? last : run);
+    return target < 0.42 * period ? 0.42 * period :
+           target > 0.72 * period ? 0.72 * period : target;
+}
+
+static void align_next_poll(double lag, double last, double run) {
+    const double phase = poll_phase(period, lag, last, run);
+    if (!phase) return;
+    pthread_mutex_lock(&mx);
+    const double flip = flip_ts;
+    const int queued = pending && b_ready < 0;
+    pthread_mutex_unlock(&mx);
+    if (queued) {
+        const double age = now() - flip;
+        if (age >= 0 && age < phase) {
+            struct timespec ts = {0, (long)((phase - age) * 1e9)};
+            nanosleep(&ts, NULL);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 소리 (ALSA)
 // 코어는 에뮬레이션이 간 만큼만 소리를 낸다. 게임이 60 을 못 내면 그만큼 소리가 모자란다.
-//  - 버퍼(기본 170 ms)에 a_target(64 ms)쯤 차 있게 재생 속도를 ±1% 조절한다 (시계 차이와 작은 흔들림).
-//  - 그래도 a_low(40 ms) 아래로 내려가면, 방금 낸 소리 끝에서 가장 비슷하게 이어지는 8~25 ms 를 찾아 한 번 더 붙인다
+//  - 버퍼(기본 170 ms)에 a_target(80 ms)쯤 차 있게 재생 속도를 ±1% 조절한다 (시계 차이와 작은 흔들림).
+//  - 그래도 a_low(52 ms) 아래로 내려가면, 방금 낸 소리 끝에서 가장 비슷하게 이어지는 8~25 ms 를 찾아 한 번 더 붙인다
 //    (음높이는 그대로, 길이만 늘어남). 버퍼가 비어 뚝 끊기고 다시 채우는 것보다 훨씬 덜 거슬린다.
-//  - 긴 멈춤(셰이더·장면 전환)으로 정말 비면 짧은 무음(24 ms) 뒤에 서서히 키워 다시 시작한다.
+//  - 긴 멈춤(셰이더·장면 전환)으로 정말 비면 짧은 무음(a_low) 뒤에 서서히 키워 다시 시작한다.
 static snd_pcm_t *pcm;
 static double a_in_rate = 32728, a_pos;          // a_pos: 다음 출력 샘플의 입력 위치 (-1..0 = 앞 묶음의 마지막 샘플과 사이)
 static int16_t a_prev[2];
@@ -587,19 +663,50 @@ static snd_pcm_uframes_t a_buf;
 static long a_target, a_low, a_fill;
 static long a_under, a_drop, a_frames, a_stretch;
 static int a_fade, a_since, a_grain;
+static double a_drift;
+// Smooth the rate correction across ALSA period boundaries. Weight by
+// elapsed audio, including cores which deliver one sample per callback.
+// A genuine shortage still gets the full correction immediately.
+static double audio_drift(double previous, long fill, long target, long low, double frames) {
+    if (target <= 0) return 0;
+    double e = (double)(fill - target) / target;
+    e = e < -1 ? -1 : e > 1 ? 1 : e;
+    if (fill <= low || fill - target >= target - low) return e;
+    return previous + (e - previous) * frames / (2400.0 + frames);
+}
 #define AH 2048
 static int16_t a_hist[2 * AH]; static int a_hn; // 방금 내보낸 소리 (늘여 붙일 재료)
-static void audio_restart(int err) {
+static void audio_prime(int err, long fill) {
     static const int16_t z[2 * 1024];
     if (err) { a_under++; snd_pcm_recover(pcm, err, 1); }
-    a_pos=0; a_prev[0]=a_prev[1]=0;
-    long want = a_low;
+    a_drift=0; a_pos=0; a_prev[0]=a_prev[1]=0;
+    long want = fill;
     while (want > 0) { snd_pcm_sframes_t n = snd_pcm_writei(pcm, z, want > 1024 ? 1024 : want); if (n <= 0) break; want -= n; }
-    a_fill=a_low-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
+    a_fill=fill-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
 }
-// 0 = 다 씀. 버퍼가 꽉 차서 못 쓴 것은 버린다
+static void audio_restart(int err) { audio_prime(err,a_low); }
+// One retry per video frame for a short real-audio burst. The deadline
+// excludes the last millisecond of the remaining pacing budget.
+static double audio_deadline;
+static long audio_retries, audio_recovered;
+static int retry_ms(double remaining, int real, int count, long result) {
+    if (!real || result != -EAGAIN || count <= 0 || count > 240 || remaining < 0.002) return 0;
+    return remaining >= 0.006 ? 5 : (int)((remaining - 0.001) * 1000);
+}
 static void a_write(const int16_t *s, int n, int real) {
     snd_pcm_sframes_t w = snd_pcm_writei(pcm, s, n);
+    if (w == -EAGAIN && audio_deadline > 0) {
+        const int budget = retry_ms(audio_deadline - now(), real, n, w);
+        if (budget) {
+            audio_deadline = 0;
+            ++audio_retries;
+            // A timeout may still leave room for a batch smaller than
+            // ALSA's poll threshold. Keep the actual write nonblocking.
+            snd_pcm_wait(pcm, budget);
+            w = snd_pcm_writei(pcm, s, n);
+            if (w > 0) audio_recovered += w;
+        }
+    }
     if (w == -EPIPE || w == -ESTRPIPE) { audio_restart((int)w); return; }
     if (w < 0) w = 0;
     if (w < n) a_drop += n - w;
@@ -665,10 +772,16 @@ static void audio_open(double rate) {
     audio_restart(0);
 }
 // 메뉴를 열 때 소리를 멈추고, 닫을 때 다시 시작한다
-static void audio_pause(int on) {
-    rec_pause(on);
+static void audio_resume(long fill) {
+    rec_pause(0);
     if (!pcm) return;
-    if (on) snd_pcm_drop(pcm); else { snd_pcm_prepare(pcm); audio_restart(0); }
+    snd_pcm_prepare(pcm);
+    audio_prime(0,fill);
+}
+static void audio_pause(int on) {
+    if (!on) { audio_resume(a_low); return; }
+    rec_pause(1);
+    if (pcm) snd_pcm_drop(pcm);
 }
 static size_t audio_batch(const int16_t *d, size_t n) {
     a_frames += n;
@@ -677,8 +790,15 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     snd_pcm_sframes_t av = snd_pcm_avail(pcm);
     if (av < 0) { audio_restart((int)av); av = snd_pcm_avail(pcm); if (av < 0) return n; }
     a_fill = (long)a_buf - av;
-    if (ff_active && a_fill > a_target) { a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
-    double e = (double)(a_fill - a_target) / a_target; e = e < -1 ? -1 : e > 1 ? 1 : e;
+    if (ff_active && a_fill > a_target) { a_drift=0; a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
+    double e;
+    if (vk_direct) {
+        e = (double)(a_fill - a_target) / a_target;
+        e = e < -1 ? -1 : e > 1 ? 1 : e;
+    } else {
+        a_drift = audio_drift(a_drift, a_fill, a_target, a_low, n * 48000.0 / a_in_rate);
+        e = a_drift;
+    }
     double step = a_in_rate / 48000.0 * (1.0 + 0.01 * e);        // 버퍼가 차면 조금 빨리, 비면 조금 천천히
     size_t o = 0;
     double p = a_pos;
@@ -1171,7 +1291,8 @@ static bool env_cb(unsigned cmd, void *d) {
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
         struct retro_hw_render_callback *h = d;
         say("hw_render type=%d %u.%u depth=%d stencil=%d bottom_left=%d", h->context_type, h->version_major, h->version_minor, h->depth, h->stencil, h->bottom_left_origin);
-        if (h->context_type != RETRO_HW_CONTEXT_OPENGLES3 && h->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION) return false;
+        if (vk_direct) { if (h->context_type != RETRO_HW_CONTEXT_VULKAN) return false; }
+        else if (h->context_type != RETRO_HW_CONTEXT_OPENGLES3 && h->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION) return false;
         h->get_current_framebuffer = get_fb; h->get_proc_address = get_proc; hw = *h; have_hw = 1; return true; }
     default: return false;
     }
@@ -1272,7 +1393,7 @@ static void screenshot(int b, int test) {
     }
     unsigned char *px = malloc((size_t)FW * FH * 4);
     if (!px) return;
-    glBindFramebuffer(0x8D40, bufs[b].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, px); glBindFramebuffer(0x8D40, 0);
+    read_frame(b, px);
     if (png_write(p, px, FW, FH) == 0) say("화면 저장 %s", p); else say("화면 저장 실패 %s: %s", p, strerror(errno));
     free(px);
 }
@@ -1282,30 +1403,53 @@ static void fps_draw(int v, double rate, double nominal) {
     int k = FW / 200 > 2 ? FW / 200 : 2;
     pthread_mutex_lock(&mx);
     int rows=hud_margin(), cut=top_cut(fit_mode);
+    int bar=vk_direct ? vk_hud_bar() : 0;
     pthread_mutex_unlock(&mx);
     bufs[cur].hud_rows=rows;
     if (rows && rows<7*k && rows>=7) k=rows/7;
-    int x0=cut+2*k, yt=(rows && rows<8*k?k:2*k)-rows;
+    // KMS margin labels use panel pixels independently of the core resolution.
+    int width=bar?PW:FW-2*cut;
+    if(bar) {
+        k=PW/200;
+        if(7*k>bar) k=bar/7;
+    }
     int p = nominal > 0 ? (int)(rate / nominal * 100 + 0.5) : 0;
     static struct thermal_reader sensors;
     struct overlay_temps temp={-1,-1};
     if (fps_on>=2) temp=overlay_temperatures(&sensors,"/sys/class/thermal",now());
-    struct overlay_text text=overlay_glyphs(v,p,temp);
+    // Read the core once per displayed frame, independently of the FPS averaging period.
+    unsigned status=scale_status?scale_status():0;
     int graph=fps_on==3?34:0;
+    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>width;
+    struct overlay_text text=overlay_glyphs(v,p,temp,status,compact);
     if(graph)hud_detail(&text,&hud);
     int n=text.count;
-    while(k>1 && (4*n+graph+4)*k>FW-2*cut)--k;
-    x0=cut+2*k;yt=(rows && rows<8*k?k:2*k)-rows;
+    while(k>1 && (4*n+graph+4)*k>width)--k;
+    int x0=(bar?0:cut)+2*k;
+    int yt=bar ? (bar-7*k)/2+k : (rows && rows<8*k?k:2*k)-rows;
     bufs[cur].hud_width=(4*n+graph+3)*k;
-    glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11);
+    if (vk_direct) {
+        if (!ov_begin(0,x0-k,yt-k,(4*(n-1)+5+graph)*k,7*k,bar)) return;
+    } else { glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11); }
     // Erase the complete band on buffer reuse, including longer previous labels.
-    if (rows>=7*k) glScissor(0,FH,FW,rows);
-    else glScissor(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
-    glClearColor(0,0,0,1); glClear(0x4000);
-    glClearColor(1, 0.85f, 0.1f, 1);
+    if (rows>=7*k) ov_scissor(0,FH,FW,rows);
+    else ov_scissor(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
+    ov_color(0,0,0,1); ov_clear();
+    ov_color(1, 0.85f, 0.1f, 1);
     for (int d=0;d<n;d++) {
-        if (d==text.cpu_at) glClearColor(0.47f,0.82f,1,1);
-        if (d==text.gpu_at) glClearColor(0.48f,1,0.62f,1);
+        if (d==text.top_at || d==text.bottom_at) {
+            if (status&(d==text.top_at?8u:4u)) ov_color(1,0.52f,0.16f,1);
+            else ov_color(1,1,1,1);
+            // A five-pixel arrowhead uses the spare column on either side of the label.
+            int x=x0+4*d*k;
+            ov_scissor(x,FH-yt-5*k,k,5*k); ov_clear();
+            ov_scissor(x-k,FH-yt-(d==text.top_at?2:4)*k,3*k,k); ov_clear();
+            ov_scissor(x-2*k,FH-yt-3*k,5*k,k); ov_clear();
+            continue;
+        }
+        if (text.bottom_at>=0 && d==text.bottom_at+6) ov_color(1,0.85f,0.1f,1);
+        if (d==text.cpu_at) ov_color(0.47f,0.82f,1,1);
+        if (d==text.gpu_at) ov_color(0.48f,1,0.62f,1);
         uint16_t m=text.glyph[d];
         // Draw a run of identical rows with one clear per contiguous stroke.
         for (int r=0;r<5 && m;) {
@@ -1315,17 +1459,18 @@ static void fps_draw(int v, double rate, double nominal) {
                 if (!(bits & (4>>col))) { ++col; continue; }
                 int start=col++;
                 while (col<3 && (bits & (4>>col))) ++col;
-                glScissor(x0+(d*4+start)*k,FH-(yt+end*k),(col-start)*k,(end-r)*k);
-                glClear(0x4000);
+                ov_scissor(x0+(d*4+start)*k,FH-(yt+end*k),(col-start)*k,(end-r)*k);
+                ov_clear();
             }
             r=end;
         }
     }
     if(graph)for(int i=0;i<16;i++) {
         int ms=hud.ms[(hud.head+i)%16],height=ms>32?5:1+ms/8;
-        glClearColor(ms>33?1:0.36f,ms>33?0.4f:0.8f,0.4f,1);
-        glScissor(x0+(4*n+2*i)*k,FH-(yt+5*k),k,height*k);glClear(0x4000);
+        ov_color(ms>33?1:0.36f,ms>33?0.4f:0.8f,0.4f,1);
+        ov_scissor(x0+(4*n+2*i)*k,FH-(yt+5*k),k,height*k);ov_clear();
     }
+    if (vk_direct) { ov_close(); return; }
     glDisable(0x0C11); glClearColor(0, 0, 0, 1); glBindFramebuffer(0x8D40, 0);
 }
 
@@ -1336,6 +1481,7 @@ static void fps_draw(int v, double rate, double nominal) {
 #include "pmenu.h"
 #include "peel_options.h"
 #include "pause.h"
+#include "vulkan-prompt.h"
 static uint32_t button_color(uint32_t c) {
     if(!pm_light)return c;
     switch(c) {
@@ -1370,6 +1516,7 @@ static int m_make_wh(int w, int h) {
     m_px = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, drm_fd, mp.offset);
     return m_px == MAP_FAILED ? -1 : 0;
 }
+static int m_row(int j) { return vk_direct ? j : FH - 1 - j; }
 static int m_make(void) { return m_make_wh(FW, FH); }
 static void m_free(void) {
     if (m_px && m_px != MAP_FAILED) munmap(m_px, m_size);
@@ -1379,7 +1526,7 @@ static void m_free(void) {
 }
 // 좌표는 프레임 픽셀, 위가 0 (버퍼 안에서는 게임 그림처럼 위아래가 뒤집혀 있다)
 static void m_rect(int x, int y, int w, int h, uint32_t c) {
-    for (int j = y < 0 ? 0 : y; j < y + h && j < FH; j++) { uint32_t *r = m_px + (size_t)(FH - 1 - j) * m_pitch; for (int i = x < 0 ? 0 : x; i < x + w && i < FW; i++) r[i] = c; }
+    for (int j = y < 0 ? 0 : y; j < y + h && j < FH; j++) { uint32_t *r = m_px + (size_t)m_row(j) * m_pitch; for (int i = x < 0 ? 0 : x; i < x + w && i < FW; i++) r[i] = c; }
 }
 static const struct glyph *m_glyph(unsigned cp) {
     for (unsigned i = 0; i < sizeof font / sizeof font[0]; i++) if (font[i].cp == cp) return &font[i];
@@ -1427,7 +1574,7 @@ static void commit_fb(uint32_t fb) {
                                  fixed_top && !s ? game_fb(b_front,0) : fb);
         game_rects(r,s,0);
     }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,0);
     if (e) say("메뉴 commit 실패: %s", strerror(-e));
     drmModeAtomicFree(r);
 }
@@ -1439,7 +1586,7 @@ static int commit_menu_hires(uint32_t fb) {
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, fb);
         native_panel(r,s);
     }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,0);
     if (e) say("menu (panel size) commit failed: %s", strerror(-e));
     drmModeAtomicFree(r);
     return e;
@@ -1449,7 +1596,7 @@ static void commit_game(int b) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     int rows=frame_margin(b);
     for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); game_rects(r, s, rows); }
-    int e = drmModeAtomicCommit(drm_fd, r, 0, NULL);
+    int e = border_commit(r,0,1);
     if (e) { need_rects=1; say("game commit after menu failed: %s", strerror(-e)); }
     else {
         hud_shown=rows;
@@ -1468,7 +1615,7 @@ static int battery_pct(void) {
     }
     return -1;
 }
-enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_QUIT, M_N };
+enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_RESTART, M_QUIT, M_N };
 // State I/O is deferred until all pause-menu buffers have been released.
 #include "../state/slots.h"
 static int state_action, state_status, state_slot, have_picture;
@@ -1486,7 +1633,7 @@ static const char *state_message(int lang, int code) {
     case STATE_ROOM_CLOSING: return pm_pick(lang,"Leaving, retry shortly","방 나가는 중, 잠시 후 재시도","正在离开，请稍后重试","正在離開，請稍後重試");
     case STATE_IN_ROOM: return pm_pick(lang,"Leave room before loading","방에서 나간 뒤 불러오세요","请先离开房间再读取","請先離開房間再讀取");
     case SLOT_BACKUP_FAILED+1: return pm_pick(lang,"Backup failed, load canceled","백업 실패, 불러오기 취소","备份失败，已取消读取","備份失敗，已取消讀取");
-    case 8: return pm_pick(lang,"Match auto scale","자동 배율 설정 불일치","动态分辨率不匹配","動態解析度不符");
+    case 8: return pm_pick(lang,"Load via library START","게임 목록에서 START로 복원","请在游戏列表按 START 读取","請在遊戲清單按 START 讀取");
     case 1: return pm_pick(lang, "State saved", "상태 저장 완료", "即时存档已保存", "即時存檔已儲存");
     case 2: return pm_pick(lang, "No state yet", "저장된 상태 없음", "暂无即时存档", "尚無即時存檔");
     case 3: return pm_pick(lang, "Invalid state", "상태 파일 오류", "存档无效", "存檔無效");
@@ -1510,6 +1657,18 @@ static int block_room_restore(int action) {
     return 1;
 }
 
+// The launcher learns from this mark that the renderer works, and passes on why a game is not on the chosen one.
+static void renderer_shown(void) {
+    const char *mark=envs("PEEL_RENDERER_MARK",""), *note_id=envs("PEEL_RENDERER_NOTE","");
+    if (*mark) unlink(mark);
+    if (!*note_id) return;
+    const int l=notice_language();
+    notice_render(0,0,0,1,
+        !strcmp(note_id,"gpu_busy")?pm_pick(l,"GPU busy, using OpenGL","GPU 사용 중, OpenGL로 실행","GPU 正忙，使用 OpenGL","GPU 忙碌中，使用 OpenGL"):
+        !strcmp(note_id,"no_driver")?pm_pick(l,"No Vulkan driver, using OpenGL","Vulkan 드라이버 없음, OpenGL로 실행","没有 Vulkan 驱动，使用 OpenGL","沒有 Vulkan 驅動程式，使用 OpenGL"):
+        !strcmp(note_id,"other_kernel")?pm_pick(l,"Vulkan driver does not match, using OpenGL","Vulkan 드라이버 버전이 달라 OpenGL로 실행","Vulkan 驱动不匹配，使用 OpenGL","Vulkan 驅動程式不符，使用 OpenGL"):
+        pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));
+}
 static void menu_run(void) {
     pm_light = !strcmp(envs("PEEL_THEME","dark"),"light");
     int report = state_status, report_row = state_action;
@@ -1538,7 +1697,7 @@ static void menu_run(void) {
     audio_pause(1);
     // 배경: 지금 화면에 있는 게임 그림을 어둡게
     unsigned char *bg = malloc((size_t)FW * FH * 4);
-    if (bg) { glBindFramebuffer(0x8D40, bufs[src].fbo); glReadPixels(0, 0, FW, FH, 0x1908, 0x1401, bg); glBindFramebuffer(0x8D40, 0); }
+    if (bg) read_frame(src, bg);
     int sel = 0, vol = volume(0), bri = bright(0), redraw = 1, shown_once = 0, done = 0;
     int armed = -1;
     refresh_slots();
@@ -1562,10 +1721,10 @@ static void menu_run(void) {
         pv.keys = pm_pick(lang, "F+START Quit · F+SELECT Screenshot · F+R2 Fast-forward · F+Y FPS", "F+START 끝내기 · F+SELECT 화면 저장 · F+R2 빨리 감기 · F+Y FPS",
                           "F+START 退出 · F+SELECT 截图 · F+R2 快进 · F+Y FPS", "F+START 結束 · F+SELECT 截圖 · F+R2 快轉 · F+Y FPS");
         static const char *lt[4][M_N] = {
-            {"Resume", "Volume", "Brightness", "Screen fit", "FPS counter", "Fast-forward", "Save state", "Load state", "Quit game"},
-            {"계속하기", "음량", "밝기", "화면 맞춤", "FPS 표시", "빨리 감기", "상태 저장", "상태 불러오기", "끝내기"},
-            {"继续游戏", "音量", "亮度", "画面比例", "FPS 显示", "快进", "即时存档", "读取即时存档", "退出游戏"},
-            {"繼續遊戲", "音量", "亮度", "畫面比例", "FPS 顯示", "快轉", "即時存檔", "讀取即時存檔", "結束遊戲"}};
+            {"Resume", "Volume", "Brightness", "Screen fit", "FPS counter", "Fast-forward", "Save state", "Load state", "Restart game", "Quit game"},
+            {"계속하기", "음량", "밝기", "화면 맞춤", "FPS 표시", "빨리 감기", "상태 저장", "상태 불러오기", "게임 재시작", "끝내기"},
+            {"继续游戏", "音量", "亮度", "画面比例", "FPS 显示", "快进", "即时存档", "读取即时存档", "重新启动游戏", "退出游戏"},
+            {"繼續遊戲", "音量", "亮度", "畫面比例", "FPS 顯示", "快轉", "即時存檔", "讀取即時存檔", "重新啟動遊戲", "結束遊戲"}};
         static const char *ht[4][M_N] = {
           {"Back to the game. B or START also closes this menu.",
            "The handheld's volume, in steps of 5%.",
@@ -1575,6 +1734,7 @@ static void menu_run(void) {
            "F+R2 toggles fast-forward. Set the speed limit in Controls.",
            "Left/right selects a slot. Press A twice to save. Keep regular game saves.",
            "Left/right selects a slot. Loading replaces unsaved progress. B cancels.",
+           "Start from the title screen without saving. Unsaved progress will be lost. A confirms, B cancels.",
            "Closes the game and goes back to the menu. Progress not saved in the game is lost. F+START also quits."},
           {"게임으로 돌아갑니다. B나 START로도 메뉴를 닫을 수 있습니다.",
            "본체 음량입니다. 좌우로 5%씩 바꿉니다.",
@@ -1584,6 +1744,7 @@ static void menu_run(void) {
            "F+R2로 켜고 끕니다. 입력 탭에서 최대 배속을 설정합니다.",
            "좌우로 슬롯을 고르고 A를 두 번 눌러 저장하세요. 게임 안에서도 저장하세요.",
            "좌우로 슬롯을 고르세요. 불러오면 저장하지 않은 진행이 사라집니다. B로 취소합니다.",
+           "저장하지 않고 처음부터 다시 실행합니다. 저장하지 않은 진행은 사라집니다. A로 확인하거나 B로 취소하세요.",
            "게임을 끝내고 메뉴로 돌아갑니다. 게임 안에서 저장하지 않은 진행은 사라집니다. F+START로도 끝냅니다."},
           {"返回游戏。按 B 或 START 也可以关闭此菜单。",
            "掌机音量，每次调整 5%。",
@@ -1593,6 +1754,7 @@ static void menu_run(void) {
            "F+R2 开关快进。在输入选项卡中设置速度上限。",
            "左右选择存档位，按两次 A 保存。请同时使用游戏内存档。",
            "左右选择存档位。读取将丢失未保存的进度。按 B 取消。",
+           "不保存并重新启动游戏。未保存的进度将丢失。按 A 确认，按 B 取消。",
            "结束游戏并返回主菜单。未在游戏内存档的进度会丢失。也可按 F+START 退出。"},
           {"返回遊戲。按 B 或 START 也可以關閉此選單。",
            "掌機音量，每次調整 5%。",
@@ -1602,11 +1764,13 @@ static void menu_run(void) {
            "F+R2 開關快轉。在輸入選項中設定速度上限。",
            "左右選擇存檔位，按兩次 A 儲存。請同時使用遊戲內存檔。",
            "左右選擇存檔位。讀取將遺失未儲存的進度。按 B 取消。",
+           "不儲存並重新啟動遊戲。未儲存的進度將遺失。按 A 確認，按 B 取消。",
            "結束遊戲並返回主選單。未在遊戲內存檔的進度會遺失。也可按 F+START 結束。"}};
         for (int i = 0; i < M_N; i++) { pv.label[i] = lt[lang][i]; pv.help[i] = ht[lang][i]; pv.stepper[i] = i >= M_VOL && i <= M_FF; }
     }
     int profile=hires && card_open(card_profile);
     int mapping=0, advice_open=0;
+    struct vulkan_prompt vulkan={0};
     int16_t map_axes[4]={0};
     uint16_t map_buttons=0;
     int details=0, quick=0, pin_status=0;
@@ -1678,6 +1842,8 @@ static void menu_run(void) {
             if (armed==M_SAVE && !slots.item[state_slot].bytes)
                 pv.label[M_SAVE]=pm_pick(lang,"Confirm save","저장 확인","确认保存","確認儲存");
             if (armed == M_LOAD) pv.label[M_LOAD] = pm_pick(lang, "Confirm load", "불러오기 확인", "确认读取", "確認讀取");
+            if (armed==M_RESTART) pv.label[M_RESTART]=pm_pick(lang,
+                "Restart without saving?", "저장하지 않고 재시작할까요?", "不保存并重启？", "不儲存並重啟？");
             if (report) pv.label[sel] = state_message(lang, report);
             if (report==STATE_IN_ROOM) pv.help[M_LOAD]=pm_pick(lang,
                 "Open Display & tools, then Local wireless and Leave room. You can still save.",
@@ -1720,20 +1886,29 @@ static void menu_run(void) {
             }
             if (pv.page==PAGE_PAUSE) pv.help[M_FIT]=fit_help(fit_pick,lang);
             if (pv.page==PAGE_QUICK) pv.help[1]=fit_help(fit_pick,lang);
+            if (vert_status && (pv.page==PAGE_PAUSE || pv.page==PAGE_QUICK)) {
+                const int row=pv.page==PAGE_PAUSE ? M_FIT : 1;
+                pv.stepper[row]=0;
+                snprintf(pv.value[row],48,"Vert+ %s",vert_active>0 ? "4:3" : "5:3");
+                pv.help[row]=pm_pick(lang,"Disable Vert+ in Advanced and restart to change the fit.",
+                    "고급 설정에서 시야 확장을 끄고 다시 실행하면 변경할 수 있습니다.",
+                    "在高级设置中关闭视野扩展，重启后可调整。","在進階設定中關閉視野擴展，重新啟動後即可調整。");
+            }
             if (quick==PAGE_QUICK && card_key(quick,sel)==QUICK_SCALE && option_error && !card_scale_ready())
-                pv.notice=pm_pick(lang,"Set 1x first","1배에서 사용","请先设为 1x","請先設為 1x");
+                pv.notice=pm_pick(lang,"Set 1x or higher","1배 이상에서 사용","请设为 1x 或更高","請設為 1x 或更高");
             else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
             else if (pin_status) pv.notice=pm_pick(lang,"Scene pinned","장면 기록됨","已记录画面","已記錄畫面");
             if (pv.details && preview_fit>=0) {
                 pm_bg(backdrop,PW,0,PW,PH,bg,FW,FH,tx,ty,tw,th);
                 preview_fit=-1;
             }
-            if (!pv.details && (preview_fit!=fit_pick || preview_layout!=layout_version)) {
+            const int preview_mode=vert_status ? fit_mode : fit_pick;
+            if (!pv.details && (preview_fit!=preview_mode || preview_layout!=layout_version)) {
                 int dx,dy,dw,dh;
                 panel_rect(0,&dx,&dy,&dw,&dh);
-                card_preview(backdrop,PW,PH,bg,FW,FH,th,top_cut(fit_pick),dx,dy,dw,dh);
+                card_preview(backdrop,PW,PH,bg,FW,FH,th,top_cut(preview_mode),dx,dy,dw,dh);
                 border_preview(backdrop,dy,dh);
-                preview_fit=fit_pick; preview_layout=layout_version;
+                preview_fit=preview_mode; preview_layout=layout_version;
             }
             int cue=0;
             if (shown_once && profile) {
@@ -1752,7 +1927,7 @@ static void menu_run(void) {
                 pm_oy=0;
             }else pm_draw(back, PW, PW, PH, backdrop, &pv);
             // Quick already displays the explanation in the lower help box.
-            if (!pv.details && pv.page==PAGE_PAUSE && sel==M_FIT) {
+            if (!pv.details && !vert_status && pv.page==PAGE_PAUSE && sel==M_FIT) {
                 fit_caption(fit_pick,lang);
             }
             if (report && !pv.page && report_row==M_SAVE && report==1) {
@@ -1762,10 +1937,15 @@ static void menu_run(void) {
             }
             if(tools.page) tools_draw(&tools,lang);
             if(advice_open)card_advice_panel(lang);
+            if(vulkan.open) {
+                struct map_painter painter={NULL,button_box,button_text,PW};
+                vulkan_draw(painter,lang,VULKAN_GAME,back+(size_t)PW*PH,PH);
+                pm_oy=0;
+            }
             for (int y = 0; y < 2 * PH; y++) memcpy(m_px + (size_t)y * m_pitch, back + (size_t)y * PW, (size_t)PW * 4);
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
-            animating=(mapping||tools.page||advice_open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
+            animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
                 if (commit_menu_hires(m_fb)) {                   // the planes refused: classic menu from here on
@@ -1813,6 +1993,8 @@ static void menu_run(void) {
                     if (i==M_LOAD && undo_selected) snprintf(t,sizeof t,"%s < Undo >",text);
                     else snprintf(t, sizeof t, "%s < %d/5 >", text, state_slot+1);
                 }
+                else if (i==M_RESTART) snprintf(t,sizeof t,"%s",armed==i ?
+                    (korean?"저장 없이 재시작?":"Restart without saving?"):(korean?"게임 재시작":"Restart game"));
                 else snprintf(t, sizeof t, korean ? "끝내기" : "Quit");
                 int y = ry0 + i * rh;
                 m_rect(bx + 16 * k, y + 2 * k, bw - 32 * k, rh - 4 * k, i == sel ? 0xFFD21C : 0x303030);
@@ -1842,6 +2024,22 @@ static void menu_run(void) {
         int tapped=t_tap || (t_down && !ptouch);
         ptouch=t_down;
         t_tap=0;
+        if(vulkan.open) {
+            int x=-1,y=-1;
+            if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
+                x=(t_x-t_minx)*640/(t_maxx-t_minx);
+                y=(t_y-t_miny)*480/(t_maxy-t_miny);
+            }
+            int answer=menu_req || (down&8)?-1:vulkan_answer(down,x,y);
+            menu_req=0;
+            if(answer) {
+                vulkan.open=0;
+                if(answer>0) option_error=!card_adjust(CARD_API,vulkan.step);
+                else play_card_cue(CARD_BACK);
+                redraw=1;
+            }
+            continue;
+        }
         if(tools.page) {
             int x=-1,y=-1;
             if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
@@ -1983,7 +2181,12 @@ static void menu_run(void) {
             }
             if (alt || adj || act) {
                 int gfx=card_gfx_row(quick,sel),step=alt?0:adj?adj:1;
-                if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
+                if(gfx<0 && card_key(quick,sel)==CARD_API && card_asks_vulkan(step)) {
+                    vulkan=(struct vulkan_prompt){1,step};
+                    play_card_cue(CARD_SELECT);
+                }
+                else if(vert_status && card_key(quick,sel)==1) continue;
+                else if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
                 else if(gfx==GFX_HALF || gfx==GFX_GPU) option_error=card_graphics_change(gfx,step);
                 else if(!alt) option_error=gl_adjust(gfx,step);
                 redraw=1;
@@ -2039,10 +2242,17 @@ static void menu_run(void) {
             redraw=1; continue;
         }
         if (act && sel == M_RESUME) done = 1;
+        if (!done && act && sel==M_RESTART) {
+            if (armed==M_RESTART) {
+                restart_game=1; quit_req=1; done=1;
+            } else { armed=M_RESTART; report=0; redraw=1; }
+            continue;
+        }
         if (act && sel == M_QUIT) { manual_quit = 1; quit_req = 1; done = 1; }
         if (act && (sel == M_VOL || sel == M_BRIGHT || sel == M_FIT || sel == M_FPS || sel == M_FF)) adj = 1;
         if (adj && sel == M_VOL) { vol = volume(adj); redraw = 1; }
         if (adj && sel == M_BRIGHT) { bri = bright(adj); redraw = 1; }
+        if (vert_status && adj && sel==M_FIT) continue;
         if (hires && profile && adj && (sel==M_FIT || sel==M_FPS)) {
             option_error=!card_adjust(sel==M_FIT?1:4,adj);
             redraw=1;
@@ -2166,10 +2376,40 @@ static int hud_cooling(void) {
     }
     return 0;
 }
+#include "rescue.h"
+
+// Report launch values after the restore overrides and renderer fallback.
+// Only known options are queried. Do not dump the environment or profile.
+static const char *graphics_option(const char *key,const char *fallback) {
+    for(int i=0;i<n_opts;i++)if(!strcmp(opts[i].k,key))return opts[i].v;
+    return fallback;
+}
+static void graphics_report(void) {
+    say("Graphics v1 renderer=%s internal=%s bottom=%s auto=%u top_min=%s bottom_min=%s fit=%s vert=%s fps=%d",
+        vk_direct?"vulkan":"opengl",graphics_option("citra_resolution_factor","1"),
+        envs("PEEL_BOTTOM_SCALE","0"),meter.scale_mode,envs("PEEL_TOP_MIN","1"),
+        envs("PEEL_BOTTOM_MIN","0.75"),fit_name[fit_pick],envs("PEEL_VERT_PLUS","off"),fps_on);
+    say("Graphics v1 filter=%s strength=%s screen=%s color=%s output=%s upscaling=%s sampling=%s accurate=%s model=%s clock=%s",
+        envs("PEEL_SCREEN_FILTER","off"),envs("PEEL_FILTER_STRENGTH","50"),
+        envs("PEEL_FILTER_SCREEN","both"),envs("PEEL_COLOR_CORRECTION","off"),
+        graphics_option("citra_output_resolution_factor","default"),
+        graphics_option("citra_screen_upscaling","off"),graphics_option("citra_texture_sampling","GameControlled"),
+        graphics_option("citra_shaders_accurate_mul","disabled"),
+        !strcmp(graphics_option("citra_is_new_3ds","New 3DS"),"Old 3DS")?"old":"new",
+        graphics_option("citra_cpu_clock_percentage","100"));
+    if(!vk_direct)
+        say("Graphics v1 skip=%s pace=%s compile=%s cache=%s geometry=%s half=%s reuse=%s dedup=%s depth=%s ahead=%s",
+            envs("PEEL_GL_FRAMESKIP","0"),envs("PEEL_GL_RENDER_PACE","off"),
+            envs("AZAHAR_GL_ASYNC_SHADERS","2"),envs("MESA_SHADER_CACHE_MAX_SIZE","default"),
+            envs("PEEL_GL_GPU_GS","1"),envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),
+            envs("PEEL_GL_BOTTOM_REUSE","1"),envs("PEEL_GL_REACHABLE_VS","1"),envs("PEEL_GL_VERTEX_W","1"),
+            envs("PEEL_GL_SHADER_AHEAD","1"));
+}
+
 // Presenter is stopped. Capture before destroying the hardware context and
 // free the full image before the core allocates its serialization buffers.
 static int quick_save(slot_io peel_state_v1_p) {
-    if(!peel_state_v1_p || b_front<0 || !glReadPixels)return 6;
+    if(!peel_state_v1_p || b_front<0 || (!vk_direct && !glReadPixels))return 6;
     refresh_slots();
     struct slot_info target;
     if(!slots_ready || !slot_quick_info(&target,&slots,meter.scale_mode))return 6;
@@ -2177,9 +2417,7 @@ static int quick_save(slot_io peel_state_v1_p) {
     if(!bg)return 6;
     int x,y,w,h;
     screen_rect(0,&x,&y,&w,&h);
-    glBindFramebuffer(0x8D40,bufs[b_front].fbo);
-    glReadPixels(0,0,FW,FH,0x1908,0x1401,bg);
-    glBindFramebuffer(0x8D40,0);
+    read_frame(b_front,bg);
     pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
     saved_picture.mode=meter.scale_mode;
     free(bg);
@@ -2230,7 +2468,8 @@ int main(int argc, char **argv) {
     tilt_choose(atoi(envs("PEEL_R2_TILT","0")),0);
     board_type=stick_board();
     right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
-    drm_open(); egl_open(); input_open();
+    vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
+    drm_open(); if (!vk_direct) egl_open(); input_open();
     map_controls.right_disabled=disable_right_binding();
     if(map_controls.right_disabled)say("Physical right stick disabled (%s)",right_off?"setting":"single-stick board");
 
@@ -2244,20 +2483,48 @@ int main(int argc, char **argv) {
     }
     diagnostic_enabled=!strcmp(envs("PEEL_RUN_DIAGNOSTICS","0"),"1");
     refresh_stick_role();
+    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
+    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
+    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
+    int rescue_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD",""),"rescue");
+    const int automatic=quick_restore && !strcmp(envs("PEEL_AUTO_RESUME",""),"load");
+    const int restore_error=automatic?EXIT_AUTO_FAILED:74;
+    int resume_fallback=!strcmp(envs("PEEL_AUTO_RESUME",""),"fallback");
+    if(quick_restore || rescue_restore)resume_slot=1;
+    // The renderer caches its mode at startup. Apply the picker's selection
+    // before dlopen and keep the stored profile for the next normal launch.
+    if(!resume_slot)unsetenv("PEEL_RESTORE_MODE");
+    const int restore_mode=card_restore_mode();
     struct run_window window={0};
-    meter.scale_mode=card_scale_mode(card_profile);
+    const char *top_min,*bottom_min;
+    meter.scale_mode=card_scale_profile(card_profile,&top_min,&bottom_min);
+    if (!vk_direct) {
+        setenv("PEEL_BOTTOM_MIN",bottom_min,1);
+        if (meter.scale_mode) say("Auto scale bottom minimum=%s",bottom_min);
+    }
+    setenv("PEEL_TOP_MIN",top_min,1);
+    if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
+    unsetenv("PEEL_RESTORE_MODE");
+    if(restore_mode>=0) {
+        if((int)meter.scale_mode!=restore_mode)_exit(restore_error);
+        say("Restore session auto scale mode=%d",restore_mode);
+    }
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
-    const char *dynamic_core=getenv("PEEL_DYNAMIC_CORE");
-    void *core = meter.scale_mode && dynamic_core ? dlopen(dynamic_core, RTLD_NOW) : NULL;
-    if (core) scale_status=dlsym(core,"peel_dynamic_status");
-    if (!scale_status) {
-        if (core) dlclose(core);
+    // Each renderer handles fixed and automatic scaling in the same library.
+    void *core = dlopen(argv[1], RTLD_NOW);
+    if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
+    if (core && meter.scale_mode && !scale_status) {
+        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(restore_error);}
+        // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
-        core=dlopen(argv[1], RTLD_NOW);
+        say("Auto scale unavailable, using fixed scale");
     }
     if (!core) die("dlopen core: %s", dlerror());
+    const char *vert = envs("PEEL_VERT_PLUS","off");
+    if (!vk_direct && (!strcmp(vert,"auto") || !strcmp(vert,"on")))
+        vert_status = dlsym(core,"peel_vert_status");
     rooms_bind(core);
     mod_select=dlsym(core,"peel_mod_select");
     devices_bind(core);
@@ -2289,6 +2556,7 @@ int main(int argc, char **argv) {
     ff_limit=ff_choice(getenv("PEEL_FF_LIMIT"));
     for (int i = 1; i < FIT_N; i++) if (!strcmp(envs("PEEL_SCREEN_FIT", "aspect"), fit_name[i])) fit_mode = fit_pick = i;
     if (fit_mode) say("screen fit: %s", fit_name[fit_mode]);
+    if(diagnostic_enabled)graphics_report();
     bufs_make(av.geometry.base_width, av.geometry.base_height);
     if (present(0)) die("화면을 못 켬 (플레인 확대/뒤집기가 안 되는 기기?): %s", strerror(errno));
     audio_open(av.timing.sample_rate);
@@ -2318,10 +2586,12 @@ int main(int argc, char **argv) {
         if (!lab_matches(6,!strcmp(frameskip,"1")?"on":"off"))meter.invalid=1;
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
-    int resume_slot=atoi(envs("PEEL_RESUME_SLOT","0"));
-    if (resume_slot<1 || resume_slot>SLOT_COUNT) resume_slot=0;
-    int quick_restore=!resume_slot && !strcmp(envs("PEEL_QUICK_LOAD","0"),"1");
-    if(quick_restore)resume_slot=1;
+    struct rescue_watch pressure={0};
+    double after_save=0;
+    long save_frame=0, save_under=0, save_drop=0, save_stretch=0;
+    struct slot_info checkpoint={0};
+    int rescue_written=0, rescue_loaded=0;
+    const int rescue_enabled=peel_state_v1_p && !*envs("PEEL_RETRY","");
     int resume_retries=0, preserve_quick=0; long resume_at=0, preserve_from=0;
     if (resume_slot) {
         state_slot=resume_slot-1;
@@ -2343,6 +2613,7 @@ int main(int argc, char **argv) {
     int pin = atoi(envs("PEEL_PIN", "0")), pinned = 0;
     // 속도 맞춤: 보통은 내놓은 그림이 화면에 올라갈 때(= 앞 플립이 끝날 때)까지 기다렸다가 다음 프레임을 돌린다 = 주사율에 맞음.
     // debt = 60Hz 일정보다 밀린 시간. 반 프레임 넘게 밀렸으면 기다리지 않고 바로 다음 프레임을 돌린다 (그림은 화면 스레드가 되는 대로 올림).
+    double prev_run = period;
     double t_prev = now(), debt = 0, seg_t0 = t_prev, seg_cpu0 = tcpu(), seg_run = 0, seg_max = 0, first_frame = 0;
     long seg_over = 0, resync = 0, seg_shown0 = 0, seg_drop0 = 0, seg_dupe0 = 0, seg_miss0 = 0, seg_flip0 = 0;
     long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0; int fps_now = (int)(av.timing.fps + 0.5); double fps_rate = fps_now, fps_t0 = t_prev; long fps_f0 = 0;
@@ -2357,6 +2628,7 @@ int main(int argc, char **argv) {
             if(tilt.enabled)tilt_center();
             framegen_reset(top_fg);
             card_pause(&playtime,now());
+            after_save=0;
             audio_pause(1);
             keyboard_run();
             pause_active=0;
@@ -2376,6 +2648,7 @@ int main(int argc, char **argv) {
         if (menu_req || restoring) state_shortcut=0;
         int direct=first_frame && !resume_slot ? state_shortcut : 0;
         if (menu_req || restoring || direct) {
+            after_save=0;
             state_shortcut=0;
             speed_clock.deadline=0;
             resume_slot=0;
@@ -2397,6 +2670,7 @@ int main(int argc, char **argv) {
                 }
                 if (!state_action || quit_req) break;
                 if (block_room_restore(state_action)) {
+                    if(from_picker && automatic)_exit(EXIT_AUTO_FAILED);
                     state_status=state_action=0;
                     pad_after_state(direct);
                     break;
@@ -2409,9 +2683,15 @@ int main(int argc, char **argv) {
                 const int undo=load && undo_selected;
                 const struct slot_info *info=undo?&undo_info:&slots.item[state_slot];
                 struct slot_info quick;
-                if(from_picker && quick_restore) {
+                if(from_picker && rescue_restore) {
+                    if(!slot_rescue_info(&checkpoint,&slots,meter.scale_mode) || !checkpoint.bytes) {
+                        say("Emergency restore rejected");
+                        _exit(74);
+                    }
+                    info=&checkpoint;
+                } else if(from_picker && quick_restore) {
                     if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !quick.bytes || (slot_picture_read(&quick,&saved_picture)
-                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(74);} /* the folder carries the mode; a missing or stale preview is not fatal */
+                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(restore_error);} /* the folder carries the mode; a missing or stale preview is not fatal */
                     info=&quick;
                 }
                 if (!load) mkdir(PEEL_SLOT_ROOT,0755);
@@ -2423,10 +2703,11 @@ int main(int argc, char **argv) {
                 else if (mismatched) rc=7;
                 else if (load && !info->bytes) rc=1;
                 else {
-                    notice_src=notice_begin(load,undo,direct);
+                    notice_src=notice_begin(load,undo,direct,from_picker && quick_restore);
                     if (!load) rc=peel_state_v1_p(info->dir,game_path,0);
                     else rc=slot_protected_load(peel_state_v1_p,game_path,info,&undo_info,!from_picker && !undo);
-                    if (load) say("Load source=%s result=%d",undo?"undo":from_picker?"continue":"manual",rc);
+                    if (load) say("Load source=%s result=%d",undo?"undo":from_picker && rescue_restore?"rescue":from_picker?"continue":"manual",rc);
+                    if (load && !rc && from_picker && rescue_restore)rescue_loaded=1;
                     if (!rc) undo_selected=0;
                 }
                 if (!load && !rc) {
@@ -2446,12 +2727,13 @@ int main(int argc, char **argv) {
                 // Never resume a partially deserialized system.
                 notice_end(notice_src);
                 if (rc == SLOT_RESTORE_FAILED || (from_picker && rc && rc!=SLOT_BUSY)) {
-                    say("State restore interrupted, stopping core"); _exit(74);
+                    say("State restore interrupted, stopping core"); _exit(from_picker?restore_error:74);
                 }
                 if (from_picker && rc==SLOT_BUSY) {
                     // Advance the core between attempts and recheck room state.
-                    if (quick_restore) { preserve_quick=1; preserve_from=frame_no; }
+                    if (quick_restore || rescue_restore) { preserve_quick=1; preserve_from=frame_no; }
                     if (slot_resume_retry(rc,&resume_retries)) { resume_slot=state_slot+1; resume_at=frame_no+SLOT_RESUME_GAP; }
+                    else if(automatic)_exit(EXIT_AUTO_FAILED);
                     else notice_prepare(1,0,0,rc);
                     state_status=state_action=0;
                     framegen_reset(top_fg);
@@ -2467,6 +2749,9 @@ int main(int argc, char **argv) {
                 if (mismatch) {
                     plugin_report=0;
                     notice_render(0,0,0,1,plugin_message(mismatch,notice_language()));
+                } else if(from_picker && quick_restore && !rc) {
+                    notice_render(1,0,0,0,pm_pick(notice_language(),"Quick resume complete",
+                        "빠른 이어하기 완료","已快速继续","已快速繼續"));
                 } else if (direct || (load && !rc)) notice_prepare(load,undo,0,rc);
                 else { note.until=0; say("State notice %s slot=%d rc=%d",rc?"failed":"saved",state_slot+1,rc); }
                 pad_after_state(direct);
@@ -2482,6 +2767,56 @@ int main(int argc, char **argv) {
             sampler.next=0;
             window.start=0;
             t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
+        }
+        if(after_save && (t_prev-after_save>6.0 || ff_active))after_save=0;
+        if(after_save && t_prev-after_save>=5.0) {
+            say("After checkpoint fps=%.1f under=%ld dropped_ms=%ld stretched_ms=%ld available_kib=%ld",
+                (frame_no-save_frame)/(t_prev-after_save),a_under-save_under,
+                (a_drop-save_drop)/48,(a_stretch-save_stretch)/48,rescue_available());
+            after_save=0;
+        }
+        // A checkpoint is independent of manual slots, Undo and Quick Resume.
+        // Wait for an initialized game and never straddle a pending restore.
+        if(rescue_enabled && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
+           t_prev>=pressure.next && !keyboard_pending()) {
+            long kb=rescue_available();
+            if(rescue_pressure(&pressure,kb,t_prev) && !room_load_warning()) {
+                card_pause(&playtime,now());
+                audio_pause(1);
+                framegen_reset(top_fg);
+                double start=now(), start_cpu=tcpu();
+                say("Emergency save begin frame=%ld available_kib=%ld mode=%u",frame_no,kb,meter.scale_mode);
+                mkdir("/data/peel/states",0755);
+                mkdir(PEEL_SLOT_ROOT,0755);
+                refresh_slots();
+                int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
+                     ? rescue_write(peel_state_v1_p,&checkpoint) : 6;
+                rescue_result(&pressure,rc,now());
+                say("Emergency save result=%d %.2fs available_kib=%ld",rc,now()-start,rescue_available());
+                if(!rc)rescue_written=1;
+                if(quit_req)break;
+                if(!rc || pressure.disarmed)
+                    notice_render(0,0,0,rc,rc?
+                        pm_pick(notice_language(),"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
+                        pm_pick(notice_language(),"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成"));
+                // The first frames after serialization can refill renderer caches.
+                // Start at the normal target rather than the underrun threshold.
+                audio_resume(a_target);
+                card_start(&playtime,now());
+                pthread_mutex_lock(&mx);
+                meter.invalid=1;
+                pthread_mutex_unlock(&mx);
+                speed_clock.deadline=0;
+                sampler.trial=0;
+                window.start=0;
+                t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+                if(diagnostic_enabled && !rc) {
+                    after_save=t_prev;save_frame=frame_no;
+                    save_under=a_under;save_drop=a_drop;save_stretch=a_stretch;
+                }
+                seg_t0+=t_prev-start;
+                seg_cpu0+=tcpu()-start_cpu;
+            }
         }
         if (probe_at && frame_no == probe_at) {
             long r0 = rss_kb(); double a = now(); size_t sz = retro_serialize_size_p();
@@ -2510,7 +2845,10 @@ int main(int argc, char **argv) {
         }
         got_frame = 0;
         double t0 = now();
+        audio_deadline = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg
+                       ? t_prev + period - (debt > 0 ? debt : 0) : 0;
         retro_run_p();
+        audio_deadline = 0;
         double t1 = now(), dt = t1 - t0;
         // Hardware context reset can leave the loader pending until the first run returns.
         if (!frame_no && (getenv("PEEL_PLUGIN_MISSING") || selected_plugin)) {
@@ -2575,33 +2913,72 @@ int main(int argc, char **argv) {
             if (trf) fprintf(trf, "G %ld %d\n", frame_no, output);
         }
         if (output != FG_HOLD) {
+            // The core has already changed the projection of this frame.
+            // Keep the user's original fit choice for the next Off launch.
+            if (vert_status) {
+                int active = !!vert_status();
+                if (active != vert_active) {
+                    pthread_mutex_lock(&mx);
+                    vert_active = active;
+                    fit_mode = active ? FIT_STRETCH : FIT_ASPECT;
+                    if (!fixed_top) need_rects = 1;
+                    pthread_mutex_unlock(&mx);
+                    say("Vert+ %s frame %ld", active ? "4:3" : "5:3", frame_no);
+                }
+            }
             if (fit_notice_pending) notice_fit();
+            if (resume_fallback && frame_no>=3 && !note.until) {
+                resume_fallback=0;
+                notice_render(0,0,0,1,pm_pick(notice_language(),"Resume failed. Quick save off this run.",
+                    "복원 실패 · 이번 실행은 빠른 저장 꺼짐","恢复失败，本次关闭快速保存","還原失敗，本次關閉快速儲存"));
+            }
             if (plugin_report && frame_no>=3 && !note.until) {
                 notice_render(0,0,0,plugin_rc!=0,plugin_message(plugin_rc,notice_language()));
                 plugin_report=0;
             }
             volume_tick(&volume_osd,t1);
-            if (rec_req) { rec_req = 0; rec_toggle(); }
+            if (rec_req) {
+                rec_req = 0;
+                if (!vk_direct) rec_toggle();
+                else notice_render(0,0,0,1,pm_pick(notice_language(),"Recording needs OpenGL","녹화는 OpenGL에서만 됩니다","录制仅支持 OpenGL","錄製僅支援 OpenGL"));
+            }
             if (dev_req) { int d = dev_req; dev_req = 0; if (d == 1) camera_next(); else amiibo_next(); }
-            rec_capture(cur);                                  // before the notice and FPS overlays
+            if (!vk_direct) rec_capture(cur);                                  // before the notice and FPS overlays
             if (note.until) notice_draw();
             int capture_overlay=shot_req && ctl_shot && getenv("PEEL_SHOT_OVERLAY");
             if (shot_req && !capture_overlay) { int test = shot_at != NULL || ctl_shot; shot_req = 0; ctl_shot = 0; screenshot(cur, test); }
-            if (trace_images == 1) trace_top_image(cur);
+            if (trace_images == 1 && !vk_direct) trace_top_image(cur);
             bufs[cur].hud_rows=0;
+            if (vk_direct && !fps_on) ov_off(0);
+            if (vk_direct && !note.until) ov_off(1);
             if (fps_on) fps_draw(fps_now, fps_rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
             if (fixed_top || fixed_low) compose_top(cur);
-            glFlush();
-            rec_flushed();
-            pub_frame = frame_no; publish(t0);
+            if (!vk_direct) { glFlush(); rec_flushed(); }
+            // A heavy 3D frame followed by a cheap update is the common
+            // overwrite case. Give the ready buffer the *current* slack,
+            // even if the previous run missed its refresh. publish checks
+            // the deadline again after composition and under the lock.
+            const int spare = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg &&
+                              dt < period && d < 0;
+            pub_frame = frame_no;
+            publish(t0, spare ? t_prev + period - debt : 0);
             if (!ff_active && clock_pacing) ff_wait(t_prev+period-debt);
             else if (!ff_active && (nodrop || d <= 0.5 * period)) {
                 // PEEL_PRESENT_WAIT=full restores the unbounded (250 ms) wait of v0.2.0.
-                wait_taken(nodrop || full_wait ? 1 : 0.5 * period - (debt + (now() - t_prev) - period));
+                // Give an on-time automatic-scale frame one refresh of lag before
+                // catching up. Keep the half-period gate above for late frames.
+                double lag = 0.5 * period;
+                if (!vk_direct && dt <= period) {
+                    if (meter.scale_mode) lag = period;
+                    else if (!top_fg && d < 0 && dt < 0.55 * period) lag = 0.8 * period;
+                }
+                wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }
-            if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); }
+            if (!vk_direct && waited && !nodrop && !full_wait && !top_fg)
+                align_next_poll(d, prev_run, dt);
+            if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); renderer_shown(); }
             if (pin && !pinned && frame_no > 120) { pinned = 1; pin_threads(pin); }
         } else if (d < 0 && !ff_active) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
             struct timespec ts = {0, (long)(-d * 1e9)}; nanosleep(&ts, NULL);
@@ -2616,6 +2993,7 @@ int main(int argc, char **argv) {
             }
             ff_wait(ff_deadline(&speed_clock,ff_limit,av.timing.fps,t0,now()));
         }
+        prev_run = waited ? dt : period;
         { double t = now(); debt += (t - t_prev) - period; t_prev = t; }
         if (ff_active) debt = 0;
         if (debt > 3 * period) { debt = 0; resync++; }                  // 크게 밀렸으면 따라잡기를 포기 (빨리 감기 방지)
@@ -2625,9 +3003,11 @@ int main(int argc, char **argv) {
             say("프레임 크기 바뀜 %dx%d -> %dx%d", FW, FH, new_geom_w, new_geom_h);
             presenter_stop(); meter_break(&meter); meter.invalid=1;
             framegen_destroy(top_fg); top_fg = NULL;
+            if (vk_direct) pthread_mutex_lock(&vk_mx);
             for (int i = 0; i < NBUF; i++) buf_free(&bufs[i]);
             if (depth_rb) { glDeleteRenderbuffers(1, &depth_rb); depth_rb = 0; }
             bufs_make(new_geom_w, new_geom_h);
+            if (vk_direct) pthread_mutex_unlock(&vk_mx);
             b_front = -1; modeset_done = 0;
             if (present(0)) die("화면을 다시 못 켬: %s", strerror(errno));
             cur = 1; presenter_start();
@@ -2685,20 +3065,26 @@ int main(int argc, char **argv) {
         (unsigned long long)panel->inputs,panel->inputs?(long long)(panel->lag_us/panel->inputs):-1,
         (int)panel->cpu_plus_one-1,(int)panel->gpu_plus_one-1);
     if (rec.on) rec_toggle();                       // close the recording while GL is still there
-    if (trf) { fclose(trf); trf = NULL; }           // 화면 스레드가 멈춘 뒤에 닫는다
+    if (trf) {
+        fprintf(trf, "P %ld %ld\n", ready_attempts, ready_taken);
+        fprintf(trf, "U %ld %ld\n", audio_retries, audio_recovered);
+        fclose(trf); trf = NULL;
+    }           // 화면 스레드가 멈춘 뒤에 닫는다
     if (pcm) { snd_pcm_drop(pcm); snd_pcm_close(pcm); }
     framegen_destroy(top_fg);
     if (have_hw && hw.context_destroy) hw.context_destroy();
     if (scale_status) meter.scale_status=scale_status();
     retro_unload_game_p(); retro_deinit_p();
     say("코어 정리 끝");
+    if (vk_direct) say("Vulkan frames %ld, with a fence %ld, stale %ld", vk_frames, vk_fenced, vk_stale);
     // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     for (int s = 0; s < 2; s++) {
         drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, 0); drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_crtc, 0);
         if (scr[s].p_rot && scr[s].rot_0) drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_rot, scr[s].rot_0);
     }
-    drmModeAtomicCommit(drm_fd, r, 0, NULL); drmModeAtomicFree(r);
+    border_commit(r,0,0); drmModeAtomicFree(r);
+    border_release();
     drmDropMaster(drm_fd); close(drm_fd);
     if (card_profile && playtime.elapsed>=1 && !card_commit(card_profile,(unsigned long long)playtime.elapsed))
         say("Unable to record play time");
@@ -2711,7 +3097,11 @@ int main(int argc, char **argv) {
         else if (diagnostic_enabled) say("Diagnosis v1 result=%s holds_100ms=%llu",
                                         result,(unsigned long long)meter.run.holds);
     }
+    // A signal, crash, failed restore or failed quick save must leave the
+    // rescue point available. Never retire a slot ignored at launch.
+    if(manual_quit && !quick_failed && (rescue_written || rescue_loaded) && checkpoint.path[0])
+        unlink(checkpoint.path);
     say("clean exit");
     fflush(logf_);
-    _exit(quick_failed?75:0);
+    _exit(restart_game?EXIT_RESTART_GAME:quick_failed?75:0);
 }

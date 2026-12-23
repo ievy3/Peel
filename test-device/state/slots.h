@@ -89,18 +89,19 @@ static inline int slot_picture_write(const struct slot_info *s,struct slot_pictu
 }
 
 // Dedicated state streams per ROM and scale mode, outside the manual slot list.
-static inline int slot_extra_info(struct slot_info *out,const struct slot_set *slots,unsigned mode,int quick) {
+static inline int slot_extra_info(struct slot_info *out,const struct slot_set *slots,unsigned mode,int kind) {
     memset(out,0,sizeof *out);
     const char *key=strrchr(slots->item[0].path,'/');
     if (!key || !key[1] || mode>2) return 0;
-    int n=snprintf(out->dir,sizeof out->dir,quick?"%s/quick-%u":"%s/undo-%u",PEEL_SLOT_ROOT,mode);
+    const char *name=kind==2?"rescue":kind==1?"quick":"undo";
+    int n=snprintf(out->dir,sizeof out->dir,"%s/%s-%u",PEEL_SLOT_ROOT,name,mode);
     if (n<0 || (size_t)n>=sizeof out->dir) return 0;
     n=snprintf(out->path,sizeof out->path,"%s%s",out->dir,key);
     if (n<0 || (size_t)n>=sizeof out->path) return 0;
     struct stat st;
     if (!lstat(out->path,&st) && S_ISREG(st.st_mode) && st.st_size>0) {
         out->bytes=st.st_size;
-        out->when=st.st_mtime;
+        out->when=st.st_mtime; out->ns=st.st_mtim.tv_nsec;
         struct tm local;
         if (localtime_r(&out->when,&local))
             strftime(out->date,sizeof out->date,"%Y-%m-%d %H:%M",&local);
@@ -114,6 +115,10 @@ static inline int slot_undo_info(struct slot_info *out,const struct slot_set *sl
 // Quick Resume is independent of all five manual slots and the undo stream.
 static inline int slot_quick_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
     return slot_extra_info(out,slots,mode,1);
+}
+// No preview is needed under pressure. The directory identifies the scale mode.
+static inline int slot_rescue_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
+    return slot_extra_info(out,slots,mode,2);
 }
 enum { SLOT_BUSY=3, SLOT_RESTORE_FAILED=5, SLOT_BACKUP_FAILED=8, SLOT_RESUME_TRIES=15, SLOT_RESUME_GAP=20 };
 // Busy is returned before deserialization begins. Only that result may be

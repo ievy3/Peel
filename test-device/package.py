@@ -13,11 +13,14 @@ import sys
 import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
-ASSETS_SHA256 = "f3008aeeec9de918bc9258973f484445243c825edb9076a4008bfebd86b61771"
-RELEASE = "v0.2.11"
+ASSETS_SHA256 = "6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc"
+RELEASE = "v0.3.1"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
+# Arm's GPU driver for the Vulkan core. Its kernel module only fits this BananaOS kernel.
+DRIVER_KERNEL = "7.2.7-banana"
+DRIVER = "vulkan/g29p1-" + DRIVER_KERNEL + "/"
 CHEAT_DB_SHA256 = "c166cc96d91b8c0027d55a748a26eadb24dbbfadd88565fe37ec66818ef7700a"
 
 
@@ -74,9 +77,11 @@ def app_assets():
         raise SystemExit(f"Wrong assets: {exc}")
 
 
-def check_names(names):
-    """The package has exactly the files in package-files.txt."""
+def check_names(names, driver=True):
+    """The package has exactly the files in package-files.txt, without the GPU driver if it has none."""
     expected = set((HERE / "package-files.txt").read_text(encoding="utf-8").splitlines())
+    if not driver:
+        expected = {name for name in expected if not name.startswith(RUNTIME + "vulkan/")}
     if set(names) != expected:
         raise SystemExit(f"The package differs from package-files.txt: missing {sorted(expected - set(names))}, "
                          f"unexpected {sorted(set(names) - expected)}")
@@ -98,6 +103,24 @@ def mesa_driver(folder, rebuilt):
     return files, info
 
 
+def gpu_driver(src, here=HERE):
+    """The pinned driver: binaries from the build folder, licences and source notes from this tree."""
+    pins = {name: digest for digest, name in (line.split() for line in (here / "vulkan/driver/SHA256SUMS").read_text().splitlines())}
+    if set(pins) != {"mali_kbase.ko", "lib/libmali.so.1", "lib/libvulkan.so.1", "lib/mali.json", "licenses/Mali-EULA.txt",
+                     "licenses/GPL-2.0.txt", "licenses/Vulkan-Loader-LICENSE.txt", "licenses/SOURCES.txt"}:
+        raise SystemExit("Incomplete GPU driver manifest")
+    files = {}
+    for name, digest in pins.items():
+        binary = name.endswith((".ko", ".so.1"))
+        data = ((src / "build/vulkan-driver") if binary else (here / "vulkan/driver")).joinpath(name).read_bytes()
+        if sha(data) != digest:
+            raise SystemExit("Wrong GPU driver input: " + name)
+        files[name] = data
+    if b"vermagic=" + DRIVER_KERNEL.encode() + b" " not in files["mali_kbase.ko"] or b"license=GPL\0" not in files["mali_kbase.ko"]:
+        raise SystemExit("The GPU kernel module is for another kernel")
+    return files
+
+
 def present(entries, src):
     """Entries of a manifest list, without the files of this checkout that are no longer there.
 
@@ -106,6 +129,15 @@ def present(entries, src):
     so it is kept only while that file exists."""
     return [entry for entry in entries
             if not entry.startswith("standalone/") or (src / entry.split()[0]).exists()]
+
+
+def set_core_layout(manifest, files):
+    # v0.2.10 and v0.2.11 validate this path and digest before installing the new updater.
+    marker = b"retired\n"
+    files[RUNTIME + "azahar_dynamic_libretro.so"] = marker
+    manifest["dynamic_core"] = {"retired": True, "sha256": sha(marker)}
+    manifest["core_layout"] = "per-renderer"
+    manifest["launcher_environment"].pop("PEEL_DYNAMIC_CORE", None)
 
 
 def package(src, dest, rebuilt=False):
@@ -120,6 +152,8 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-43.1", "v0.2.8"), ("r35net.1-49", "v0.2.9"),
         ("r35net.1-0210", "v0.2.10"),
         ("r35net.1-0211", "v0.2.11"),
+        ("r35net.1-0300", "v0.3.0"),
+        ("r35net.1-0301", "v0.3.1-dev"), ("r35net.1-0301", "v0.3.1"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
         raise SystemExit("Invalid base manifest or key blob configuration")
@@ -128,20 +162,30 @@ def package(src, dest, rebuilt=False):
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
         # A "+local" manifest under a release name is rejected by the updater.
         raise SystemExit("Locally rebuilt packages must not use a release file name")
-    manifest.update(version="r35net.1-0211", release=RELEASE, core_build_date="2026-12-19",
-                    core_note="r35net.1 fixed and dynamic cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
+    manifest.update(version="r35net.1-0301", release=RELEASE, core_build_date="2026-12-23",
+                    core_note="r35net.1 OpenGL ES and Vulkan cores with JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
     manifest["frontend_source"] = "standalone/front"
-    for name in (HERE / "patches/core/series").read_text(encoding="utf-8").split():
+    series = (HERE / "patches/core/series").read_text(encoding="utf-8").split()
+    gl_series = (HERE / "patches/core/opengl/series").read_text(encoding="utf-8").split()
+    for name in [*series, "dynamic/dynamic-scaling.patch", *("opengl/" + name for name in gl_series)]:
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
-    manifest["core_note"] += " Both cores include the 0.2.3 per-game shared font patch."
+    manifest["core_note"] += " Both cores include fixed and automatic scaling, the per-game shared font patch and LCD filters."
+    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode, bounded presentation waits and optional 4:3 Vert+."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
+    manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
+                                           "standalone/vulkan/auto-scale.patch"],
+                               "auto_scale": ["bottom", "dual"],
+                               "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
+                               "fallback": "opengl"}
     manifest["bundled_http_credentials"] = False
     manifest["distribution_changes"] = "No ClCertA fallback. Mandatory CIA content hashes. DLC requires a matching ticket."
-    manifest["dynamic_core"].update(base="r35net.1-0211", patches=["standalone/patches/core/dynamic/dynamic-scaling.patch"])
+    set_core_layout(manifest, files)
+    manifest["auto_scale"] = {"maximum": "peel_resolution", "minimum": 0.75, "step": 0.25,
+                              "top_minimum_default": 1.0, "opengl_bottom_minimum_default": 0.75}
     manifest["library_ui"] = {"install_tab": True, "management_cards": True,
                               "live_stick_preview": True, "gateway_entry": True,
                               "shared_menu_icons": True, "guided_performance_advice": True, "title_shader_cache": True, "launch_recovery": True}
@@ -163,6 +207,8 @@ def package(src, dest, rebuilt=False):
     manifest["local_wireless"] = {"automatic_join": False, "disable_on_restart": True,
                                   "frontend_load_guard": True, "port": 24872}
     manifest["save_states"]["slots_per_rom"] = 5
+    manifest["save_states"]["emergency_checkpoint"] = "best effort, per game and scale mode, manual restore"
+    manifest["save_states"]["restore_scale_mode"] = "library loads, one session when recorded"
     manifest["save_states"]["quick_resume"] = "per game, opt-in, separate by scale mode"
     manifest["frontend_pause_menu"]["options"] = (
         "L/R for settings, X for advanced renderer settings. Save and load use Left/Right "
@@ -170,6 +216,13 @@ def package(src, dest, rebuilt=False):
     )
     manifest["menu_settings"].update({
         "peel_gpu_gs": ["on","off"],
+        "peel_renderer": ["opengl","vulkan"],
+        "peel_screen_filter": ["off","soft","classic","rgb"],
+        "peel_filter_strength": ["25","50","75","100"],
+        "peel_filter_screen": ["both","top","bottom"],
+        "peel_color_correction": ["off","on"],
+        "peel_shader_lookahead": ["off","on"],
+        "peel_vert_plus": ["off","auto","on"],
         "peel_right_stick": ["c_stick_and_touchscreen","touchscreen_pointer","c_stick","off"],
         "peel_deadzone": [str(n) for n in range(0,36,5)],
         "peel_menu_volume": [str(n) for n in range(0,101,5)],
@@ -177,7 +230,7 @@ def package(src, dest, rebuilt=False):
         "peel_library_order": ["name","recent","time"],
         "peel_fps": ["off", "on", "temp", "detail"],
         "peel_screen_fit": ["aspect", "stretch", "crop", "half", "16:10"],
-        "peel_quick_resume": ["off", "on"],
+        "peel_quick_resume": ["off", "on", "auto"],
         "peel_ff_audio": ["game", "normal"],
         "peel_ff_limit": ["1.5", "2", "3", "4", "unlimited"],
     })
@@ -189,12 +242,23 @@ def package(src, dest, rebuilt=False):
         "AZAHAR_GL_HALF_SCALE_TARGETS": "0 by default, 1 for half-scale targets in Graphics & mods",
         "PEEL_FPS": "1 for FPS and speed, 2 adds CPU and GPU temperatures when available, 3 adds RSS and retro_run timing",
         "PEEL_FF_AUDIO": "Unset follows fast-forward speed. normal enables experimental normal-speed audio at next launch.",
+        "PEEL_VERT_PLUS": "OpenGL top screen vertical expansion (off, auto, on)",
+        "PEEL_BOTTOM_MIN": "OpenGL per-game minimum in Auto (0.75, 1, 1.25 or 1.5, default 0.75)",
+        "PEEL_TOP_MIN": "Per-game top minimum in dual mode (0.75, 1, 1.25 or 1.5, default 1)",
+        "PEEL_DYNAMIC_SCALE": "0 fixed, 1 automatic bottom, 2 automatic on both screens",
+        "PEEL_SCREEN_FILTER": "off (default), soft, classic or rgb",
+        "PEEL_FILTER_STRENGTH": "25, 50 (default), 75 or 100 percent",
+        "PEEL_FILTER_SCREEN": "both (default), top or bottom game screen",
+        "PEEL_COLOR_CORRECTION": "off (default) or on, independent of LCD pattern",
         "PEEL_FF_LIMIT": "Maximum emulation multiplier during fast-forward (default 2)",
     })
     pins = {n:h for h,n in (line.split() for line in (HERE / "r35net/SHA256SUMS").read_text().splitlines())}
+    # The historical r35net manifest also pins a retired OpenGL variant.
+    pins.pop("runtime/azahar_dynamic_libretro.so", None)
     # The runtime manifest also names libgallium. mesa_driver checks the complete driver set.
     driver_name = "runtime/mesa/libgallium-26.3.1.so"
-    if pins.pop(driver_name, None) is None or set(pins) != {"runtime/azahar_libretro.so", "runtime/azahar_dynamic_libretro.so"}:
+    if pins.pop(driver_name, None) is None or set(pins) != {
+            "runtime/azahar_libretro.so", "runtime/azahar_vulkan_libretro.so"}:
         raise SystemExit("Incomplete r35net runtime manifest")
     for line in (src / "r24u/SHA256SUMS").read_text().splitlines():
         expected, name = line.split("  ", 1)
@@ -232,11 +296,13 @@ def package(src, dest, rebuilt=False):
         "runtime/licenses/Sharkive-GPL-3.0.txt": HERE / "vendor/Sharkive-GPL-3.0.txt",
         "runtime/peel-cia": src / "build/peel-cia",
         "runtime/menutrim": src / "build/menutrim",
-        "runtime/azahar_dynamic_libretro.so": src / "build/azahar_dynamic_libretro.so",
         "runtime/azahar_libretro.so": src / "build/bin/Release/azahar_libretro.so",
+        "runtime/azahar_vulkan_libretro.so": src / "build/azahar_vulkan_libretro.so",
+        "runtime/vulkan.sh": HERE / "vulkan/vulkan.sh",
         "runtime/licenses/THIRD-PARTY-NOTICES.txt": HERE / "vendor/THIRD-PARTY-NOTICES.txt",
         "runtime/licenses/Dynarmic-LICENSE.txt": src / "licenses/Dynarmic-LICENSE.txt",
-        "runtime/licenses/Azahar-GPL-2.0.txt": src / "licenses/Azahar-GPL-2.0.txt",
+        # The archive copy of this file holds the GPLv3 text. Ship the GPLv2 text its name promises.
+        "runtime/licenses/Azahar-GPL-2.0.txt": HERE / "vulkan/driver/licenses/GPL-2.0.txt",
     }
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()
@@ -245,35 +311,47 @@ def package(src, dest, rebuilt=False):
     files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
     if files[RUNTIME + "whats-new.tsv"].decode("utf-8").splitlines()[:1] != [manifest["release"].removesuffix("-dev")]:
         raise SystemExit("Release notes must match this build")
-    fixed = files[RUNTIME + "azahar_libretro.so"]
-    dynamic = files[RUNTIME + "azahar_dynamic_libretro.so"]
-    if not all(b"peel_state_v1\0" in blob for blob in (fixed, dynamic, files[RUNTIME + "peel"])):
+    opengl = files[RUNTIME + "azahar_libretro.so"]
+    vulkan = files[RUNTIME + "azahar_vulkan_libretro.so"]
+    if not all(name + b"\0" in blob for blob in (vulkan, files[RUNTIME + "peel"])
+               for name in (b"peel_vk_scanout_acquire_v2", b"peel_vk_scanout_submit_v2", b"peel_vk_overlay_v1",
+                            b"peel_vk_failed_v1", b"peel_state_v1", b"peel_plugin_status_v1")):
+        raise SystemExit("The Vulkan core and the frontend do not match")
+    # A local build can leave the GPU driver out. Vulkan then needs the driver of another app.
+    gpu = {} if rebuilt and not (src / "build/vulkan-driver").exists() else gpu_driver(src)
+    files.update({RUNTIME + DRIVER + name: data for name, data in gpu.items()})
+    if gpu:
+        manifest["vulkan_driver"] = {"path": DRIVER, "kernel": DRIVER_KERNEL, "sources": "vulkan-driver/ in the source archive",
+                                     "sha256": {name: sha(data) for name, data in sorted(gpu.items())}}
+    if not all(b"peel_state_v1\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])):
         raise SystemExit("Missing save state support")
-    if not all(b"PEEL_GL_GPU_GS\0" in blob for blob in (fixed, dynamic)) or b"peel_gpu_gs" not in files[APP+"run-peel"]:
+    if not all(b"PEEL_GL_GPU_GS\0" in blob for blob in (opengl, vulkan)) or b"peel_gpu_gs" not in files[APP+"run-peel"]:
         raise SystemExit("Expected GPU geometry shader support in both cores and the launcher")
-    if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (fixed, dynamic)):
+    if not all(b"PEEL_SCREEN_FILTER\0" in blob for blob in (opengl, vulkan)):
+        raise SystemExit("Expected LCD filter support in both cores")
+    if not all(b"PEEL_SHARED_FONT\0" in blob for blob in (opengl, vulkan)):
         raise SystemExit("Expected per-game font support in both cores")
-    for blob in (fixed, dynamic):
+    for blob in (opengl, vulkan):
         if b"PEEL_JIT_RECLAIM_MB\0" not in blob or b"DLP child is cut off" not in blob:
             raise SystemExit("Expected both 0.2.11 core patches in each core")
     if rebuilt:
         # Local toolchains change binary hashes. Reject cores without the cache writer and r29 shader reuse.
         if not all(b"PEEL_GL_VERTEX_CACHE_LOG\0" in blob and b"GL cache write\0" in blob and b"PEEL_GL_KEEP_VS\0" in blob
-                   for blob in (fixed, dynamic)):
+                   for blob in (opengl, vulkan)):
             raise SystemExit("Expected both rebuilt r35net cores")
     else:
         for name,digest in pins.items():
             if sha(files[APP+name]) != digest:
                 raise SystemExit("Wrong r35net input: " + name)
-    if not all(b"peel_plugin_status_v1\0" in blob and b"PEEL_3GX\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
+    if not all(b"peel_plugin_status_v1\0" in blob and b"PEEL_3GX\0" in blob for blob in (opengl, vulkan, files[RUNTIME+"peel"])):
         raise SystemExit("Missing 3GX API in core or frontend")
     for symbol in (b"PEEL_TEXTURE_COPY_NARROW\0", b"PEEL_FF_GOVERN\0", b"PEEL_FF_AUDIO\0", b"peel_cia_install_v1\0", b"peel_cia_inspect_v1\0", b"peel_exit_reason_v1\0", b"peel_render_metrics_v1\0", b"peel_mod_status_v1\0"):
-        if not all(symbol in blob for blob in (fixed, dynamic)):
+        if not all(symbol in blob for blob in (opengl, vulkan)):
             raise SystemExit("Missing r35net API")
     for symbol in ("peel_net_available", "peel_net_host", "peel_net_join", "peel_net_leave",
                    "peel_net_status", "peel_net_scan", "peel_camera_image", "peel_amiibo_load",
                    "peel_amiibo_remove", "peel_amiibo_waiting"):
-        if not all(symbol.encode() + b"\0" in blob for blob in (fixed, dynamic, files[RUNTIME+"peel"])):
+        if not all(symbol.encode() + b"\0" in blob for blob in (opengl, vulkan, files[RUNTIME+"peel"])):
             raise SystemExit("Missing device or wireless API: " + symbol)
     if sha(files[RUNTIME+"opendsp.cdc"]) != "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500":
         raise SystemExit("Expected OpenDSP v1.3.1")
@@ -282,13 +360,15 @@ def package(src, dest, rebuilt=False):
     manifest["cheat_db"] = cheat_db()
     if sha(files[RUNTIME+"cheats.db"]) != manifest["cheat_db"]["sha256"]:
         raise SystemExit("Cheat DB changed while packaging")
-    manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0 or 0.8.0"
-    manifest["core_sha256"] = sha(fixed)
-    manifest["dynamic_core"]["sha256"] = sha(dynamic)
-    if b"peel_dynamic_status\0" not in dynamic:
+    manifest.setdefault("standalone_defaults", {})["menu_trim"] = "on for RG DS Plus on BananaOS 0.7.0, 0.8.0 or 0.8.1"
+    manifest["core_sha256"] = sha(opengl)
+    manifest["vulkan_core"]["sha256"] = sha(vulkan)
+    if not all(b"peel_dynamic_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])) or b"peel-scale renderer=vulkan" not in vulkan:
         raise SystemExit("Dynamic scale support missing")
+    if not all(b"peel_vert_status\0" in blob for blob in (opengl, files[RUNTIME + "peel"])):
+        raise SystemExit("OpenGL Vert+ support missing")
     manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
-    manifest["prerelease"] = True
+    manifest["prerelease"] = rebuilt or RELEASE.endswith("-dev")
     if rebuilt:
         manifest["release"] += "+local"
     manifest["frontend_sha256"] = {"light": sha(files[RUNTIME + "peel"])}
@@ -310,16 +390,17 @@ def package(src, dest, rebuilt=False):
         "licenses/Sharkive-GPL-3.0.txt": sha(files[RUNTIME + "licenses/Sharkive-GPL-3.0.txt"]),
         "peel-cia": sha(files[RUNTIME + "peel-cia"]),
         "menutrim": sha(files[RUNTIME + "menutrim"]),
+        "vulkan.sh": sha(files[RUNTIME + "vulkan.sh"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),
     }
     files[APP + "VERSION"] = (manifest["release"][1:] + "\n").encode()
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
-    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", RUNTIME + "peel-cia", "store/tiles/Peel 3DS.sh"}
-    check_names(files)
+    executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", RUNTIME + "peel-cia", RUNTIME + "vulkan.sh", "store/tiles/Peel 3DS.sh"}
+    check_names(files, bool(gpu))
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name, (2026, 12, 18, 0, 0, 0))
+            info = zipfile.ZipInfo(name, (2026, 12, 23, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (0o100755 if name in executable else 0o100644) << 16
             z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

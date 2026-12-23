@@ -30,6 +30,86 @@ static struct plugin_report_v1 plugin_run={.version=1,.state=1};
 static int plugin_fixture(struct plugin_report_v1 *r) {
     plugin_run.size=sizeof plugin_run;*r=plugin_run;return 0;
 }
+static unsigned hud_status, hud_reads;
+static unsigned read_hud_status(void) { ++hud_reads; return hud_status; }
+
+static void test_live_scale(void) {
+    const struct overlay_temps none={-1,-1};
+    const unsigned sequence[]={1, 7, 15, 7|192, 3|192|(4u<<16), 16, 0};
+    FW=400; FH=480; PW=640; PH=480; fit_mode=FIT_ASPECT;
+    hud_capacity=0; fps_on=1; vk_direct=1; top_edge=EDGE_TOP; scale_status=read_hud_status;
+    for (unsigned i=0;i<sizeof sequence/sizeof sequence[0];++i) {
+        hud_status=sequence[i];
+        hud_reads=0;
+        fps_draw(60,60,60);
+        assert(hud_reads==1 && ov_layer[0].on);
+        struct overlay_text t=overlay_glyphs(60,100,none,hud_status,0);
+        assert(ov_layer[0].w==(4*t.count+1)*2);
+        if (!(hud_status&1)) {
+            assert(t.count==7 && t.top_at<0 && t.bottom_at<0);
+            continue;
+        }
+        assert(t.count==21 && t.top_at==8 && t.bottom_at==15);
+        for (int bottom=0;bottom<2;++bottom) {
+            int pos=bottom?t.bottom_at:t.top_at;
+            int reduced=hud_status&(bottom?4u:8u);
+            assert(t.glyph[pos+1]==(reduced?075557:022222) && t.glyph[pos+2]==000002);
+            assert(t.glyph[pos+3]==(reduced?071111:075557));
+            assert(t.glyph[pos+4]==(reduced?074717:075557) && t.glyph[pos+5]==005250);
+            // Read the center of the arrow in the real Vulkan overlay buffer.
+            int stride=ov_layer[0].w;
+            int pixel=2*stride+(4*pos+1)*2;
+            unsigned color=reduced?0xff2985ffu:0xffffffffu;
+            assert(ov_layer[0].px[pixel]==color);
+            assert(ov_layer[0].px[pixel+(bottom?6:2)*stride-2]==color);
+            assert(ov_layer[0].px[pixel+(bottom?2:6)*stride-2]==0xff000000u);
+        }
+    }
+    const char* labels[]={"0.75x","1x","1.25x","1.5x","1.75x","2x"};
+    const uint16_t digits[]={075557,022222,071747,071717,055711,074717,074757,071111,075757,075717};
+    for (unsigned top=4;top<=8;++top) for (unsigned lower=3;lower<=top;++lower) {
+        unsigned flags=1u|(top<<8)|(lower<<12)|(lower<top?4u:0);
+        struct overlay_text t=overlay_glyphs(60,100,none,flags,0);
+        for (int bottom=0;bottom<2;++bottom) {
+            int pos=bottom?t.bottom_at:t.top_at;
+            unsigned q=bottom?lower:top;
+            assert(!strcmp(scale_label(flags,bottom),labels[q-3]));
+            assert(t.glyph[pos+1]==digits[q*25/100]);
+            assert(t.glyph[pos+3]==digits[q*25/10%10] && t.glyph[pos+4]==digits[q*25%10]);
+        }
+    }
+    // Vulkan must publish a label to exactly one destination. These rows
+    // are separate KMS buffers, not an extension of the game's framebuffer.
+    static uint32_t pixels[1024*160],copy[OV_PX];
+    int box[4];
+    for(PW=640;PW<=1024;PW+=384) {
+        PH=PW*3/4;
+        for(top_edge=0;top_edge<EDGE_N;top_edge++) for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
+            int x,y,w,h;
+            panel_rect(0,&x,&y,&w,&h);
+            for(FW=300;FW<=800;FW+=100) for(fps_on=3;fps_on;--fps_on) {
+                FH=FW*480/400;
+                fps_draw(60,60,60);
+                int n=peel_vk_overlay_v1(0,box,copy,OV_PX);
+                assert(!frame_margin(cur) && ov_layer[0].on && ov_layer[0].bar==y);
+                if(!y) { assert(n>0 && box[1]>=0); continue; }
+                assert(!n && ov_layer[0].y+ov_layer[0].h<=y && ov_layer[0].x+ov_layer[0].w<=PW);
+                struct border_surface s={.px=pixels,.height=y,.stride=PW};
+                bar_paint(&s);
+                int gold=0;
+                for(int j=0;j<y*PW;j++) if(pixels[j]==0xffd91a) gold++;
+                assert(gold);
+            }
+        }
+    }
+    top_edge=EDGE_CENTER; fit_mode=FIT_ASPECT; FW=400; FH=480; PW=640; PH=480;
+    hud_refused=1; fps_on=1; fps_draw(60,60,60);
+    assert(peel_vk_overlay_v1(0,box,copy,OV_PX)>0);
+    hud_refused=0;
+    ov_off(0); vk_direct=0; scale_status=NULL; fps_on=0;
+    puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
+}
+
 static void test_hud(void) {
     unsetenv("PEEL_3GX");assert(!plugin_start_status());
     setenv("PEEL_3GX","/tmp/demo.3gx",1);
@@ -55,8 +135,13 @@ static void test_hud(void) {
             hud_capacity=margin_capacity(FW);
             for(fit_mode=0;fit_mode<FIT_N;fit_mode++) {
                 for(fps_on=1;fps_on<=3;fps_on++) {
-                    rectangles=0;fps_draw(120,120,60);
-                    assert(rectangles>1);
+                    for (int automatic=0;automatic<=1;++automatic) {
+                        scale_status=automatic?read_hud_status:NULL;
+                        hud_status=15; hud_reads=0;
+                        rectangles=0; fps_draw(120,120,60);
+                        assert(rectangles>1 && hud_reads==(unsigned)automatic);
+                    }
+                    scale_status=NULL;
                     int n=frame_margin(cur);
                     if(fit_mode==FIT_16_10) {
                         int x,y,w,h;
@@ -75,6 +160,7 @@ static void test_hud(void) {
     fit_mode=FIT_ASPECT;FW=400;FH=480;PW=640;PH=480;
     hud_capacity=margin_capacity(FW);hud_refused=1;rectangles=0;fps_draw(60,60,60);
     assert(!frame_margin(cur));hud_refused=fps_on=0;
+    test_live_scale();
     puts("PASS HUD margin and fallback, all five fits, two LCD sizes, 0.75x to 4x");
 }
 #include "test-top-panel.h"
@@ -83,6 +169,7 @@ static void test_hud(void) {
 #include "test-flow.h"
 #include "test-tilt.h"
 
+static unsigned expanded_frame(void) { return 1; }
 static void test_fit_notice(const char *fonts) {
     int fds[2];
     assert(!pipe2(fds,O_NONBLOCK));
@@ -121,6 +208,16 @@ static void test_fit_notice(const char *fonts) {
     memcpy(pixels,note.pixels,sizeof pixels);
     notice_render(0,0,0,0,card_live_value(1,FIT_ASPECT,notice_language()));
     assert(w==note.w && !memcmp(pixels,note.pixels,w*note.h*sizeof *pixels));
+    note.until=0;
+    vert_status=expanded_frame;
+    fit_mode=fit_shown=FIT_STRETCH;
+    fit_pick=FIT_CROP;
+    screen_fit_next();
+    assert(fit_pick==FIT_CROP && fit_mode==FIT_STRETCH && fit_notice_pending);
+    notice_fit();
+    assert(!fit_notice_pending && note.until>now());
+    vert_status=NULL;
+    screen_fit_set(FIT_ASPECT);
     note.until=0;
     struct volume_watch v={.path="osd-fixture"};
     FILE *f=fopen(v.path,"w");assert(f);fputs("volume 50\n",f);fclose(f);
@@ -590,8 +687,16 @@ static void test_session(void) {
     assert(!ff_deadline(&clock,4,60,0,0) && !clock.deadline);
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
-    struct overlay_text label=overlay_glyphs(120,200,both);
+    struct overlay_text label=overlay_glyphs(120,200,both,0,0);
     assert(label.count==28 && label.glyph[0]==022222);
+    for (int compact=0;compact<2;++compact) {
+        struct overlay_text scaled=overlay_glyphs(999,999,both,15,compact);
+        assert(scaled.count==(compact?36:42));
+        assert(scaled.glyph[scaled.cpu_at]==074447 && scaled.glyph[scaled.gpu_at]==034557);
+        hud_detail(&scaled,&(struct hud_stats){.ram=999,.last_peak=999,.hint=072222});
+        assert(scaled.count==(compact?49:55) && scaled.count<=OVERLAY_CAPACITY);
+        assert(!compact || (4*scaled.count+34+4)<=240);
+    }
     struct overlay_text detail=label;
     struct hud_stats sample={.ram=913,.last_peak=150,.hint=hud_hint(0,20000,0,0)};
     hud_detail(&detail,&sample);
@@ -600,11 +705,11 @@ static void test_session(void) {
     assert(hud_hint(0,0,0,0)==0 && hud_hint(1,0,0,0)==072222);
     assert(label.cpu_at==9 && label.gpu_at==19);
     assert(label.glyph[label.cpu_at]==074447 && label.glyph[label.gpu_at]==034557);
-    label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1});
+    label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1},0,0);
     assert(label.count==7 && label.cpu_at<0 && label.gpu_at<0);
-    label=overlay_glyphs(60,100,(struct overlay_temps){-1,47});
+    label=overlay_glyphs(60,100,(struct overlay_temps){-1,47},0,0);
     assert(label.count==16 && label.cpu_at<0 && label.gpu_at==8);
-    label=overlay_glyphs(60,100,(struct overlay_temps){42,-1});
+    label=overlay_glyphs(60,100,(struct overlay_temps){42,-1},0,0);
     assert(label.count==16 && label.cpu_at==8 && label.gpu_at<0);
     struct thermal_reader reader={0};
     mkdir("thermal_zone0",0700); mkdir("thermal_zone1",0700);
@@ -671,6 +776,50 @@ static void test_quick_save(void) {
     b_front=-1;meter.scale_mode=0;game_path=NULL;
     puts("PASS quit-time thumbnail and isolated state writes for all three scale modes with stubbed core");
 }
+static void test_rescue_pressure(void) {
+    struct rescue_watch w={0};
+    assert(!rescue_pressure(&w,RESCUE_LOW,0));
+    assert(!rescue_pressure(&w,RESCUE_LOW,0.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,20));
+    w=(struct rescue_watch){0};
+    assert(!rescue_pressure(&w,0,0));
+    assert(!rescue_pressure(&w,RESCUE_LOW,1));
+    assert(!rescue_pressure(&w,RESCUE_LOW+1,1.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,2));
+    assert(!rescue_pressure(&w,RESCUE_LOW,2.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,3));
+    assert(!rescue_pressure(&w,RESCUE_LOW,3.5));
+    assert(!rescue_pressure(&w,RESCUE_LOW,4));
+    assert(rescue_pressure(&w,RESCUE_LOW,4.5));
+    w=(struct rescue_watch){0};
+    assert(!rescue_pressure(&w,RESCUE_LOW,2));
+    assert(!rescue_pressure(&w,RESCUE_FAST+1,2.5));
+    assert(rescue_pressure(&w,RESCUE_FAST,3));
+    rescue_result(&w,SLOT_BUSY,3);
+    assert(!w.disarmed && w.next==3.5);
+    assert(rescue_pressure(&w,RESCUE_URGENT,3.5));
+    rescue_result(&w,SLOT_BUSY,3.5);
+    assert(rescue_pressure(&w,RESCUE_MIN,4));
+    rescue_result(&w,SLOT_BUSY,4);
+    assert(w.disarmed);
+    for(int i=0;i<250;i++)assert(!rescue_pressure(&w,100*1024,4.5+i*.5));
+    for(int i=0;i<30;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,130+i*.5));
+    assert(!w.disarmed && !w.retries);
+    assert(!rescue_pressure(&w,RESCUE_MIN-1,145));
+    assert(!rescue_pressure(&w,55000,145.5));
+    assert(rescue_pressure(&w,110*1024,146));
+    rescue_result(&w,0,150);
+    for(int i=0;i<60;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,151+i*.5));
+    assert(w.disarmed && !rescue_pressure(&w,RESCUE_LOW,182));
+    for(int i=0;i<120;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,183+i*.5));
+    assert(w.disarmed);
+    assert(!rescue_pressure(&w,RESCUE_RECOVERED-1,243));
+    for(int i=0;i<119;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,400+i*.5));
+    assert(w.disarmed);
+    assert(!rescue_pressure(&w,RESCUE_RECOVERED,459.5));
+    assert(!w.disarmed && rescue_pressure(&w,RESCUE_URGENT,460));
+    puts("PASS low-memory debounce, urgent checkpoint, floor, busy bound and rearm");
+}
 static void test_timing(void) {
     // Drive the same KMS callback used by the presenter, including both CRTCs.
     scr[0].crtc=5; scr[1].crtc=6;
@@ -731,10 +880,11 @@ static void test_timing(void) {
 
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
-    static const int ids[][9]={{0},{0,1,4,31},{2,5,6,9,26},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{3,7,8,10},{24,25,27,28,29,30}};
-    static const int count[]={9,6,6,7,6,GFX_ROWS,4,6};
-    assert(display_advanced_count()==2 && card_fallback()==PAGE_GRAPHICS);
+    static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30}};
+    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6};
+    assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
+    assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
     for(int p=0;p<PAGE_DETAIL+display_advanced_count();p++) {
@@ -758,11 +908,24 @@ static void test_menu_icons(void) {
     assert(card_mark(PAGE_QUICK,4)==MARK_AUTO);
     assert(card_section_hit(PAGE_VIDEO,310,85)==-1);
     assert(card_section_hit(PAGE_DETAIL,520,85)==PAGE_DETAIL+1);
-    assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL);
+    assert(card_section_hit(PAGE_DETAIL+1,120,85)==PAGE_DETAIL+2);
     assert(card_section_hit(PAGE_QUICK,120,85)==-1);
-    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_VIDEO,4)==2);
+    assert(card_gfx_row(PAGE_QUICK,3)==GFX_MODS && card_gfx_row(PAGE_DETAIL,4)==2);
+    assert(card_key(PAGE_DETAIL,5)==DISPLAY_VERT && card_option_index(DISPLAY_VERT)==DISPLAY_VERT);
     assert(card_key(PAGE_QUICK,4)==QUICK_SCALE && card_key(PAGE_QUICK,2)==4);
     assert(card_mark(PAGE_GRAPHICS,GFX_BACK)==MARK_BACK);
+    // The API row is an ordinary per-game setting, not one of the stored GLES switches.
+    assert(card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
+    setenv("PEEL_VK_DIRECT","1",1);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==2 && card_count(PAGE_DETAIL)==5);
+    assert(display_has_pager(1) && card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL+1,3)==GFX_HALF);
+    for (int id=FILTER_MODE; id<FILTER_END; ++id) {
+        int row=1+id-FILTER_MODE;
+        assert(card_key(PAGE_VIDEO,row)==id && card_gfx_row(PAGE_VIDEO,row)==-1);
+        assert(card_mark(PAGE_VIDEO,row)==peel_setting_marks[id]);
+    }
+    unsetenv("PEEL_VK_DIRECT");
+    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==3);
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
@@ -882,6 +1045,7 @@ int main(int argc,char** argv) {
     assert(argc==3);
     test_fit_notice(argv[2]);
     test_quick_save();
+    test_rescue_pressure();
     test_session();
     test_timing();
     logf_=stderr;
@@ -897,6 +1061,19 @@ int main(int argc,char** argv) {
     gl_options_load(".");
     assert(!strcmp(getenv("AZAHAR_GL_HALF_SCALE_TARGETS"),"1"));
     assert(gl_adjust(GFX_HALF,-1)==0 && !picks[GFX_HALF]);
+    assert(card_open(profile));
+    struct card_row ahead;
+    assert(card_key(PAGE_DETAIL+1,3)==DISPLAY_LOOKAHEAD);
+    assert(card_get(DISPLAY_LOOKAHEAD,0,&ahead) && !ahead.index);
+    card_close();
+    setenv("PEEL_GAME_LOOKAHEAD","1",1);
+    assert(card_open(profile) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && ahead.index && !ahead.custom);
+    assert(card_change(DISPLAY_LOOKAHEAD,1,-1));
+    card_close();
+    assert(card_open(profile) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && !ahead.index && ahead.custom);
+    assert(card_change(DISPLAY_LOOKAHEAD,0,-1) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && ahead.index);
+    unsetenv("PEEL_GAME_LOOKAHEAD");
+    card_close();
     assert(card_open(profile));
     int inherited;
     assert(card_gpu_mode(&inherited) && inherited);
@@ -1051,6 +1228,15 @@ int main(int argc,char** argv) {
     assert(card_adjust(4,1) && fps_on);
     assert(card_adjust(4,0) && !fps_on);
     assert(!card_adjust(CONTROL_TILT+1,1));
+    for(int i=FILTER_MODE;i<FILTER_END;++i) {
+        int row=1+i-FILTER_MODE;
+        assert(card_key(PAGE_VIDEO,row)==i && card_gfx_row(PAGE_VIDEO,row)==-1);
+        struct card_row before,after;
+        assert(card_get(i,1,&before) && !before.custom);
+        assert(card_adjust(i,1) && card_get(i,1,&after) && after.custom && before.index!=after.index);
+        assert(card_adjust(i,0) && card_get(i,1,&after) && !after.custom && before.index==after.index);
+    }
+    puts("PASS filter profile edits and reset from pause");
     struct card_row level;
     assert(card_get(card_key(PAGE_SYSTEM,5),0,&level) && level.index==75);
     assert(card_adjust(CARD_MENU_VOLUME,-1) && card_get(CARD_MENU_VOLUME,1,&level) && level.index==70);
@@ -1079,13 +1265,17 @@ int main(int argc,char** argv) {
     assert(card_get(0,0,&r) && r.custom && !strcmp(r.value,"1.25×"));
     assert(card_get(4,0,&r) && !r.custom);
     assert(!card_get(-1,0,&r));
-    assert(card_get(QUICK_SCALE,1,&r) && !r.index && !card_scale_ready());
-    assert(!card_adjust(QUICK_SCALE,1));
+    assert(card_get(QUICK_SCALE,1,&r) && !r.index && card_scale_ready());
+    assert(card_adjust(QUICK_SCALE,1) && card_scale_mode(profile)==1);
     assert(card_adjust(0,-1) && card_scale_ready());
+    assert(card_adjust(0,-1) && !card_scale_ready() && card_scale_mode(profile)==0);
+    assert(!card_adjust(QUICK_SCALE,1));
+    assert(card_adjust(QUICK_SCALE,0));
+    assert(card_adjust(0,1) && card_scale_ready());
     assert(card_adjust(QUICK_SCALE,-1) && card_scale_mode(profile)==2);
     assert(card_adjust(QUICK_SCALE,-1) && card_scale_mode(profile)==1);
     assert(card_adjust(QUICK_SCALE,0) && card_scale_mode(profile)==0);
-    assert(card_adjust(0,1) && !card_scale_ready());
+    assert(card_adjust(0,1) && card_scale_ready());
     enum { W=400,H=480 };
     unsigned char* buf=calloc(W*H,4);
     assert(buf);

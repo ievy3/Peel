@@ -1,10 +1,12 @@
-# Peel 3DS · v0.2.11 · BananaOS
+# Peel · v0.3.1 · BananaOS
+
+After the first successful launch, BananaOS lists the app as **Peel** unless you set a custom name. Restart the launcher if the old name is cached. The launcher script, update filenames and save directories keep their existing paths.
 
 The [core patches](patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
-This build targets the RG DS Plus running stock BananaOS 0.7.0 or 0.8.0. It rebuilds the library and the game frontend using the fixed and dynamic r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This build targets the RG DS Plus running stock BananaOS 0.7.0, 0.8.0 or 0.8.1. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 
@@ -41,7 +43,7 @@ The development package includes both r35net cores and the matching CIA helper. 
 1. Back up any existing `peel` and `3ds-dev` data on the system card. The launcher reuses existing saves and settings. The driver in the releases up to v0.2.10 keeps existing shader caches. A driver built from source with [mesa/build.sh](mesa/README.md#build-id-and-shader-cache) has its own build ID. After an update to it, the driver cache and the stored GL programs are made again, so scenes can stutter for a moment the first time you visit them, including places you have been before. Saves and settings are not affected.
 2. With the device off, extract the ZIP into the root of the **data partition** on the first card. Merge the `store` folder with the existing one. Keep all other apps. The tile should be at `store/tiles/Peel 3DS.sh`.
 3. Optionally place your own decrypted games or homebrew in `roms/3ds` on either card. The picker scans that folder and up to seven levels of subfolders when it opens. It ignores hidden files, symlinks and Pocket Native scripts.
-4. Open **Apps → Peel 3DS**. Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. The **Homebrew** tab includes **Display & input test** even when no games are on the card. User-added homebrew also appears in **All**. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
+4. Open **Apps → Peel** (initially **Peel 3DS**). Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. The **Homebrew** tab includes **Display & input test** even when no games are on the card. User-added homebrew also appears in **All**. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
 5. Check `peel/standalone.log` for the selected path and `peel/last.log` for frontend diagnostics. A low-memory exit is recorded in `peel/guard.log`. The package leaves kernel memory settings and the system graphics stack unchanged.
 
 To remove this build, delete only `store/tiles/Peel 3DS.sh`, `store/tiles/media/box/Peel 3DS.png`, `store/tiles/media/label/Peel 3DS.png` and `store/apps/peel3ds/`. Keep `peel/` and `3ds-dev/` for your saves.
@@ -56,7 +58,7 @@ To undo a manual load, open **F → Load state**, select slot 1, press **Left** 
 
 ## Library
 
-Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. A separate experimental r35net build supports automatic scaling at 1×. Select Fixed and restart to load the state-enabled fixed core.
+Press **F** on a game to open its [Play Card](play-card/README.md). X opens recent sessions and comparison, Y opens Advice and Select opens Auto scale. The default is Fixed. Each renderer supports automatic scaling from 0.75× up to the selected internal resolution (1× to 2×) in the same core as Fixed. In Both screens, **Top minimum** defaults to 1×. Choose 0.75×, 1×, 1.25× or 1.5× per game with **F → Select**. Bottom resolution can further limit the bottom screen. At 0.75× the bottom stays there while Both can still adjust the top 3D scene. Restart the game after changing the scale mode.
 
 The upper screen shows eight titles per page. The bottom screen accepts taps on the tabs, star, launch and settings controls. Swipe horizontally or tap the outer arrows to move through games. Tap the left or right half of a resolution or screen fit control to change that game's profile. A star next to a setting name means the game overrides the global setting.
 
@@ -77,7 +79,7 @@ Press **X** in the game list, then **R** twice to open **System → Interface la
 In the game list press **X** for the defaults. Press **Y** there to edit only the highlighted game. Use L/R or tap a tab to switch between General, Graphics, Controls, System and Manage. Use Up/Down to select a row and Left/Right or A to change it. Each change is saved immediately. Press X on a row to reset it, or B to return to the list.
 
 - **Internal resolution** changes 3D rendering from 0.75× to 2× in 0.25× steps. The bundled core starts at 1×. **Top screen fit** changes only how the image fills the panel.
-- **Upscaling** applies SGSR to the rendered image. **FPS counter** offers Off, On and FPS + °C. The last mode shows CPU and GPU temperatures next to speed on the upper screen. Auto frame skip is independent.
+- **Upscaling** applies SGSR to the rendered image. **FPS counter** offers Off, On, FPS + °C and Detailed. Vulkan uses the top margin when a display plane is available. Auto frame skip is independent.
 - **Graphics** includes SGSR sharpness, texture sampling, 30 FPS pacing, shader compilation, accurate multiplication and the shared driver cache limit.
 - **System** includes console language, region, model, emulated CPU clock and Reclaim menu memory. **Controls** includes right stick mode, dead zone, microphone noise and the fast-forward limit (2× by default).
 - **Controls → Fast-forward audio** defaults to **Game speed**. To try normal-speed playback for one title, select **Normal speed** in that game’s settings and restart the game. Dialogue can lag or skip. To revert, choose **Game speed** and restart.
@@ -86,7 +88,7 @@ In the game list press **X** for the defaults. Press **Y** there to edit only th
 
 Open **Advanced** with **X → Graphics → Advanced** in the library or **F → X** during play. The first six graphics rows share `peel-gles.cfg` in the active save directory. Half-scale targets default to Off in 0.1.7. Luigi's Mansion 2, recognized by its product code, is the one game that starts with them on (PEEL_GAME_HALF). Older five-field settings keep their values and start with this option off. The bottom scale follows internal resolution or uses 0.75×, 1×, 1.25×, 1.5× or 2×. Mod choices use the title ID and the same `.active` file as the pause menu. In the library, X resets a row. During play, press Select to see the same help on the top screen. On Half-scale targets or GPU geometry shaders press Y to switch to a game override, then X to reset it. During play the row is per game and Y restores inheritance. See the [user guide](../docs/guide.md#graphics-and-mod-profiles) for the folder structure.
 
-On RG DS Plus with BananaOS 0.7.0 or 0.8.0 (0.8.0 support starts in Peel 0.2.6), the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
+On RG DS Plus with BananaOS 0.7.0, 0.8.0 or 0.8.1 (0.8.0 support starts in Peel 0.2.6), the launcher requests a one-time trim of the stock home menu's unused memory. It briefly suspends that process. If the home menu stalls, disable **System → Reclaim menu memory**, set `peel_menu_trim = off` in the settings file or set `PEEL_MENU_TRIM=0` for the launcher. Memory savings depend on the menu's workload. Test home menu recovery after exiting the app.
 
 The library and pause menu synthesize five 48 kHz cues for navigation, selection, back, save and unavailable actions. BananaOS `sounds = off` silences them. The ALSA stream closes before gameplay.
 

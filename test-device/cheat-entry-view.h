@@ -49,7 +49,7 @@ void cheatEntry(const Labels& words,const LibraryTools& t) {
         int w=e.keyW(i%e.cols()),h=e.height(),x=e.keyX(i%e.cols()),y=e.top()+i/e.cols()*e.pitch();
         bool on=i==e.cursor;
         box(1,x,y,w,h,10,on?gold:0x292b33);
-        textAt(1,keys[i]==' '?"SP":keys.substr(i,1),x,y+(h-32)/2,22,on?ink:paper,w,1);
+        rowText(1,keys[i]==' '?"SP":keys.substr(i,1),x,y,h,22,on?ink:paper,w,1);
     }
     if(!e.naming) {
         cardButton(22,325,286,50,"L",tr({"Cursor left","커서 왼쪽","左移","左移"}));

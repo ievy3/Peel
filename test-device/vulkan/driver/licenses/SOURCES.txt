@@ -1,0 +1,20 @@
+GPU driver for the Vulkan renderer of Peel 3DS. BananaOS kernel 7.2.7-banana, RK3566/RK3568, Mali-G52.
+Each file here keeps its own licence. They are separate programs that Peel loads through the standard Vulkan interface.
+
+lib/libmali.so.1
+  Arm Mali userspace driver g29p1 for Bifrost G52. Proprietary, see Mali-EULA.txt. Unchanged copy of
+  lib/aarch64-linux-gnu/libmali-bifrost-g52-g29p1.so from https://github.com/JeffyCN/mirrors
+  commit 4233031d818e97a19e8a9cdbbd5c15795ededd93
+  SHA-256 605e3a5caf1be62bb48d97b1168434257355d56db5e3be9b515cfa742c173118
+
+mali_kbase.ko
+  Arm Mali kernel driver r54p2, GPL-2.0, see GPL-2.0.txt. Built from https://github.com/ROCKNIX/mali_kbase
+  commit 39da994bb6fc8819e5e8c1873907dd21d17e53c1 with three patches of https://github.com/ROCKNIX/distribution
+  (RK3566, mali-bifrost) and one for Peel (004), for Linux 7.2.7 from https://kernel.org with the patches and config of
+  https://github.com/Bananalinux/BananaLinux v0.8.0.
+  The source of the module, the patches, the kernel config and the build script are in the folder vulkan-driver/ of
+  the Peel source archive published with the same release.
+
+lib/libvulkan.so.1
+  Khronos Vulkan loader 1.4.359, Apache-2.0, see Vulkan-Loader-LICENSE.txt. Built without changes from
+  https://github.com/KhronosGroup/Vulkan-Loader. Its source and build script are in the same folder.

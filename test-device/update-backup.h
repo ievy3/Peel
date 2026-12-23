@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <fcntl.h>
+#include <fstream>
+#include <sys/stat.h>
 #include <sys/file.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -15,19 +17,39 @@ inline void syncUpdateDirectory(const std::filesystem::path& work) {
     if(fd<0 || ::fsync(fd)!=0) ::sync(); // Some SD filesystems reject directory fsync.
     if(fd>=0) ::close(fd);
 }
+// A ZIP install has no --updated launch. Recheck the title on first use
+// and when the Store replaces its list, without starting Python every time.
+inline bool launcherTitleDue(const std::filesystem::path& work) {
+    if (::access("/data/store/tiles/Peel 3DS.sh",F_OK)!=0) return false;
+    struct stat list{};
+    if (::lstat("/data/store/tiles/gamelist.xml",&list)!=0) return errno==ENOENT;
+    if (!S_ISREG(list.st_mode)) return false;
+    std::ifstream stamp(work/"launcher-title-v1");
+    unsigned long long inode;
+    long long size,mtime;
+    return !(stamp>>inode>>size>>mtime) || inode!=list.st_ino || size!=list.st_size ||
+        mtime!=list.st_mtim.tv_sec*1000000000LL+list.st_mtim.tv_nsec;
+}
+
 // An incoming picker must handle this even if the outgoing installer skipped
 // store/tiles entirely. A failed display/loader test must never change the tile.
 inline void finishArtwork(const std::filesystem::path& work, bool updated) {
     const auto retry=work/"artwork-retry";
-    if ((!updated && ::access(retry.c_str(),F_OK)!=0) || ::access("tile.png",R_OK)!=0) return;
-    char python[]="/usr/bin/python3", flags[]="-IB", script[]="./update.py", action[]="artwork";
-    char* args[]={python,flags,script,action,nullptr};
+    const bool artwork=updated || ::access(retry.c_str(),F_OK)==0;
+    if (::access("tile.png",R_OK)!=0 || (!artwork && !launcherTitleDue(work))) return;
+    char python[]="/usr/bin/python3", flags[]="-IB", script[]="./update.py";
+    char icons[]="artwork", title[]="launcher-title";
+    char* args[]={python,flags,script,artwork?icons:title,nullptr};
     pid_t pid;
     int status=0;
     if (::posix_spawn(&pid,python,nullptr,nullptr,args,environ)==0) {
         pid_t done;
         do { done=::waitpid(pid,&status,0); } while (done<0 && errno==EINTR);
         if (done==pid && WIFEXITED(status) && WEXITSTATUS(status)==0) return;
+    }
+    if (!artwork) {
+        std::fprintf(stderr,"Peel: retrying BananaOS title update next launch\n");
+        return;
     }
     std::fprintf(stderr,"Peel: retrying BananaOS icon update next launch\n");
     int marker=::open(retry.c_str(),O_CREAT|O_WRONLY|O_CLOEXEC|O_NOFOLLOW,0600);
@@ -39,6 +61,8 @@ inline void finishArtwork(const std::filesystem::path& work, bool updated) {
 inline void finishUpdate(const std::filesystem::path& work, bool updated) {
     namespace fs = std::filesystem;
     std::error_code ec;
+    if (!updated && !fs::exists(work,ec) && launcherTitleDue(work))
+        fs::create_directory(work,ec);
     if (!fs::is_directory(fs::symlink_status(work,ec))) return;
     const auto pending=work/"pending";
     if (updated && ::unlink(pending.c_str())!=0 && errno!=ENOENT) {

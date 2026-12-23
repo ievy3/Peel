@@ -4,7 +4,7 @@ static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
 static int fit_check,map_check,renderer_check;
-static int resolution_check,tools_check;
+static int resolution_check,tools_check,vulkan_check;
 static void simulate_press(void) {
     if(tools_check) {
         // Pause > display > align and reset > wireless > media > back twice.
@@ -92,16 +92,22 @@ static void simulate_press(void) {
             t_y=pm_row_y(M_N,event_i==2 && state_check==5?M_SAVE:M_LOAD)+15;
             t_tap=1;
         } else if (state_check==1) {
-            // Up wraps to Quit, then Load and Save. Confirm with two presses.
-            assert(event_i<=6);
-            if (PW==640 && event_i==5) {
+            // Up wraps to Quit, then Restart, Load and Save.
+            assert(event_i<=7);
+            if (PW==640 && event_i==6) {
                 char name[48];
                 snprintf(name,sizeof name,"states-%s.rgb",getenv("PEEL_MENU_LANGUAGE"));
                 FILE* f=fopen(name,"wb");
                 assert(f && fwrite(m_px+640*480,4,640*480,f)==640*480);
                 fclose(f);
             }
-            pad_hit=event_i<=4 ? 1<<4 : 1<<8;
+            pad_hit=event_i<=5 ? 1<<4 : 1<<8;
+        } else if (state_check==7 || state_check==8) {
+            // Two taps confirm. B first cancels the warning, then closes.
+            assert(event_i<=4);
+            if(event_i==2 || state_check==8) {
+                t_x=150; t_y=pm_row_y(M_N,M_RESTART)+15; t_tap=1;
+            } else pad_hit=1;
         } else if (state_check==4) {
             assert(event_i<=4);
             t_x=event_i==2?410:150;
@@ -118,22 +124,49 @@ static void simulate_press(void) {
         }
         return;
     }
+    if(vulkan_check) {
+        struct card_row api;
+        assert(card_get(CARD_API,0,&api));
+        assert(api.index==(event_i==9));
+        switch(event_i) {
+        case 1: return;
+        case 2: t_x=320; t_y=30; t_tap=1; return;
+        case 3: pad_hit=256; return; // open with A
+        case 4:
+            assert(m_px[(PH+pm_u(347))*m_pitch+pm_u(550)]==PM_ACCENT);
+            if(PW==640) {
+                FILE *out=fopen("vulkan-pause.rgb","wb");
+                assert(out && fwrite(m_px+PW*PH,4,PW*PH,out)==PW*PH && !fclose(out));
+            }
+            pad_hit=2048;return; // no tab switch behind the prompt
+        case 5: pad_hit=1;return;
+        case 6: pad_hit=64;return; // open with Left
+        case 7: t_x=320;t_y=30;t_tap=1;return; // ignore outside taps
+        case 8: t_x=435;t_y=350;t_tap=1;return;
+        case 9: pad_hit=128;return; // OpenGL immediately
+        case 10: pad_hit=2;return; // reset
+        case 11: pad_hit=8;return;
+        default: assert(0);
+        }
+    }
     if (renderer_check) {
-        // Quality has a shared bottom scale followed by Advanced. Crossing a page
+        // Shared bottom scale is above Vert+ on the first advanced page. Crossing a page
         // must not change a neighbouring game override or an advanced switch.
         switch(event_i) {
         case 1: return;
         case 2: t_x=320; t_y=30; t_tap=1; return;
-        case 3: assert(picks[2]==5); t_x=580; t_y=288; t_tap=1; return;
-        case 4: assert(picks[2]==1); pad_hit=32; return;
-        case 5: pad_hit=16; return;
-        case 6: pad_hit=64; return;
-        case 7: assert(picks[2]==5); t_x=520; t_y=335; t_tap=1; return;
-        case 8: t_x=520; t_y=85; t_tap=1; return;
-        case 9: assert(picks[0]); pad_hit=256; return;
-        case 10: assert(!picks[0]); pad_hit=256; return;
-        case 11: assert(picks[0]); pad_hit=1; return;
-        case 12: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
+        case 3: t_x=520; t_y=335; t_tap=1; return;
+        case 4: assert(picks[2]==5); t_x=580; t_y=card_row_y(PAGE_DETAIL,6,4)+10; t_tap=1; return;
+        case 5: assert(picks[2]==1); pad_hit=32; return;
+        case 6: pad_hit=16; return;
+        case 7: pad_hit=64; return;
+        case 8: assert(picks[2]==5); pad_hit=32; return; // Vert+
+        case 9: pad_hit=32; return; // next advanced page
+        case 10: t_x=520; t_y=85; t_tap=1; return;
+        case 11: assert(picks[0]); pad_hit=256; return;
+        case 12: assert(!picks[0]); pad_hit=256; return;
+        case 13: assert(picks[0]); pad_hit=1; return;
+        case 14: assert(m_px[(PH+pm_u(336))*m_pitch+pm_u(11)]==PM_ACCENT);pad_hit=8; return;
         default: assert(0);
         }
     }
@@ -186,7 +219,7 @@ static int make_panel(int w,int h) {
     return 0;
 }
 #define glBindFramebuffer(...) ((void)0)
-#define glReadPixels(x,y,w,h,fmt,type,target) memcpy(target,source,(size_t)(w)*(h)*4)
+#define read_frame(slot,target) memcpy(target,source,(size_t)FW*FH*4)
 #define volume(x) 50
 #define bright(x) 50
 #define battery_pct() 70
@@ -357,7 +390,13 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(!quit_req && !m_px && !pm_ft.lib);
         assert(pm_light==(i==2));
         assert(state_action==(i==1?M_SAVE:i==2?M_LOAD:0));
-        assert(event_i==(i==1?6:4));
+        assert(event_i==(i==1?7:4));
+    }
+    for(int i=7;i<=8;++i) {
+        state_check=i; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(restart_game==(i==8) && quit_req==(i==8) && !manual_quit && !state_action);
+        restart_game=quit_req=0;
     }
     setenv("PEEL_MENU_LANGUAGE","ko",1);
     state_check=0;
@@ -389,11 +428,19 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     puts("PASS left from Load slot 1 selects Undo, double touch confirms");
     assert(card_open(profile) && card_adjust(4,0) && card_adjust(0,-1));
     card_close();
+    vulkan_check=1;
+    for(int w=640;w<=1024;w+=384) {
+        PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
+        simulate_menu();
+        assert(event_i==11 && !quit_req);
+    }
+    vulkan_check=0;
+    puts("PASS pause Vulkan confirmation, blocked tab changes, cancel and touch approval");
     renderer_check=1;
     for(int w=640;w<=1024;w+=384) {
         PW=w; PH=w*3/4; event_i=0; t_down=menu_touch_block=0;
         simulate_menu();
-        assert(event_i==12 && !quit_req && card_half_override(profile)==-1);
+        assert(event_i==14 && !quit_req && card_half_override(profile)==-1);
     }
     renderer_check=0;
     puts("PASS GLES tap, cross-section D-pad navigation and shared option isolation");

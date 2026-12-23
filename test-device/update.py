@@ -222,6 +222,113 @@ def verify_release(asset):
     check_signature(bytes(data).rpartition(b"\n")[0], asset)
 
 
+def launcher_xml(data):
+    """Splice only the stock name. Preserve other Store entries byte for byte."""
+    from xml.parsers import expat
+
+    entry = b"<game><path>./Peel 3DS.sh</path><name>Peel</name></game>"
+    if data is None:
+        return b"<gameList>\n\t" + entry + b"\n</gameList>\n"
+    # BananaOS uses UTF-8. Never reserialize a shared file or expand a DTD.
+    if b"\0" in data:
+        raise ValueError("unsupported Store encoding")
+    data.decode("utf-8")
+    parser = expat.ParserCreate()
+    stack, matches = [], []
+    fields = {}
+
+    def start(tag, attrs):
+        if not stack and tag != "gameList":
+            raise ValueError("unexpected Store list root")
+        if stack == ["gameList"] and tag == "game":
+            fields.clear()
+        stack.append(tag)
+        if stack == ["gameList", "game", tag] and tag in ("path", "name"):
+            fields.setdefault(tag, []).append(parser.CurrentByteIndex)
+
+    def end(tag):
+        nonlocal closing
+        pos = parser.CurrentByteIndex
+        if stack == ["gameList", "game", tag] and tag in ("path", "name"):
+            fields[tag][-1] = (fields[tag][-1], pos)
+        elif stack == ["gameList", "game"]:
+            paths = fields.get("path", [])
+            for a, b in paths:
+                if data[a:b].partition(b">")[2].strip() in (b"./Peel 3DS.sh", b"Peel 3DS.sh"):
+                    if len(paths) != 1:
+                        raise ValueError("ambiguous Store path")
+                    matches.append((pos, fields.get("name", [])))
+        elif stack == ["gameList"]:
+            closing = pos
+        stack.pop()
+
+    def reject_dtd(*args):
+        raise ValueError("unsupported Store list DTD")
+
+    closing = None
+    parser.StartDoctypeDeclHandler = reject_dtd
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.Parse(data, True)
+    if not matches:
+        if data[closing:closing + 2] != b"</":  # Empty <gameList/>.
+            return data[:closing - 2] + b">" + entry + b"</gameList>" + data[closing:]
+        return data[:closing] + b"\t" + entry + b"\n" + data[closing:]
+    if len(matches) != 1:
+        return data
+    pos, names = matches[0]
+    if not names:
+        return data[:pos] + b"<name>Peel</name>" + data[pos:]
+    if len(names) != 1:
+        return data
+    a, b = names[0]
+    field = data[a:b]
+    if field in (b"<name/>", b"<name />"):
+        return data[:a] + b"<name>Peel</name>" + data[b:]
+    if not field.startswith(b"<name>") or field[6:].strip() not in (b"", b"Peel 3DS"):
+        return data
+    return data[:a + 6] + b"Peel" + data[b:]
+
+
+def sync_launcher_title(store, work):
+    # game-titles.tsv is the user's higher-priority override; never write it.
+    folder = store / "tiles"
+    script = folder / "Peel 3DS.sh"
+    path = folder / "gamelist.xml"
+    if folder.resolve() != folder or script.is_symlink() or not script.is_file():
+        return
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        return
+    from xml.parsers.expat import ExpatError
+    original = path.read_bytes() if path.exists() else None
+    try:
+        result = launcher_xml(original)
+    except (ValueError, ExpatError) as exc:
+        print("Leaving BananaOS app list unchanged:", exc, file=sys.stderr)
+        result = original
+    if result != original:
+        out = tempfile.NamedTemporaryFile(dir=folder, prefix=".peel-", delete=False)
+        tmp = Path(out.name)
+        try:
+            with out:
+                out.write(result)
+                out.flush()
+                os.fsync(out.fileno())
+            tmp.chmod(0o644)
+            # A Store install/removal may have raced the first frame.
+            if path.is_symlink() or (path.read_bytes() if path.exists() else None) != original:
+                raise OSError("BananaOS app list changed")
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    info = path.stat()
+    if path.read_bytes() != result:
+        raise OSError("BananaOS app list changed")
+    stamp = work / "launcher-title-v1"
+    if not stamp.is_symlink():
+        stamp.write_text(f"{info.st_ino} {info.st_size} {info.st_mtime_ns}\n")
+
+
 def sync_artwork(source, store, *, previous=None, legacy=False):
     """Only replace a stock Peel image. Never copy tile scripts from the ZIP."""
     hashes = json.loads((source / MANIFEST).read_text())["standalone_sha256"]
@@ -271,9 +378,26 @@ def validate(app, tag, legacy=False):
         "run-peel": meta["standalone_sha256"]["../run-peel"],
         "runtime/peel": meta["frontend_sha256"]["light"],
         "runtime/azahar_libretro.so": meta["core_sha256"],
-        "runtime/azahar_dynamic_libretro.so": meta["dynamic_core"]["sha256"],
         "runtime/mesa/libgallium-26.3.1.so": meta["mesa"]["libgallium_sha256"],
     }
+    dynamic = meta.get("dynamic_core")
+    if not isinstance(dynamic, dict):
+        raise Failure("invalid")
+    if meta.get("core_layout") == "per-renderer":
+        # The old updater requires this file even though neither renderer loads it.
+        if (dynamic.get("retired") is not True or "vulkan_core" not in meta
+                or dynamic.get("sha256") != hashlib.sha256(b"retired\n").hexdigest()):
+            raise Failure("invalid")
+    elif "core_layout" in meta or "retired" in dynamic:
+        raise Failure("invalid")
+    # For older packages this still checks the full dynamic OpenGL library.
+    files["runtime/azahar_dynamic_libretro.so"] = dynamic.get("sha256")
+    if "vulkan_core" in meta:
+        files["runtime/azahar_vulkan_libretro.so"] = meta["vulkan_core"].get("sha256")
+        files["runtime/vulkan.sh"] = meta["standalone_sha256"].get("vulkan.sh")
+    if "vulkan_driver" in meta:
+        driver = meta["vulkan_driver"]
+        files.update({"runtime/" + driver["path"] + name: digest for name, digest in driver["sha256"].items()})
     if not legacy:
         if number(tag) >= number("v0.2.9-dev"):
             for name in ("tile.png", "logo.png"):
@@ -348,7 +472,7 @@ def extract(archive, dst):
                 shutil.copyfileobj(source, output, 256 * 1024)
                 output.flush()
                 os.fsync(output.fileno())
-            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim", "runtime/peel-cia"):
+            if name in ("library", "run-peel", "play.sh", "runtime/peel", "runtime/menutrim", "runtime/peel-cia", "runtime/vulkan.sh"):
                 path.chmod(0o755)
 
 
@@ -541,16 +665,20 @@ def run(args):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # The artwork step runs while the picker draws its first frame. Leave
         # the slow cleanup to the background check and to the next install.
-        if action != "artwork":
+        if action not in ("artwork", "launcher-title"):
             tidy(WORK)
         if (WORK / "pending").exists():
             raise Failure("busy")
         # An install that is refused must leave the backup as it was. switch() repairs it
         # once the download has passed every check.
+        if action == "launcher-title":
+            sync_launcher_title(APP.parent.parent, WORK)
+            return
         if action != "install":
             recover_backup(WORK, purge=action != "artwork")
         if action == "artwork":
             sync_artwork(APP, APP.parent.parent, previous=WORK / "previous")
+            sync_launcher_title(APP.parent.parent, WORK)
             (WORK / "artwork-retry").unlink(missing_ok=True)
             return
         if action == "restore":
@@ -588,9 +716,9 @@ def run(args):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["artwork"]:
+    if sys.argv[1:] in (["artwork"], ["launcher-title"]):
         # The first-frame hook uses the exit status to schedule a retry.
-        run(["artwork"])
+        run(sys.argv[1:])
         sys.exit(0)
     try:
         run(sys.argv[1:])

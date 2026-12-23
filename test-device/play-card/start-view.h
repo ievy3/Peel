@@ -11,7 +11,7 @@ void startView(const Labels& words,const Catalog& m) {
             tr({"Controls","조작 설정","按键设置","按鍵設定"}),
             tr({"In game","게임 중","游戏中","遊戲中"})};
         const char* heads[]={
-            tr({"Welcome to Peel 3DS","Peel 3DS 시작하기","欢迎使用 Peel 3DS","歡迎使用 Peel 3DS"}),
+            tr({"Welcome to Peel","Peel 시작하기","欢迎使用 Peel","歡迎使用 Peel"}),
             tr({"Set up your controls","내 손에 맞는 버튼 배치","自定义按键布局","自訂按鍵配置"}),
             tr({"Save and pick up later","저장하고 이어하기","保存并继续游戏","儲存並繼續遊戲"})};
         const char* hints[]={
@@ -41,24 +41,24 @@ void startView(const Labels& words,const Catalog& m) {
         textAt(0,heads[p],PEEL_EDGE,247,30,paper,PEEL_INNER,1);
         textAt(0,hints[p],PEEL_EDGE,303,PEEL_ROW,muted,PEEL_INNER,1);
         for(int i=0;i<3;++i)box(0,278+i*32,371,22,5,2,i==p?gold:0x393a44);
-        textAt(1,tr({"Quick guide","빠른 안내","快速指南","快速指南"}),PEEL_EDGE,18,PEEL_HEADING,paper,444);
-        textAt(1,std::to_string(p+1)+" / 3",500,23,PEEL_BODY,muted,118,2);
+        rowText(1,tr({"Quick guide","빠른 안내","快速指南","快速指南"}),PEEL_EDGE,12,44,PEEL_HEADING,paper,444);
+        rowText(1,std::to_string(p+1)+" / 3",500,12,44,PEEL_BODY,muted,118,2);
         for(int i=0;i<3;++i){
             int x=PEEL_EDGE+i*202;
             box(1,x,68,192,48,12,i==p?0x493322:0x24252d);
-            textAt(1,tabs[i],x,80,PEEL_ROW,i==p?gold:muted,192,1);
+            rowText(1,tabs[i],x,68,48,PEEL_ROW,i==p?gold:muted,192,1);
         }
         for(int i=0;i<4;++i){
             int y=132+i*64;
             box(1,PEEL_EDGE,y,PEEL_INNER,56,PEEL_GAP,0x24252d);
             box(1,34,y+10,100,36,9,0x393a44);
-            textAt(1,tips[p][i].key,34,y+17,PEEL_HINT,gold,100,1);
-            textAt(1,tips[p][i].text,152,y+15,PEEL_ROW,paper,450);
+            rowText(1,tips[p][i].key,34,y,56,PEEL_HINT,gold,100,1);
+            rowText(1,tips[p][i].text,152,y,56,PEEL_ROW,paper,450);
         }
         box(1,22,398,88,60,12,0x25262e);
         box(1,530,398,88,60,12,0x25262e);
-        textAt(1,"L",22,415,18,paper,88,1);
-        textAt(1,"R",530,415,18,paper,88,1);
+        rowText(1,"L",22,398,60,18,paper,88,1);
+        rowText(1,"R",530,398,60,18,paper,88,1);
         cardButton(122,398,396,60,"A",m.credits?tr({"Back","뒤로","返回","返回"}):
             tr({"Open library","게임 목록 열기","打开游戏库","開啟遊戲庫"}),true);
         return;
@@ -75,25 +75,25 @@ void startView(const Labels& words,const Catalog& m) {
     }
     titleBlock(m.games[m.index()].title,422,584,PEEL_HEADING);
     mark(1,25,28,23,MARK_RESUME,gold);
-    textAt(1,tr({"Continue","이어하기","继续","繼續"}),60,23,23,paper,330);
-    textAt(1,tr({"Left / Right   Slot","좌우   슬롯 선택","左右选择存档位","左右選擇存檔位"}),352,29,15,muted,260,2);
+    rowText(1,tr({"Continue","이어하기","继续","繼續"}),60,16,47,23,paper,330);
+    rowText(1,tr({"Left / Right   Slot","좌우   슬롯 선택","左右选择存档位","左右選擇存檔位"}),352,16,47,15,muted,260,2);
     for (int i=0;i<SLOT_COUNT;i++) {
         int x=22+i*120;
         const auto& slot=m.slots.item[i];
         auto color=m.resume==i?ink:paper;
         box(1,x,78,115,132,13,m.resume==i?gold:0x272831);
-        textAt(1,std::to_string(i+1),x+9,83,16,color,65);
+        rowText(1,std::to_string(i+1),x+9,78,31,16,color,65);
         if(i==m.slots.latest)mark(1,x+83,85,17,MARK_CLOCK,m.resume==i?ink:gold);
         if(!m.tiles[i].empty())draw(1,rnds::resize(m.tiles[i],px(100),px(60)),px(x+7),px(110));
         else if(slot.bytes)mark(1,x+45,128,24,MARK_SAVE,m.resume==i?ink:muted);
         else box(1,x+9,110,97,60,9,0x222328);
         string stamp=slot.date;
-        textAt(1,stamp.size()==16?stamp.substr(5):"—",x+4,178,14,color,107,1);
+        rowText(1,stamp.size()==16?stamp.substr(5):"—",x+4,170,40,14,color,107,1);
     }
     label(1,info.bytes?info.date:tr({"Empty slot","빈 슬롯","空存档位","空存檔位"}),0,227,23,gold,570,true);
     if (image) label(1,peel::lab::modeTitles[pic.mode].get(words.lang),0,271,17,muted,575,true);
-    label(1,mismatch?tr({"Match the saved Auto scale mode first","저장할 때의 자동 배율로 변경하세요","请先匹配动态分辨率","請先匹配動態解析度"}):
+    label(1,mismatch?tr({"Uses the saved scale mode for this session.","이번 실행에만 저장 당시 배율 모드를 적용합니다.","本次启动将使用保存时的缩放模式。","本次啟動將使用儲存時的縮放模式。"}):
         tr({"Use the same game version and settings.","저장 당시의 게임 버전과 설정을 사용하세요.","请使用相同版本和设置。","請使用相同版本和設定。"}),0,321,17,paper,582,true);
     cardButton(22,388,198,68,"B",tr({"Back","뒤로","返回","返回"}));
-    if (info.bytes && !mismatch) cardButton(238,388,380,68,"A",tr({"Load state","불러오기","读取存档","讀取存檔"}),true);
+    if (info.bytes) cardButton(238,388,380,68,"A",tr({"Load state","불러오기","读取存档","讀取存檔"}),true);
 }

@@ -129,7 +129,9 @@ const char* graphicsGoal(int row,peel::Language lang) {
         {"Skip identical images","같은 화면 다시 쓰기","复用静止画面","重用靜止畫面"},
         {"Investigate stutter","끊김 원인 조사","排查卡顿","排查卡頓"},
         {"Reduce GPU work","그래픽 부하 줄이기","减轻 GPU 负载","減輕 GPU 負載"},
-        {"Sprites and particles","스프라이트와 입자 효과","精灵和粒子效果","精靈和粒子效果"}};
+        {"Sprites and particles","스프라이트와 입자 효과","精灵和粒子效果","精靈和粒子效果"},
+        {"","","",""},  // Game mods have no diagram
+        {"How the GPU is driven","GPU를 쓰는 방식","GPU 的使用方式","GPU 的使用方式"}};
     return names[row<peel::interfaceRow?row:11+row-peel::graphicsRow].get(lang);
 }
 

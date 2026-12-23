@@ -1,5 +1,8 @@
 Peel 3DS - Supplemental third-party notices
 Peel 3DS frontend modifications by Noctil Patchworks (@ievy3).
+Peel's own code is licensed under GNU GPL version 3 or (at your option)
+any later version. Azahar.txt contains the GPLv3 text and
+Azahar-GPL-2.0.txt the GPLv2 text for parts licensed GPL-2.0-or-later.
 The combined emulator is distributed under GNU GPL version 3, without
 warranty. See Azahar.txt for the license, including redistribution terms.
 For the corresponding source, select the matching version at
@@ -3614,3 +3617,9 @@ Peel offline pinyin dictionary
 Derived from Unicode 17.0 Unihan data, copyright Unicode, Inc.
 https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip
 The Unicode License v3 is included in Unicode-License.txt.
+
+Vulkan renderer: GPU driver
+lib/libmali.so.1 is copyright (c) Arm Limited or its licensors and comes under the End User Licence Agreement for the Mali
+Userspace Driver. mali_kbase.ko is the Arm Mali kernel driver under GPL-2.0. lib/libvulkan.so.1 is the Khronos Vulkan loader
+under Apache-2.0. The licences and the origin of each file are in runtime/vulkan/g29p1-7.2.7-banana/licenses.
+The source of the kernel driver is in vulkan-driver/ of the Peel source archive. The GPU driver is not covered by Peel's licence.

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 SessionTools session;
 void askLaunch() {
-    if(!empty() && !package() && SessionTools::enabled(prefs) && session.findQuick(slots,prefs))
-        session.show(SessionTools::Continue,session.compatible?0:1);
-    else launch=true;
+    if(!empty() && !package() && session.offerResume(slots,prefs))return;
+    launch=true;
 }
 // Only explicit, different values. Never rewrite a whole profile to reset one row.
 void showOverrides(int selected=0) {
@@ -14,9 +13,9 @@ void showOverrides(int selected=0) {
     list.clear();
     auto lang=language(prefs.interfaceLanguage()).lang;
     prefs.prepare(games[index()].file);
-    for(int i=0;i<modRow;++i){
+    for(int i=0;i<int(options.size());++i){
         const auto& opt=options[i];
-        if(globalOnly(i) || (i>=graphicsRow && !gameGraphics(i)) || !prefs.game.count(opt.key))continue;
+        if(globalOnly(i) || sharedGraphics(i) || !prefs.game.count(opt.key))continue;
         int own=prefs.index(i,true),base=prefs.index(i,false);
         if(own!=base)list.push_back({opt.key,opt.name.get(lang),opt.choices[own].title.get(lang),opt.choices[base].title.get(lang)});
     }
@@ -25,8 +24,14 @@ void showOverrides(int selected=0) {
         list.push_back({GameFonts::key,GameFonts::label.get(lang),GameFonts::title(prefs,lang),GameFonts::normal.get(lang)});
     if(int mode=lab::scaleMode(prefs))list.push_back({"peel_dynamic_scale",
         Text{"Auto scale","자동 배율","动态分辨率","動態解析度"}.get(lang),lab::modeTitles[mode].get(lang),lab::modeTitles[0].get(lang)});
+    if(int floor=lab::topMinimum(prefs);floor!=lab::defaultTopMinimum)
+        list.push_back({"peel_top_min",lab::topMinimumLabel.get(lang),options[0].choices[floor].title.get(lang),
+                        options[0].choices[lab::defaultTopMinimum].title.get(lang)});
+    if(int floor=lab::bottomMinimum(prefs);floor!=lab::defaultBottomMinimum)
+        list.push_back({"peel_bottom_min",lab::bottomMinimumLabel.get(lang),options[0].choices[floor].title.get(lang),
+                        options[0].choices[lab::defaultBottomMinimum].title.get(lang)});
     if(SessionTools::enabled(prefs))list.push_back({"peel_quick_resume",
-        Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),on.title.get(lang),off.title.get(lang)});
+        Text{"Quick resume","빠른 이어하기","快速继续","快速繼續"}.get(lang),SessionTools::policyName(prefs,lang),off.title.get(lang)});
     auto base=resolveMap(prefs.global),own=resolveMap(prefs.global,prefs.game);
     const char* physical[]={"Stick","D-pad","A","B","X","Y","L1","R1","L2","R2","START","SELECT"};
     const char* target[]={"B","Y","SELECT","START","↑","↓","←","→","A","X","L","R","ZL","ZR","","","Circle Pad","D-pad",off.title.get(lang),Text{"Swap with right stick","오른쪽 스틱과 교환","与右摇杆互换","與右搖桿互換"}.get(lang)};
@@ -112,8 +117,12 @@ void sessionKey(Key k) {
             if(s.armed){s.armed=false;s.notice=s.cache.erase(s.row)?1:-1;}
             else {s.armed=s.cache.arm(s.row);s.notice=s.armed?0:-3;}
         } else if(s.page==S::Continue) {
-            if(!s.row && (!s.findQuick(slots,prefs) || !s.compatible)){s.notice=-4;return;}
-            s.load=!s.row;s.show(S::Closed);launch=true;
+            const bool recover=s.emergency && s.row==0;
+            const bool quick=s.row==int(s.emergency) && (!s.emergency || s.alsoQuick);
+            if((recover || quick) && !s.unchangedState(slots,recover)){s.notice=-4;return;}
+            s.restoreMode=recover?s.rescueMode:quick?s.quickMode:-1;
+            s.rescueLoad=recover;s.load=quick;
+            s.show(S::Closed);launch=true;
         } else if(s.page==S::Recovery) {
             if(s.row<2) {
                 prefs.prepare(games[index()].file);

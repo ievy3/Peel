@@ -75,8 +75,8 @@ void sessionView(const Labels& words,const Catalog& m) {
                 int y=79+i%5*58;
                 box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
                 if(i==s.row)box(1,22,y+9,5,33,2,gold);
-                textAt(1,s.changes[i].label,40,y+12,18,i==s.row?gold:paper,328);
-                textAt(1,s.changes[i].value,373,y+13,16,paper,226,2);
+                rowText(1,s.changes[i].label,40,y,51,18,i==s.row?gold:paper,328);
+                rowText(1,s.changes[i].value,373,y,51,16,paper,226,2);
             }
             cardButton(229,397,389,62,s.armed?"X":"A",s.review?
                 (s.successfulTrial?tr({"Save for this game","이 게임에 저장","保存到此游戏","儲存至此遊戲"}):tr({"Try previous settings","이전 설정으로 시험","试用上次设置","試用上次設定"})):
@@ -103,8 +103,10 @@ void sessionView(const Labels& words,const Catalog& m) {
         name[2]=tr({"Performance advice","실측 기반 추천","性能建议","效能建議"});
         name[3]=tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
         name[4]=summary;
-        value[0]=S::enabled(m.prefs)?tr({"On","켜짐","开","開"}):tr({"Off","꺼짐","关","關"});
+        value[0]=S::policyName(m.prefs,words.lang);
         const char* hints[]={
+            S::policy(m.prefs)==S::Automatic?
+            tr({"Saves on quit and resumes without asking.","종료 시 저장하고 다음 실행 때 바로 이어합니다.","退出时保存，下次直接继续。","退出時儲存，下次直接繼續。"}):
             tr({"Saves separately on Quit. Keep in-game saves.","게임 종료 시 별도 저장합니다. 게임 내 저장도 해 주세요.","退出时单独保存。请保留游戏内存档。","退出時單獨儲存。請保留遊戲內存檔。"}),
             tr({"Inspect sizes before clearing cache files.","캐시 용량을 확인하고 정리합니다.","查看容量并清理缓存。","查看容量並清理快取。"}),
             tr({"Review this game's measurements and suggestions.","이 게임의 측정 기록과 권장 조치를 확인합니다.","查看该游戏的测量记录和建议。","查看此遊戲的測量記錄和建議。"}),
@@ -119,7 +121,12 @@ void sessionView(const Labels& words,const Catalog& m) {
         caption=s.cache.valid?s.cache.id+"   ·   Mesa "+peel::options[10].choices[m.prefs.index(10,true)].value:tr({"Title ID unavailable","타이틀 ID 확인 불가","无法获取游戏 ID","無法取得遊戲 ID"});
     } else if(s.page==S::Continue) {
         name[0]=tr({"Resume","이어하기","继续","繼續"});value[0]=s.quick.date;
-        name[1]=tr({"Start normally","일반 실행","正常启动","正常啟動"});
+        if(s.emergency) {
+            name[0]=tr({"Restore checkpoint","긴급 저장 복원","恢复紧急存档","還原緊急存檔"});
+            value[0]=s.rescue.date;
+            if(s.alsoQuick){name[1]=titles[S::Continue];value[1]=s.quick.date;}
+        }
+        name[s.count()-1]=tr({"Start normally","일반 실행","正常启动","正常啟動"});
         detail=tr({"Use the same game version, settings and mods.","같은 게임 버전, 설정과 모드를 사용하세요.","请使用相同版本、设置和模组。","請使用相同版本、設定和模組。"});
     } else {
         name[0]=tr({"Try once without mods","이번만 모드 없이 실행","临时禁用模组","暫時停用模組"});
@@ -155,7 +162,21 @@ void sessionView(const Labels& words,const Catalog& m) {
     }
     resetTitles(-1);header(0);
     slot_picture pic{};
-    if(s.page==S::Continue && slot_picture_read(&s.quick,&pic)) {
+    const bool rescue=s.page==S::Continue && s.emergency;
+    if(rescue) {
+        caption=tr({"Low memory","메모리 부족","内存不足","記憶體不足"});
+        detail=tr({"Check the save time before restoring.","복원하기 전에 저장 시각을 확인하세요.","恢复前请确认保存时间。","還原前請確認儲存時間。"});
+    }
+    if(s.page==S::Continue && s.row<s.count()-1 && s.compatible) {
+        int mode=rescue && !s.row?s.rescueMode:s.quickMode;
+        if(mode>=0 && mode!=S::currentMode(m.prefs)) {
+            detail=tr({"This session only","이번 실행에만 적용","仅本次启动","僅本次啟動"});
+            detail+="  ·  ";
+            detail+=peel::lab::modeTitles[mode].get(words.lang);
+            if(mode && !peel::lab::scaleReady(m.prefs))detail+="  (1×)";
+        }
+    }
+    if(s.page==S::Continue && (!rescue || (s.alsoQuick && s.row==1)) && slot_picture_read(&s.quick,&pic)) {
         draw(0,rnds::resize(Catalog::previewImage(pic),px(432),px(260)),px(104),px(76));
         titleBlock(m.games[m.index()].title,368,580,20);
     } else {
@@ -165,24 +186,24 @@ void sessionView(const Labels& words,const Catalog& m) {
         label(0,name[s.row],0,323,23,gold,580,true);
     }
     label(0,detail,0,408,17,paper,590,true);
-    textAt(1,titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
+    textAt(1,rescue?tr({"Emergency recovery","긴급 복구","紧急恢复","緊急復原"}):titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
     static constexpr int actions[][5]={
         {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME,MARK_UNDO},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
-        {MARK_RESUME,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
+        {MARK_RESUME,MARK_PLAY,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
     };
     for(int i=0;i<s.count();i++) {
         int y=79+i*58;
         box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
         if(i==s.row)box(1,22,y+9,5,33,2,gold);
-        mark(1,39,y+15,21,actions[s.page][i],i==s.row?gold:muted);
-        textAt(1,name[i],71,y+12,18,i==s.row?gold:paper,value[i].empty()?520:326);
-        textAt(1,value[i],404,y+13,16,muted,192,2);
+        mark(1,39,y+15,21,s.alsoQuick && rescue && i==1?MARK_RESUME:actions[s.page][i],i==s.row?gold:muted);
+        rowText(1,name[i],71,y,51,18,i==s.row?gold:paper,value[i].empty()?520:326);
+        rowText(1,value[i],404,y,51,16,muted,192,2);
     }
     int status=s.page==S::Continue && !s.compatible?-4:s.notice;
     const char* notices[]={"",tr({"Could not apply. Check files and try again.","적용 실패. 파일을 확인하고 다시 시도하세요.","操作失败，请检查文件。","操作失敗，請檢查檔案。"}),
         "",
         tr({"No matching cache files","정리할 캐시 없음","没有匹配的缓存","沒有相符的快取"}),
-        tr({"Check saved Auto scale mode or missing preview.","저장 당시의 자동 배율과 미리보기를 확인하세요.","检查动态分辨率或预览。","檢查動態解析度或預覽。"}),
+        tr({"State changed or inconsistent. Reopen the menu.","저장 정보가 바뀌었거나 일치하지 않습니다. 다시 열어 주세요.","存档信息有变或不一致，请重新打开菜单。","存檔資訊有變或不一致，請重新開啟選單。"}),
         tr({"No active mod profile","적용 중인 모드 없음","无启用的模组","無啟用的模組"}),
         tr({"No compatibility settings to undo","적용된 호환성 설정 없음","没有兼容设置","沒有相容設定"})};
     if(s.armed || status)label(1,s.armed?tr({"Delete selected cache? Rebuilding may stutter.","선택한 캐시를 지울까요? 재생성 시 끊길 수 있습니다.","清除所选缓存？重建时可能卡顿。","清除所選快取？重建時可能卡頓。"}):

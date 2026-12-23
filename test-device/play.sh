@@ -17,7 +17,7 @@ launch() {
         *) return 76 ;;
     esac
     [ "$PEEL_RETRY" = advice ] || unset PEEL_LAB_CONTEXT
-    unset PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RESUME_SLOT
+    unset PEEL_RESTORE_MODE PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RESUME_SLOT
     profile=${PEEL_GAME_SETTINGS:-/dev/null}
     if [ "$PEEL_RETRY" = last ]; then
         [ -f "$profile.trial" ] && [ ! -L "$profile.trial" ] || return 76
@@ -49,9 +49,12 @@ launch() {
     if [ "$PEEL_RETRY" = safe ]; then
         cat >> "$PEEL_GAME_SETTINGS" <<'SAFE' || return 76
 
+peel_renderer = opengl
 peel_resolution = 1
 peel_dynamic_scale = off
 peel_upscaling = off
+peel_screen_filter = off
+peel_color_correction = off
 peel_shader_freeze = wait
 peel_accurate_mul = on
 peel_texture_sampling = GameControlled
@@ -80,9 +83,30 @@ SAFE
         exec sh ./run-peel "$3"
     ' sh "$tmp/empty" "$dir" "$1"
 }
-status=0
-launch "$1" || status=$?
-cleanup
+# Keep temporary recovery settings scoped to a single launch. The child
+# returns 87 only after the user confirms a restart and the core shuts down.
+original_profile=${PEEL_GAME_SETTINGS:-}
+while :; do
+    if [ "${PEEL_AUTO_RESUME:-}" = fallback ]; then
+        # Do not overwrite the rejected slot during the fallback session.
+        unset PEEL_QUICK_LOAD PEEL_RESTORE_MODE PEEL_QUICK_SAVE
+    fi
+    status=0
+    launch "$1" || status=$?
+    cleanup
+    tmp=
+    case "$status:${PEEL_AUTO_RESUME:-}" in
+        88:load) export PEEL_AUTO_RESUME=fallback ;;
+        87:*) unset PEEL_QUICK_LOAD PEEL_RESUME_SLOT PEEL_RESTORE_MODE
+              if [ "${PEEL_AUTO_RESUME:-}" != fallback ]; then unset PEEL_AUTO_RESUME; fi ;;
+        *) break ;;
+    esac
+    # Start a fresh process with the configured scale, never a partially
+    # restored core. Rebuild any one-shot profile from its original source.
+    if [ -n "$original_profile" ]; then export PEEL_GAME_SETTINGS="$original_profile"
+    else unset PEEL_GAME_SETTINGS; fi
+done
+unset PEEL_AUTO_RESUME
 if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}" ] && [ -f ./manage.py ]; then
     title=$(printf '%s' "$PEEL_BACKUP_TITLE" | tr 'A-F' 'a-f')
     if [ -f "/data/peel/vault/$title/auto.enabled" ] && grep -q 'clean exit$' /data/peel/last.log; then
@@ -108,7 +132,7 @@ fi
 unset PEEL_BACKUP_TITLE PEEL_3GX PEEL_PLUGIN_PATH PEEL_PLUGIN_MISSING
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
 unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
-unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
+unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_RESTORE_MODE PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
 if [ "$status" -ne 0 ]; then export PEEL_FAILURE="$status"; fi
 echo 'Returning to Peel library'
 exec ./library --return "$2" "$3" "$4"

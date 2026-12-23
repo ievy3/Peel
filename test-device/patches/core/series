@@ -10,3 +10,4 @@
 10-local-play.patch
 11-system-services.patch
 12-stability.patch
+13-lcd-filters.patch

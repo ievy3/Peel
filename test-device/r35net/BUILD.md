@@ -1,17 +1,15 @@
-# Peel 0.2.11 cores (r35net.1)
+# Peel 0.3.1 cores (r35net.1)
 
-Run [build.sh](../../build.sh) from the repository root to build the fixed
-and dynamic cores together. The [build guide](../../docs/build.md) describes
-the toolchain and inputs. Use the default PGO and LTO mode for the pair in
-[SHA256SUMS](SHA256SUMS). [mesa/SHA256SUMS](../mesa/SHA256SUMS) covers the
-complete driver. Its build ID differs from the driver shipped through
-v0.2.10, so shader caches are filled again once.
+Run [build.sh](../../build.sh) to build OpenGL ES and Vulkan together.
+Each core supports fixed and automatic scaling. The [build guide](../../docs/build.md)
+describes the tools and inputs. [SHA256SUMS](SHA256SUMS) pins both release cores and Mesa for v0.3.1.
+See the [Vulkan notes](../vulkan/BUILD.md) for the driver and renderer patches.
 
 Through v0.2.11 these changes were eight patches in this folder. The same
 code is now in the [core patches sorted by feature](../patches/core/README.md),
 which also lists where each old patch went. The list below keeps the old
-names and describes what each one changed. Both variants share these
-changes. Only the second build applies the dynamic scaling patch.
+names and describes what each one changed. All cores share these
+changes. Both renderer cores apply the shared scaling patch.
 
 1. core-r35net.patch adds local wireless rooms, image camera and amiibo APIs.
 2. core-r35net.1-state-guard.patch rejects state loads while joining or in a
@@ -66,5 +64,4 @@ changes. Only the second build applies the dynamic scaling patch.
    - The service reuses the read buffer for distribution and releases it
      on shutdown.
 
-The save state format, shader cache pin and public API are unchanged
-from 0.2.10. The experimental extra input poll is excluded.
+The patches listed above retained the 0.2.10 save state format, shader cache pin and public API. The experimental extra input poll is excluded.

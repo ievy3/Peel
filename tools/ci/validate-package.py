@@ -40,15 +40,18 @@ def main(package, updaters):
             updater.validate(app, tag)
             if len(tests) != number + 1:
                 sys.exit("The library self-test did not run")
-            # The same check must notice a damaged file.
-            file_in_app = app / "runtime/menutrim"
-            file_in_app.write_bytes(file_in_app.read_bytes() + b"x")
-            try:
-                updater.validate(app, tag)
-            except updater.Failure:
-                print(f"{file} accepts {tag} and refuses a damaged copy")
-            else:
-                sys.exit(f"{file} accepts a damaged package")
+            # Test each file independently so one failure cannot mask the other.
+            for name in ("menutrim", "azahar_dynamic_libretro.so"):
+                path = app / "runtime" / name
+                original = path.read_bytes()
+                path.write_bytes(original + b"x")
+                try:
+                    updater.validate(app, tag)
+                except updater.Failure:
+                    print(f"{file} accepts {tag} and refuses a damaged {name}")
+                else:
+                    sys.exit(f"{file} accepts a damaged {name}")
+                path.write_bytes(original)
 
 
 if __name__ == "__main__":

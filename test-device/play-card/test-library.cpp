@@ -4,6 +4,28 @@
 #undef main
 #include <cassert>
 #include <sys/resource.h>
+// Check the painted glyphs at both panel sizes. Font metrics alone miss
+// differences between the Latin, Korean and fallback faces.
+static void checkInkCenter(const View& view,int panel,int x,int y,int width,int height) {
+    const auto& pixels=view.panels[panel];
+    const int left=view.px(x), top=view.px(y);
+    const int right=left+view.px(width), bottom=top+view.px(height);
+    assert(left>=0 && top>=0 && right<=view.w && bottom<=view.h);
+    int first=bottom, last=top;
+    // Skip the selection border in design units at either panel scale.
+    const int inset=view.px(4);
+    for(int j=top+inset;j<bottom-inset;++j) {
+        for(int i=left;i<right;++i) {
+            if(((pixels[j*view.w+i]>>16)&255)<125) continue;
+            first=std::min(first,j);
+            last=std::max(last,j);
+            break;
+        }
+    }
+    assert(first>top+inset && last<bottom-inset-1 && first<=last);
+    assert(std::abs((first+last+1)-(top+bottom))<=3);
+}
+
 #include "test-lab.h"
 #include "test-advice.h"
 #include "test-learning.h"
@@ -314,6 +336,24 @@ int main() {
         }
     }
     puts("PASS shared graphics help fits the library in all four languages");
+    {
+        peel::Preferences p;
+        p.open("Fallback test");
+        auto row=[](const char* key){
+            for(size_t i=0;i<peel::options.size();++i) if(peel::options[i].key==key) return int(i);
+            abort();
+        };
+        int fps=row("peel_fps"), res=row("peel_resolution");
+        p.system.clear();
+        p.global={{"peel_fps","temp"},{"peel_resolution","2"}};
+        p.game={{"peel_fps","bogus"},{"peel_resolution","9"}};
+        assert(p.index(fps,true)==2 && p.index(res,true)==5);
+        p.global["peel_fps"]="bogus";
+        assert(p.index(fps,true)==peel::options[fps].initial);
+        p.system={{"peel_fps","detail"}};
+        assert(p.index(fps,true)==3);
+        puts("PASS an unknown value falls through to the layer below");
+    }
     {
         namespace fs=std::filesystem;
         peel::Preferences p;
@@ -700,15 +740,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.2.11-dev";
+        u.current="v0.3.1-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.2.11");
+        assert(std::getline(notesFile,row) && row=="v0.3.1");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.2.12").items.size());
-        assert(!ReleaseNotes::parse("v0.2.11\nnew\tshort","v0.2.11").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.2").items.size());
+        assert(!ReleaseNotes::parse("v0.3.1\nnew\tshort","v0.3.1").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -724,7 +764,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.2.11"; again.showNewVersion();
+        a.current="v0.3.1"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
@@ -747,7 +787,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.2.11 123 digest");
+        a.message("available v0.3.1 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -767,9 +807,9 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.2.11" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.3.1" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.2.11");
+        assert(a.worker<0 && a.notes().tag=="v0.3.1");
         again.key(Key::B);
         a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
@@ -926,25 +966,57 @@ int main() {
             m.tap(131,440); assert(!m.editing);
             m.editing=true;
         }
-        bool seen[32]={};
-        assert(display_advanced_count()==2);
-        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1}) {
+        bool seen[DISPLAY_END]={};
+        assert(display_advanced_count()==3);
+        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1,DISPLAY_DETAIL+2}) {
             const auto& page=*display_page(group);
             assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
                 int id=page.ids[j];
-                assert(id<32 && !seen[id]);seen[id]=true;
+                assert(id<DISPLAY_END && !seen[id]);seen[id]=true;
                 p.row=id;
                 assert(p.section()==group && p.position()==j && p.rowAt(group,j)==id);
             }
         }
-        for(int i=0;i<32;i++)assert(seen[i]==(i<11 || i>=24));
+        for(int i=0;i<DISPLAY_END;i++)assert(seen[i]==(i<11 || i>=24));
         m.editing=true;m.changePage(DISPLAY_RENDERER);
+        m.key(Key::DOWN);assert(p.row==FILTER_MODE && !p.local);
+        m.key(Key::RIGHT);assert(p.index(p.row,false)==1);
+        m.key(Key::Y);assert(p.local && p.index(p.row,true)==1);
+        m.key(Key::RIGHT);assert(p.index(p.row,true)==2 && p.index(p.row,false)==1);
+        m.key(Key::X);assert(p.index(p.row,true)==1 && !p.game.count("peel_screen_filter"));
+        m.key(Key::Y);m.key(Key::X);assert(!p.local && p.index(p.row,false)==0);
+        puts("PASS library LCD filter global setting, game override and inheritance");
+        m.changePage(DISPLAY_RENDERER);
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
         m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
         m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
-        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==10);
-        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==24);
+        m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==DISPLAY_VERT);
+        assert(!p.local && p.index(DISPLAY_VERT,true)==0);
+        m.key(Key::Y);assert(p.local);
+        m.key(Key::RIGHT);assert(p.index(DISPLAY_VERT,true)==1 && p.index(DISPLAY_VERT,false)==0);
+        assert(peel::read(p.path).at("peel_vert_plus")=="auto");
+        for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+            auto words=language(tag);
+            View v(w,w*3/4,words.lang);
+            v.settings(words,games[0],p,false,&m);
+            rnds::TextStyle style{v.font,float(v.px(18))};
+            char lines[3][HELP_BYTES];
+            int n=help_wrap(peel::options[p.row].help.get(words.lang),v.px(514),lines,3,[](const char* text,void* ctx) {
+                auto& st=*static_cast<rnds::TextStyle*>(ctx);
+                return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
+            },&style);
+            assert(n>0 && !strstr(lines[n-1],"…"));
+            if(w==640)for(int j=0;j<2;++j) {
+                std::ofstream f("vert-"+string(tag)+std::to_string(j)+".rgb",std::ios::binary);
+                f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+            }
+        }
+        m.key(Key::RIGHT);assert(peel::read(p.path).at("peel_vert_plus")=="on");
+        m.key(Key::X);assert(!peel::read(p.path).count("peel_vert_plus"));
+        m.key(Key::Y);assert(!p.local && p.index(DISPLAY_VERT,true)==0);
+        puts("PASS Vert+ profile Auto, On and reset to inherited Off");
+        m.key(Key::DOWN);assert(p.section()==DISPLAY_DETAIL+1 && p.row==3);
         m.key(Key::B);assert(p.section()==DISPLAY_RENDERER && m.settingAction==DISPLAY_MORE);
         m.key(Key::L);assert(p.section()==DISPLAY_COMMON);
         m.key(Key::L);assert(m.hub);
@@ -974,7 +1046,7 @@ int main() {
         auto& p=layout.prefs;
         for(bool local:{false,true}) {
             p.local=local;
-            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
+            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+2,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
                 int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
                 if(p.paged()){layout.tap(300,75);count=S::pageRows;}
@@ -1006,7 +1078,7 @@ int main() {
                     }
                 }
                 if(group==DISPLAY_COMMON)assert(p.row==peel::modRow);
-                if(group==DISPLAY_DETAIL+1) {
+                if(group==DISPLAY_DETAIL+2) {
                     assert(p.row==peel::gpuRow);
                     layout.tap(580,end-p.pitch()-16);
                     assert(p.row==peel::halfRow && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
@@ -1055,7 +1127,87 @@ int main() {
                     assert(!p.index(p.row,local));
                     puts("PASS tilt button off, R2 and L2 and reset, localized help and controls");
                 }
-                if(group!=DISPLAY_DETAIL)continue;
+                if(group==DISPLAY_RENDERER) {
+                    // Graphics API: first on its page, OpenGL unless chosen, for all games or for one.
+                    const int row=p.row;
+                    p.row=p.first(group);
+                    assert(p.row==peel::rendererRow && !p.index(p.row,local) && p.value(p.row,peel::EN)=="OpenGL");
+                    std::ofstream(peel::rendererMark)<<"old failure";
+                    const auto saved=p.local?p.game:p.global;
+                    const auto file=p.local?p.path:p.defaults;
+                    layout.key(Key::RIGHT);
+                    assert(layout.vulkan.open && !p.index(p.row,local));
+                    layout.key(Key::Y); layout.key(Key::R); layout.key(Key::X);
+                    layout.tap(570,120); // underlying API row
+                    assert(layout.vulkan.open && p.local==local && p.row==peel::rendererRow);
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.light=w==1024;
+                        v.settings(words,games[0],p,false,&layout);
+                        assert(v.panels[1][v.px(347)*w+v.px(550)]==v.ui(gold));
+                        std::ofstream out("vulkan-"+string(tag)+(local?"-game-":"-global-")+std::to_string(w)+".rgb",std::ios::binary);
+                        out.write(reinterpret_cast<char*>(v.panels[1].data()),w*w*3);
+                        if(!local && w==640) {
+                            auto lower=v.panels[1];
+                            v.settings(words,games[0],p,true,&layout);
+                            assert(!std::equal(lower.begin()+268*w,lower.begin()+300*w,
+                                               v.panels[1].begin()+268*w));
+                        }
+                    }
+                    layout.key(Key::B);
+                    assert(!layout.vulkan.open && layout.editing);
+                    layout.key(Key::LEFT);
+                    assert(layout.vulkan.open);
+                    layout.tap(160,350);
+                    assert(!layout.vulkan.open && fs::exists(peel::rendererMark));
+                    assert(saved==(local?p.game:p.global) && peel::unchanged(file,saved));
+                    layout.tap(575,120);
+                    assert(layout.vulkan.open && fs::exists(peel::rendererMark));
+                    if(local)layout.tap(440,350);
+                    else layout.key(Key::A);
+                    assert(!layout.vulkan.open);
+                    assert(!p.failed && p.index(p.row,local)==1 && (!local || !p.index(p.row,false)));
+                    assert(!fs::exists(peel::rendererMark));
+                    assert((local?p.game:p.global).at("peel_renderer")=="vulkan");
+                    for(auto tag:{"ko","en","zh-cn","zh-hant"})for(int w:{640,1024}) {
+                        auto words=language(tag);
+                        View v(w,w*3/4,words.lang);
+                        v.settings(words,games[0],p,false,&layout);
+                        rnds::TextStyle style{v.font,float(v.px(18))};
+                        char lines[3][HELP_BYTES];
+                        int n=help_wrap(peel::options[p.row].help.get(words.lang),v.px(514),lines,3,[](const char* text,void* ctx) {
+                            auto& st=*static_cast<rnds::TextStyle*>(ctx);
+                            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
+                        },&style);
+                        assert(n>0 && !strstr(lines[n-1],"…"));
+                        if(w==640)for(int j=0;j<2;j++) {
+                            std::ofstream f("api-"+string(tag)+(local?"-game":"")+std::to_string(j)+".rgb",std::ios::binary);
+                            f.write(reinterpret_cast<char*>(v.panels[j].data()),w*w*3);
+                        }
+                    }
+                    if(!local) {
+                        // Resetting a game-specific OpenGL override can enable global Vulkan.
+                        layout.key(Key::Y);
+                        layout.key(Key::A);
+                        assert(p.local && !layout.vulkan.open && !p.index(p.row,true));
+                        layout.key(Key::X);
+                        assert(layout.vulkan.open && !p.index(p.row,true));
+                        layout.key(Key::B);
+                        assert(p.game.at("peel_renderer")=="opengl");
+                        layout.key(Key::X);layout.key(Key::A);
+                        assert(!layout.vulkan.open && !p.game.count("peel_renderer") && p.index(p.row,true)==1);
+                        layout.key(Key::Y);
+                    }
+                    (local?p.game:p.global)["peel_renderer"]="something else";
+                    assert(!p.index(p.row,local));
+                    (local?p.game:p.global)["peel_renderer"]="vulkan";
+                    layout.key(Key::X);
+                    assert(!p.failed && !p.index(p.row,local) && !(local?p.game:p.global).count("peel_renderer"));
+                    p.row=row;
+                    puts("PASS Vulkan confirmation, cancel, touch, scope, reset, retry after failure and four languages");
+                }
+                if(group!=DISPLAY_DETAIL+1)continue;
                 assert(peel::options[p.row].key=="peel_shader_cache");
                 auto original=p.value(p.row,peel::EN);
                 layout.tap(580,end);
@@ -1563,6 +1715,25 @@ for i in range(5):
                 pick.game[peel::options[peel::halfRow].key]="off";assert(!pick.index(peel::halfRow,true));
                 pick.prepare({});assert(!pick.gameHalf);
                 fs::remove("Mansion.cci");
+            }
+            {
+                peel::Preferences pick;
+                auto image=cci;
+                uint64_t target=0x000400000011C500ULL;
+                memcpy(image.data()+0x318,&target,sizeof target);
+                std::ofstream("Renamed.cci",std::ios::binary).write((char*)image.data(),image.size());
+                pick.prepare("Renamed.cci");
+                assert(pick.gameLookahead && pick.index(DISPLAY_LOOKAHEAD,true) && !pick.index(DISPLAY_LOOKAHEAD,false));
+                pick.global["peel_shader_lookahead"]="off";
+                assert(!pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.game["peel_shader_lookahead"]="on";
+                assert(pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.game.clear();pick.global.clear();
+                pick.prepare("Region.cci");
+                assert(!pick.gameLookahead && !pick.index(DISPLAY_LOOKAHEAD,true));
+                pick.prepare({});
+                assert(!pick.gameLookahead);
+                fs::remove("Renamed.cci");
             }
             // Space padding is trimmed like NUL padding.
             memset(cxi+0x15a,' ',6);

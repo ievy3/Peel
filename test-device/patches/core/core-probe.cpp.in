@@ -1,0 +1,584 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <barrier>
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <unordered_set>
+#include <mutex>
+#include <shared_mutex>
+#include <span>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "common/static_lru_cache.h"
+#include <zstd.h>
+#include <zstd_seekable.h>
+
+using u8 = uint8_t;
+using u64 = uint64_t;
+using namespace std::chrono_literals;
+#define LOG_ERROR(...) ((void)0)
+
+struct DiskFile {
+    struct Handle {
+        bool IsOpen() const { return true; }
+        bool IsGood() const { return true; }
+        u64 GetSize() const { return actual; }
+        bool Resize(u64 size) { ++calls; actual = size; return true; }
+        bool Flush() { return flush; }
+        u64 actual = 4;
+        int calls = 0;
+        bool flush = true;
+    } *file;
+    struct { bool write_flag; } mode;
+    mutable bool peel_written = false;
+    bool SetSize(u64) const;
+};
+@size@
+
+struct Jobs {
+    struct Job { u64 unique_identifier; bool urgent = false, lazy = true; };
+    std::deque<Job> jobs{{1}, {2}, {3}};
+@promote@
+    struct Result { u64 unique_identifier; bool stage; unsigned wanted{}; };
+    std::mutex mutex;
+    std::condition_variable wake;
+    static constexpr size_t MOST_RESULTS = 8;
+    std::atomic<bool> has_results{true};
+    std::vector<Result> results;
+@collect@
+@draw@
+};
+
+size_t GetDecompressedSize(std::span<const u8> bytes) {
+    return ZSTD_getFrameContentSize(bytes.data(), bytes.size());
+}
+@text@
+
+namespace Common {
+template<class T> T AlignDown(T n, T block) { return n - n % block; }
+}
+
+struct Decoder {
+    ZSTD_seekable* seekable = ZSTD_seekable_create();
+    bool m_good = true;
+    std::mutex read_mutex;
+    u64 uncompressed_pos = 0;
+    ~Decoder() { ZSTD_seekable_free(seekable); }
+@zread@
+};
+
+std::vector<u8> compress(const std::vector<u8>& data) {
+    auto* stream = ZSTD_seekable_createCStream();
+    assert(stream && !ZSTD_isError(ZSTD_seekable_initCStream(stream, 1, 1, 4096)));
+    std::vector<u8> out(data.size()*2);
+    ZSTD_inBuffer source{data.data(), data.size(), 0};
+    ZSTD_outBuffer dest{out.data(), out.size(), 0};
+    while (source.pos < source.size) {
+        assert(!ZSTD_isError(ZSTD_seekable_compressStream(stream, &dest, &source)));
+    }
+    assert(ZSTD_seekable_endStream(stream, &dest) == 0);
+    ZSTD_seekable_freeCStream(stream);
+    out.resize(dest.pos);
+    return out;
+}
+
+namespace FileUtil {
+struct IOFileBase {
+    Decoder decoder;
+    std::atomic<int> reads{0};
+    size_t length, limit = SIZE_MAX;
+    bool fail = false;
+    std::atomic<bool> block{false}, entered{false};
+    size_t GetSize() const { return length; }
+    size_t ReadAtBytes(u8* dst, size_t len, size_t off) {
+        ++reads;
+        if (block) {
+            entered = true;
+            while (block) std::this_thread::yield();
+        }
+        if (fail) return SIZE_MAX;
+        return decoder.ReadAt(dst, std::min(len, limit), off);
+    }
+};
+}
+
+struct RomFSReader {
+    virtual ~RomFSReader() = default;
+    virtual size_t GetSize() const = 0;
+    virtual size_t ReadFile(size_t, size_t, u8*) = 0;
+    virtual bool AllowsCachedReads() const = 0;
+    virtual bool CacheReady(size_t, size_t) = 0;
+};
+@reader@
+};
+@read@
+
+using f32 = float;
+struct ClipPoint { f32 x, y, z, w; };
+using ClipPolygon = std::vector<ClipPoint>;
+@keep@
+struct CoverProbe {
+    static constexpr f32 LEFT_BY_ROUNDING = 0.01f;
+    bool covered;
+    int calls = 0;
+    int TwinState(bool) { return 0; }
+    bool LargeMeshCoversPixels(bool, int) { ++calls; return covered; }
+    bool check(f32 left, bool is_indexed = false) {
+@seam@
+        return left <= LEFT_BY_ROUNDING;
+    }
+};
+
+namespace Pica {
+namespace TexturingRegs { namespace TextureConfig { enum TextureType { Shadow2D=2 }; } }
+namespace Shader { struct UserConfig {}; }
+namespace FramebufferRegs { enum CompareFunc { Always=0, NotEqual=5 }; }
+}
+
+namespace Pica::TexturingRegs {
+struct TevStageConfig {
+    enum class Operation { Replace, Modulate };
+    enum class Source { PrimaryColor, Previous, Texture1 };
+    Operation color_op{}, alpha_op{};
+    Source color_source1{}, alpha_source1{};
+};
+}
+
+namespace Settings {
+struct Option { bool on{}; bool GetValue() const { return on; } };
+struct { Option custom_textures, dump_textures; } values;
+}
+
+static void CheckDepthSampling() {
+    using Stage = Pica::TexturingRegs::TevStageConfig;
+    struct Target { bool depth_id = true; } target;
+    auto* framebuffer = &target;
+    struct { bool enabled = true; struct {
+        int addr = 8;
+        int GetPhysicalAddress() const { return addr; }
+    } config; } texture;
+    struct {
+        struct { Stage tev_stage5; } texturing;
+        struct { bool disable = true; } lighting;
+        struct { struct {
+            int GetDepthBufferPhysicalAddress() const { return 8; }
+        } framebuffer; } framebuffer;
+    } regs;
+    auto unbound = [&](int texture_index = 1) {
+        bool tex_memo_refuse = false;
+@depth@
+@vk_depth_check@
+        assert(tex_memo_refuse == unused_depth);
+        return unused_depth;
+    };
+    assert(unbound() && unbound(2) && !unbound(0));
+    auto& stage = regs.texturing.tev_stage5;
+    stage.alpha_source1 = Stage::Source::Previous;
+    assert(!unbound());
+    stage = {};
+    stage.color_source1 = Stage::Source::Texture1;
+    assert(!unbound());
+    stage = {};
+    stage.color_op = Stage::Operation::Modulate;
+    assert(!unbound());
+    stage = {};
+    stage.alpha_op = Stage::Operation::Modulate;
+    assert(!unbound());
+    stage = {};
+    texture.config.addr = 16;
+    assert(!unbound());
+    texture.config.addr = 8;
+    for (bool* flag : {&target.depth_id, &texture.enabled, &regs.lighting.disable,
+                       &Settings::values.custom_textures.on, &Settings::values.dump_textures.on}) {
+        *flag = !*flag;
+        assert(!unbound());
+        *flag = !*flag;
+    }
+    assert(unbound());
+    std::cout << "PASS depth sampling and binding reuse guards\n";
+}
+
+struct LightingProbe {
+    using u32 = uint32_t;
+    struct Field {
+        int value{};
+        operator int() const { return value; }
+        void Assign(int n) { value = n; }
+    };
+    struct FSConfig {
+        struct { Field enable, enable_shadow; } lighting;
+        struct { Field texture0_type, shadow_texture_orthographic; } texture;
+        struct { Field alpha_test_func, shadow_rendering; } framebuffer;
+    };
+    struct Worker {
+        int queued{};
+        void Queue(u64 id, std::nullptr_t, int stage, bool, bool urgent, bool lazy) {
+            assert(!urgent && lazy && (stage==9 || stage==7+queued) && id==6*stage);
+            ++queued;
+        }
+    } worker;
+    Worker* async_compiler = &worker;
+    u64 frame_count = 1;
+    u32 available = 240 * 1024;
+    u32 AsyncMemAvailableKb() const { return available; }
+    std::unordered_set<u64> async_pending, stage_programs, async_failed;
+    int GeneralSource(const FSConfig& c, Pica::Shader::UserConfig) {
+        assert(c.lighting.enable.value==1 && c.framebuffer.alpha_test_func.value==5);
+        assert(c.texture.texture0_type.value==2*c.lighting.enable_shadow.value);
+        return 7+c.lighting.enable_shadow.value+c.texture.shadow_texture_orthographic.value;
+    }
+    static u64 StageId(int source) { return source * 6; }
+    static int StageSource(int source, bool vertex) { assert(!vertex); return source; }
+@warm@
+    void frames(int count) { while (count-- > 0) WarmLighting(); }
+};
+
+void test_lighting() {
+    LightingProbe p;
+    p.frames(20);
+    p.lighting_hint.emplace();
+    p.frames(11);
+    p.async_pending.insert(12);
+    p.frames(1);
+    p.async_pending.clear();
+    p.frames(11);
+    assert(!p.worker.queued);
+    p.frames(1);
+    assert(p.worker.queued==1 && p.prefetched_stages[0]==42 && p.async_pending.contains(42));
+    p.async_pending.clear();
+    p.frames(120); // not enough memory for the second stage
+    assert(p.worker.queued==1);
+    LightingProbe both;
+    both.lighting_hint.emplace();
+    both.available=320*1024;
+    both.frames(12);
+    both.async_pending.clear();
+    both.frames(89);
+    assert(both.worker.queued==1);
+    both.frames(1);
+    assert(both.worker.queued==2 && both.prefetched_stages[1]==48);
+    both.async_pending.clear();
+    both.frames(180);
+    assert(both.worker.queued==2);
+    for (int i=0; i<6; ++i) {
+        LightingProbe skip;
+        skip.lighting_hint.emplace();
+        if (i==0) --skip.available;
+        if (i==1) skip.available=~0u;
+        if (i==2) skip.stage_programs.insert(42);
+        if (i==3) skip.async_failed.insert(42);
+        if (i==4) skip.lighting_done=true;
+        if (i==5) skip.async_compiler=nullptr;
+        skip.frames(40);
+        assert(!skip.worker.queued && skip.async_pending.empty());
+    }
+    std::cout << "PASS idle lighting and shadow stages, memory and duplicate guards\n";
+}
+
+void test_shadow() {
+    LightingProbe p;
+    LightingProbe::FSConfig c;
+    p.ObserveShadow(c, {});
+    assert(!p.shadow_hint);
+    c.lighting.enable.Assign(1);
+    c.lighting.enable_shadow.Assign(1);
+    c.texture.texture0_type.Assign(2);
+    c.framebuffer.shadow_rendering.Assign(1);
+    p.ObserveShadow(c, {});
+    assert(!p.shadow_hint);
+    c.framebuffer.shadow_rendering.Assign(0);
+    p.ObserveShadow(c, {});
+    assert(p.shadow_hint);
+    auto tick = [&](int count) {
+        while (count-- > 0) {
+            ++p.frame_count;
+            p.WarmShadow();
+        }
+    };
+    p.available = ~0u;
+    tick(120);
+    p.available = 280*1024-1;
+    tick(120);
+    p.available++;
+    tick(119);
+    p.async_pending.insert(11);
+    tick(1);
+    p.async_pending.clear();
+    tick(119);
+    assert(!p.worker.queued);
+    tick(1);
+    assert(p.worker.queued == 1 && p.shadow_stage == 54 && p.shadow_queued_at == p.frame_count);
+    assert(!c.texture.shadow_texture_orthographic && !c.framebuffer.alpha_test_func);
+    auto unfinished = p;
+    unfinished.NoteShadow(54);
+    assert(!unfinished.shadow_ready && !unfinished.shadow_stage);
+    p.async_pending.clear();
+    p.stage_programs.insert(54);
+    p.ObserveShadow(c, {});
+    tick(120);
+    assert(!p.shadow_hint && p.worker.queued == 1);
+    p.NoteShadow(48);
+    assert(!p.shadow_requested_at);
+    p.NoteShadow(54);
+    const auto first = p.frame_count;
+    tick(1);
+    p.NoteShadow(54);
+    assert(p.shadow_ready && p.shadow_requested_at == first);
+    std::cout << "PASS alternate shadow projection, idle and memory limits, first use\n";
+}
+
+namespace PresentProbe {
+using s64 = std::int64_t;
+@copy_wait@
+enum GLenum { GL_TIMEOUT_EXPIRED, GL_WAIT_FAILED, GL_ALREADY_SIGNALED, GL_CONDITION_SATISFIED };
+constexpr unsigned GL_SYNC_FLUSH_COMMANDS_BIT = 1;
+namespace Common::PeelMetrics {
+enum Counter { PresentWaits, PresentWaitUs };
+struct Timed { Counter count, us; };
+}
+namespace VideoCore::Timeline { s64 timestamp{}; s64 Now() { return timestamp; } }
+namespace FenceWait {
+GLenum status;
+GLenum ClientWait(void* sync, unsigned flags, const char*) {
+    assert(sync && flags == GL_SYNC_FLUSH_COMMANDS_BIT);
+    return status;
+}
+}
+struct Producer {
+    using GLuint64 = u64;
+    static constexpr unsigned GL_TIMEOUT_IGNORED=0;
+    struct { void* fence{}; } frame;
+    unsigned pressure{}, copy_wait_us{4000}, calls{}, queued{};
+    bool slow_copy{}, queue_blit{}, complete{};
+    GLenum status{GL_CONDITION_SATISFIED};
+    GLenum glClientWaitSync(void*, unsigned flags, u64 timeout) {
+        ++calls;
+        assert(pressure>=12 ? (!flags && timeout==4000000)
+                            : (flags==GL_SYNC_FLUSH_COMMANDS_BIT && timeout==1000000000));
+        VideoCore::Timeline::timestamp+=5000000;
+        return status;
+    }
+    void glWaitSync(void*, unsigned, unsigned) { ++queued; }
+    void present() {
+@producer@
+        complete=true;
+    }
+};
+struct Presentation {
+    struct { bool on{}; int fence_wait{}; } tl_scope;
+    void* pending_blit = this;
+    GLenum poll = GL_TIMEOUT_EXPIRED;
+    unsigned copy_wait_us{};
+    int late_blits{}, deleted{}, released{};
+    GLenum glClientWaitSync(void* sync, unsigned flags, u64 timeout) {
+        assert(sync == this && !flags && !timeout);
+        return poll;
+    }
+    void glDeleteSync(void* sync) { assert(sync == this); ++deleted; }
+    void present() {
+#define PEEL_STALL_SCOPE(...) ((void)0)
+@retire@
+#undef PEEL_STALL_SCOPE
+        ++released;
+    }
+};
+void test() {
+    assert(NextCopyWait(0) == 4000);
+    assert(NextCopyWait(33'333'332) == 4000);
+    assert(NextCopyWait(40'000'000) == 20000);
+    assert(NextCopyWait(80'000'000) == 30000);
+    assert(NextCopyWait(INT64_MAX) == 30000);
+    Producer single;
+    single.present();
+    assert(single.calls==1 && !single.queued && single.slow_copy && single.complete);
+    Producer overlap;
+    overlap.pressure=12;
+    overlap.status=GL_TIMEOUT_EXPIRED;
+    overlap.present();
+    assert(overlap.calls==1 && overlap.queued==1 && overlap.queue_blit && overlap.complete);
+    for (auto error : {GL_TIMEOUT_EXPIRED, GL_WAIT_FAILED}) {
+        Producer failure;
+        failure.status=error;
+        failure.present();
+        assert(!failure.complete && failure.calls==1 && !failure.queued);
+    }
+    Presentation p;
+    for (auto status : {GL_TIMEOUT_EXPIRED, GL_WAIT_FAILED}) {
+        FenceWait::status = status;
+        p.present();
+        assert(p.pending_blit && !p.released && !p.deleted);
+    }
+    p.poll = GL_WAIT_FAILED;
+    p.present();
+    assert(p.pending_blit && !p.released && p.late_blits == 2);
+    p.poll = GL_TIMEOUT_EXPIRED;
+    FenceWait::status = GL_CONDITION_SATISFIED;
+    p.present();
+    p.present();
+    assert(!p.pending_blit && p.deleted == 1 && p.released == 2 && p.late_blits == 3);
+    Presentation quick;
+    quick.poll = GL_ALREADY_SIGNALED;
+    quick.present();
+    assert(quick.copy_wait_us == 4000);
+    assert(quick.deleted == 1 && quick.released == 1 && !quick.late_blits);
+    std::cout << "PASS bounded GPU waits, pin on timeout or failure, single release on signal\n";
+}
+} // namespace PresentProbe
+
+int main() {
+    CheckDepthSampling();
+    PresentProbe::test();
+    test_shadow();
+    test_lighting();
+    {
+        ClipPolygon drawn{{-10000, -10000, 0, 1}, {0, 10000, 0, 1}, {10000, -10000, 0, 1}};
+@clip@
+        assert(drawn.size() == 4);
+        for (const auto& p : drawn) {
+            assert(std::abs(std::abs(p.x)-1.5f) < 0.002f);
+            assert(std::abs(std::abs(p.y)-1.5f) < 0.002f);
+        }
+        CoverProbe full{true}, hole{false};
+        assert(full.check(0.02f) && !hole.check(0.02f));
+        assert(!full.check(1.01f) && full.check(0.f));
+        assert(full.calls == 1 && hole.calls == 1);
+        std::cout << "PASS extreme clipping and seam decision with simulated pixel coverage\n";
+    }
+    DiskFile::Handle handle;
+    DiskFile save{&handle, {false}};
+    assert(save.SetSize(4) && !save.SetSize(2) && !save.SetSize(8));
+    assert(!save.peel_written && !handle.calls && handle.actual == 4);
+    save.mode.write_flag = true;
+    assert(save.SetSize(8) && save.peel_written && handle.actual == 8);
+    handle.flush = false;
+    assert(!save.SetSize(3));
+    std::cout << "PASS read-only size and writable flush failure\n";
+
+    using u32 = uint32_t;
+@budget@
+    StandInBudget memory;
+    assert(!memory.RetainFrames(240*1024) && !memory.RetainFrames(~0u));
+    assert(memory.RetainFrames(200*1024)==900 && memory.RetainFrames(215*1024)==900);
+    assert(memory.RetainFrames(160*1024)==300 && memory.RetainFrames(176*1024)==300);
+    assert(memory.RetainFrames(120*1024)==60 && memory.RetainFrames(136*1024)==60);
+    assert(memory.RetainFrames(144*1024)==300 && memory.RetainFrames(184*1024)==900);
+    assert(memory.RetainFrames(224*1024)==0 && memory.RetainFrames(320*1024)==0);
+    Jobs q;
+    q.results={{1,true,1},{2,true,8},{3,false,8}};
+    for (int i=0;i<3;++i) assert(q.NextImport()==1);
+    assert(q.NextImport()==0);
+    q.results.front().wanted=9;
+    assert(q.NextImport()==0);
+    std::cout << "PASS memory tiers, import demand, stable ties and FIFO bound\n";
+    assert(q.PromoteLocked(2) && q.jobs.front().unique_identifier == 2);
+    assert(!q.jobs.front().lazy && q.jobs.front().urgent && !q.PromoteLocked(4));
+    q.PrioritizeStages(1,3);
+    assert(q.jobs[0].unique_identifier==3 && q.jobs[1].unique_identifier==1 &&
+           q.jobs[2].unique_identifier==2 && q.jobs[0].urgent && !q.jobs[0].lazy);
+    q.PrioritizeStages(1,4);
+    assert(q.jobs.front().unique_identifier==1 && q.jobs.size()==3);
+    q.results = {{1,true},{2,true},{3,false},{4,true},{5,false}};
+    auto needed = q.TakeWaitedFor(3,2,4);
+    assert(needed.size()==3 && needed[0].unique_identifier==2 &&
+           needed[1].unique_identifier==3 && needed[2].unique_identifier==4);
+    assert(q.TakeWaitedFor(7,0,0).empty() && q.results.size()==2 && q.has_results);
+    assert(q.TakeWaitedFor(1,0,0).size()==1 && q.has_results);
+    assert(q.TakeWaitedFor(5,0,0).size()==1 && !q.has_results);
+    q.results.assign(q.MOST_RESULTS,{6,true});
+    q.has_results = true;
+    assert(q.TakeWaitedFor(7,0,0).size()==1 && q.results.size()==q.MOST_RESULTS-1);
+    q.results = {{2,true},{5,false}};
+    assert(q.TakeWaitedFor(7,0,0,true).size()==1 && q.results.size()==1 && q.has_results);
+    assert(q.TakeWaitedFor(7,0,0,true).empty() && q.results.size()==1);
+    assert(q.TakeWaitedFor(5,0,2,true).size()==1);
+    assert(!q.has_results);
+    std::cout << "PASS prioritize draw and bound unrelated imports during long waits\n";
+    std::string shader(9401, 't');
+    shader[2] = '\0';
+    std::vector<u8> packed(ZSTD_compressBound(shader.size()));
+    size_t n = ZSTD_compress(packed.data(), packed.size(), shader.data(), shader.size(), 1);
+    assert(!ZSTD_isError(n));
+    packed.resize(n);
+    assert(DecompressTextZSTD(packed, shader.size()) == shader);
+    assert(DecompressTextZSTD(packed, shader.size()+1).empty());
+    packed.pop_back();
+    assert(DecompressTextZSTD(packed, shader.size()).empty());
+    std::cout << "PASS shader queue and exact-length ZSTD text\n";
+
+    std::vector<u8> data(8192*48+113);
+    for (size_t i=0; i<data.size(); ++i) data[i] = u8((i*17) ^ (i>>7));
+    auto compressed = compress(data);
+    auto backend = std::make_unique<FileUtil::IOFileBase>();
+    auto* io = backend.get();
+    io->length = data.size();
+    assert(!ZSTD_isError(ZSTD_seekable_initBuff(io->decoder.seekable, compressed.data(),
+                                                 compressed.size())));
+    DirectRomFSReader reader(std::move(backend));
+    auto verify = [&](size_t offset, size_t want) {
+        std::vector<u8> buf(want, 0xff);
+        size_t got = reader.ReadFile(offset, want, buf.data());
+        assert(got == std::min(want, data.size()-offset));
+        assert(std::equal(buf.begin(), buf.begin()+got, data.begin()+offset));
+    };
+    u8 tmp[16]{};
+    assert(reader.ReadFile(SIZE_MAX, 1, tmp) == 0);
+    assert(!reader.CacheReady(0, 4));
+    io->fail = true;
+    assert(!reader.ReadFile(0, 3, tmp) && !reader.CacheReady(0, 3));
+    io->fail = false;
+    io->limit = 8190;
+    assert(reader.ReadFile(8188, 8, tmp) == 2 && !reader.CacheReady(8188, 8));
+    io->limit = SIZE_MAX;
+    verify(8188, 8);
+    assert(reader.CacheReady(8188, 8));
+    verify(data.size()-5, 19);
+    assert(reader.CacheReady(data.size()-5, 19));
+    std::cout << "PASS partial reads, errors, page boundaries and EOF\n";
+
+    io->block = true;
+    int before = io->reads;
+    std::barrier start(9);
+    std::vector<std::thread> threads;
+    for (int i=0; i<8; ++i) threads.emplace_back([&] {
+        start.arrive_and_wait();
+        verify(24000, 128);
+    });
+    start.arrive_and_wait();
+    while (!io->entered) std::this_thread::yield();
+    assert(reader.CacheReady(0, 2));
+    verify(0, 2);
+    io->block = false;
+    for (auto& t : threads) t.join();
+    assert(io->reads == before + 1);
+    std::cout << "PASS eight concurrent requests, one page read, cached hits not blocked\n";
+
+    threads.clear();
+    threads.emplace_back([&] {
+        u8 buf[128];
+        for (size_t i=0; i<2048; ++i) {
+            assert(io->decoder.Read(buf, 128) == 128);
+            assert(!memcmp(buf, data.data()+128*i, 128));
+        }
+    });
+    for (int t=0; t<4; ++t) threads.emplace_back([&,t] {
+        for (int i=0; i<1024; ++i) {
+            size_t off = (i*5303+t*3181)%data.size();
+            size_t len = 1+(i*129+t*271)%12000;
+            reader.CacheReady(off, len);
+            verify(off, len);
+        }
+    });
+    for (auto& t : threads) t.join();
+    std::cout << "PASS 4096 RomFS reads concurrent with 2048 sequential ZSTD reads\n";
+}

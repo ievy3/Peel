@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a matched pair from the verified r24u base in a disposable tree.
+# Build both renderer cores from the verified r24u base in a disposable tree.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 base=$(realpath "$1")
@@ -13,38 +13,69 @@ copies=$(cd "$here/.." && find . -name peel_api.h | LC_ALL=C sort)
 cp -a "$base/core" "$out/core-src"
 cd "$out/core-src"
 # Files that are copied whole. The patches do not touch them.
+cp "$here/../lcd/peel_lcd.h" src/video_core/
 cp "$here"/peel_state_{core.inc,stream.h} src/citra_libretro/
 cp "$here/../r29/shared-font.h" src/core/hle/service/apt/
 # The feature patches, in the order of the series file, all from the core root.
 patches=$here/../patches/core
-diff <(cd "$patches" && printf '%s\n' *.patch) <(LC_ALL=C sort "$patches/series") ||
-    { echo "patches/core/series does not list every patch exactly once" >&2; exit 1; }
-while IFS= read -r name || [[ -n $name ]]; do
-    log=$(LC_ALL=C patch --batch --forward --fuzz=0 -p1 <"$patches/$name") || { echo "$log"; echo "$name does not apply" >&2; exit 1; }
-    echo "$log"
-    if grep -E '^Hunk .*(offset|fuzz) ' <<<"$log" >/dev/null; then
-        echo "$name applies at other lines than it says. Make it again (patches/core/README.md)." >&2
-        exit 1
-    fi
-done <"$patches/series"
+apply_series() {
+    local patches=$1 name log
+    diff <(cd "$patches" && printf '%s\n' *.patch) <(LC_ALL=C sort "$patches/series") ||
+        { echo "patches/core/series does not list every patch exactly once" >&2; exit 1; }
+    while IFS= read -r name || [[ -n $name ]]; do
+        log=$(LC_ALL=C patch --batch --forward --fuzz=0 -p1 <"$patches/$name") || { echo "$log"; echo "$name does not apply" >&2; exit 1; }
+        echo "$log"
+        if grep -E '^Hunk .*(offset|fuzz) ' <<<"$log" >/dev/null; then
+            echo "$name applies at other lines than it says. Make it again (patches/core/README.md)." >&2
+            exit 1
+        fi
+    done <"$patches/series"
+}
+apply_series "$patches"
 cmp "$here/../include/peel_api.h" src/citra_libretro/peel_api.h
-python3 -B "$patches/tree.py" check fixed .
+python3 -B "$patches/tree.py" check common .
+apply_dynamic() {
+    patch --batch --fuzz=0 -p1 < "$patches/dynamic/dynamic-scaling.patch"
+    cp "$here/../play-card/peel_dynamic.h" src/video_core/
+}
+apply_vulkan() {
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    apply_dynamic
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
+    cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
+}
+# Split before applying the renderer patches. Both cores select scaling at runtime.
+mkdir "$out/vulkan"
+cp -a . "$out/vulkan/core-src"
+apply_dynamic
+# Keep the OpenGL port separate from the Vulkan source tree.
+apply_series "$patches/opengl"
+(cd "$out/vulkan/core-src" && apply_vulkan)
+python3 -B "$patches/tree.py" check opengl .
+python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
-# Use the fixed c0211c build time for both variants (2026-12-19 20:21:07 UTC).
+# Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667
-mkdir "$out/build"
-at=()
-source=$out/core-src build=$out/build
-if [[ ${PEEL_PGO:-0} == 1 ]]; then
-    at=(bash "$here/release-path.sh" "$out")
-    source=/root/build/peel-r22-9467905/core build=/root/build/peel-r22-9467905/build
-fi
-python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$out" "$source" "$build" "${at[@]}" <<'PY'
+# Build in $1, which has the sources in core-src. GCC sees them at the paths of the release build.
+place() {
+    dir=$1 at=()
+    mkdir "$dir/build"
+    source=$dir/core-src build=$dir/build
+    if [[ ${PEEL_PGO:-0} == 1 ]]; then
+        at=(bash "$here/release-path.sh" "$dir")
+        source=/root/build/peel-r22-9467905/core build=/root/build/peel-r22-9467905/build
+    fi
+}
+# The Vulkan renderer is part of the core when $1 is ON.
+configure() {
+python3 - "$base/r22/rt11-build-command.json" "$base/r22/aarch64.cmake" "$dir" "$source" "$build" "$1" "${at[@]}" <<'PY'
 import json, os, subprocess, sys
 from pathlib import Path
 command = json.loads(Path(sys.argv[1]).read_text())
 options = dict(command['cache'], CMAKE_TOOLCHAIN_FILE=sys.argv[2])
-out, source, build, at = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:]
+out, source, build, vulkan, at = sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], sys.argv[7:]
+if vulkan == 'ON':
+    options['ENABLE_VULKAN'] = 'ON'
 release = '/root/build/peel-r22-9467905'
 if os.environ.get('PEEL_PGO') == '1':
     import hashlib, tarfile
@@ -74,14 +105,20 @@ if options['ENABLE_BUILTIN_KEYBLOB'] != 'OFF':
 subprocess.run([*at, 'cmake', '-S', source, '-B', build, '-G', command['generator'],
                 *[f'-D{k}={v}' for k,v in options.items()]], check=True)
 PY
+}
+place "$out"
+configure OFF
 if [[ ${PEEL_CONFIGURE_ONLY:-0} == 1 ]]; then exit 0; fi
 build_core() {
     "${at[@]}" cmake --build "$build" --target azahar_libretro --parallel "${JOBS:-6}"
-    aarch64-linux-gnu-strip -s -o "$out/$1" "$out/build/bin/Release/azahar_libretro.so"
+    aarch64-linux-gnu-strip -s -o "$out/$1" "$dir/build/bin/Release/azahar_libretro.so"
     aarch64-linux-gnu-readelf --dyn-syms -W "$out/$1" | grep -w peel_state_v1
     sha256sum "$out/$1"
 }
 build_core azahar_libretro.so
-patch --batch --fuzz=0 -p1 < "$patches/dynamic/dynamic-scaling.patch"
-cp "$here/../play-card/peel_dynamic.h" src/video_core/
-build_core azahar_dynamic_libretro.so
+(
+    cd "$out/vulkan/core-src"
+    place "$out/vulkan"
+    configure ON
+    build_core azahar_vulkan_libretro.so
+)

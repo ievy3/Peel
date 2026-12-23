@@ -5,9 +5,10 @@ td=$(cd "$(dirname "$0")" && pwd)
 (($# == 3)) || { echo "Usage: build-updater.sh <v0.1.4 source directory> <new ZIP> <input directory>" >&2; exit 2; }
 src=$(realpath "${1:?extracted v0.1.4 source directory}")
 output=$(realpath -m "${2:?new ZIP path}")
-# runtime/ holds both cores. runtime/mesa is the complete output of mesa/build.sh.
-new=$(realpath "${3:?directory with r35net cores and the built Mesa driver}")
-(cd "$new" && grep '  runtime/azahar_' "$td/r35net/SHA256SUMS" | sha256sum -c -)
+# runtime/ holds one core per renderer. runtime/mesa is the complete output of mesa/build.sh.
+# runtime/vulkan-driver has the binaries listed in vulkan/driver/SHA256SUMS.
+new=$(realpath "${3:?directory with r35net cores, the built Mesa driver and runtime/vulkan-driver}")
+(cd "$new" && grep -E '  runtime/azahar_(vulkan_)?libretro\.so$' "$td/r35net/SHA256SUMS" | sha256sum -c -)
 python3 "$td/mesa/driver.py" verify "$new/runtime/mesa"
 (cd "$new/runtime/mesa" && sha256sum --strict -c "$td/mesa/SHA256SUMS")
 # The base manifest. package.py adds everything newer than v0.1.4.
@@ -21,7 +22,8 @@ ln -s "$src/licenses" licenses
 mkdir -p build/bin/Release build/runtime
 cp -R "$new/runtime/mesa" build/runtime/mesa
 aarch64-linux-gnu-gcc -O2 -Wall -s -o build/menutrim "$td/menutrim/menutrim.c"
-cp "$new/runtime/azahar_dynamic_libretro.so" build/
+cp "$new/runtime/azahar_vulkan_libretro.so" build/
+cp -R "$new/runtime/vulkan-driver" build/
 cp "$new/runtime/azahar_libretro.so" build/bin/Release/
 bash "$td/r25.2/build-cli.sh" build/peel-cia
 cp "$src/peel-runtime.json" .

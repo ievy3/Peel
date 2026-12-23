@@ -178,7 +178,7 @@ struct Feedback {
     }
     bool modList;
     string modChoice;
-    bool lab, confirmed;
+    bool lab, confirmed, vulkan;
     int labPage;
     bool updating; int updateRevision;
     bool reading; int noteIndex;
@@ -189,7 +189,7 @@ struct Feedback {
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.settingAction?-m.settingAction:m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
-          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
+          hub(m.hub), calibration(m.calFocus), credits(m.credits), tile(m.tile), modCursor(m.mods.cursor), buttonState(buttons(m)), modList(m.mods.active), modChoice(m.prefs.shared.profile), lab(m.lab.open), confirmed(m.lab.confirm), vulkan(m.vulkan.open), labPage(m.lab.page), updating(m.updates.open), updateRevision(m.updates.revision),
           reading(m.updates.reading()), noteIndex(m.updates.notes().selected),
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(m.prefs.row,peel::EN)),
@@ -197,6 +197,8 @@ struct Feedback {
           diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
+        if(!vulkan && m.vulkan.open)return Cue::Select;
+        if(vulkan && !m.vulkan.open && !m.prefs.failed && value==m.prefs.value(m.prefs.row,peel::EN))return Cue::Back;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
         if(editing && m.editing && m.appRow && m.prefs.local && (m.prefs.failed || !m.fonts.rejected.empty()))return Cue::Unavailable;
         if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || diagnostics!=m.prefs.diagnostics() || indicator!=m.prefs.indicator() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
@@ -277,8 +279,11 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_TRACK_FAILURE");unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
     if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
-        model.session.show(SessionTools::Recovery,model.session.reason>=128 && model.prefs.diagnostics()?3:
-                           model.session.reason==73 || model.session.reason==78?0:model.session.previous?4:1);
+        auto& s=model.session;
+        if(s.reason==77 && s.findRescue(model.slots,model.prefs))
+            s.offerResume(model.slots,model.prefs);
+        else s.show(SessionTools::Recovery,s.reason>=128 && model.prefs.diagnostics()?3:
+                    s.reason==73 || s.reason==78?0:s.previous?4:1);
     }
     if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
        model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
@@ -341,7 +346,7 @@ static Launch choose(int argc, char** argv) {
                 if(model.calFocus && !model.hub) model.preview.pollPad(fds,n);
                 view.settings(words, model.empty()?noSelection:items[model.index()], prefs, model.empty(),&model);
                 auto& o = peel::options[prefs.row];
-                if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || ((prefs.row<peel::graphicsRow || peel::gameGraphics(prefs.row)) && prefs.local)) ? "game" : "global",
+                if(!model.settingAction && !model.appRow && !model.calFocus && !model.mapFocus && !model.hub) fprintf(stderr, "Settings %s %s=%s%s\n", (prefs.row==peel::modRow || (!peel::sharedGraphics(prefs.row) && prefs.local)) ? "game" : "global",
                     o.key.c_str(), prefs.row==peel::modRow ? prefs.shared.profile.c_str() : o.choices[prefs.index(prefs.row,prefs.local)].value.c_str(),
                     prefs.failed ? " save failed" : "");
             } else {
@@ -485,7 +490,8 @@ static Launch choose(int argc, char** argv) {
     if (setenv("PEEL_MAP_TITLE",chosen.title.c_str(),1)!=0 ||
         setenv("PEEL_GAME_SETTINGS",model.prefs.path.c_str(),1)!=0)
         throw std::runtime_error("Could not select game profile");
-    unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");
+    unsetenv("PEEL_RESTORE_MODE");
+    unsetenv("PEEL_QUICK_LOAD");unsetenv("PEEL_QUICK_SAVE");unsetenv("PEEL_AUTO_RESUME");
     unsetenv("PEEL_RETRY");unsetenv("PEEL_MOD_DIR");
     unsetenv("PEEL_ADVICE");unsetenv("PEEL_ADVICE_ORIGINAL");
     if(!model.lab.trialChange.empty()) {
@@ -496,17 +502,25 @@ static Launch choose(int argc, char** argv) {
         if(!model.prefs.shared.root.empty() && model.prefs.shared.profile!=".off")
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
+        if(model.session.restoreMode>=0 &&
+           setenv("PEEL_RESTORE_MODE",std::to_string(model.session.restoreMode).c_str(),1))
+            throw std::runtime_error("Could not select saved scale mode");
         if(SessionTools::enabled(model.prefs))setenv("PEEL_QUICK_SAVE","1",1);
-        if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
+        if(model.session.autoLoad)setenv("PEEL_AUTO_RESUME",model.session.load?"load":"fallback",1);
+        if(model.session.rescueLoad)setenv("PEEL_QUICK_LOAD","rescue",1);
+        else if(model.session.load)setenv("PEEL_QUICK_LOAD","1",1);
     }
     unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
     unsetenv("PEEL_GAME_HALF");
+    unsetenv("PEEL_GAME_LOOKAHEAD");
     try {
         peel::ConsoleInfo::apply();
         model.prefs.prepare(chosen.file);
+        if(model.prefs.gameLookahead)setenv("PEEL_GAME_LOOKAHEAD","1",1);
         if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
-        if (!model.session.retry && !ctx.empty()) {
+        if (!model.session.retry && !ctx.empty() &&
+            (model.session.restoreMode<0 || model.session.restoreMode==SessionTools::currentMode(model.prefs))) {
             setenv("PEEL_LAB_CONTEXT",ctx.c_str(),1);
             auto learning=peel::lab::context(model.prefs,chosen.file,true);
             if(!learning.empty())setenv("PEEL_LEARN_CONTEXT",learning.c_str(),1);

@@ -1,0 +1,1035 @@
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -720,12 +720,14 @@
+     case Settings::GraphicsAPI::Vulkan:
+         if (LibRetro::VkBridge::Requested()) {
+             // The frontend gave us a GLES context; Vulkan is our own (see vk_gl_bridge.h)
+-            if (!gladLoadGLES2Loader((GLADloadproc)load_opengl_func)) {
++            if (!LibRetro::VkBridge::DirectScanout() &&
++                !gladLoadGLES2Loader((GLADloadproc)load_opengl_func)) {
+                 LOG_CRITICAL(Frontend, "VkBridge: glad failed to load");
+                 return;
+             }
+             if (!LibRetro::VkBridge::Init()) {
+                 LOG_CRITICAL(Frontend, "VkBridge: Vulkan init failed");
++                LibRetro::VkBridge::ReportFailure("no usable device");
+                 return;
+             }
+         }
+@@ -905,13 +907,15 @@
+ #ifdef ENABLE_VULKAN
+         if (LibRetro::VkBridge::Requested()) {
+             LOG_INFO(Frontend, "Using Vulkan renderer through the GL bridge");
+-            emu_instance->hw_render.context_type = RETRO_HW_CONTEXT_OPENGLES3;
++            const bool direct = LibRetro::VkBridge::DirectScanout();
++            emu_instance->hw_render.context_type =
++                direct ? RETRO_HW_CONTEXT_VULKAN : RETRO_HW_CONTEXT_OPENGLES3;
+             emu_instance->hw_render.version_major = 3;
+             emu_instance->hw_render.version_minor = 1;
+             emu_instance->hw_render.context_reset = context_reset;
+             emu_instance->hw_render.context_destroy = context_destroy;
+             emu_instance->hw_render.cache_context = false;
+-            emu_instance->hw_render.bottom_left_origin = true;
++            emu_instance->hw_render.bottom_left_origin = !direct;
+             if (!LibRetro::SetHWRenderer(&emu_instance->hw_render)) {
+                 LibRetro::DisplayMessage("Failed to set HW renderer");
+                 return false;
+--- a/src/citra_libretro/emu_window/libretro_window.cpp
++++ b/src/citra_libretro/emu_window/libretro_window.cpp
+@@ -22,6 +22,7 @@
+ #include "video_core/renderer_opengl/gl_state.h"
+ #endif
+ #include "video_core/gl_render_thread.h"
++#include "video_core/deferred_present.h"
+ #include "video_core/gpu.h"
+ #include "video_core/renderer_software/renderer_software.h"
+ 
+@@ -105,6 +106,13 @@
+     if (enableEmulatedPointer && tracker && tracker->GetCursorInfo().visible) {
+         return false;
+     }
++    if (VideoCore::DeferredPresent::Defers()) {
++        // (The decoder's thread: handed over at the next VBlank. Not in the place of an image)
++        auto none = VideoCore::DeferredPresent::Kind::None;
++        VideoCore::DeferredPresent::pending.compare_exchange_strong(
++            none, VideoCore::DeferredPresent::Kind::Repeat);
++        return true;
++    }
+     submittedFrame = true;
+     LibRetro::UploadVideoFrame(nullptr, static_cast<unsigned>(width),
+                                static_cast<unsigned>(height), 0);
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -9,6 +9,7 @@
+ #include <boost/container/static_vector.hpp>
+ #include <fmt/format.h>
+ 
++#include "video_core/deferred_present.h"
+ #include "citra_libretro/environment.h"
+ #include "citra_libretro/libretro_vk.h"
+ #include "citra_libretro/vk_gl_bridge.h"
+@@ -16,6 +17,7 @@
+ #include "common/logging/log.h"
+ #include "common/settings.h"
+ #include "core/frontend/emu_window.h"
++#include "video_core/shader/generator/glsl_shader_gen.h"
+ #include "video_core/renderer_vulkan/vk_scheduler.h"
+ 
+ #include <vk_mem_alloc.h>
+@@ -195,6 +197,40 @@
+         enabled_features.pNext = &custom_border_color_features;
+     }
+ 
++    // Instance::CreateDevice() only looks at what the device offers and uses it from then on
++    VkPhysicalDeviceIndexTypeUint8FeaturesEXT index_uint8{
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_INDEX_TYPE_UINT8_FEATURES_EXT};
++    VkPhysicalDeviceRobustness2FeaturesEXT robustness2{
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
++    VkPhysicalDevicePipelineCreationCacheControlFeaturesEXT cache_control{
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_CREATION_CACHE_CONTROL_FEATURES_EXT};
++    if (auto features2 = (PFN_vkGetPhysicalDeviceFeatures2)get_instance_proc_addr(
++            instance, "vkGetPhysicalDeviceFeatures2")) {
++        const auto offered = [&](const char* name) {
++            return AddExtensionIfAvailable(enabled_exts, available_exts, name);
++        };
++        const auto enable = [&](auto& wanted) {
++            VkPhysicalDeviceFeatures2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
++            query.pNext = &wanted;
++            features2(gpu, &query);
++            wanted.pNext = enabled_features.pNext;
++            enabled_features.pNext = &wanted;
++        };
++        if (offered(VK_EXT_INDEX_TYPE_UINT8_EXTENSION_NAME))
++            enable(index_uint8);
++        if (offered(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME))
++            enable(cache_control);
++        if (offered(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
++            enable(robustness2);
++            robustness2.robustBufferAccess2 = VK_FALSE;
++            robustness2.robustImageAccess2 = VK_FALSE;
++            LOG_INFO(Render_Vulkan, "Null descriptors: {}", robustness2.nullDescriptor);
++        }
++        offered(VK_EXT_SEPARATE_STENCIL_USAGE_EXTENSION_NAME);
++        offered(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME);
++        offered(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME);
++    }
++
+     VkDeviceCreateInfo device_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+     device_info.queueCreateInfoCount = 1;
+     device_info.pQueueCreateInfos = &queue_info;
+@@ -319,6 +355,7 @@
+ 
+     // Now run device capability detection with dispatcher initialized
+     CreateDevice();
++    Pica::Shader::Generator::GLSL::invariant_position = true;
+ 
+     // LibRetro-specific: Validate function pointers are actually available
+     // LibRetro's device may not have loaded all extension functions even if extensions are
+@@ -724,8 +761,85 @@
+     if (LibRetro::VkBridge::Active()) {
+         // Copy the frame into the shared (dma-buf) image, in order on the renderer's own
+         // scheduler, and wait for it so the GL side can read it right away.
+-        const vk::Image dst{reinterpret_cast<VkImage>(
+-            LibRetro::VkBridge::AcquireCopyTarget(frame->width, frame->height))};
++        const bool direct = LibRetro::VkBridge::DirectScanout();
++        u32 row_texels = 0;
++        const vk::Buffer scanout{
++            direct ? reinterpret_cast<VkBuffer>(LibRetro::VkBridge::AcquireCopyBuffer(
++                         frame->width, frame->height, &row_texels))
++                   : VK_NULL_HANDLE};
++        const vk::Image dst{direct ? VK_NULL_HANDLE
++                                   : reinterpret_cast<VkImage>(LibRetro::VkBridge::AcquireCopyTarget(
++                                         frame->width, frame->height))};
++        if (scanout) {
++            // (Shared: what is recorded is copied as it is)
++            auto overlays = std::make_shared<std::vector<LibRetro::VkBridge::Overlay>>(
++                LibRetro::VkBridge::TakeOverlays());
++            scheduler.Record([src = frame->image, scanout, w = frame->width, h = frame->height,
++                              row_texels, overlays](vk::CommandBuffer cmdbuf) {
++                const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
++                vk::ImageMemoryBarrier barrier{
++                    .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite |
++                                     vk::AccessFlagBits::eTransferWrite,
++                    .dstAccessMask = vk::AccessFlagBits::eTransferRead,
++                    .oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
++                    .newLayout = vk::ImageLayout::eTransferSrcOptimal,
++                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                    .image = src,
++                    .subresourceRange = range,
++                };
++                cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput |
++                                           vk::PipelineStageFlagBits::eTransfer,
++                                       vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, barrier);
++                const vk::BufferImageCopy copy{
++                    .bufferOffset = 0,
++                    .bufferRowLength = row_texels,
++                    .bufferImageHeight = h,
++                    .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
++                    .imageOffset = {0, 0, 0},
++                    .imageExtent = {w, h, 1},
++                };
++                cmdbuf.copyImageToBuffer(src, vk::ImageLayout::eTransferSrcOptimal, scanout, copy);
++                bool ordered = false;
++                for (const auto& one : *overlays) {
++                    const u32 x = one.box[0], y = one.box[1], ow = one.box[2], oh = one.box[3];
++                    if (x + ow > w || y + oh > h) {
++                        continue;
++                    }
++                    if (!ordered) {
++                        // Over the image, not under it
++                        ordered = true;
++                        const vk::MemoryBarrier after{
++                            .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
++                            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
++                        };
++                        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
++                                               vk::PipelineStageFlagBits::eTransfer, {}, after, {},
++                                               {});
++                    }
++                    for (u32 row = 0; row < oh; ++row) {
++                        cmdbuf.updateBuffer(scanout, (u64{y + row} * row_texels + x) * 4,
++                                            u64{ow} * 4, one.pixels.data() + size_t{row} * ow);
++                    }
++                }
++                barrier.srcAccessMask = vk::AccessFlagBits::eNone;
++                barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
++                barrier.oldLayout = vk::ImageLayout::eTransferSrcOptimal;
++                barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
++                const vk::BufferMemoryBarrier written{
++                    .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
++                    .dstAccessMask = vk::AccessFlagBits::eMemoryRead,
++                    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                    .buffer = scanout,
++                    .offset = 0,
++                    .size = VK_WHOLE_SIZE,
++                };
++                cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
++                                       vk::PipelineStageFlagBits::eAllCommands, {}, {}, written,
++                                       barrier);
++            });
++        }
+         if (dst) {
+             const vk::Image src = frame->image;
+             const u32 w = frame->width, h = frame->height;
+@@ -792,6 +906,8 @@
+                                        vk::PipelineStageFlagBits::eAllCommands,
+                                        vk::DependencyFlagBits::eByRegion, {}, {}, post);
+             });
++        }
++        if (dst || scanout) {
+             // Hand the copy over as a sync_fd the GL side waits on (on the GPU); without one,
+             // wait for it here on the CPU.
+             const vk::Semaphore done{
+@@ -809,6 +925,16 @@
+         }
+     }
+ 
++    if (VideoCore::DeferredPresent::Defers()) {
++        VideoCore::DeferredPresent::show_image = [this] {
++            vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
++                                   instance.GetGraphicsQueueFamilyIndex());
++            emu_window.SwapBuffers();
++        };
++        VideoCore::DeferredPresent::pending = VideoCore::DeferredPresent::Kind::Image;
++        return;
++    }
++
+     vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
+                            instance.GetGraphicsQueueFamilyIndex());
+ 
+--- a/src/citra_libretro/vk_gl_bridge.cpp
++++ b/src/citra_libretro/vk_gl_bridge.cpp
+@@ -64,7 +64,30 @@
+     uint32_t gl_generation = 0;
+ };
+ 
++// A KMS buffer of the frontend, imported (direct mode)
++struct ScanoutInfo {
++    int32_t fd;
++    uint32_t width, height, pitch, generation;
++    uint64_t size;
++};
++struct ScanoutSlot {
++    VkBuffer buffer = VK_NULL_HANDLE;
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    uint32_t generation = 0;
++};
++constexpr size_t MAX_SCANOUT = 8;
++
+ struct State {
++    int (*acquire_scanout)(ScanoutInfo*) = nullptr;
++    int (*submit_scanout)(int, int) = nullptr;
++    std::array<ScanoutSlot, MAX_SCANOUT> scanout{};
++    int scanout_index = -1;
++    PFN_vkCreateBuffer CreateBuffer = nullptr;
++    PFN_vkDestroyBuffer DestroyBuffer = nullptr;
++    PFN_vkGetBufferMemoryRequirements GetBufferMemoryRequirements = nullptr;
++    PFN_vkBindBufferMemory BindBufferMemory = nullptr;
++    PFN_vkGetMemoryFdPropertiesKHR GetMemoryFdPropertiesKHR = nullptr;
++
+     bool init_tried = false;
+     bool active = false;
+     void* libvulkan = nullptr;
+@@ -331,14 +354,93 @@
+     return true;
+ }
+ 
++void DestroyScanout(ScanoutSlot& slot) {
++    State& s = S();
++    if (slot.buffer)
++        s.DestroyBuffer(s.device, slot.buffer, nullptr);
++    if (slot.memory)
++        s.FreeMemory(s.device, slot.memory, nullptr);
++    slot = {};
++}
++
++bool ImportScanout(ScanoutSlot& slot, const ScanoutInfo& info) {
++    State& s = S();
++    constexpr auto handle_type = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
++    if (slot.buffer) {
++        s.DeviceWaitIdle(s.device);
++        DestroyScanout(slot);
++    }
++    VkExternalMemoryBufferCreateInfo external{
++        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
++    external.handleTypes = handle_type;
++    VkBufferCreateInfo ci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
++    ci.pNext = &external;
++    ci.size = info.size;
++    ci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++    ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++    if (const VkResult r = s.CreateBuffer(s.device, &ci, nullptr, &slot.buffer); r != VK_SUCCESS) {
++        LOG_CRITICAL(Render_Vulkan, "VkBridge: scanout vkCreateBuffer failed: {}",
++                     static_cast<int>(r));
++        slot.buffer = VK_NULL_HANDLE;
++        return false;
++    }
++    VkMemoryRequirements req{};
++    s.GetBufferMemoryRequirements(s.device, slot.buffer, &req);
++    VkMemoryFdPropertiesKHR fd_props{VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
++    u32 bits = req.memoryTypeBits;
++    if (s.GetMemoryFdPropertiesKHR &&
++        s.GetMemoryFdPropertiesKHR(s.device, handle_type, info.fd, &fd_props) == VK_SUCCESS) {
++        bits &= fd_props.memoryTypeBits;
++    }
++    // Vulkan takes the descriptor over when the import succeeds
++    const int fd = bits && req.size <= info.size ? dup(info.fd) : -1;
++    VkResult result = VK_ERROR_INVALID_EXTERNAL_HANDLE;
++    if (fd >= 0) {
++        VkImportMemoryFdInfoKHR import{VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR};
++        import.handleType = handle_type;
++        import.fd = fd;
++        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
++        ai.pNext = &import;
++        ai.allocationSize = info.size;
++        ai.memoryTypeIndex = static_cast<u32>(__builtin_ctz(bits));
++        result = s.AllocateMemory(s.device, &ai, nullptr, &slot.memory);
++        if (result != VK_SUCCESS) {
++            close(fd);
++            slot.memory = VK_NULL_HANDLE;
++        } else {
++            result = s.BindBufferMemory(s.device, slot.buffer, slot.memory, 0);
++        }
++    }
++    if (result != VK_SUCCESS) {
++        LOG_CRITICAL(Render_Vulkan,
++                     "VkBridge: scanout import failed: {} (types {:#x}/{:#x}, size {} of {})",
++                     static_cast<int>(result), req.memoryTypeBits, fd_props.memoryTypeBits,
++                     req.size, info.size);
++        DestroyScanout(slot);
++        return false;
++    }
++    slot.generation = info.generation;
++    LOG_INFO(Render_Vulkan, "VkBridge: scanout imported {}x{} pitch {} size {}", info.width,
++             info.height, info.pitch, info.size);
++    return true;
++}
++
+ } // namespace
+ 
++bool DirectScanout() {
++    static const bool direct = [] {
++        const char* v = std::getenv("PEEL_VK_DIRECT");
++        return v && v[0] == '1';
++    }();
++    return direct;
++}
++
+ bool Requested() {
+     static const bool requested = [] {
+         const char* v = std::getenv("AZAHAR_VK_BRIDGE");
+         return v && v[0] == '1';
+     }();
+-    return requested;
++    return requested || DirectScanout();
+ }
+ 
+ bool Active() {
+@@ -355,6 +457,17 @@
+         return s.active;
+     s.init_tried = true;
+ 
++    if (DirectScanout()) {
++        s.acquire_scanout = reinterpret_cast<decltype(s.acquire_scanout)>(
++            dlsym(RTLD_DEFAULT, "peel_vk_scanout_acquire_v2"));
++        s.submit_scanout = reinterpret_cast<decltype(s.submit_scanout)>(
++            dlsym(RTLD_DEFAULT, "peel_vk_scanout_submit_v2"));
++        if (!s.acquire_scanout || !s.submit_scanout) {
++            LOG_CRITICAL(Render_Vulkan, "VkBridge: the frontend offers no scanout buffers");
++            return false;
++        }
++    }
++
+     s.libvulkan = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+     if (!s.libvulkan) {
+         LOG_CRITICAL(Render_Vulkan, "VkBridge: cannot load libvulkan.so.1: {}", dlerror());
+@@ -413,7 +526,14 @@
+     s.GetImageSubresourceLayout = Dev<PFN_vkGetImageSubresourceLayout>("vkGetImageSubresourceLayout");
+     s.GetMemoryFdKHR = Dev<PFN_vkGetMemoryFdKHR>("vkGetMemoryFdKHR");
+     s.DeviceWaitIdle = Dev<PFN_vkDeviceWaitIdle>("vkDeviceWaitIdle");
+-    if (!s.GetMemoryFdKHR) {
++    s.CreateBuffer = Dev<PFN_vkCreateBuffer>("vkCreateBuffer");
++    s.DestroyBuffer = Dev<PFN_vkDestroyBuffer>("vkDestroyBuffer");
++    s.GetBufferMemoryRequirements =
++        Dev<PFN_vkGetBufferMemoryRequirements>("vkGetBufferMemoryRequirements");
++    s.BindBufferMemory = Dev<PFN_vkBindBufferMemory>("vkBindBufferMemory");
++    s.GetMemoryFdPropertiesKHR =
++        Dev<PFN_vkGetMemoryFdPropertiesKHR>("vkGetMemoryFdPropertiesKHR");
++    if (!s.GetMemoryFdKHR && !DirectScanout()) {
+         LOG_CRITICAL(Render_Vulkan, "VkBridge: vkGetMemoryFdKHR missing");
+         return false;
+     }
+@@ -430,13 +550,14 @@
+     if (props_fn)
+         props_fn(s.gpu, &sem_info, &sem_props);
+     const bool cpu_wait = std::getenv("AZAHAR_VK_BRIDGE_CPUWAIT") != nullptr;
+-    const bool egl_ok = LoadEGL();
++    const bool egl_ok = !DirectScanout() && LoadEGL();
+     LOG_INFO(Render_Vulkan,
+              "VkBridge: sync_fd check: getfd {} egl {} createsync {} waitsync {} features {:#x}",
+              s.GetSemaphoreFdKHR != nullptr, egl_ok, s.eglCreateSyncKHR != nullptr,
+              s.eglWaitSyncKHR != nullptr, sem_props.externalSemaphoreFeatures);
+-    if (!cpu_wait && s.GetSemaphoreFdKHR && LoadEGL() && s.eglCreateSyncKHR &&
+-        s.eglWaitSyncKHR && s.eglDestroySyncKHR &&
++    if (!cpu_wait && s.GetSemaphoreFdKHR &&
++        (DirectScanout() ||
++         (egl_ok && s.eglCreateSyncKHR && s.eglWaitSyncKHR && s.eglDestroySyncKHR)) &&
+         (sem_props.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT)) {
+         VkExportSemaphoreCreateInfo export_info{VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO};
+         export_info.handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
+@@ -495,10 +616,61 @@
+     return reinterpret_cast<uint64_t>(slot.image);
+ }
+ 
++uint64_t AcquireCopyBuffer(uint32_t width, uint32_t height, uint32_t* row_texels) {
++    State& s = S();
++    s.scanout_index = -1;
++    if (!s.active)
++        return 0;
++    ScanoutInfo info{};
++    const int index = s.acquire_scanout(&info);
++    if (index < 0 || index >= static_cast<int>(MAX_SCANOUT))
++        return 0;
++    s.sync_index = (s.sync_index + 1) % 3;
++    if (info.width != width || info.height != height || info.pitch % 4 != 0) {
++        // The frontend makes new buffers after it has seen the new size
++        LOG_WARNING(Render_Vulkan, "VkBridge: frame {}x{} for a {}x{} scanout dropped", width,
++                    height, info.width, info.height);
++        return 0;
++    }
++    ScanoutSlot& slot = s.scanout[index];
++    if (slot.generation != info.generation && !ImportScanout(slot, info))
++        return 0;
++    *row_texels = info.pitch / 4;
++    s.scanout_index = index;
++    return reinterpret_cast<uint64_t>(slot.buffer);
++}
++
+ uint64_t CopyDoneSemaphore() {
+     return reinterpret_cast<uint64_t>(S().copy_done);
+ }
+ 
++std::vector<Overlay> TakeOverlays() {
++    using Fn = int (*)(int, int*, uint32_t*, int);
++    static const Fn take = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "peel_vk_overlay_v1"));
++    constexpr int MOST = 96 * 1024;
++    std::vector<Overlay> found;
++    if (!take)
++        return found;
++    static std::vector<uint32_t> copy(MOST); // (only the thread that composes is here)
++    for (int layer = 0;; ++layer) {
++        Overlay one{};
++        const int count = take(layer, one.box, copy.data(), MOST);
++        if (count < 0)
++            break;
++        if (count == 0 || count != one.box[2] * one.box[3])
++            continue;
++        one.pixels.assign(copy.begin(), copy.begin() + count);
++        found.push_back(std::move(one));
++    }
++    return found;
++}
++
++void ReportFailure(const char* why) {
++    using Fn = void (*)(const char*);
++    if (const auto tell = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "peel_vk_failed_v1")))
++        tell(why);
++}
++
+ bool ExportCopyDone() {
+     State& s = S();
+     if (!s.copy_done)
+@@ -523,6 +695,15 @@
+ 
+ void PresentToGL() {
+     State& s = S();
++    if (DirectScanout()) {
++        if (s.scanout_index >= 0) {
++            // The frontend owns the fence from here (-1: the copy is already finished)
++            s.submit_scanout(s.scanout_index, s.pending_fd);
++            s.pending_fd = -1;
++            s.scanout_index = -1;
++        }
++        return;
++    }
+     Slot* slot = s.pending;
+     if (!s.active || !slot || s.gl_failed)
+         return;
+@@ -563,6 +744,8 @@
+ 
+ void ReleaseGL() {
+     State& s = S();
++    if (DirectScanout())
++        return;
+     for (auto& slot : s.slots)
+         DestroySlotGL(slot);
+     s.gl_failed = false;
+--- a/src/citra_libretro/vk_gl_bridge.h
++++ b/src/citra_libretro/vk_gl_bridge.h
+@@ -17,6 +17,7 @@
+ 
+ #pragma once
+ 
++#include <vector>
+ #include <cstdint>
+ 
+ struct retro_hw_render_interface_vulkan;
+@@ -26,6 +27,14 @@
+ /// Whether the bridge was asked for (AZAHAR_VK_BRIDGE=1). Decided once.
+ bool Requested();
+ 
++/// PEEL_VK_DIRECT=1: no GL at all. The frontend owns the KMS buffers, the finished frame is
++/// copied into them through an imported VkBuffer (for drivers that import but do not export).
++bool DirectScanout();
++
++/// Direct mode: the frontend's current KMS buffer as a VkBuffer (cast to uint64_t), or 0.
++/// row_texels is the length of one of its rows in pixels.
++uint64_t AcquireCopyBuffer(uint32_t width, uint32_t height, uint32_t* row_texels);
++
+ /// Whether the bridge's Vulkan device exists (after Init succeeded).
+ bool Active();
+ 
+@@ -48,6 +57,14 @@
+ /// After the submission signalling CopyDoneSemaphore() has reached the queue: export it as a
+ /// sync_fd for PresentToGL to wait on (on the GPU). False if that failed (caller waits on the
+ /// CPU instead).
++/// What the frontend shows over the game (its FPS label and notices), as of now
++struct Overlay {
++    int box[4]; // x y w h, from the top left
++    std::vector<uint32_t> pixels;
++};
++std::vector<Overlay> TakeOverlays();
++/// Tells the frontend that nothing will ever be shown; it may not return
++void ReportFailure(const char* why);
+ bool ExportCopyDone();
+ 
+ /// With the frontend's GL context current: draw the last acquired shared image into the
+--- a/src/video_core/deferred_present.h
++++ b/src/video_core/deferred_present.h
+@@ -0,0 +1,28 @@
++// Licensed under GPLv2 or any later version
++// Refer to the license.txt file included.
++
++#pragma once
++
++#include <atomic>
++#include <functional>
++
++/// Where images are composed on the GPU decoder's thread, the frontend is still called on the
++/// emulation thread only: what was composed is noted here and handed over at the next VBlank.
++/// The emulation waits for the image of the VBlank before it looks, so there is never more than
++/// one on its way.
++namespace VideoCore::DeferredPresent {
++
++enum class Kind { None, Repeat, Image };
++
++inline std::atomic<bool> enabled{false};
++inline std::atomic<Kind> pending{Kind::None};
++/// Set while the emulation thread hands over (only used there)
++inline thread_local bool showing = false;
++/// Hands the newest image to the frontend; set with each image, before `pending`
++inline std::function<void()> show_image;
++
++inline bool Defers() {
++    return enabled.load(std::memory_order_relaxed) && !showing;
++}
++
++} // namespace VideoCore::DeferredPresent
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -35,6 +35,7 @@
+ #include "video_core/frame_liveness.h"
+ #include "video_core/frame_state_dump.h"
+ #include "video_core/gl_render_thread.h"
++#include "video_core/deferred_present.h"
+ #include "video_core/gpu.h"
+ #include "video_core/gpu_debugger.h"
+ #include "video_core/gpu_impl.h"
+@@ -177,7 +178,13 @@
+     return Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::OpenGL &&
+            (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyGpuDecoding) == 0;
+ #else
+-    return false;
++    // PEEL_VK_DECODER=1
++    const char* const asked = std::getenv("PEEL_VK_DECODER");
++    const bool wanted = Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Vulkan &&
++                        asked && asked[0] == '1';
++    DeferredPresent::pending = DeferredPresent::Kind::None;
++    DeferredPresent::enabled = wanted;
++    return wanted;
+ #endif
+ }
+ 
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -17,6 +17,8 @@
+ #include "core/frontend/emu_window.h"
+ #include "video_core/gpu.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/renderer_opengl/gl_present_skip.h"
++#include "video_core/deferred_present.h"
+ #include "video_core/renderer_vulkan/renderer_vulkan.h"
+ #include "video_core/renderer_vulkan/vk_memory_util.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+@@ -212,6 +214,10 @@
+ 
+         const auto color_fill = fb_id == 0 ? regs_lcd.color_fill_top : regs_lcd.color_fill_bottom;
+         if (color_fill.is_enabled) {
++            // (The screen may be filled before a picture was ever shown on it)
++            if (!texture.image && framebuffer.width != 0 && framebuffer.height != 0) {
++                ConfigureFramebufferTexture(texture, framebuffer);
++            }
+             screen_infos[i].image_view = texture.image_view;
+             FillScreen(color_fill.AsVector(), texture);
+             continue;
+@@ -817,6 +823,10 @@
+ void RendererVulkan::ConfigureFramebufferTexture(TextureInfo& texture,
+                                                  const Pica::FramebufferConfig& framebuffer) {
+     vk::Device device = instance.GetDevice();
++    if (texture.image) {
++        // The host's GPU may still be at a frame that shows it
++        scheduler.Finish();
++    }
+     if (texture.image_view) {
+         device.destroyImageView(texture.image_view);
+     }
+@@ -834,7 +844,8 @@
+         .mipLevels = 1,
+         .arrayLayers = 1,
+         .samples = vk::SampleCountFlagBits::e1,
+-        .usage = vk::ImageUsageFlagBits::eSampled,
++        // (FillScreen clears it)
++        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+     };
+ 
+     const VmaAllocationCreateInfo alloc_info = {
+@@ -905,7 +916,8 @@
+         const vk::ImageMemoryBarrier pre_barrier = {
+             .srcAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eTransferRead,
+             .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+-            .oldLayout = vk::ImageLayout::eGeneral,
++            // (All of it is overwritten, and a new image has no layout yet)
++            .oldLayout = vk::ImageLayout::eUndefined,
+             .newLayout = vk::ImageLayout::eTransferDstOptimal,
+             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+@@ -1405,6 +1417,28 @@
+     EndGpuFrame();
+ }
+ 
++void RendererVulkan::PresentComposed() {
++    namespace Deferred = VideoCore::DeferredPresent;
++    if (!Deferred::enabled.load(std::memory_order_relaxed)) {
++        return;
++    }
++    const auto kind = Deferred::pending.exchange(Deferred::Kind::None);
++    if (kind == Deferred::Kind::None) {
++        return;
++    }
++    Deferred::showing = true;
++#if defined(HAVE_LIBRETRO) && defined(ENABLE_OPENGL)
++    const auto& hooks = OpenGL::PresentSkip::hooks;
++    const bool repeated = kind == Deferred::Kind::Repeat && hooks.repeat && hooks.repeat();
++#else
++    const bool repeated = false;
++#endif
++    if (!repeated && Deferred::show_image) {
++        Deferred::show_image();
++    }
++    Deferred::showing = false;
++}
++
+ void RendererVulkan::UpdateWideFactor(const Layout::FramebufferLayout& main_layout) {
+     f32 wide_factor = 1.f;
+     // Where the top screen is shown: in the main window, or on the second display alone. (With
+@@ -1471,7 +1505,14 @@
+     // The image of the last VBlank again would be composed and queued a second time for
+     // nothing, and in the queue it gets in the way of the images that differ: it delays the
+     // next one or takes the place of the one before.
+-    const bool present_image = ShouldPresentImage();
++    bool present_image = ShouldPresentImage();
++#if defined(HAVE_LIBRETRO) && defined(ENABLE_OPENGL)
++    // A run of the frontend's lasts until it is given an image
++    if (!present_image) {
++        const auto& hooks = OpenGL::PresentSkip::hooks;
++        present_image = !hooks.repeat || !hooks.repeat();
++    }
++#endif
+     if (present_image) {
+         PrepareRendertarget();
+         RenderScreenshot();
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.h
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.h
+@@ -99,6 +99,7 @@
+ 
+     void SwapBuffers() override;
+     void ComposeFrame(u64 vblank) override;
++    void PresentComposed() override;
+     bool ComposesApart() const override {
+         return true;
+     }
+--- a/src/video_core/renderer_vulkan/vk_instance.cpp
++++ b/src/video_core/renderer_vulkan/vk_instance.cpp
+@@ -483,7 +483,9 @@
+     shader_stencil_export =
+         add_extension(VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME, (without & 4) != 0, left_out);
+     external_memory_host =
+-        add_extension(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME, (without & 8) != 0, left_out);
++        add_extension(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME,
++                      (without & 8) != 0 || !std::getenv("PEEL_VK_HOST_MEMORY"),
++                      "it would keep all of the emulated memory resident");
+     tooling_info = add_extension(VK_EXT_TOOLING_INFO_EXTENSION_NAME, is_moltenvk,
+                                  "function pointer is not exposed by MoltenVK");
+     const bool has_timeline_semaphores =
+--- a/src/video_core/renderer_vulkan/vk_instance.h
++++ b/src/video_core/renderer_vulkan/vk_instance.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <cstdlib>
+ #include <span>
+ 
+ #include "video_core/pica/regs_pipeline.h"
+@@ -126,6 +127,9 @@
+         // Geometry shaders are extremely expensive on tilers to avoid them at all
+         // cost even if it hurts accuracy somewhat. TODO: Make this an option
+         return false;
++#elif defined(HAVE_LIBRETRO)
++        static const bool wanted = std::getenv("PEEL_VK_GS") != nullptr;
++        return wanted && features.geometryShader;
+ #else
+         return features.geometryShader;
+ #endif
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <cstdlib>
+ #include <cmath>
+ #include "common/alignment.h"
+ #include "common/data_cache.h"
+@@ -41,8 +42,25 @@
+ using namespace Common::Literals;
+ using namespace Pica::Shader::Generator;
+ 
+-constexpr u64 STREAM_BUFFER_SIZE = 64_MiB;
+-constexpr u64 UNIFORM_BUFFER_SIZE = 8_MiB;
++/// Size of a streaming buffer in MiB, PEEL_VK_*_MB overrides it
++static u64 PeelBufferSize(const char* name, u64 mib) {
++    const char* const value = std::getenv(name);
++    const u64 asked = value ? std::strtoull(value, nullptr, 10) : 0;
++    return (asked >= 1 && asked <= 512 ? asked : mib) << 20;
++}
++/// Whether a draw may be left out while its pipeline is being built. AZAHAR_GL_ASYNC_SHADERS is
++/// the launcher's word for the player's setting on either renderer: 1 and 3 leave draws out, 2
++/// (and 0) have everything drawn, however long it takes. Not set: the core's own setting.
++static bool MayLeaveDrawsOut() {
++    const char* const value = std::getenv("AZAHAR_GL_ASYNC_SHADERS");
++    if (value != nullptr && value[0] >= '0' && value[0] <= '3') {
++        return value[0] == '1' || value[0] == '3';
++    }
++    return Settings::values.async_shader_compilation.GetValue();
++}
++
++static const u64 STREAM_BUFFER_SIZE = PeelBufferSize("PEEL_VK_STREAM_MB", 16);
++constexpr u64 UNIFORM_BUFFER_SIZE = 4_MiB;
+ constexpr u64 TEXTURE_BUFFER_SIZE = 2_MiB;
+ 
+ constexpr vk::BufferUsageFlags BUFFER_USAGE =
+@@ -114,7 +132,10 @@
+           (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) != 0},
+       watch_data{(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) !=
+                  0},
+-      async_shaders{Settings::values.async_shader_compilation.GetValue()} {
++      async_shaders{MayLeaveDrawsOut()} {
++
++    LOG_INFO(Render_Vulkan, "A draw whose shaders are not ready {}",
++             async_shaders ? "may be left out" : "waits for them");
+ 
+     vertex_buffers.fill(stream_buffer.Handle());
+     // What the cache writes back into the emulated memory may be vertex or index data that a
+@@ -1181,12 +1202,25 @@
+     for (u32 texture_index = 0; texture_index < pica_textures.size(); ++texture_index) {
+         const auto& texture = pica_textures[texture_index];
+
+-        // If the texture unit is disabled bind a null surface to it
+-        if (!texture.enabled) {
++        // A final replacement from vertex color discards both earlier channels.
++        // Keep unit 0 and custom textures on the full path. For unused depth
++        // aliases, bind the fallback before lookup can dispatch a conversion.
++        using Stage = Pica::TexturingRegs::TevStageConfig;
++        const auto& last = regs.texturing.tev_stage5;
++        const bool unused_depth =
++            texture.enabled && texture_index != 0 && framebuffer->depth_id &&
++            texture.config.GetPhysicalAddress() ==
++                regs.framebuffer.framebuffer.GetDepthBufferPhysicalAddress() &&
++            regs.lighting.disable && last.color_op == Stage::Operation::Replace &&
++            last.alpha_op == Stage::Operation::Replace &&
++            last.color_source1 == Stage::Source::PrimaryColor &&
++            last.alpha_source1 == Stage::Source::PrimaryColor &&
++            !Settings::values.custom_textures.GetValue() && !Settings::values.dump_textures.GetValue();
++        if (!texture.enabled || unused_depth) {
+             switch (texture.config.type.Value()) {
+             case TextureType::TextureCube:
+             case TextureType::ShadowCube: {
+-                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SURFACE_CUBE_ID);
++                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SAMPLER_ID);
+                 if (instance.IsNullDescriptorSupported()) {
+                     bind(texture_index, vk::ImageView{}, null_sampler.Handle());
+                 } else {
+@@ -1196,7 +1230,7 @@
+                 break;
+             }
+             default: {
+-                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SURFACE_ID);
++                const Sampler& null_sampler = res_cache.GetSampler(VideoCore::NULL_SAMPLER_ID);
+                 if (instance.IsNullDescriptorSupported()) {
+                     bind(texture_index, vk::ImageView{}, null_sampler.Handle());
+                 } else {
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <cstdlib>
+ #include "common/hitch_tracker.h"
+ #include "video_core/renderer_vulkan/vk_texture_runtime.h"
+ 
+@@ -224,8 +225,13 @@
+     };
+ }
+ 
+-constexpr u64 UPLOAD_BUFFER_SIZE = 512_MiB;
+-constexpr u64 DOWNLOAD_BUFFER_SIZE = 16_MiB;
++
++/// Size of a streaming buffer in MiB, PEEL_VK_*_MB overrides it
++static u64 PeelBufferSize(const char* name, u64 mib) {
++    const char* const value = std::getenv(name);
++    const u64 asked = value ? std::strtoull(value, nullptr, 10) : 0;
++    return (asked >= 1 && asked <= 512 ? asked : mib) << 20;
++}
+ 
+ } // Anonymous namespace
+ 
+@@ -365,12 +371,13 @@
+                                u32 num_swapchain_images_)
+     : instance{instance}, scheduler{scheduler}, renderpass_cache{renderpass_cache},
+       blit_helper{instance, scheduler, renderpass_cache, update_queue},
+-      upload_buffer{instance, scheduler, vk::BufferUsageFlagBits::eTransferSrc, UPLOAD_BUFFER_SIZE,
++      upload_buffer{instance, scheduler, vk::BufferUsageFlagBits::eTransferSrc,
++                    PeelBufferSize("PEEL_VK_UPLOAD_MB", 24),
+                     BufferType::Upload},
+       download_buffer{instance, scheduler,
+                       vk::BufferUsageFlagBits::eTransferDst |
+                           vk::BufferUsageFlagBits::eStorageBuffer,
+-                      DOWNLOAD_BUFFER_SIZE, BufferType::Download},
++                      PeelBufferSize("PEEL_VK_DOWNLOAD_MB", 8), BufferType::Download},
+       num_swapchain_images{num_swapchain_images_} {}
+ 
+ TextureRuntime::~TextureRuntime() = default;
+@@ -1312,7 +1319,7 @@
+     raw_images.emplace_back(handles[Type::Base].image);
+ 
+     // Upscaled image
+-    if (!res_scale.IsNative()) {
++    if (!IsUnscaled()) {
+         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
+                                      format, vk::SampleCountFlagBits::e1, usage, flags,
+                                      traits.aspect, need_format_list, DebugName(true),
+@@ -1329,7 +1336,7 @@
+         raw_images.emplace_back(handles[Type::MultiSampled].image);
+     }
+ 
+-    current = !res_scale.IsNative() ? Type::Scaled : Type::Base;
++    current = !IsUnscaled() ? Type::Scaled : Type::Base;
+ 
+     runtime.renderpass_cache.EndRendering();
+     scheduler.Record([raw_images, aspect = traits.aspect,
+@@ -1365,7 +1372,7 @@
+                                false, debug_name);
+     raw_images.emplace_back(handles[Type::Base].image);
+ 
+-    if (!res_scale.IsNative()) {
++    if (!IsUnscaled()) {
+         handles[Type::Scaled].Create(mat->width, mat->height, levels, texture_type,
+                                      vk::Format::eR8G8B8A8Unorm, vk::SampleCountFlagBits::e1,
+                                      traits.usage, flags, traits.aspect, false, debug_name);
+@@ -1375,7 +1382,7 @@
+         handles[Type::MultiSampled].Create(
+             GetScaledWidth(), GetScaledHeight(), levels, texture_type, format,
+             vk::SampleCountFlagBits(sample_count), traits.usage, flags, traits.aspect, false,
+-            DebugName(!res_scale.IsNative(), true, sample_count));
++            DebugName(!IsUnscaled(), true, sample_count));
+         raw_images.emplace_back(handles[Type::MultiSampled].image);
+     }
+     if (has_normal) {
+@@ -1385,14 +1392,14 @@
+         raw_images.emplace_back(handles[Type::Custom].image);
+     }
+ 
+-    current = !res_scale.IsNative() ? Type::Scaled : Type::Base;
++    current = !IsUnscaled() ? Type::Scaled : Type::Base;
+ 
+     // The image the pack's texture is scaled into is always one that can be cleared; the
+     // others are in the pack's format
+     boost::container::static_vector<vk::Image, 4> written_images;
+     if (WritesNewImages(format)) {
+         written_images = raw_images;
+-    } else if (!res_scale.IsNative() && WritesNewImages(vk::Format::eR8G8B8A8Unorm)) {
++    } else if (!IsUnscaled() && WritesNewImages(vk::Format::eR8G8B8A8Unorm)) {
+         written_images.emplace_back(handles[Type::Scaled].image);
+     }
+ 
+@@ -1480,7 +1487,7 @@
+ 
+     runtime.upload_buffer.Commit(staging.size);
+ 
+-    if (!res_scale.IsNative()) {
++    if (!IsUnscaled()) {
+         ASSERT_MSG(handles[Type::Scaled], "Scaled allocation missing during upload");
+ 
+         const VideoCore::TextureBlit blit = {
+@@ -1587,7 +1594,7 @@
+         return;
+     }
+ 
+-    if (!res_scale.IsNative()) {
++    if (!IsUnscaled()) {
+         const VideoCore::TextureBlit blit = {
+             .src_level = download.texture_level,
+             .dst_level = download.texture_level,
+@@ -1717,7 +1724,7 @@
+         handles[Type::MultiSampled].Create(
+             GetScaledWidth(), GetScaledHeight(), levels, texture_type, traits.native,
+             vk::SampleCountFlagBits(sample_count), traits.usage, flags, traits.aspect, false,
+-            DebugName(!res_scale.IsNative(), false, sample_count));
++            DebugName(!IsUnscaled(), false, sample_count));
+ 
+         // The multi-sampled image is just a transient image that is almost always immediately
+         // resolved into the current image, and should not be representative of the entire surface!
+@@ -1948,7 +1955,7 @@
+     return has_image_params && levels == 1 && sample_count == 1 &&
+            texture_type == VideoCore::TextureType::Texture2D &&
+            traits.aspect == vk::ImageAspectFlagBits::eColor &&
+-           current == (!res_scale.IsNative() ? Type::Scaled : Type::Base);
++           current == (!IsUnscaled() ? Type::Scaled : Type::Base);
+ }
+ 
+ vk::ImageView Surface::SwapForOverwrite(const Common::Rectangle<u32>& rect) noexcept {
+--- a/src/video_core/renderer_vulkan/vk_texture_runtime.h
++++ b/src/video_core/renderer_vulkan/vk_texture_runtime.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <cstdlib>
+ #include <algorithm>
+ #include <functional>
+ #include <span>
+@@ -208,19 +209,28 @@
+         return false;
+     }
+ 
++    /// Set by AZAHAR_GL_HALF_SCALE_TARGETS, as with OpenGL: 0 no target, 1 those drawn with
++    /// depth, 2 all of them
++    static int HalfScaleMode() noexcept {
++        static const int mode = [] {
++            const char* const asked = std::getenv("AZAHAR_GL_HALF_SCALE_TARGETS");
++            return asked && (asked[0] == '1' || asked[0] == '2') ? asked[0] - '0' : 0;
++        }();
++        return mode;
++    }
++
+     bool SupportsHalfScaleTargets() const noexcept {
+-        return true;
++        return HalfScaleMode() != 0;
+     }
+ 
+-    /// Half scale only with upscaling: the surfaces here take a native scale to mean the
+-    /// guest size
++    /// Also without upscaling: a surface has a guest-size image next to the one drawn to
++    /// whenever the two differ in size (IsUnscaled)
+     bool SupportsHalfScaleTargetsBelowNative() const noexcept {
+-        return false;
++        return HalfScaleMode() != 0;
+     }
+ 
+-    /// Every target shown only shrunk is drawn at half scale, as before
+     bool HalfScaleTargetsWithoutDepth() const noexcept {
+-        return true;
++        return HalfScaleMode() == 2;
+     }
+ 
+     /// A blit that fills all of a surface is not recorded at once. Games move an image
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -151,7 +151,8 @@
+ #ifdef __APPLE__
+         out += "    invariant vec4 gl_Position;\n";
+ #else
+-        out += "    vec4 gl_Position;\n";
++        out += invariant_position ? "    invariant vec4 gl_Position;\n"
++                                  : "    vec4 gl_Position;\n";
+ #endif
+         if (use_clip_planes) {
+             out += "    float gl_ClipDistance[2];\n";
+--- a/src/video_core/shader/generator/glsl_shader_gen.h
++++ b/src/video_core/shader/generator/glsl_shader_gen.h
+@@ -34,6 +34,11 @@
+ 
+ namespace Pica::Shader::Generator::GLSL {
+ 
++/// Whether the position is declared invariant (set once, by the Vulkan instance): a driver may
++/// otherwise round it differently in two shaders, and geometry drawn again with another of
++/// them at equal depth comes out in spots.
++inline bool invariant_position = false;
++
+ /**
+  * Generates the GLSL vertex shader program source code that accepts vertices from software shader
+  * and directly passes them to the fragment shader.

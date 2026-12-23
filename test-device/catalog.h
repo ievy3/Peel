@@ -11,6 +11,7 @@
 // Navigation and touch actions share one model. The shelves are indexes
 // into the same list, so changing a filter never changes a game's profile.
 #include "button-view.h"
+#include "play-card/vulkan-prompt.h"
 #include "play-card/keyboard.h"
 static uint16_t physicalButton(Key k) {
     switch(k) {
@@ -174,6 +175,16 @@ struct Catalog {
         if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
     int settingAction=DISPLAY_NONE;
+    vulkan_prompt vulkan{};
+    void adjustSetting(int step) {
+        if(prefs.row==peel::rendererRow && prefs.asksVulkan(step)) vulkan={1,step};
+        else prefs.change(step);
+    }
+    void answerVulkan(int answer) {
+        if(!answer)return;
+        vulkan.open=0;
+        if(answer>0)prefs.change(vulkan.step);
+    }
     bool returnSettings=false, returnLocal=false;
     int settingsLine() const {
         if(!settingAction)return prefs.position();
@@ -233,10 +244,9 @@ struct Catalog {
     int resume=-1;
     // Keep only tiny, downsampled tiles while browsing manual saves.
     std::array<rnds::Bitmap,SLOT_COUNT> tiles{};
-    bool currentQuick(slot_info& q) const {
-        unsigned mode=peel::lab::scaleReady(prefs)?peel::lab::scaleMode(prefs):0;
-        return !empty() && !package() && SessionTools::enabled(prefs) &&
-            slot_quick_info(&q,&slots,mode) && q.bytes;
+    int currentQuickMode(slot_info& q) const {
+        return !empty() && !package() && SessionTools::enabled(prefs) ?
+            SessionTools::latest(q,slots,prefs,false):-1;
     }
     static rnds::Bitmap previewImage(const slot_picture& pic) {
         rnds::Bitmap b;b.w=SLOT_W;b.h=SLOT_H;b.px.resize(SLOT_W*SLOT_H*4);
@@ -316,8 +326,7 @@ struct Catalog {
             resume=(resume+(k==Key::LEFT?SLOT_COUNT-1:1))%SLOT_COUNT;
         else if (k==Key::A && slots.item[resume].bytes) {
             slot_picture pic{};
-            if (slot_picture_read(&slots.item[resume],&pic) &&
-                int(pic.mode)!=(peel::lab::scaleReady(prefs)?peel::lab::scaleMode(prefs):0)) return;
+            session.restoreMode=slot_picture_read(&slots.item[resume],&pic)?int(pic.mode):-1;
             launch=true;
         }
     }
@@ -507,6 +516,10 @@ struct Catalog {
     }
     #include "session-actions.h"
     void key(Key k) {
+        if(vulkan.open) {
+            answerVulkan(k==Key::MENU?-1:vulkan_answer(physicalButton(k),-1,-1));
+            return;
+        }
         if(renaming){renameEvent(k==Key::MENU?4:physicalButton(k));return;}
         if(mapping.open){mapping.event(prefs,physicalButton(k));return;}
         if(learning.open){learningInput(k);return;}
@@ -633,9 +646,9 @@ struct Catalog {
                         editing=false; cardOpen=true; key(Key::SELECT);
                     }
                     break;
-                case Key::LEFT: prefs.change(-1); break;
-                case Key::RIGHT: case Key::A: prefs.change(1); break;
-                case Key::X: prefs.change(0); break;
+                case Key::LEFT: adjustSetting(-1); break;
+                case Key::RIGHT: case Key::A: adjustSetting(1); break;
+                case Key::X: adjustSetting(0); break;
                 case Key::Y:
                     if (!empty()) prefs.toggleScope();
                     if(prefs.section()==2 && prefs.local)fonts.scan();
@@ -698,6 +711,7 @@ struct Catalog {
         else if(saved && x>=R::slots && x<R::play-R::gap)key(Key::START);
     }
     void tap(int x,int y) {
+        if(vulkan.open) {answerVulkan(vulkan_answer(0,x,y));return;}
         if(renaming){renameEvent(0,x,y);return;}
         if(mapping.open){mapping.event(prefs,0,x,y);return;}
         if(learning.open){learningInput(Key::A,x,y);return;}
@@ -834,7 +848,7 @@ struct Catalog {
                     if(line>=prefs.visibleCount(section)+display_action_count(section))return;
                     focusLine(section,line);
                     if(settingAction)openSettingAction();
-                    else if(x>=348)prefs.change(x<475?-1:1);
+                    else if(x>=348)adjustSetting(x<475?-1:1);
                     return;
                 }
                 int next=prefs.first(section)+line-(section==3?2:0);

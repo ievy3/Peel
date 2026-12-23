@@ -64,7 +64,9 @@ static void notice_fit(void) {
     pthread_mutex_unlock(&mx);
     if (!ready) return;
     fit_notice_pending=0;
-    notice_render(0,0,0,0,card_live_value(1,shown,notice_language()));
+    const char *label=vert_status ? (shown==FIT_STRETCH ? "Vert+ 4:3" : "Vert+ 5:3")
+                                  : card_live_value(1,shown,notice_language());
+    notice_render(0,0,0,0,label);
 }
 
 #include <sys/stat.h>
@@ -118,7 +120,7 @@ static int notice_top(int h) {
     int k=FW/200>2 ? FW/200 : 2;
     return fps_on && h/36<9*k ? 9*k : h/36;
 }
-static int notice_begin(int load,int undo,int quick) {
+static int notice_begin(int load,int undo,int quick,int resume) {
     struct timespec ts; clock_gettime(CLOCK_REALTIME,&ts); ts.tv_sec++;
     pthread_mutex_lock(&mx);
     while (b_ready>=0 || pending>0) if (pthread_cond_timedwait(&cv,&mx,&ts)) break;
@@ -127,13 +129,13 @@ static int notice_begin(int load,int undo,int quick) {
     pthread_mutex_unlock(&mx);
     if (quick) have_picture=0;
     if (src<0) return -1;
-    notice_prepare(load,undo,1,0);
+    if(resume) notice_render(1,0,1,0,pm_pick(notice_language(),"Resuming...",
+        "빠른 이어하기 중","正在快速继续","正在快速繼續"));
+    else notice_prepare(load,undo,1,0);
     if (!note.w || m_make()) {m_free();return -1;}
     unsigned char *bg=malloc((size_t)FW*FH*4);
     if (!bg) {m_free();return -1;}
-    glBindFramebuffer(0x8D40,bufs[src].fbo);
-    glReadPixels(0,0,FW,FH,0x1908,0x1401,bg);
-    glBindFramebuffer(0x8D40,0);
+    read_frame(src,bg);
     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
     if (quick && !load) {
         pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
@@ -141,12 +143,12 @@ static int notice_begin(int load,int undo,int quick) {
     }
     for(int j=0;j<FH;j++) for(int i=0;i<FW;i++) {
         unsigned char *b=bg+4*((size_t)j*FW+i);
-        m_px[j*m_pitch+i]=(b[0]<<16)|(b[1]<<8)|b[2];
+        m_px[m_row(FH-1-j)*m_pitch+i]=(b[0]<<16)|(b[1]<<8)|b[2];
     }
     x+=(w-note.w)/2; y+=notice_top(h);
     if (x>=0 && x+note.w<=FW && y>=0 && y+note.h<=FH) {
         for(int j=0;j<note.h;j++)
-            memcpy(m_px+(FH-1-y-j)*m_pitch+x,note.pixels+j*note.w,note.w*4);
+            memcpy(m_px+m_row(y+j)*m_pitch+x,note.pixels+j*note.w,note.w*4);
         const char *dump=getenv("PEEL_NOTICE_DUMP");
         if(dump) {
             for(int j=0;j<note.h;j++)
@@ -167,6 +169,17 @@ static void notice_draw(void) {
     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
     x+=(w-note.w)/2; y=FH-y-notice_top(h)-note.h;
     if (x<0 || y<0 || x+note.w>FW || y+note.h>FH) return;
+    if (vk_direct) {
+        if (note.dirty && ov_open(1,x,FH-y-note.h,note.w,note.h)) {
+            for (int i=0;i<note.w*note.h;i++) {
+                uint32_t v=note.pixels[i];
+                ov_layer[1].px[i]=0xff000000u|(v&0xff)<<16|(v&0xff00)|(v>>16&0xff);
+            }
+            ov_close();
+        }
+        note.dirty=0;
+        return;
+    }
     // Imported XRGB scanout textures cannot reliably take RGBA subimage uploads.
     // Upload once to a private RGBA8 texture, then blit only the notice rectangle.
     int reader,writer;

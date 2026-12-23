@@ -238,7 +238,7 @@ static void pm_bg(uint32_t *dst, int pitch, int oy, int pw, int ph, const unsign
 }
 
 // ---------------------------------------------------------------- the menu
-enum { PM_ROWS_MAX = 9 };
+enum { PM_ROWS_MAX = 10 };
 struct pm_view {
     int options;
     int page, details, profile, trial;
@@ -256,8 +256,8 @@ struct pm_view {
 // bottom screen layout (units), shared with the touch mapping
 #define PM_ROW_Y0 66.0
 // Preserve the larger Resume/test control and the spacing of the other tabs.
-static int pm_row_y(int n,int i) { return PM_ROW_Y0 + (n==9 && i ? 50+(i-1)*39 : i*(n==7 ? 42 : n==8 ? 45 : 50)); }
-static int pm_row_h(int n,int i) { return n==9 && i ? 35 : n==7 ? 38 : n==8 ? 40 : 44; }
+static int pm_row_y(int n,int i) { return PM_ROW_Y0 + (n==10 && i ? 46+(i-1)*35 : n==9 && i ? 50+(i-1)*39 : i*(n==7 ? 42 : n==8 ? 45 : 50)); }
+static int pm_row_h(int n,int i) { return n==10 && i ? 31 : n==9 && i ? 35 : n==7 ? 38 : n==8 ? 40 : 44; }
 #define PM_ROW_X  20.0
 #define PM_ROW_W  600.0
 #define PM_FOOT_Y 432.0

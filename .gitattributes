@@ -18,3 +18,4 @@ test-device/assets/files/licenses/** -text -whitespace
 test-device/assets/assets.lock text eol=lf
 test-device/package-files.txt text eol=lf
 tools/build/toolchain.lock text eol=lf
+test-device/vulkan/driver/** -text

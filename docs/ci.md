@@ -18,7 +18,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 | Job | Inputs | Checks |
 |---|---|---|
 | Host tests | repository only | `test-manage.py`, `test-update.py`, `mesa/test-driver.py`, `assets/test-bundle.py`, `tools/build/test-build.py`, `tools/build/test-apt.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
-| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` and without line offsets, the comparison of the patched `peel_api.h` with `include/peel_api.h`, the check that `include/peel_api.h` is the only copy, and the hash of the whole patched tree (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the dynamic core patch and the hash of its tree; `patches/core/test-tree.py`; refusal of a changed PGO profile; `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
+| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` and without line offsets, the comparison of the patched `peel_api.h` with `include/peel_api.h`, the check that `include/peel_api.h` is the only copy, and the hash of the whole patched tree (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the OpenGL and Vulkan source hashes including automatic scaling, the OpenGL-only series and its save, viewport, concurrent read and shader probes; `patches/core/test-tree.py`; refusal of a changed PGO profile; both renderer versions of `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
 | Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
 
@@ -30,7 +30,9 @@ It installs the tools with `tools/setup-ubuntu.sh` and runs `build.sh --fast`, t
 
 The v0.2.10 app ZIP is downloaded only after the build, to compare its driver with the new one. The step fails if the architecture, SONAME, needed libraries, run path or exports differ. Other differences and a mismatch with `mesa/SHA256SUMS` are reported, because package updates on the runner can change the bytes. `package.py` always enforces `mesa/SHA256SUMS` for a release.
 
-The same ZIP supplies the v0.2.10 `update.py`. `tools/ci/validate-package.py` runs its `validate()` and the current one on the new package, with the library's self-test under qemu-user and two of the BananaOS fonts below in their usual place. The old ZIP is only a reference and is never a build input.
+After the build, CI extracts `update.py` from the pinned v0.2.10 and v0.2.11 app ZIPs. [validate-package.py](../tools/ci/validate-package.py) runs both shipped updaters and the current updater on the new ZIP. Each must accept the package, run the library self-test under qemu-user and reject independent changes to `menutrim` and the retired dynamic core file.
+
+Both older updaters check `dynamic_core.sha256` against `runtime/azahar_dynamic_libretro.so` before installing the new updater. Packages with `core_layout` set to `per-renderer` keep an eight-byte text file (`retired` followed by LF) at that path and set `dynamic_core.retired` to true. Only the OpenGL and Vulkan libraries are built and loaded. The current updater still checks the full dynamic library in older packages.
 
 ### `reproduce.yml`
 
@@ -45,6 +47,7 @@ Two runners build the package with PGO and LTO in different directories. A third
 The core, the BananaOS UI sources and the Mesa headers for the frontend are not in git yet, so CI uses release assets. `tools/ci/inputs.lock` lists each one with its size and SHA-256. `tools/ci/fetch-inputs.sh` refuses a file that differs. The lock currently pins:
 
 - `Peel-3DS-v0.2.10-source.tar.gz` and `Peel-3DS-v0.2.10-BananaOS-aarch64.zip` from this repository's v0.2.10 release
+- `Peel-3DS-v0.2.11-BananaOS-aarch64.zip` for the v0.2.11 updater
 - the Mesa commit, tree and patches in `test-device/mesa/sources.lock` and Meson in `test-device/mesa/requirements.txt`
 - `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
 

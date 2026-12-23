@@ -95,6 +95,79 @@ class Tests(unittest.TestCase):
             self.assertEqual(t.read_bytes(), b"smooth")
             self.assertEqual(list(t.parent.iterdir()), [t])
 
+    def test_launcher_title_only_replaces_stock_name(self):
+        other = b'<game><path>./Other.sh</path><name>Peel 3DS</name></game>'
+        data = (b'<?xml version="1.0" encoding="UTF-8"?>\r\n<gameList><!-- shared -->\r\n'
+                + other + b'<game><name>Peel 3DS</name><path>./Peel 3DS.sh</path>'
+                b'<desc>one &amp; two</desc></game>\r\n</gameList>')
+        expected = data.replace(b'Peel 3DS</name><path>', b'Peel</name><path>')
+        self.assertEqual(u.launcher_xml(data), expected)
+        self.assertEqual(u.launcher_xml(expected), expected)
+        custom = data.replace(b'Peel 3DS</name>', b'Personal &amp; private</name>')
+        self.assertEqual(u.launcher_xml(custom), custom)
+        duplicate = data.replace(b'Other.sh', b'Peel 3DS.sh')
+        self.assertEqual(u.launcher_xml(duplicate), duplicate)
+
+    def test_launcher_missing_metadata(self):
+        from xml.etree import ElementTree as ET
+        for data in (None, b'<gameList/>', b'<gameList></gameList>',
+                     b'<gameList><game><path>Peel 3DS.sh</path><name /></game></gameList>',
+                     b'<gameList><game><path>./Peel 3DS.sh</path></game></gameList>'):
+            with self.subTest(data=data):
+                result = u.launcher_xml(data)
+                self.assertEqual(u.launcher_xml(result), result)
+                game, = ET.fromstring(result).findall("game")
+                self.assertEqual(game.findtext("name"), "Peel")
+                self.assertIn(game.findtext("path"), ("./Peel 3DS.sh", "Peel 3DS.sh"))
+
+    def test_launcher_title_first_frame(self):
+        store = self.root / "store"
+        app = store / "apps/peel3ds"
+        app.mkdir(parents=True)
+        (app / u.MANIFEST).parent.mkdir()
+        (app / u.MANIFEST).write_text(json.dumps({"release": "v0.3.1"}))
+        folder = store / "tiles"
+        folder.mkdir()
+        script = folder / "Peel 3DS.sh"
+        script.write_bytes(b"original")
+        xml = folder / "gamelist.xml"
+        stamp = self.work / "launcher-title-v1"
+        with patch.object(u, "APP", app), patch.object(u, "WORK", self.work), patch.object(u, "sync_artwork") as art:
+            (self.work / "pending").touch()
+            with self.assertRaises(u.Failure):
+                u.run(["launcher-title"])
+            self.assertFalse(xml.exists() or stamp.exists())
+            (self.work / "pending").unlink()
+            u.run(["launcher-title"])
+            art.assert_not_called()
+            self.assertIn(b"<name>Peel</name>", xml.read_bytes())
+            self.assertTrue(stamp.is_file())
+            xml.write_bytes(xml.read_bytes().replace(b"Peel</", b"Peel 3DS</"))
+            u.run(["artwork"])
+            art.assert_called_once()
+            self.assertIn(b"<name>Peel</name>", xml.read_bytes())
+            self.assertEqual(script.read_bytes(), b"original")
+
+    def test_launcher_title_preserves_shared_file_on_failure(self):
+        folder = self.root / "tiles"
+        folder.mkdir()
+        path = folder / "gamelist.xml"
+        (folder / "Peel 3DS.sh").touch()
+        for bad in (b"<gameList>", b"<not-a-list/>", b'<!DOCTYPE gameList><gameList/>'):
+            path.write_bytes(bad)
+            u.sync_launcher_title(self.root, self.work)
+            self.assertEqual(path.read_bytes(), bad)
+        path.write_bytes(b"<gameList/>")
+        with patch.object(u.os, "replace", side_effect=OSError("no space")), self.assertRaises(OSError):
+            u.sync_launcher_title(self.root, self.work)
+        self.assertEqual(path.read_bytes(), b"<gameList/>")
+        self.assertEqual(len(list(folder.iterdir())), 2)
+        path.rename(self.root / "other")
+        path.symlink_to(self.root / "other")
+        u.sync_launcher_title(self.root, self.work)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(path.read_bytes(), b"<gameList/>")
+
     def test_filter(self):
         items = [release("v0.1.9"), release("v0.1.10", True), release("v1.0.0", draft=True),
                  release("v2.0.0-test"), release("v3.0.0")]
@@ -511,6 +584,66 @@ class Tests(unittest.TestCase):
                 "cheat_db": {"schema": 1, "version": "20261219.1", "sha256": h("runtime/cheats.db"), "titles": 0, "cheats": 0}}
         return app, meta
 
+    def test_renderer_core_layout(self):
+        import package as p
+        app, meta = self.cheat_app()
+        def check():
+            (app / u.MANIFEST).write_text(json.dumps(meta))
+            u.validate(app, meta["release"])
+        check()
+        dynamic = app / "runtime/azahar_dynamic_libretro.so"
+        dynamic.unlink()
+        with self.assertRaises(u.Failure):
+            check()
+        del meta["dynamic_core"]
+        with self.assertRaises(u.Failure):
+            check()
+        meta.update(release="v0.3.0-dev", launcher_environment={"PEEL_DYNAMIC_CORE": dynamic.name})
+        files = {}
+        p.set_core_layout(meta, files)
+        self.assertNotIn("PEEL_DYNAMIC_CORE", meta["launcher_environment"])
+        self.assertEqual(meta["core_layout"], "per-renderer")
+        dynamic.write_bytes(files[p.RUNTIME + dynamic.name])
+        self.assertEqual(dynamic.read_bytes(), b"retired\n")
+        self.assertEqual(meta["dynamic_core"], {"retired": True, "sha256": u.sha(dynamic)})
+        # A compatibility marker cannot replace the Vulkan core.
+        with self.assertRaises(u.Failure):
+            check()
+        runtime = app / "runtime"
+        vk = runtime / "azahar_vulkan_libretro.so"
+        vk.write_bytes(b"vulkan")
+        meta["vulkan_core"] = {"sha256": u.sha(vk)}
+        (runtime / "vulkan.sh").write_bytes(b"helper")
+        meta["standalone_sha256"]["vulkan.sh"] = u.sha(runtime / "vulkan.sh")
+        check()
+        for path in (runtime / "azahar_libretro.so", vk, runtime / "vulkan.sh", dynamic):
+            original = path.read_bytes()
+            path.write_bytes(b"changed")
+            with self.assertRaises(u.Failure):
+                check()
+            path.write_bytes(original)
+        marker = meta.pop("dynamic_core")
+        with self.assertRaises(u.Failure):
+            check()
+        for invalid in (None, {"sha256": marker["sha256"]}, dict(marker, retired=False),
+                        dict(marker, retired=1), dict(marker, sha256="0"*64)):
+            meta["dynamic_core"] = invalid
+            with self.subTest(dynamic_core=invalid), self.assertRaises(u.Failure):
+                check()
+        meta["dynamic_core"] = marker
+        dynamic.unlink()
+        with self.assertRaises(u.Failure):
+            check()
+        dynamic.write_bytes(b"old dynamic core")
+        meta["dynamic_core"] = dict(marker, sha256=u.sha(dynamic))
+        with self.assertRaises(u.Failure):
+            check()
+        dynamic.write_bytes(b"retired\n")
+        meta["dynamic_core"] = marker
+        del meta["core_layout"]
+        with self.assertRaises(u.Failure):
+            check()
+
     def test_cheat_db_validation(self):
         app, meta = self.cheat_app()
         def check(change):
@@ -538,6 +671,32 @@ class Tests(unittest.TestCase):
         for schema in (1, 0, "2", True):
             with self.assertRaisesRegex(u.Failure, "invalid"):
                 check(lambda d: (resign(d), d["cheat_db"].update(schema=schema)))
+        # The Vulkan core and its driver helper are checked when a release has them.
+        (app / "runtime/azahar_vulkan_libretro.so").write_bytes(b"core")
+        (app / "runtime/vulkan.sh").write_bytes(b"helper")
+        def vulkan(d):
+            resign(d)
+            d["cheat_db"]["schema"] = 2
+            d["vulkan_core"] = {"sha256": u.sha(app / "runtime/azahar_vulkan_libretro.so")}
+            d["standalone_sha256"]["vulkan.sh"] = u.sha(app / "runtime/vulkan.sh")
+        check(vulkan)
+        for change in (lambda d: d["vulkan_core"].update(sha256="0"*64), lambda d: d["vulkan_core"].clear(),
+                       lambda d: d["standalone_sha256"].pop("vulkan.sh")):
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                check(lambda d: (vulkan(d), change(d)))
+        # So is every file of the GPU driver.
+        module = app / "runtime/vulkan/d/mali_kbase.ko"
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b"module")
+        def driver(d):
+            vulkan(d)
+            d["vulkan_driver"] = {"path": "vulkan/d/", "sha256": {"mali_kbase.ko": u.sha(module)}}
+        check(driver)
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"lib/libmali.so.1": "0"*64})))
+        module.write_bytes(b"damaged")
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
         # Releases without a cheat DB keep validating as before.
         db.unlink()
         check(lambda d: d.pop("cheat_db"))

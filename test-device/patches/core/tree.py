@@ -3,7 +3,7 @@
 
 tree.py list DIR            one line per file, directory and link, with file modes
 tree.py hash DIR            one SHA-256 over all paths, contents and links, without modes
-tree.py check VARIANT DIR   compare that hash with tree.lock (VARIANT: fixed or dynamic)
+tree.py check VARIANT DIR   compare that hash with tree.lock (VARIANT: common, opengl or vulkan)
 
 Nothing is left out, also no backup files of patch(1). Modes are not part of the locked hash
 because they depend on the umask and on the file system of the checkout.
@@ -52,8 +52,8 @@ def digest(root):
 def locked(variant):
     pins = dict(line.split() for line in LOCK.read_text(encoding="utf-8").splitlines()
                 if line and not line.startswith("#"))
-    if set(pins) != {"fixed", "dynamic"} or variant not in pins:
-        raise SystemExit("tree.lock needs one hash each for fixed and dynamic")
+    if set(pins) != {"common", "opengl", "vulkan"} or variant not in pins:
+        raise SystemExit("tree.lock needs one hash each for common, opengl and vulkan")
     return pins[variant]
 
 

@@ -14,7 +14,7 @@ export PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf" BANANA_DATA="$tmp/data
 export PEEL_MOD_DIR="$tmp/data/peel/save/Azahar/load/mods/0004000000123400/peel"
 mkdir -p "$PEEL_MOD_DIR"
 echo custom > "$PEEL_MOD_DIR/.active"
-printf '%s\n' 'peel_resolution = 2' 'peel_fps = detail' 'peel_dynamic_scale = dual' > "$PEEL_GAME_SETTINGS"
+printf '%s\n' 'peel_resolution = 2' 'peel_fps = detail' 'peel_dynamic_scale = dual' 'peel_screen_filter = classic' 'peel_color_correction = on' > "$PEEL_GAME_SETTINGS"
 cp "$PEEL_GAME_SETTINGS" original
 echo 'Session.3dsx = off' > "$BANANA_DATA/peel-per-game-accmul.conf"
 cat > runtime/peel <<'GAME'
@@ -40,6 +40,7 @@ case "${PEEL_RETRY:-}" in
         echo last > ran ;;
     safe)
         test "$PEEL_GL_GPU_GS" = 0
+        test "$PEEL_SCREEN_FILTER:$PEEL_COLOR_CORRECTION" = off:off
         grep -Fxq 'citra_resolution_factor = "1"' "$PEEL_OPTS"
         grep -Fxq 'citra_shaders_accurate_mul = "enabled"' "$PEEL_OPTS"
         test -z "${PEEL_QUICK_SAVE:-}"
@@ -50,7 +51,10 @@ case "${PEEL_RETRY:-}" in
         echo mods > ran ;;
     *)
         echo normal > ran
-        test "$PEEL_QUICK_SAVE" = 1 ;;
+        if [ -n "${scenario:-}" ]; then
+            echo "${PEEL_AUTO_RESUME:-}:${PEEL_QUICK_LOAD:-}:${PEEL_QUICK_SAVE:-}:${PEEL_RESTORE_MODE:-}" >> attempts
+            if [ "$(wc -l <attempts)" = 1 ]; then exit "$scenario"; fi
+        else test "$PEEL_QUICK_SAVE" = 1; fi ;;
 esac
 echo "$log_line" > "$PEEL_LOG"
 exit "$rc"
@@ -80,6 +84,18 @@ check() {
     test -z "$(find run -name 'peel-retry.*' -print -quit)"
 }
 check 0 normal
+for scenario in 88 87; do
+    : >attempts
+    PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=1 PEEL_RESTORE_MODE=2 scenario=$scenario check 0 normal
+    test "$(wc -l <attempts)" = 2
+    grep -Fxq 'load:1:1:2' attempts
+    if [ "$scenario" = 88 ]; then grep -Fxq 'fallback:::' attempts
+    else grep -Fxq '::1:' attempts; fi
+done
+unset scenario
+PEEL_QUICK_LOAD=rescue rc=74 check 74 normal
+PEEL_AUTO_RESUME=load PEEL_QUICK_LOAD=1 rc=74 check 74 normal
+echo "PASS auto fallback, clean restart, explicit emergency restore"
 plugin="$tmp/plugin choice.3gx"
 PEEL_3GX=stale check 0 normal
 PEEL_PLUGIN_PATH="$plugin" expected_plugin="$plugin" check 0 normal

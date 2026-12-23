@@ -81,7 +81,9 @@ static inline const char *display_action_help(int action,int lang) {
     if(action==DISPLAY_MORE)return display_renderer()->advanced_help[lang];
     static const char *const hints[][4]={
         {"","","",""},
-        {"At 1×, lower the bottom screen first when needed.","1배에서 부하가 높아지면 하단 해상도부터 낮춥니다.","1× 时负载较高会先降低下屏分辨率。","1× 時負載較高會先降低下螢幕解析度。"},
+        {"Bottom resolution can further limit the bottom screen.",
+            "내부 해상도가 상한이며 하단은 더 낮게 설정할 수 있습니다.",
+            "内部分辨率是双屏上限。下屏分辨率可单独设得更低。","內部解析度是雙螢幕上限。下螢幕解析度可單獨設得更低。"},
         {"Review this game's last session and suggested changes.","이 게임의 지난 측정 결과와 추천 설정을 확인합니다.","查看本游戏上次的测量结果和设置建议。","查看本遊戲上次的測量結果與設定建議。"},
     };
     return hints[action][lang];

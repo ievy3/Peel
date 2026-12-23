@@ -1,0 +1,49 @@
+Gate OpenGL fences on eligible scale targets and report probe activity.
+
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -648,6 +648,7 @@
+ struct ScaleProbe {
+     GLsync fence{};
+     uint64_t sent{}, next{};
++    unsigned submitted{}, deferred{};
+     bool started{};
+     void clear() {
+         if (fence) glDeleteSync(fence);
+@@ -676,11 +677,19 @@
+             }
+             // One outstanding fence, no blocking query and no readback of pixels.
+             if (!ctl.failed && !fence && now >= next && !ctl.transition) {
+-                fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+-                if (fence) glFlush();
+-                else ctl.failed = true;
+-                sent = now;
+                 next = now + 80000;
++                if (ctl.needsProbe(now)) {
++                    fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++                    if (fence) {
++                        glFlush();
++                        ++submitted;
++                        sent = now;
++                    } else {
++                        ctl.failed = true;
++                    }
++                } else {
++                    ++deferred;
++                }
+             }
+         }
+         if (ctl.failed && ctl.mode) {
+@@ -706,6 +715,11 @@
+         std::fprintf(stderr, "Peel GL vertex stream reserved=%llu committed=%llu\n",
+                      static_cast<unsigned long long>(vertex_reserved),
+                      static_cast<unsigned long long>(vertex_committed));
++    }
++    if (probe.started && PeelGL::Metrics()) {
++        std::fprintf(stderr, "peel-probes submitted=%u deferred=%u changes=%u failure=%d\n",
++                     probe.submitted, probe.deferred, PeelGL::dynamicScale.changes,
++                     int(PeelGL::dynamicScale.failed));
+     }
+     probe.clear();
+     probe = {};

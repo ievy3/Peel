@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The library and the running game both use a 640 x 480 touch coordinate space.
 #pragma once
+#include "scale-readout.h"
 #include "card.h"
 #include "marks.h"
 #include "setting-guide.h"
@@ -13,12 +14,12 @@ static void card_center(double x,double y,double size,int bold,uint32_t ink,cons
 // index conversion as card_get and card_change, including Auto scale.
 static inline int card_mark(int page,int row) {
     static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SCREENS,MARK_FIT,
-        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_QUIT};
+        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_UNDO,MARK_QUIT};
     if(row<0 || page<0 || page>=PAGE_DETAIL+display_advanced_count())return -1;
-    if(page==PAGE_PAUSE)return row<9 ? actions[row] : -1;
+    if(page==PAGE_PAUSE)return row<10 ? actions[row] : -1;
     if(page==PAGE_GRAPHICS) {
         int start=CONTROL_TILT+2;
-        int count=(int)(sizeof(peel_setting_marks)/sizeof(*peel_setting_marks))-start;
+        int count=DISPLAY_MODS+1-start;
         return row<count ? peel_setting_marks[start+row] : row==count ? MARK_BACK : -1;
     }
     if(row>=card_count(page))return -1;
@@ -135,7 +136,7 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                 if (!(status&1) || (status&16))
                     snprintf(text,sizeof text,"%s",pm_pick(l,"Auto unavailable","자동 배율 미지원","自动不可用","自動不可用"));
                 else snprintf(text,sizeof text,"%s  %s / %s",pm_pick(l,"Auto","자동","自动","自動"),
-                              status&8?"0.75x":"1x",status&4?"0.75x":"1x");
+                              scale_label(status,0),scale_label(status,1));
                 pm_row_text(598,y+22,2,16,1,dim,text);
             } else if (!v->trial) pm_row_text(598,y+22,2,16,1,dim,v->played);
             else {
@@ -162,14 +163,14 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
                         card_key(PAGE_INPUT,v->sel)>=CONTROL_FF_LIMIT);
         pm_box(20,366,600,57,12,PM_PANEL,255,0,0);
         const int menu_volume=card_key(v->page,v->sel)==CARD_MENU_VOLUME;
-        pm_text(38,370,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
+        pm_row_text(38,379,0,15,1,PM_ACCENT,opens?display_action_name(action,l):global_gfx?
             pm_pick(l,"All games  ·  Next launch","전체 게임  ·  다음 실행 시 적용","所有游戏  ·  下次启动","所有遊戲  ·  下次啟動"):menu_volume?
             pm_pick(l,"All games  ·  Applies now","전체 게임  ·  즉시 적용","所有游戏  ·  立即生效","所有遊戲  ·  立即生效"):live?
             pm_pick(l,"This game  ·  Applies now","이 게임  ·  즉시 적용","本游戏  ·  立即生效","本遊戲  ·  立即生效"):
             pm_pick(l,"This game  ·  Next launch","이 게임  ·  다음 실행 시 적용","本游戏  ·  下次启动","本遊戲  ·  下次啟動"));
         const char* guide=setting_guide(card_mark(v->page,v->sel),l);
         if(guide) pm_row_text(600,379,2,15,1,pm_light?0x00654f:0x79dfc2,guide);
-        else if(!opens && !menu_volume && gfx<0)pm_rtext(600,371,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
+        else if(!opens && !menu_volume && gfx<0)pm_row_text(600,379,2,14,0,PM_DIM,pm_pick(l,"* Override","* 게임별 지정","* 游戏设置","* 遊戲設定"));
         const char *detail=v->help[v->sel]?v->help[v->sel]:"";
         if(pm_textw(15,0,detail)<=pm_u(560)) pm_text(38,395,15,0,PM_INK,detail);
         else if(pm_textw(14,0,detail)<=pm_u(560)) pm_text(38,395,14,0,PM_INK,detail);

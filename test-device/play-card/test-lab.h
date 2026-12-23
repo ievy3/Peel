@@ -11,6 +11,25 @@ static void test_lab(Catalog& m) {
             auto words=language(lang);
             View v(w,w*3/4,words.lang);
             v.render(words,m);
+            if(name=="auto") {
+                for(int row=0;row<c.length();++row)
+                    checkInkCenter(v,1,71,scaleTop+scalePitch*row,278,scaleHeight);
+                checkInkCenter(v,1,487,scaleTop+2*scalePitch+7,117,32);
+                for(int i=minimumRow;i<c.length();++i)
+                    checkInkCenter(v,1,450,scaleTop+i*scalePitch,122,scaleHeight);
+                if (words.lang==peel::EN) {
+                    // The leading B in both English labels must start on the
+                    // same scanline relative to its own row, despite the y.
+                    auto firstInk=[&](int row) {
+                        int y=v.px(scaleTop+row*scalePitch);
+                        for (int j=v.px(4);j<v.px(scaleHeight-4);++j)
+                            for (int x=v.px(71);x<v.px(82);++x)
+                                if (((v.panels[1][(y+j)*v.w+x]>>16)&255)>=125) return j;
+                        return -1;
+                    };
+                    assert(firstInk(1)>0 && firstInk(1)==firstInk(2));
+                }
+            }
             if (w==640 && words.lang==peel::KO) for (int j=0;j<2;++j) {
                 std::ofstream f(name+(j?"-ko.rgb":"-top-ko.rgb"),std::ios::binary);
                 f.write(reinterpret_cast<char*>(v.panels[j].data()),640*480*4);
@@ -191,15 +210,82 @@ static void test_lab(Catalog& m) {
     m.key(Key::L);
     assert(c.page==3);
     m.key(Key::DOWN); m.key(Key::A);
-    assert(!scaleMode(m.prefs) && c.error); // 1.25x stays fixed
-    m.prefs.game["peel_resolution"]="1";
-    assert(peel::save(profile,m.prefs.game));
-    m.tap(323,330);
+    assert(!scaleMode(m.prefs) && c.confirm && !c.error);
+    m.key(Key::B);
+    assert(m.prefs.index(0,true)==2); // 1.25x is the ceiling.
+    m.tap(323,scaleTop+2*scalePitch+20);
     assert(c.confirm && !scaleMode(m.prefs));
     m.key(Key::B);
     assert(!scaleMode(m.prefs));
-    m.tap(323,330); m.tap(323,330);
+    m.tap(323,scaleTop+2*scalePitch+20); m.tap(323,scaleTop+2*scalePitch+20);
     assert(scaleMode(m.prefs)==2 && card_scale_mode(profile.c_str())==2);
+    const char* minimum=nullptr;
+    auto checkMinimum=[&](int expected) {
+        assert(topMinimum(m.prefs)==expected);
+        assert(card_scale_profile(profile.c_str(),&minimum,nullptr)==2);
+        assert(peel::options[0].choices[expected].value==minimum);
+    };
+    for(const auto* saved:{"0","1","2","3","12",""}) {
+        setenv("PEEL_RESTORE_MODE",saved,1);
+        int expected=string(saved)=="0"?0:string(saved)=="1"?1:2;
+        assert(card_scale_mode(profile.c_str())==expected);
+    }
+    unsetenv("PEEL_RESTORE_MODE");
+    assert(card_scale_mode(profile.c_str())==2 && peel::read(profile)==m.prefs.game);
+    checkMinimum(1);
+    m.key(Key::DOWN);
+    assert(c.row==minimumRow);
+    m.key(Key::LEFT);
+    checkMinimum(0);
+    capture("auto-low");
+    m.key(Key::LEFT);
+    checkMinimum(3);
+    capture("auto-clamped");
+    m.tap(420,scaleTop+scalePitch*minimumRow+22);
+    checkMinimum(2);
+    m.tap(570,scaleTop+scalePitch*minimumRow+22);
+    checkMinimum(3);
+    m.key(Key::A);
+    checkMinimum(0);
+    m.key(Key::RIGHT);
+    checkMinimum(1);
+    assert(!peel::read(profile).count("peel_top_min"));
+    assert(c.length()==bottomMinimumRow+1);
+    {
+        auto alt=m.prefs;
+        alt.game["peel_renderer"]="vulkan";
+        Controls other;
+        other.go(3,alt);
+        assert(other.length()==minimumRow+1);
+        other.tap(alt,580,scaleTop+bottomMinimumRow*scalePitch+20);
+        assert(other.row==2 && !alt.game.count("peel_bottom_min"));
+    }
+    m.key(Key::DOWN);
+    assert(c.row==bottomMinimumRow && bottomMinimum(m.prefs)==0);
+    m.key(Key::RIGHT);
+    const char* bottom=nullptr;
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==2);
+    assert(std::string(bottom)=="1" && std::string(minimum)=="1");
+    const int shared=m.prefs.shared.picks[2];
+    m.prefs.shared.picks[2]=5;
+    assert(autoCeiling(m.prefs,true)==1);
+    capture("auto-bottom");
+    assert(setScale(m.prefs,1));
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==1);
+    assert(std::string(bottom)=="1" && std::string(minimum)=="1");
+    assert(setScale(m.prefs,0));
+    assert(card_scale_profile(profile.c_str(),&minimum,&bottom)==0);
+    assert(std::string(bottom)=="0.75" && bottomMinimum(m.prefs)==1);
+    assert(setScale(m.prefs,2));
+    m.tap(420,scaleTop+scalePitch*bottomMinimumRow+22);
+    assert(!peel::read(profile).count("peel_bottom_min") && autoCeiling(m.prefs,true)==0);
+    m.key(Key::LEFT);
+    assert(bottomMinimum(m.prefs)==3 && autoCeiling(m.prefs,true)==2);
+    m.key(Key::RIGHT);
+    m.prefs.shared.picks[2]=shared;
+    assert(!peel::read(profile).count("peel_bottom_min"));
+    m.key(Key::UP);
+    m.key(Key::UP);
     assert(!lab_begin(profile.c_str(),ctx.c_str()));
     display_meter autoMeter{};
     autoMeter.scale_mode=2; autoMeter.scale_status=(3<<16)|1|2|4|64|128;
@@ -209,6 +295,17 @@ static void test_lab(Catalog& m) {
     assert(c.row==2);
     m.key(Key::UP);
     capture("auto");
+    const int previousBottom=m.prefs.shared.picks[2];
+    m.prefs.shared.picks[2]=5; // 0.75x on disk
+    assert(autoCeiling(m.prefs,false)==2 && autoCeiling(m.prefs,true)==0);
+    put(c.data,"run.scale",(1<<16)|1|8|128);
+    capture("auto-capped");
+    for (int id:{0,1,2,3,4}) {
+        m.prefs.shared.picks[2]=id;
+        assert(autoCeiling(m.prefs,true)==(id==1?1:2));
+    }
+    m.prefs.shared.picks[2]=previousBottom;
+    put(c.data,"run.scale",autoMeter.scale_status);
     assert(scaleMode(m.prefs)==2);
     m.key(Key::UP); m.key(Key::A);
     assert(c.confirm && scaleMode(m.prefs)==2);
@@ -233,6 +330,6 @@ static void test_lab(Catalog& m) {
     assert(setProfile(m.prefs,before) && m.prefs.game==original);
     puts("PASS dual panel medians, missing telemetry, visual veto, 0.1.7 undo and inherited half scale");
     puts("PASS cursor easing and idle stop, summary/detail toggles, save confirmation tone");
-    puts("PASS auto scale tab, touch, 1x guard, fixed restore, session report and trial exclusion");
+    puts("PASS auto scale tab, touch, 1.25x ceiling, fixed restore, session report and trial exclusion");
     puts("PASS A/B edit, cancel, review, medians, guardrails, application, undo, changed build and visual veto");
 }

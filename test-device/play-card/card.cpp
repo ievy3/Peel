@@ -11,7 +11,7 @@
 namespace {
 std::unique_ptr<peel::Preferences> menu;
 static_assert(peel::sections[1]==QUICK_SCALE && peel::interfaceRow==11 &&
-              peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2, "Check shared menu mapping");
+              peel::sections[3]==18 && peel::graphicsRow==CONTROL_TILT+2 && peel::rendererRow==CARD_API+1, "Check shared menu mapping");
 }
 
 // The pause menu borrows the game PCM. Its worker stops before the game
@@ -50,6 +50,8 @@ extern "C" int card_open(const char* profile) {
         p->game=peel::read(p->path);
         p->local=true;
         p->gameHalf=card_half_default();
+        const char* ahead=getenv("PEEL_GAME_LOOKAHEAD");
+        p->gameLookahead=ahead && !strcmp(ahead,"1");
         menu=std::move(p);
         return 1;
     } catch (...) { return 0; }
@@ -103,16 +105,16 @@ extern "C" int card_get(int i,int lang,card_row* row) {
         *row={peel::menuVolumeLabel.get(l),peel::menuVolumeHelp.get(l),level,n,0};
         return 1;
     }
-    if (!menu || !row || i<0 || i>CONTROL_TILT) return 0;
+    if (!menu || !row || i<0 || (i>CONTROL_TILT && i!=CARD_API && !presentation_row(i))) return 0;
     auto locale=static_cast<peel::Language>(lang);
     if (i==QUICK_SCALE) {
         static constexpr peel::Text title{"Auto scale","자동 배율","动态分辨率","動態解析度"};
-        static constexpr peel::Text help{"At 1×, lower the bottom first. Fixed restores A/B tests.",
-            "1배에서 하단부터 낮춥니다. 고정 배율로 A/B 측정을 켭니다.",
-            "1× 时优先降低下屏。固定模式可测试。","1× 時優先降低下螢幕。固定模式可測試。"};
-        static constexpr peel::Text need{"Set internal resolution to 1× for auto scale.",
-            "자동 배율을 쓰려면 내부 해상도를 1배로 바꾸세요.",
-            "自动模式需要 1× 内部分辨率。","自動模式需要 1× 內部解析度。"};
+        static constexpr peel::Text help{"Set the top minimum in the library with F → Select.",
+            "상단 최소 배율은 게임 목록에서 F → Select로 설정하세요.",
+            "在游戏列表按 F → Select 设置上屏最低倍率。","在遊戲清單按 F → Select 設定上螢幕最低倍率。"};
+        static constexpr peel::Text need{"Choose 1× or higher. 0.75× is the minimum.",
+            "0.75배는 최저 배율입니다. 내부 해상도를 1배 이상으로 설정하세요.",
+            "0.75× 已是最低值，请选择 1× 或更高。","0.75× 已是最低值，請選擇 1× 或更高。"};
         int mode=peel::lab::scaleMode(*menu);
         *row={title.get(locale),(card_scale_ready()?help:need).get(locale),
               peel::lab::modeTitles[mode].get(locale),mode,int(mode!=0)};
@@ -125,8 +127,11 @@ extern "C" int card_get(int i,int lang,card_row* row) {
           idx,int(menu->game.count(o.key))};
     return 1;
 }
+extern "C" int card_asks_vulkan(int step) {
+    return menu && menu->asksVulkan(step);
+}
 extern "C" int card_change(int i,int step,int live) {
-    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME) || step < -1 || step > 1) return 0;
+    if (!menu || i<0 || (i>CONTROL_TILT && i!=CARD_MENU_VOLUME && i!=CARD_API && !presentation_row(i)) || step < -1 || step > 1) return 0;
     try {
         if(i==CARD_MENU_VOLUME)return menu->changeApp(peel::AppVolume,step);
         if (i==QUICK_SCALE) {
@@ -176,18 +181,36 @@ extern "C" int card_commit(const char* profile,unsigned long long seconds) {
     return 0;
 }
 
+extern "C" int card_restore_mode(void) {
+    const char* value=std::getenv("PEEL_RESTORE_MODE");
+    return value && value[0]>='0' && value[0]<='2' && !value[1]?value[0]-'0':-1;
+}
+
 namespace {
 std::string reportPath, launchCode, launchContext, measuredCode;
 bool guidedTrial=false;
 bool comparable=false, logRequired=false;
 bool specified[std::size(peel::lab::rows)];
 }
-extern "C" int card_scale_mode(const char* path) {
+extern "C" int card_scale_profile(const char* path,const char** top_min,const char** bottom_min) {
+    if (top_min) *top_min="1";
+    if (bottom_min) *bottom_min="0.75";
     if (!path || !*path) return 0;
     try {
         peel::Preferences p;
         p.game=peel::read(path);
-        return peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        // Mirror the launcher's temporary 1x ceiling in this in-memory copy.
+        const int saved=card_restore_mode();
+        if(saved>=0) {
+            p.game["peel_dynamic_scale"]=saved==2?"dual":saved==1?"bottom":"off";
+            if(saved && !peel::lab::scaleReady(p))p.game["peel_resolution"]="1";
+        }
+        const int mode=peel::lab::scaleReady(p)?peel::lab::scaleMode(p):0;
+        if (mode && bottom_min)
+            *bottom_min=peel::options[0].choices[peel::lab::bottomMinimum(p)].value.c_str();
+        if (mode==2 && top_min)
+            *top_min=peel::options[0].choices[peel::lab::topMinimum(p)].value.c_str();
+        return mode;
     } catch (...) { return 0; }
 }
 extern "C" int lab_begin(const char* path,const char* ctx) {

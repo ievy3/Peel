@@ -1,0 +1,52 @@
+Prepare independent programs while a draw in skip mode must wait.
+
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -2881,6 +2881,16 @@
+     u64 ahead_draws = 0;
+     u64 ahead_us = 0;
+ 
++    // Only speculate during a mandatory wait. Preserve mode 2's existing policy
++    // and keep mode 3's budgeted path free of command scanning and memory probes.
++    bool CanLookAhead() const {
++        if (async_mode == 2) {
++            return true;
++        }
++        const u32 available = AsyncMemAvailableKb();
++        return available != ~0u && available > 200 * 1024;
++    }
++
+     /// Waits for the program. Meanwhile the programs of the draws behind this one, in the lists
+     /// that are there and those that come, go to the other threads, and what is done is loaded.
+     void WaitLookingAhead(u64 unique_identifier, bool unforeseen) {
+@@ -3070,7 +3080,7 @@
+                 // (Nothing to wait for)
+             } else if (async_mode == 2 || (async_mode == 3 && !may_skip)) {
+                 async_full_waits++;
+-                if (async_look_ahead) {
++                if (async_look_ahead && CanLookAhead()) {
+                     WaitLookingAhead(unique_identifier, unforeseen);
+                 } else {
+                     while (async_pending.contains(unique_identifier)) {
+@@ -3578,7 +3588,7 @@
+ }
+ 
+ void ShaderProgramManager::SetAhead(std::function<void(bool)> look) {
+-    if (PeelGL::ShaderAhead() && impl->async_mode == 2) {
++    if (PeelGL::ShaderAhead() && (impl->async_mode == 2 || impl->async_mode == 3)) {
+         impl->async_look_ahead = std::move(look);
+         LOG_INFO(Render_OpenGL, "Programs of the draws to come are made while one is waited for");
+     }
+@@ -3587,6 +3597,11 @@
+ void ShaderProgramManager::QueueAhead(const Pica::RegsInternal& regs, Pica::ShaderSetup& setup,
+                                       const Pica::Shader::UserConfig& user, bool accurate_mul,
+                                       bool host_vertices) {
++    // Limit speculative sources and binaries in skip mode. The real draw
++    // still requests its own program if it was beyond this window.
++    if (impl->async_mode == 3 && impl->async_pending.size() >= 16) {
++        return;
++    }
+     const auto vs = impl->async_current_vs;
+     const auto fs = impl->async_current_fs;
+     const auto current = impl->current;

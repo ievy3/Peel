@@ -16,9 +16,8 @@ For a pinned build of v0.2.4, use these three runtime files and build-updater.sh
 
 ## Device checks on 2026-12-17
 
-- An RG DS Plus on BananaOS 0.7.0 ran the fixed and dynamic cores with a private save root. Each trial began at or below 50 °C. This threshold controls the test harness only.
-- The same file on SD1 and SD2 passed SHA-256 comparison and ran for 780 frames on each card. Both runs cycled through all five top-screen fits. A deliberately invalid header returned the format error.
-- Both cores ran a test plugin, continued without an unsupported plugin, returned to the launcher on checksum failure and started again with plugins off. A third-party plugin reported a successful load on both cores for 1,050 frames each. Its in-game behavior remains unverified.
+- An invalid file header returns a format error. File validation applies to both SD cards.
+- Plugin loading checks cover unsupported plugins, checksum failures and restarting with plugins disabled. Third-party plugin behavior remains unverified.
 - The installed app was updated from 0.2.0-dev. All 591 checked user files retained their hashes. A separate emulator test upgraded 0.2.3, restored it and upgraded it again.
 - The F + L3 notice was checked on the host with simulated button events in all four UI languages. On the RG DS Plus, the same fit-cycle command was sent to the frontend through its test input. Fourteen captures covered all five modes, rapid changes and timeout on both the fixed core (English, FPS off) and the dynamic core (Korean, detailed FPS). Both sessions exited cleanly.
 - The notice update replaced the frontend and its checksum manifest in the installed development build. All 51 package files matched, all 595 tracked user files retained their hashes, and the existing rollback version was preserved.

@@ -1,14 +1,14 @@
-# Peel 3DS v0.2.11 · Credits and source guide
+# Peel · Credits and source guide
 
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.11) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
+[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Pre-release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.0) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt)
 
-## Peel 3DS v0.2.11 · Peel r35net.1-0211
+## Peel 3DS v0.3.0 · Peel r35net.1-0300
 
-The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.11/Peel-3DS-v0.2.11-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
+The [corresponding source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.3.0/Peel-3DS-v0.3.0-source.tar.gz) includes the modified Azahar RF core, vendored libraries, game frontend, Zest, library UI, build scripts and license files. The combined core is distributed under GNU GPL version 3. Retain individual copyright notices and license terms.
 
-- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. The 0.2.11 patches reclaim unused JIT code, clear stale texture bindings and improve Download Play discovery. Both cores use the r29 Mesa driver.
+- The [r35net patches](test-device/r35net/BUILD.md) add local rooms, protect state loads during wireless sessions, support image and tag input, reduce texture copies in cutscenes and compile GPU geometry shader programs in the background. The 0.2.11 patches reclaim unused JIT code, clear stale texture bindings and improve Download Play discovery. OpenGL uses Mesa. The [Vulkan driver](test-device/vulkan/driver/licenses/SOURCES.txt) has its own notices and corresponding sources in the archive under `vulkan-driver/`.
 - The [r34 patches](test-device/r34/BUILD.md) keep video clock control active during fast-forward and add optional normal-speed audio. Both cores use the same save format.
-- The [r31 core patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering. Both builds use the existing r29 Mesa driver.
+- The [r31 core patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch) adds GPU geometry shader support. It builds on the [r30 changes](test-device/r30/README.md) for plugin loading, diagnostics and shadow rendering.
 - [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) contributed the original shared font patch. Peel adds [per-game selection and validation](test-device/r29/README.md).
 - [OpenDSP v1.3.1](https://github.com/Cellenseres/OpenDSP/tree/f115ee7564f1d09a3110bda4bdbd70a8d4cb7a63) by Cellenseres provides the optional, unmodified `firmware/opendsp.cdc`. Its [BSD 2-Clause notice](test-device/vendor/OpenDSP-LICENSE.txt) also ships in `runtime/licenses/`.
 - The [r21 patch notes](test-device/changes/README.md) trace the AArch64 PICA JIT, Dynarmic, scheduler and save I/O backports.
@@ -32,11 +32,11 @@ The original standalone BananaOS AArch64 package used Peel r20. The [original ZI
 
 ## License guide
 
-These terms apply to the listed components. This guide does not grant a single license for the entire repository, the standalone app or the original artwork.
+Peel’s own code (frontend, library, launcher, updater, packaging, build and test scripts) is licensed under the GNU GPL version 3 or, at your option, any later version. See [LICENSE](LICENSE). A file that states other terms keeps them. The components below keep their own terms. This grant does not cover the original artwork.
 
 | Component | Terms and where to read them |
 | --- | --- |
-| Modified Azahar RF core | The ZIP includes `Azahar.txt` ([GPLv3](https://opensource.org/license/gpl-3.0)). Check individual headers. For example, `src/core/core.cpp` states GPL-3.0-or-later, while the [r20 GS Fast Emit header](https://github.com/ievy3/PeeledOS/blob/v8.6/tools/peeledos/v8.6/core/core-8.4-to-8.6.patch#L2364-L2623) states GPL-2.0-or-later. The [source guide below](#finding-the-sources-for-the-release) links the base, changes and build scripts. |
+| Modified Azahar RF core | The ZIP includes `Azahar.txt` ([GPLv3](https://opensource.org/license/gpl-3.0)). From v0.3.0 it also includes the GPLv2 text in `Azahar-GPL-2.0.txt` for the parts that state GPL-2.0-or-later. In v0.2.10 and v0.2.11 that file held the GPLv3 text by mistake. Check individual headers. For example, `src/core/core.cpp` states GPL-3.0-or-later, while the [r20 GS Fast Emit header](https://github.com/ievy3/PeeledOS/blob/v8.6/tools/peeledos/v8.6/core/core-8.4-to-8.6.patch#L2364-L2623) states GPL-2.0-or-later. The [source guide below](#finding-the-sources-for-the-release) links the base, changes and build scripts. |
 | BananaLinux UI code, SMDH reader, ROCKNIXDS RndsRaster and libretro API header | MIT. See `BananaLinux.txt`, `PeeledOS-LICENSE.txt` and the [supplement](test-device/vendor/THIRD-PARTY-NOTICES.txt) for the ROCKNIXDS and RetroArch team notices. The header’s license applies to that header. |
 | Mesa 26.3.1 and Panfrost | Mostly MIT. Check `Mesa-license.rst`, the source file SPDX identifiers and the `mesa/licenses/` directory in the r14 archive. |
 | Qualcomm SGSR 1 and Zstandard | BSD-3-Clause notices in `snapdragon-gsr.txt` and `ZSTD-LICENSE.txt`. |
@@ -93,6 +93,10 @@ Code from FAAD2 is copyright (c) Nero AG, www.nero.com
 This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit. (http://www.openssl.org/)
 
 This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com).
+
+## GPU driver for the Vulkan renderer (0.3.0)
+
+The app package includes three files that keep their own licences: `libmali.so.1`, Arm's proprietary Mali userspace driver, unchanged, under Arm's [End User Licence Agreement](test-device/vulkan/driver/licenses/Mali-EULA.txt); `mali_kbase.ko`, the Mali kernel driver, under GPL-2.0; and `libvulkan.so.1`, the Khronos Vulkan loader, under Apache-2.0. [SOURCES.txt](test-device/vulkan/driver/licenses/SOURCES.txt) lists the origin of each. The source of the kernel driver and the loader is in `vulkan-driver/` of the release's source archive.
 
 ## Finding the sources for the release
 

@@ -11,7 +11,7 @@ loader=/lib/ld-linux-aarch64.so.1
 [[ -e $loader ]] || loader=/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1
 path=$mesa:/usr/lib/aarch64-linux-gnu:/usr/aarch64-linux-gnu/lib
 for file in "$mesa/libgallium-26.3.1.so" "$mesa/libEGL.so.1" "$mesa/libGLESv2.so.2" "$mesa/libgbm.so.1" \
-    "$mesa/gbm/dri_gbm.so" "$bin/peel" "$bin/library" "$bin/azahar_libretro.so" "$bin/azahar_dynamic_libretro.so"; do
+    "$mesa/gbm/dri_gbm.so" "$bin/peel" "$bin/library" "$bin/azahar_libretro.so" "$bin/azahar_vulkan_libretro.so"; do
     echo "== ${file##*/}"
     # What ldd -r does: list the libraries and report every symbol that stays unresolved.
     qemu-aarch64 -E LD_TRACE_LOADED_OBJECTS=1 -E LD_WARN=yes -E LD_BIND_NOW=yes -E LD_LIBRARY_PATH="$path" \
@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
 }
 C
 aarch64-linux-gnu-gcc -O2 -Wall -o "$work/open" "$work/open.c" -ldl
-for core in azahar_libretro.so azahar_dynamic_libretro.so; do
+for core in azahar_libretro.so azahar_vulkan_libretro.so; do
     qemu-aarch64 -E LD_LIBRARY_PATH="$path" "$loader" "$work/open" "$mesa/libgallium-26.3.1.so" "$mesa/libEGL.so.1" \
         "$mesa/libGLESv2.so.2" "$mesa/libgbm.so.1" "$mesa/gbm/dri_gbm.so" "$bin/$core"
 done

@@ -2,7 +2,7 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../state/build-core.sh) copies three whole files ([peel_state_core.inc, peel_state_stream.h](../../state) and [shared-font.h](../../r29/shared-font.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The second build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) to the finished tree.
+[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch and `auto-scale.patch` in that order.
 
 ## Patches
 
@@ -20,17 +20,27 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [10-local-play](10-local-play.patch) | Local wireless rooms, Download Play, the optional wireless log |
 | [11-system-services](11-system-services.patch) | Image camera, amiibo, language, shared fonts, sockets, HTTP |
 | [12-stability](12-stability.patch) | Stall watch, synced save writes, checks of game files, a limit on repeated error reports |
-| [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, only for the dynamic core |
+| [13-lcd-filters](13-lcd-filters.patch) | LCD filters and color correction in the OpenGL and Vulkan presentation shaders |
+| [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
+| [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
+| [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |
+| [26-gl-blocking-lookahead](opengl/26-gl-blocking-lookahead.patch) | Prepare upcoming programs during mandatory waits in skip mode when memory allows |
+| [opengl/scale-probes](opengl/scale-probes.patch) | Skip probes during holds and require fresh lower-screen evidence before reducing resolution |
+| [opengl/stable-targets](opengl/stable-targets.patch) | Track rotating lower displays at fixed scale, prefer valid matching LCD copies and honor per-game bottom floors |
+| [opengl/depth-sampling](opengl/depth-sampling.patch) | Avoid unused depth conversions when the final combiner replaces color and alpha with vertex color |
+| [opengl/vert-scenes](opengl/vert-scenes.patch) | Recognize small flat overlay batches and separate short fades from sustained 2D menus |
+| [opengl/vert-plus](opengl/vert-plus.patch) | Independent top LCD tracking, perspective detection and vertical clip scaling for 4:3 OpenGL output |
+| [opengl/target-scale](opengl/target-scale.patch) | Rotating LCD buffers, cropped bottom output, slow upper 3D probes and surface reuse across scale changes |
 
 ## Order and dependencies
 
 Only the complete series is meant to build. A tree with some of the patches may not compile, because `citra_libretro.cpp` and `peel_state_core.inc` call into several features.
 
-- Patches 03 to 12 can use the headers of 01: `peel_runtime.h` (metrics, exit record), `peel_stall.h` and `peel_api.h`.
+- Patches 03 to 13 can use the headers of 01: `peel_runtime.h` (metrics, exit record), `peel_stall.h` and `peel_api.h`.
 - The save state code in `state` uses 03 (node lists), 10 (no loads in a room) and 01 (stall log).
-- The dynamic patch goes on top of all of them.
+- Both renderers use the dynamic patch. The OpenGL series then modifies the copied scale controller and OpenGL sources, including the fixed-scale path. Keep its patches out of the common series.
 
-Nine files are changed by more than one patch, which fixes the order there. Every other file belongs to one patch, apart from the dynamic one.
+Within the common series, eleven files are changed by more than one patch, which fixes the order there.
 
 | File below `src` | Patches |
 | --- | --- |
@@ -42,6 +52,7 @@ Nine files are changed by more than one patch, which fixes the order there. Ever
 | `core/memory.h` | 03, 05 |
 | `video_core/pica/pica_core.cpp`, `pica_core.h` | 05, 07 |
 | `video_core/renderer_opengl/gl_rasterizer.cpp` | 06, 07 |
+| `video_core/renderer_opengl/renderer_opengl.cpp`, `renderer_opengl.h` | 05, 13 |
 
 ## Change or add a patch
 
@@ -58,13 +69,17 @@ cd -
 python3 test-device/patches/core/edit.py save /tmp/core
 ```
 
-For a new feature, commit it on top with a subject such as `13-name.patch` and one or two sentences below it. Put a fix into the patch of its feature instead of adding a patch for the fix, and name the issue in the commit of this repository. Change `peel_state_core.inc`, `peel_state_stream.h` and `shared-font.h` in their own folders, not in a patch.
+The edit script manages the common series. Regenerate an OpenGL patch against the tree immediately before its entry in `opengl/series`, after the dynamic patch and the controller copy.
 
-Then update [tree.lock](tree.lock). `build-core.sh` with `PEEL_CHECK_ONLY=1` prints the new hash of the fixed core. For the dynamic core, apply the dynamic patch to that tree and run `tree.py hash` on it. If the change is in a file of the dynamic patch, check that this patch still goes to the right place.
+For a new common feature, commit it on top with a subject such as `14-name.patch` and one or two sentences below it. Put a fix into the patch of its feature instead of adding a patch for the fix, and name the issue in the commit of this repository. Change `peel_state_core.inc`, `peel_state_stream.h`, `shared-font.h` and `peel_lcd.h` in their own folders, not in a patch.
+
+Then update [tree.lock](tree.lock). The common hash covers the completed series before the renderer patches. The OpenGL and Vulkan hashes include the scale controller and renderer-specific changes. Run `PEEL_CHECK_ONLY=1 bash test-device/state/build-core.sh SOURCE NEW_DIR` to validate all three trees. Inspect any difference before updating the corresponding hash.
 
 ## Checks
 
-- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the fixed tree before it compiles, and the source checks in CI check both. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
+- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. Pass `--vulkan-tree` with the Vulkan source directory to exercise both depth sampling guards on the same inputs. The [source checks](../../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
+
+- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
 - **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
 
 The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. `peel-cia`, the frontend and the tests compile against the one copy in [include](../../include/peel_api.h). The newer header only adds to the older ones and names one reserved field, so they build unchanged. `build-core.sh` refuses a second copy anywhere in `test-device`.
@@ -98,13 +113,12 @@ The links show the files of v0.2.11.
 | [r35net/core-0210-stability](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0210-stability.patch) | 01, 05, 06, 07, 09, 10, 11, 12, `state` |
 | [r35net/core-0211-memgrowth](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0211-memgrowth.patch) | 03, 05 |
 | [r35net/core-0211-dlp](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r35net/core-0211-dlp.patch) | 10 |
-| [r25.2/dynamic-core-r25](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/dynamic-core-r25.patch) | dynamic/dynamic-scaling, unchanged |
+| [r25.2/dynamic-core-r25](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r25.2/dynamic-core-r25.patch) | dynamic/dynamic-scaling with the shared scale controller |
 
 The folders `changes`, `r22` and `r24u` hold patches that the source archive already contains. They are not applied again.
 
 ## Known problems, left as they are
 
 - The dynamic patch applies with line offsets of up to 157 and leaves two `.orig` files in the source tree. They are not compiled. Making the patch again would remove them, which is a change of the tree.
-- `peel_dynamic.h` is created by the dynamic patch and then copied once more with the same content.
 - `state/sparse.patch` was missing from the patch list in `peel-runtime.json`. The list now comes from `series`.
 - `play-card/dynamic-core.patch` and `play-card/build-dynamic.py` belong to r24u. The build does not use them.

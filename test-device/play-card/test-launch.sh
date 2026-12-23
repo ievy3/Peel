@@ -8,7 +8,7 @@ cd "$tmp"
 mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
 sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
-cp "$td/runtime/core-options.cfg" runtime/
+cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
 touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"
@@ -32,18 +32,24 @@ test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
-test "$PEEL_DYNAMIC_CORE" = "$PWD/runtime/azahar_dynamic_libretro.so"
-test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = 1:1:1
+test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = "1:${expected_ahead:-1}:1"
 test -f "$PEEL_GAME_SETTINGS"
+test "$PEEL_VERT_PLUS" = "${expected_vert:-off}"
 test "$PEEL_SCREEN_FIT" = "${expected_fit:-crop}"
-test "$PEEL_FF_LIMIT:$PEEL_FPS" = 3:2
+test "$PEEL_FF_LIMIT:$PEEL_FPS" = "${expected_ff_fps:-3:2}"
+test "${PEEL_GL_FRAMESKIP:-0}" = "${expected_skip:-1}"
+test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN:$PEEL_COLOR_CORRECTION" = "${expected_filter:-:::}"
+case "$PEEL_SCREEN_FILTER" in
+    off|'') if grep -q '^citra_output_resolution_factor =' "$PEEL_OPTS"; then exit 1; fi ;;
+    *) grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS" ;;
+esac
 test "${PEEL_FF_AUDIO:-game}" = "${expected_audio:-game}"
 test "${PEEL_R2_TILT:-0}" = "${expected_tilt:-0}"
 grep -Fxq 'citra_enable_motion = "enabled"' "$PEEL_OPTS"
 grep -Fxq 'citra_motion_sensitivity = "1.0"' "$PEEL_OPTS"
 test "$PEEL_TILT_DEADZONE" = "${expected_zone:-15}"
 grep -Fxq "citra_analog_deadzone = \"$PEEL_TILT_DEADZONE\"" "$PEEL_OPTS"
-grep -Fxq 'citra_resolution_factor = "0.75"' "$PEEL_OPTS"
+grep -Fxq "citra_resolution_factor = \"${expected_res:-0.75}\"" "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling = "sgsr1"' "$PEEL_OPTS"
 grep -Fxq 'citra_screen_upscaling_sharpness = "150"' "$PEEL_OPTS"
 grep -Fxq 'citra_texture_sampling = "Linear"' "$PEEL_OPTS"
@@ -64,6 +70,7 @@ set -eu
 test "$1" = --return
 test "$3" = 123
 test -f game-ran
+test -z "${PEEL_RESTORE_MODE:-}"
 touch picker-returned
 PICKER
 chmod +x runtime/peel library
@@ -72,6 +79,45 @@ export expected_theme=dark
 export expected_stick=c_stick
 sh ./play.sh Demo.3dsx 0 123 ""
 grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
+cp data/peel/settings.conf before-filter
+cp "$PEEL_GAME_SETTINGS" before-ahead
+echo 'peel_shader_freeze = skip' >> data/peel/settings.conf
+expected_ahead=0 sh ./run-peel Demo.3dsx
+PEEL_GAME_LOOKAHEAD=1 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = off' >> data/peel/settings.conf
+PEEL_GAME_LOOKAHEAD=1 expected_ahead=0 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = on' >> "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+PEEL_GL_SHADER_AHEAD=0 expected_ahead=0 sh ./run-peel Demo.3dsx
+echo 'peel_shader_lookahead = off' >> "$PEEL_GAME_SETTINGS"
+PEEL_GAME_LOOKAHEAD=1 expected_ahead=0 sh ./run-peel Demo.3dsx
+cp before-filter data/peel/settings.conf
+sh ./run-peel Demo.3dsx
+cp before-ahead "$PEEL_GAME_SETTINGS"
+echo "PASS skip lookahead default, overrides, environment opt-out and unchanged wait mode"
+cp "$PEEL_GAME_SETTINGS" before-game
+PEEL_RESTORE_MODE=2 PEEL_QUICK_LOAD=rescue expected_res=1 sh ./play.sh Demo.3dsx 0 123 ""
+PEEL_RESTORE_MODE=1 PEEL_QUICK_LOAD=1 expected_res=1 sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=2 PEEL_RESUME_SLOT=3 expected_res=1 sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=0 PEEL_QUICK_LOAD=rescue sh ./run-peel Demo.3dsx
+PEEL_RESTORE_MODE=2 sh ./run-peel Demo.3dsx
+cmp "$PEEL_GAME_SETTINGS" before-game
+echo "PASS restore-only scale ceiling, unchanged profile and normal launch"
+printf 'peel_screen_filter = soft\npeel_filter_strength = 75\npeel_filter_screen = both\npeel_color_correction = on\n' >> data/peel/settings.conf
+expected_filter=soft:75:both:on sh ./run-peel Demo.3dsx
+printf 'peel_screen_filter = rgb\npeel_filter_strength = 999\npeel_filter_screen = bottom\n' >> "$PEEL_GAME_SETTINGS"
+expected_filter=rgb:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_screen_filter = off' >> "$PEEL_GAME_SETTINGS"
+expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = auto' >> data/peel/settings.conf
+expected_vert=auto expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = on' >> "$PEEL_GAME_SETTINGS"
+expected_vert=on expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+echo 'peel_vert_plus = off' >> "$PEEL_GAME_SETTINGS"
+expected_filter=off:75:bottom:on sh ./run-peel Demo.3dsx
+cp before-filter data/peel/settings.conf
+cp before-game "$PEEL_GAME_SETTINGS"
+echo "PASS filter off, global, per-game, invalid strength and independent color correction"
 echo 'peel_ff_audio = normal' >> data/peel/settings.conf
 expected_audio=normal sh ./run-peel Demo.3dsx
 echo 'peel_ff_audio = game' >> "$PEEL_GAME_SETTINGS"
@@ -107,6 +153,15 @@ cp saved.conf "$PEEL_GAME_SETTINGS"
 printf 'peel_language = invalid\npeel_region = outdated\n' >> "$PEEL_GAME_SETTINGS"
 sh ./run-peel Demo.3dsx
 cp saved.conf "$PEEL_GAME_SETTINGS"
+# Unknown per-game values fall back to the global ones, as in the library.
+sed -e 's/^peel_resolution = .*/peel_resolution = 9/' -e 's/^peel_ff_limit = .*/peel_ff_limit = 9/' \
+    -e 's/^peel_fps = .*/peel_fps = bogus/' -e 's/^peel_screen_fit = .*/peel_screen_fit = wide/' saved.conf > "$PEEL_GAME_SETTINGS"
+expected_res=2 expected_ff_fps=1.5:1 expected_fit=aspect sh ./run-peel Demo.3dsx
+# Only the last line of a file counts: an earlier valid line does not hide a later invalid one.
+printf 'peel_resolution = 1\npeel_resolution = 9\n' >> "$PEEL_GAME_SETTINGS"
+expected_res=2 expected_ff_fps=1.5:1 expected_fit=aspect sh ./run-peel Demo.3dsx
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo "PASS invalid per-game values fall back to the global ones"
 sh ./run-peel Demo.3dsx
 cp data/peel/settings.conf defaults.conf
 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
@@ -171,6 +226,14 @@ grep -Fxq '[menu-trim] status=off' data/peel/last.log
 cp defaults.conf data/peel/settings.conf
 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+# Spaces and quotes around keys and values are trimmed as in the library.
+printf 'peel_frameskip = on\npeel_menu_trim = on\n' >> data/peel/settings.conf
+printf 'peel_frameskip = " off "\npeel_menu_trim = " off "\n"peel_resolution" = " 1.5 "\n' >> "$PEEL_GAME_SETTINGS"
+expected_skip=0 expected_res=1.5 sh ./run-peel Demo.3dsx
+grep -Fxq '[menu-trim] status=off' data/peel/last.log
+cp saved.conf "$PEEL_GAME_SETTINGS"
+cp defaults.conf data/peel/settings.conf
+echo "PASS quoted values with spaces match the library"
 PEEL_MENU_TRIM=0 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=off' data/peel/last.log
 echo rgds > platform/board
@@ -179,7 +242,11 @@ grep -Fxq '[menu-trim] status=unsupported_board' data/peel/last.log
 echo rgds-plus > platform/board
 echo 0.8.1 > platform/version
 sh ./run-peel Demo.3dsx
-test "$(wc -l < attempts)" = 4
+grep -Fxq '[menu-trim] status=requested' data/peel/last.log
+test "$(wc -l < attempts)" = 5
+echo 0.8.2 > platform/version
+sh ./run-peel Demo.3dsx
+test "$(wc -l < attempts)" = 5
 grep -Fxq '[menu-trim] status=unsupported_os' data/peel/last.log
 # Use fixture data and a disposable child. Never put the host under pressure.
 sed -e 's|/proc/meminfo|./fake-meminfo|g' -e '/^guard_stop=0/a touch "$PEEL_LOG"' run-peel > guard-test
@@ -277,3 +344,93 @@ printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data
 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
 if grep -Eq '^\[(menu-trim|memory-guard)\]' data/peel/last.log;then exit 1; fi
 echo 'PASS optional diagnostics and volume indicator'
+# Vulkan: a pretend GPU under $tmp. The host's modules, devices and /sys are never touched.
+cp defaults.conf data/peel/settings.conf
+cp saved.conf "$PEEL_GAME_SETTINGS"
+unset expected_zone
+g=$tmp/gpu; mkdir -p "$g/modules/panfrost" "$g/devfreq" "$g/arm/0.0.9/lib" "$g/arm/0.0.4/lib"
+echo simple_ondemand > "$g/devfreq/governor"
+sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
+    -e "s|^modules=.*|modules=$g/modules|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
+sed -i "s|/run/peel-picture|$tmp/run/peel-picture|" run-peel
+for n in rmmod:'rm -f "$g/policy"; rmdir "$g/modules/$1"' insmod:'[ ! -e "$g/broken" ] && mkdir "$g/modules/mali_kbase" && { [ -e "$g/unbound" ] || (sleep 0.3; echo coarse_demand > "$g/policy") & }' \
+         modprobe:'mkdir "$g/modules/$1"' fuser:'[ ! -e "$g/busy" ] || echo 1' uname:'echo 7.2.7-test' sync:':'; do
+    printf '#!/bin/sh\n%s\n' "${n#*:}" > "bin/${n%%:*}"; chmod +x "bin/${n%%:*}"
+done
+export g
+mv runtime/peel peel.gles
+cat > runtime/peel <<'GAME'
+#!/bin/sh
+set -eu
+echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
+    sed "s|$PWD/||g" >> runs
+echo started > "$PEEL_LOG"
+if [ "${check_lcd:-0}" = 1 ]; then
+    test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN" = classic:50:both
+    grep -Fxq 'citra_output_resolution_factor = "2"' "$PEEL_OPTS"
+    grep -Fxq 'citra_resolution_factor = "1.75"' "$PEEL_OPTS"
+fi
+if [ "${PEEL_VK_DIRECT:-0}" = 1 ]; then
+    case ":$LD_LIBRARY_PATH:" in "$PWD/runtime/mesa":*) exit 9 ;; *"/lib:") ;; *) exit 9 ;; esac
+    [ ! -e "$g/no-picture" ] || exit 2
+fi
+[ ! -e "$g/bad-game" ] || exit 2
+[ -z "${PEEL_RENDERER_MARK:-}" ] || rm "$PEEL_RENDERER_MARK"
+GAME
+chmod +x runtime/peel
+game() { rm -f runs; status=0; sh ./run-peel Demo.3dsx || status=$?; }
+restored() { test "$(ls "$g/modules"):$(cat "$g/devfreq/governor")" = panfrost:simple_ondemand; test ! -e "$g/owner"; test ! -e "$g/kept"; }
+used() { grep -Fxq "[renderer] requested=vulkan used=$1 reason=$2" data/peel/last.log; restored; }
+game; grep -Fq "runtime/azahar_libretro.so 0:0" runs
+if grep -q '^\[renderer\]' data/peel/last.log; then exit 1; fi
+echo 'peel_renderer = vulkan' >> data/peel/settings.conf
+game; used opengl no_core; grep -Fq 'azahar_libretro.so 0:0  no_core panfrost' runs
+if grep -Fq ' lab' runs; then exit 1; fi
+touch runtime/azahar_vulkan_libretro.so
+game; used opengl no_driver
+for v in 4 9; do echo '{}' > "$g/arm/0.0.$v/lib/mali.json"; echo "x vermagic=7.2.$v-test SMP y" > "$g/arm/0.0.$v/mali_kbase.ko"; done
+game; used opengl other_kernel
+echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
+touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
+game; used vulkan ok; test "$(wc -l < runs)" = 1
+grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance lab always_on" runs
+grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
+mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
+game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
+echo "x vermagic=7.2.7-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
+game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
+mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
+mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
+printf 'peel_resolution = 1.75\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"
+export check_lcd=1
+game; used vulkan ok; test "$status" = 0
+echo 'peel_dynamic_scale = dual' >> "$PEEL_GAME_SETTINGS"
+game; used vulkan ok; test "$status" = 0
+touch "$g/busy"; game; used opengl gpu_busy; test "$status" = 0
+grep -Fq 'runtime/azahar_libretro.so 0:0  gpu_busy panfrost simple_ondemand' runs
+rm "$g/busy"
+unset check_lcd
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo 'PASS LCD and dual auto scale with a 1.75x ceiling stay on Vulkan, driver fallback keeps unified OpenGL'
+echo 'PASS Vulkan finds the driver for this kernel and gives the GPU back'
+echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
+cp saved.conf "$PEEL_GAME_SETTINGS"
+printf 'peel_resolution = 1\npeel_dynamic_scale = bottom\n' >> "$PEEL_GAME_SETTINGS"; game; used vulkan ok; test "$status" = 0
+cp saved.conf "$PEEL_GAME_SETTINGS"
+for n in broken unbound; do touch "$g/$n"; game; used opengl driver_error; grep -Fq " panfrost simple_ondemand" runs; rm "$g/$n"; done
+touch "$g/no-picture"; game; used opengl no_picture; test "$status:$(wc -l < runs)" = 0:2
+test -s data/peel/vulkan-failed; test -f data/peel/vulkan.log
+game; used opengl failed_before; test "$(wc -l < runs)" = 1
+rm "$g/no-picture" data/peel/vulkan-failed
+touch "$g/bad-game"; game; test "$status" = 2; used opengl no_picture; test ! -e data/peel/vulkan-failed; rm "$g/bad-game"
+echo 'PASS Vulkan falls back to OpenGL, remembers a failed start and does not blame a bad game'
+# The launcher is killed: the watcher ends the orphan's use of the GPU and puts the driver back.
+printf '%s\n' '#!/bin/sh' 'rm "$PEEL_RENDERER_MARK"; echo $$ > "$g/pid"; exec sleep 30' > runtime/peel
+sh ./run-peel Demo.3dsx & launcher=$!
+for _ in $(seq 100); do [ ! -s "$g/pid" ] || break; sleep 0.1; done
+kill -KILL $launcher; wait $launcher 2>/dev/null || :
+for _ in $(seq 100); do [ -e "$g/owner" ] || break; sleep 0.1; done
+kill "$(cat "$g/pid")" 2>/dev/null || :
+restored
+echo 'PASS a killed launcher still gives the GPU back'
+mv peel.gles runtime/peel
