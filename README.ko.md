@@ -19,20 +19,20 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/library-top-ko.png"><img src="assets/screenshots/v0.1.8/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Skybound"></a>
-  <a href="assets/screenshots/v0.1.8/fit-top-ko.png"><img src="assets/screenshots/v0.1.8/fit-top-ko.png" width="48%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
+  <a href="assets/screenshots/v0.3.1/library-top-ko.png"><img src="assets/screenshots/v0.3.1/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Skybound"></a>
+  <a href="assets/screenshots/v0.3.1/fit-top-ko.png"><img src="assets/screenshots/v0.3.1/fit-top-ko.png" width="48%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
   <br>
-  <a href="assets/screenshots/v0.1.8/library-bottom-ko.png"><img src="assets/screenshots/v0.1.8/library-bottom-ko.png" width="48%" alt="Skybound 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-ko.png"><img src="assets/screenshots/v0.1.8/fit-bottom-ko.png" width="48%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
+  <a href="assets/screenshots/v0.3.1/library-bottom-ko.png"><img src="assets/screenshots/v0.3.1/library-bottom-ko.png" width="48%" alt="Skybound 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-ko.png"><img src="assets/screenshots/v0.3.1/fit-bottom-ko.png" width="48%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
 </p>
 
-<p align="center"><sub>Peel v0.1.8 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+<p align="center"><sub>Peel v0.3.1 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
 
 <details><summary>관리 화면 보기</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/manage-top-ko.png"><img src="assets/screenshots/v0.1.8/manage-top-ko.png" width="48%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-ko.png"><img src="assets/screenshots/v0.1.8/manage-bottom-ko.png" width="48%" alt="게임별 모드와 설치 콘텐츠 바로가기가 있는 관리 메뉴"></a>
+  <a href="assets/screenshots/v0.3.1/manage-top-ko.png"><img src="assets/screenshots/v0.3.1/manage-top-ko.png" width="48%" alt="CIA 설치로 본편·업데이트·DLC를 관리할 수 있다는 상단 화면 안내"></a>
+  <a href="assets/screenshots/v0.3.1/manage-bottom-ko.png"><img src="assets/screenshots/v0.3.1/manage-bottom-ko.png" width="48%" alt="설치, 진단, 치트와 세이브 관리 바로가기가 있는 관리 메뉴"></a>
 </p>
 </details>
 
@@ -54,7 +54,7 @@
 
 ## 게임별 설정 공유
 
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=ko"><img src="assets/screenshots/settings/site-ko.png" width="720" alt="게임 이름이나 타이틀 ID로 검색하고 기기와 실측 기록으로 필터링하는 Peel Settings 한국어 화면"></a></p>
+<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=ko"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings · 게임별 설정 공유"></a></p>
 
 게임 이름이나 타이틀 ID로 검색하고 기기별로 설정을 비교해 보세요. 잘 맞는 값은 게임별 설정에 직접 입력할 수 있습니다. 앱에서 설정을 바로 내려받고 공유하는 기능은 [후속 업데이트](https://github.com/ievy3/Peel/milestone/14)에서 추가할 계획입니다.
 
@@ -71,7 +71,7 @@
 1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.1)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 2. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 기존 `store/` 폴더와 병합하고 Peel 파일만 덮어쓰세요. `store/tiles/`에 있는 런처 파일의 이름은 그대로 두세요.
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 게임과 본체 키가 없습니다.
-4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel**](assets/screenshots/bananaos-apps.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **홈브루 → 화면 및 입력 테스트**로 조작을 확인할 수 있습니다.
+4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel**](test-device/tile.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **홈브루 → 화면 및 입력 테스트**로 조작을 확인할 수 있습니다.
 
 처음 실행한 뒤 런처를 다시 시작하면 **앱 → Peel**로 표시됩니다. 직접 지정한 이름은 유지됩니다.
 

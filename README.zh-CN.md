@@ -19,20 +19,20 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
-  <a href="assets/screenshots/v0.1.8/fit-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-top-zh-cn.png" width="48%" alt="上屏预览保持原始比例时画面上下的留白"></a>
+  <a href="assets/screenshots/v0.3.1/library-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
+  <a href="assets/screenshots/v0.3.1/fit-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-top-zh-cn.png" width="48%" alt="上屏预览保持原始比例时画面上下的留白"></a>
   <br>
-  <a href="assets/screenshots/v0.1.8/library-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Skybound、调整分辨率和上屏显示方式"></a>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/fit-bottom-zh-cn.png" width="48%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
+  <a href="assets/screenshots/v0.3.1/library-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Skybound、调整分辨率和上屏显示方式"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png" width="48%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
 </p>
 
-<p align="center"><sub>Peel v0.1.8 · 左侧为游戏库，右侧为快捷设置。八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
+<p align="center"><sub>Peel v0.3.1 · 左侧为游戏库，右侧为快捷设置。八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
 
 <details><summary>查看管理菜单</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/manage-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-top-zh-cn.png" width="48%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png"><img src="assets/screenshots/v0.1.8/manage-bottom-zh-cn.png" width="48%" alt="管理菜单中的游戏模组和已安装内容快捷键"></a>
+  <a href="assets/screenshots/v0.3.1/manage-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/manage-top-zh-cn.png" width="48%" alt="上屏显示 CIA 安装功能支持的内容类型"></a>
+  <a href="assets/screenshots/v0.3.1/manage-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/manage-bottom-zh-cn.png" width="48%" alt="管理菜单中的安装、诊断、金手指与存档管理快捷入口"></a>
 </p>
 </details>
 
@@ -54,7 +54,7 @@
 
 ## 游戏设置分享
 
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/site-zh-cn.png" width="720" alt="Peel Settings 简体中文页面，可按游戏名或标题 ID 搜索，并按设备和实测记录筛选"></a></p>
+<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings · 分享游戏设置"></a></p>
 
 按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。计划在[后续版本](https://github.com/ievy3/Peel/milestone/14)中加入在应用内下载和分享设置的功能。
 
@@ -71,7 +71,7 @@
 1. 从[发布页面](https://github.com/ievy3/Peel/releases/tag/v0.3.1)下载适用于 BananaOS 的 AArch64 安装 ZIP。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
 2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。请保留 `store/tiles/` 中启动脚本的原文件名。
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
-4. 插回 SD 卡并开机，打开 [**Apps → Peel**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **自制软件 → 屏幕和按键测试** 测试按键和触屏。
+4. 插回 SD 卡并开机，打开 [**Apps → Peel**](test-device/tile.png)，按 **A** 启动游戏。游戏库为空时，可选择 **自制软件 → 屏幕和按键测试** 测试按键和触屏。
 
 首次启动后，刷新启动器即可在 **Apps → Peel** 中找到应用。自定义名称保持不变。
 

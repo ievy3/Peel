@@ -19,20 +19,20 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/library-top-en.png"><img src="assets/screenshots/v0.1.8/library-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Skybound selected"></a>
-  <a href="assets/screenshots/v0.1.8/fit-top-en.png"><img src="assets/screenshots/v0.1.8/fit-top-en.png" width="48%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
+  <a href="assets/screenshots/v0.3.1/library-top-en.png"><img src="assets/screenshots/v0.3.1/library-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Skybound selected"></a>
+  <a href="assets/screenshots/v0.3.1/fit-top-en.png"><img src="assets/screenshots/v0.3.1/fit-top-en.png" width="48%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
   <br>
-  <a href="assets/screenshots/v0.1.8/library-bottom-en.png"><img src="assets/screenshots/v0.1.8/library-bottom-en.png" width="48%" alt="Touch controls for Skybound with Play, resolution and screen fit options"></a>
-  <a href="assets/screenshots/v0.1.8/fit-bottom-en.png"><img src="assets/screenshots/v0.1.8/fit-bottom-en.png" width="48%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
+  <a href="assets/screenshots/v0.3.1/library-bottom-en.png"><img src="assets/screenshots/v0.3.1/library-bottom-en.png" width="48%" alt="Touch controls for Skybound with Play, resolution and screen fit options"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-en.png"><img src="assets/screenshots/v0.3.1/fit-bottom-en.png" width="48%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
 </p>
 
-<p align="center"><sub>Peel v0.1.8 · Game library (left) and Quick settings (right). The eight fictional games use AI-generated icons. No games are included.</sub></p>
+<p align="center"><sub>Peel v0.3.1 · Game library (left) and Quick settings (right). The eight fictional games use AI-generated icons. No games are included.</sub></p>
 
 <details><summary>View the Manage menu</summary>
 
 <p align="center">
-  <a href="assets/screenshots/v0.1.8/manage-top-en.png"><img src="assets/screenshots/v0.1.8/manage-top-en.png" width="48%" alt="Manage explains what the CIA installer can install"></a>
-  <a href="assets/screenshots/v0.1.8/manage-bottom-en.png"><img src="assets/screenshots/v0.1.8/manage-bottom-en.png" width="48%" alt="Manage menu with shortcuts for game mods and installed content"></a>
+  <a href="assets/screenshots/v0.3.1/manage-top-en.png"><img src="assets/screenshots/v0.3.1/manage-top-en.png" width="48%" alt="Manage explains what the CIA installer can install"></a>
+  <a href="assets/screenshots/v0.3.1/manage-bottom-en.png"><img src="assets/screenshots/v0.3.1/manage-bottom-en.png" width="48%" alt="Manage menu with shortcuts for installation, diagnostics, cheats and saves"></a>
 </p>
 </details>
 
@@ -54,7 +54,7 @@
 
 ## Community settings
 
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=en"><img src="assets/screenshots/settings/site-en.png" width="720" alt="Peel Settings with a game and title ID search box, a device filter and a measured results filter"></a></p>
+<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=en"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings — Share settings that run well"></a></p>
 
 Search by game name or title ID, filter by device and compare performance reports. Enter the values you want to try in the game’s settings. In-app downloads and sharing are [planned for a later release](https://github.com/ievy3/Peel/milestone/14).
 
@@ -71,7 +71,7 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.1). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Keep the original launcher filename in `store/tiles/`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
-4. Reinsert the card, power on and open [**Apps → Peel**](assets/screenshots/bananaos-apps.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
+4. Reinsert the card, power on and open [**Apps → Peel**](test-device/tile.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
 
 After the first launch, refresh the launcher to see **Apps → Peel**. Custom names are preserved.
 
