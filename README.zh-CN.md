@@ -5,8 +5,8 @@
 <h1 align="center">Peel</h1>
 
 <p align="center">
-  <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="assets/current-release.svg" alt="最新版本"></a>
-  <a href="https://github.com/ievy3/Peel-3DS/releases"><img src="https://img.shields.io/github/downloads/ievy3/Peel-3DS/total?label=GitHub%20Downloads&amp;color=176da3&amp;cacheSeconds=3600" alt="GitHub 发布附件累计下载次数"></a>
+  <a href="https://github.com/ievy3/Peel/releases"><img src="assets/current-release.svg" alt="最新版本"></a>
+  <a href="https://github.com/ievy3/Peel/releases"><img src="https://img.shields.io/github/downloads/ievy3/Peel/total?label=GitHub%20Downloads&amp;color=176da3&amp;cacheSeconds=3600" alt="GitHub 发布附件累计下载次数"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 许可证 GPL-3.0-or-later"></a>
 </p>
 
@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel 是独立项目，与任天堂无关联。Nintendo 3DS 是任天堂的商标。</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.1"><strong>v0.3.1 · 正式版</strong></a> · BananaOS 0.7.0、0.8.0 和 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.1"><strong>v0.3.1 · 正式版</strong></a> · BananaOS 0.7.0、0.8.0 和 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel-3DS/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.1.8/library-top-zh-cn.png"><img src="assets/screenshots/v0.1.8/library-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
@@ -43,7 +43,7 @@
 - **紧急恢复**减少了短暂内存波动引发的存档与重复存档。诊断信息包含图形设置和恢复记录。
 - **Vulkan** 仍是实验功能。如果上方留白和硬件条件允许，帧率计数器会移至画面上方。
 
-[0.3.1 完整更新说明与致谢（英文）](docs/releases/v0.3.1.md) · [上一预发布版 · v0.3.0](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.0)
+[0.3.1 完整更新说明与致谢（英文）](https://github.com/ievy3/Peel/releases/tag/v0.3.1) · [上一预发布版 · v0.3.0](https://github.com/ievy3/Peel/releases/tag/v0.3.0)
 
 ## 主要功能
 
@@ -54,11 +54,11 @@
 
 ## 游戏设置分享
 
-<p align="center"><a href="https://ievy3.github.io/Peel-3DS-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/site-zh-cn.png" width="720" alt="Peel Settings 简体中文页面，可按游戏名或标题 ID 搜索，并按设备和实测记录筛选"></a></p>
+<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/site-zh-cn.png" width="720" alt="Peel Settings 简体中文页面，可按游戏名或标题 ID 搜索，并按设备和实测记录筛选"></a></p>
 
-按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。计划在[后续版本](https://github.com/ievy3/Peel-3DS/milestone/14)中加入在应用内下载和分享设置的功能。
+按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。计划在[后续版本](https://github.com/ievy3/Peel/milestone/14)中加入在应用内下载和分享设置的功能。
 
-[Peel Settings](https://ievy3.github.io/Peel-3DS-Settings/?lang=zh-CN) · [分享我的设置](https://github.com/ievy3/Peel-3DS-Settings/issues/new?template=share-settings-zh-cn.yml)
+[Peel Settings](https://ievy3.github.io/Peel-Settings/?lang=zh-CN) · [分享我的设置](https://github.com/ievy3/Peel-Settings/issues/new?template=share-settings-zh-cn.yml)
 
 <a id="安装到-bananaos-070"></a>
 
@@ -68,14 +68,14 @@
 
 **从 v0.1.4 或更新版本升级**时，请连接 Wi-Fi，在 **X → 系统 → START** 中[检查更新](docs/guide.zh-CN.md#应用内更新)。如需正式版，请选择 **更新通道 → 测试版**，旧版本请开启 **包括正式版**。
 
-1. 从[发布页面](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.1)下载适用于 BananaOS 的 AArch64 安装 ZIP。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
-2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。确认 `store/tiles/Peel 3DS.sh` 存在。
+1. 从[发布页面](https://github.com/ievy3/Peel/releases/tag/v0.3.1)下载适用于 BananaOS 的 AArch64 安装 ZIP。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
+2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。请保留 `store/tiles/` 中启动脚本的原文件名。
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
 4. 插回 SD 卡并开机，打开 [**Apps → Peel**](assets/screenshots/bananaos-apps.png)，按 **A** 启动游戏。游戏库为空时，可选择 **自制软件 → 屏幕和按键测试** 测试按键和触屏。
 
-从 0.3.1 起，首次启动并刷新启动器后，**Apps → Peel 3DS** 会变为 **Apps → Peel**。自定义名称保持不变。
+首次启动后，刷新启动器即可在 **Apps → Peel** 中找到应用。自定义名称保持不变。
 
-<details><summary>验证安装包 · SHA-256</summary><code>d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389</code></details>
+<details><summary>验证安装包 · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
 
 ## 常用操作
 
@@ -96,4 +96,4 @@
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
-[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel-3DS/releases/download/v0.3.1/Peel-3DS-v0.3.1-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
+[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
