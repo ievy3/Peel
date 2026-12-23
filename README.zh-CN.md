@@ -19,14 +19,22 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>下载 ZIP · AArch64</strong></a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.3.1/library-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Skybound"></a>
-  <a href="assets/screenshots/v0.3.1/fit-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-top-zh-cn.png" width="48%" alt="上屏预览保持原始比例时画面上下的留白"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Night Rally"></a>
+  <a href="assets/screenshots/v0.3.1/resume-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/resume-top-zh-cn.png" width="48%" alt="Night Rally 的快速继续说明，退出时保存，下次启动时自动继续"></a>
   <br>
-  <a href="assets/screenshots/v0.3.1/library-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Skybound、调整分辨率和上屏显示方式"></a>
-  <a href="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png" width="48%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-rally-bottom-zh-cn.png" width="48%" alt="触摸屏上可启动 Night Rally、调整分辨率和上屏显示方式"></a>
+  <a href="assets/screenshots/v0.3.1/resume-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/resume-bottom-zh-cn.png" width="48%" alt="游戏工具中的快速继续已设为自动继续"></a>
 </p>
 
-<p align="center"><sub>Peel v0.3.1 · 左侧为游戏库，右侧为快捷设置。八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
+<p align="center">Peel v0.3.1 · 在左侧游戏库中选择游戏，依次按 <kbd>F</kbd> 和 <kbd>↓</kbd> 打开右侧的游戏工具，将“快速继续”设为“自动继续”。<br><sub>八款游戏均为虚构示例，图标由 AI 生成。安装包不含游戏。</sub></p>
+
+<details><summary>查看快捷设置</summary>
+
+<p align="center">
+  <a href="assets/screenshots/v0.3.1/fit-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-top-zh-cn.png" width="48%" alt="上屏预览保持原始比例时画面上下的留白"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png"><img src="assets/screenshots/v0.3.1/fit-bottom-zh-cn.png" width="48%" alt="快捷设置中选择保持比例的上屏显示选项"></a>
+</p>
+</details>
 
 <details><summary>查看管理菜单</summary>
 

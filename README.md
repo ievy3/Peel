@@ -19,14 +19,22 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.3.1/library-top-en.png"><img src="assets/screenshots/v0.3.1/library-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Skybound selected"></a>
-  <a href="assets/screenshots/v0.3.1/fit-top-en.png"><img src="assets/screenshots/v0.3.1/fit-top-en.png" width="48%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
+  <a href="assets/screenshots/v0.3.1/resume-top-en.png"><img src="assets/screenshots/v0.3.1/resume-top-en.png" width="48%" alt="Quick resume for Night Rally saves on quit and resumes on launch"></a>
   <br>
-  <a href="assets/screenshots/v0.3.1/library-bottom-en.png"><img src="assets/screenshots/v0.3.1/library-bottom-en.png" width="48%" alt="Touch controls for Skybound with Play, resolution and screen fit options"></a>
-  <a href="assets/screenshots/v0.3.1/fit-bottom-en.png"><img src="assets/screenshots/v0.3.1/fit-bottom-en.png" width="48%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-bottom-en.png"><img src="assets/screenshots/v0.3.1/library-rally-bottom-en.png" width="48%" alt="Touch controls for Night Rally with Play, resolution and screen fit options"></a>
+  <a href="assets/screenshots/v0.3.1/resume-bottom-en.png"><img src="assets/screenshots/v0.3.1/resume-bottom-en.png" width="48%" alt="Game tools with Quick resume set to Automatic"></a>
 </p>
 
-<p align="center"><sub>Peel v0.3.1 · Game library (left) and Quick settings (right). The eight fictional games use AI-generated icons. No games are included.</sub></p>
+<p align="center">Peel v0.3.1 · Select a game in the library (left). Press <kbd>F</kbd> then <kbd>↓</kbd> to open Game tools (right) and set Quick resume to Automatic.<br><sub>The eight fictional games use AI-generated icons. No games are included.</sub></p>
+
+<details><summary>View Quick settings</summary>
+
+<p align="center">
+  <a href="assets/screenshots/v0.3.1/fit-top-en.png"><img src="assets/screenshots/v0.3.1/fit-top-en.png" width="48%" alt="Top screen fit preview with the original aspect ratio and bars above and below"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-en.png"><img src="assets/screenshots/v0.3.1/fit-bottom-en.png" width="48%" alt="Quick settings with Top screen fit set to Keep aspect"></a>
+</p>
+</details>
 
 <details><summary>View the Manage menu</summary>
 

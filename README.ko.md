@@ -19,14 +19,22 @@
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
-  <a href="assets/screenshots/v0.3.1/library-top-ko.png"><img src="assets/screenshots/v0.3.1/library-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Skybound"></a>
-  <a href="assets/screenshots/v0.3.1/fit-top-ko.png"><img src="assets/screenshots/v0.3.1/fit-top-ko.png" width="48%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
+  <a href="assets/screenshots/v0.3.1/resume-top-ko.png"><img src="assets/screenshots/v0.3.1/resume-top-ko.png" width="48%" alt="Night Rally를 종료할 때 저장하고 다음 실행 때 이어한다는 안내"></a>
   <br>
-  <a href="assets/screenshots/v0.3.1/library-bottom-ko.png"><img src="assets/screenshots/v0.3.1/library-bottom-ko.png" width="48%" alt="Skybound 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
-  <a href="assets/screenshots/v0.3.1/fit-bottom-ko.png"><img src="assets/screenshots/v0.3.1/fit-bottom-ko.png" width="48%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
+  <a href="assets/screenshots/v0.3.1/library-rally-bottom-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-bottom-ko.png" width="48%" alt="Night Rally 실행과 해상도, 화면 맞춤을 조작하는 터치 화면"></a>
+  <a href="assets/screenshots/v0.3.1/resume-bottom-ko.png"><img src="assets/screenshots/v0.3.1/resume-bottom-ko.png" width="48%" alt="게임 도구에서 빠른 이어하기를 자동 이어하기로 설정한 화면"></a>
 </p>
 
-<p align="center"><sub>Peel v0.3.1 · 왼쪽은 게임 목록, 오른쪽은 빠른 설정입니다. 가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+<p align="center">Peel v0.3.1 · 왼쪽 게임 목록에서 게임을 고르고 <kbd>F</kbd> → <kbd>↓</kbd>를 누르면 오른쪽 게임 도구가 열립니다. ‘빠른 이어하기’에서 ‘자동 이어하기’를 선택하세요.<br><sub>가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+
+<details><summary>빠른 설정 화면 보기</summary>
+
+<p align="center">
+  <a href="assets/screenshots/v0.3.1/fit-top-ko.png"><img src="assets/screenshots/v0.3.1/fit-top-ko.png" width="48%" alt="상단 화면에서 원래 비율과 위아래 여백을 보여 주는 미리보기"></a>
+  <a href="assets/screenshots/v0.3.1/fit-bottom-ko.png"><img src="assets/screenshots/v0.3.1/fit-bottom-ko.png" width="48%" alt="상단 화면 맞춤에서 비율 유지를 선택한 빠른 설정"></a>
+</p>
+</details>
 
 <details><summary>관리 화면 보기</summary>
 
