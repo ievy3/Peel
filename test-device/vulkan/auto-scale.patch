@@ -50,7 +50,7 @@
  bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
      bound_target.valid = false;
      CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");
-+    if (PeelGL::dynamicScale.mode) {
++    if (PeelGL::BottomScale()) {
 +        res_cache.SetScreens(pica.regs.framebuffer_config[0], pica.regs.framebuffer_config[1]);
 +    }
      const bool done = res_cache.AccelerateDisplayTransfer(config);

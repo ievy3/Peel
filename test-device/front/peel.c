@@ -477,6 +477,11 @@ static int frame_margin(int b) {
 }
 #include "top-panel.h"
 #include "vk-border.h"
+static void panel_box(int s, int *box) {
+    screen_rect(s,box,box+1,box+2,box+3);
+    if (!s) { int cut=top_cut(fit_mode); box[0]+=cut; box[2]-=cut*2; }
+    panel_rect(s,box+4,box+5,box+6,box+7);
+}
 // Optional Vulkan bridge contract. Only publish a layout for a slot
 // whose native-size copy the GPU will submit with that slot's fence.
 __attribute__((visibility("default"))) int peel_vk_nearest_v1(int *layout,int commit) {
@@ -488,12 +493,7 @@ __attribute__((visibility("default"))) int peel_vk_nearest_v1(int *layout,int co
         return 1;
     }
     pthread_mutex_lock(&mx);
-    for(int s=0;s<2;s++) {
-        int *box=layout+8*s;
-        screen_rect(s,box,box+1,box+2,box+3);
-        if(!s){int cut=top_cut(fit_mode);box[0]+=cut;box[2]-=cut*2;}
-        panel_rect(s,box+4,box+5,box+6,box+7);
-    }
+    for(int s=0;s<2;s++) panel_box(s,layout+8*s);
     layout[16]=PW;layout[17]=PH;
     pthread_mutex_unlock(&mx);
     return 1;
@@ -532,20 +532,48 @@ static void game_rects(drmModeAtomicReq *r, int s, int rows) {
     if (s ? fixed_low : fixed_top) native_panel_at(r,s,0);
     else plane_rects(r,&scr[s],s,rows);
 }
+// The first flip after a menu can reuse a frame prepared before a fit
+// change. Restore each panel's nearest copy only if its crop and output
+// still match. In particular the lower panel need not follow a top crop.
+static void scanout_rects(drmModeAtomicReq *r, int b, int s, int rows) {
+    if (vk_direct && pixels[b].active) {
+        int box[8];
+        panel_box(s,box);
+        if (!memcmp(box,pixels[b].panel[s],sizeof box)) {
+            nearest_rects(r,b,s);
+            return;
+        }
+    }
+    game_rects(r,s,rows);
+}
+// The presenter holds mx here. Leave unfinished copies queued for its
+// normal busy retry instead of blocking the emulation and audio threads.
+static int fence_ready(int fd) {
+    struct pollfd p={fd,POLLIN,0};
+    int n=poll(&p,1,0);
+    if (!n || (n<0 && errno==EINTR)) return -EBUSY;
+    if (n<0) return -errno;
+    if (!(p.revents&POLLIN) || (p.revents&(POLLERR|POLLHUP|POLLNVAL))) return -EIO;
+    return 0;
+}
 // 코어 버퍼 b 를 두 패널에 올린다. 0 = 됨. (mx 를 쥔 채 부른다)
 static int present(int b) {
     int rows=frame_margin(b);
     if (!fixed_top && rows!=hud_shown) need_rects=1;
-    drmModeAtomicReq *r = drmModeAtomicAlloc();
     // Some KMS drivers expose IN_FENCE_FD but reject it on a particular
     // plane combination. Retry that frame with a completed copy before
     // dropping the counter, changing fit or giving up the frame.
     static int cpu_fences;
     int fence = vk_direct ? vk_fence[b] : -1;
     if (fence >= 0 && (cpu_fences || !(scr[0].p_in_fence && scr[1].p_in_fence))) {
-        vk_wait(b);
+        if (modeset_done) {
+            int status=fence_ready(fence);
+            if (status) return status;
+        } else vk_wait(b);
         fence = -1;
     }
+    drmModeAtomicReq *r = drmModeAtomicAlloc();
+    if (!r) return -ENOMEM;
     // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
     unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
     for (int s = 0; s < 2; s++) {
@@ -557,10 +585,7 @@ static int present(int b) {
         }
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
         if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
-        if (need_rects || (vk_direct && nearest_panel)) {
-            if (vk_direct && pixels[b].active) nearest_rects(r,b,s);
-            else game_rects(r,s,rows);
-        }
+        if (need_rects || (vk_direct && nearest_panel)) scanout_rects(r,b,s,rows);
     }
     double t = now();
     int e = vk_direct ? border_commit(r,flags,1) :
@@ -570,7 +595,7 @@ static int present(int b) {
     if (fence >= 0 && (e == -EINVAL || e == -EOPNOTSUPP)) {
         cpu_fences=1;
         e=present(b);
-        if (e) cpu_fences=0;
+        if (e && e!=-EBUSY) cpu_fences=0;
         else say("Vulkan scanout: KMS rejected input fence, using completed copies");
         return e;
     }
@@ -726,12 +751,17 @@ static double audio_drift(double previous, long fill, long target, long low, dou
     double e = (double)(fill - target) / target;
     e = e < -1 ? -1 : e > 1 ? 1 : e;
     if (fill <= low) return e;
-    // Limit accumulated latency after a burst. Drain the surplus faster
-    // near overflow, without dropping samples or changing the target.
-    if (fill - target > target - low) return e < 2. / 3. ? 1.5 * e : 1.;
-    if (fill - target == target - low) return e;
     if (frames <= 0) return previous;
-    return previous + (e - previous) * frames / (2400.0 + frames);
+    // Drain a backlog continuously. A one-sample change at the high
+    // watermark used to switch from a filtered rate to an instant 1.5x
+    // correction. Keep the normal filter within half the safety band.
+    const double band = target - low;
+    const double surplus = fill - target;
+    const double alpha = frames / (2400.0 + frames);
+    if (band <= 0 || surplus <= band * .5) return previous + (e - previous) * alpha;
+    if (surplus >= band) return e < 2. / 3. ? 1.5 * e : 1.;
+    const double ramp = 2. * surplus / band - 1.;
+    return previous + (e * (1. + .5 * ramp) - previous) * (alpha + (1. - alpha) * ramp);
 }
 #define AH 2048
 static int16_t a_hist[2 * AH]; static int a_hn; // 방금 내보낸 소리 (늘여 붙일 재료)
@@ -746,7 +776,7 @@ static void audio_prime(int err, long fill) {
 // Count audio samples, not menu time or frames rendered. After repeated
 // underruns recover the normal buffer, then ease back to the requested one.
 static int a_short, a_strikes;
-static long a_quiet, a_last_error;
+static long a_quiet, a_last_error, a_play_frames;
 static void audio_window(int ms) {
     a_target=ms*48;
     a_low=(ms==80?52:ms==64?42:32)*48;
@@ -754,15 +784,26 @@ static void audio_window(int ms) {
 }
 static void audio_restart(int err) {
     if (err && a_short && !ff_active) {
-        if (a_frames-a_last_error > 2*a_in_rate) a_strikes=0;
-        a_last_error=a_frames;
+        if (a_play_frames-a_last_error > 2*a_in_rate) a_strikes=0;
+        a_last_error=a_play_frames;
         if (++a_strikes >= 3 || a_quiet) {
             audio_window(80);
-            a_quiet=a_frames+(long)(10*a_in_rate);
+            a_quiet=a_play_frames+(long)(10*a_in_rate);
             a_strikes=0;
         }
     }
     audio_prime(err,a_low);
+}
+static void audio_advance(size_t frames) {
+    // Fast-forward skips queued sound. It cannot demonstrate stable playback.
+    if (!a_short || ff_active) return;
+    a_play_frames += frames;
+    if (a_quiet && a_play_frames>=a_quiet) {
+        int mid=a_target>64*48;
+        audio_window(mid?64:48);
+        a_quiet=mid?a_play_frames+(long)(3*a_in_rate):0;
+        a_drift=0;
+    }
 }
 // One retry per video frame for a short real-audio burst. The deadline
 // excludes the last millisecond of the remaining pacing budget.
@@ -786,7 +827,13 @@ static void a_write(const int16_t *s, int n, int real) {
             if (w > 0) audio_recovered += w;
         }
     }
-    if (w == -EPIPE || w == -ESTRPIPE) { audio_restart((int)w); return; }
+    if (w == -EPIPE || w == -ESTRPIPE) {
+        // Nothing in this batch reached the device. Count it even when
+        // recovery succeeds, and never retry audio from before the reset.
+        if (real) a_drop += n;
+        audio_restart((int)w);
+        return;
+    }
     if (w < 0) w = 0;
     if (w < n) a_drop += n - w;
     a_fill += w; if (real) a_since += w;
@@ -846,7 +893,7 @@ static void audio_open(double rate) {
     snd_pcm_sw_params_t *sp; snd_pcm_sw_params_alloca(&sp);
     if (snd_pcm_sw_params_current(pcm, sp) >= 0) { snd_pcm_sw_params_set_start_threshold(pcm, sp, 1); snd_pcm_sw_params(pcm, sp); }
     a_short=!strcmp(envs("PEEL_LOW_LATENCY","0"),"1");
-    a_quiet=a_strikes=0;
+    a_play_frames=a_quiet=a_last_error=a_strikes=0;
     audio_window(a_short?48:80);
     say("소리: 코어 %.0f Hz -> 48000 Hz, 버퍼 %lu 프레임 (%.0f ms), 주기 %lu, 목표 %ld ms", rate, (unsigned long)a_buf, a_buf / 48.0, (unsigned long)per, a_target / 48);
     audio_restart(0);
@@ -869,11 +916,7 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     static int16_t out[2 * 2048];
     snd_pcm_sframes_t av = snd_pcm_avail(pcm);
     if (av < 0) { audio_restart((int)av); av = snd_pcm_avail(pcm); if (av < 0) return n; }
-    if (a_quiet && a_frames>=a_quiet && !ff_active) {
-        int mid=a_target>64*48;
-        audio_window(mid?64:48);
-        a_quiet=mid?a_frames+(long)(3*a_in_rate):0;
-    }
+    audio_advance(n);
     a_fill = (long)a_buf - av;
     if (ff_active && a_fill > a_target) { a_drift=0; a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
     // Track elapsed samples on both renderers. Do not carry a fast-forward
@@ -1689,7 +1732,7 @@ static int commit_menu_hires(uint32_t fb) {
 static void commit_game(int b) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     int rows=frame_margin(b);
-    for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); game_rects(r, s, rows); }
+    for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); scanout_rects(r,b,s,rows); }
     int e = border_commit(r,0,1);
     if (e) { need_rects=1; say("game commit after menu failed: %s", strerror(-e)); }
     else {

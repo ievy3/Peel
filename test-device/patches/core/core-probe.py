@@ -59,7 +59,44 @@ pieces = {
                      '    bool Seek(s64 off, int origin) {'),
 }
 pieces['vk_depth_check'] = ''
+pieces['vk_screen_probe'] = 'static void CheckDisplayTransfer() {}'
 if args.vulkan_tree:
+    # Exercise the renderer entry point too. Testing BottomTargets alone
+    # cannot tell if fixed mode ever supplies its screen addresses.
+    vk_transfer = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
+                          '    CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");',
+                          '    const bool done = res_cache.AccelerateDisplayTransfer(config);',
+                          args.vulkan_tree).split('\n', 1)[1]
+    pieces['vk_screen_probe'] = """
+namespace PeelGL {
+    static struct { int mode; } dynamicScale;
+    static float fixed;
+    static float BottomScale() { return dynamicScale.mode ? 1.f : fixed; }
+}
+static void CheckDisplayTransfer() {
+    struct { struct { int framebuffer_config[2]; } regs; } pica{{{7, 9}}};
+    struct {
+        int calls{};
+        void SetScreens(int upper, int lower) {
+            assert(upper == 7 && lower == 9);
+            ++calls;
+        }
+    } res_cache;
+    auto transfer = [&] {
+""" + vk_transfer + """
+    };
+    transfer();
+    assert(res_cache.calls == 0);
+    PeelGL::fixed = 1.f;
+    transfer();
+    assert(res_cache.calls == 1);
+    PeelGL::fixed = 0.f;
+    PeelGL::dynamicScale.mode = 2;
+    transfer();
+    assert(res_cache.calls == 2);
+    std::cout << "PASS Vulkan display transfer screen tracking in fixed and automatic modes\\n";
+}
+"""
     vk_guard = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
                        '        using Stage = Pica::TexturingRegs::TevStageConfig;',
                        '        if (!texture.enabled || unused_depth)', args.vulkan_tree)

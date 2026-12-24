@@ -12,9 +12,45 @@ struct Queue {
     bool IsFree(uint64_t tick) const { assert(tick && tick < next); return tick <= completed; }
 };
 
+// A complete 1x lower image can coexist with a valid 1.5x copy at the
+// same address. The exact lower match must survive a buffer rotation.
+static void fixedBottom() {
+    using namespace PeelGL;
+    struct Screen {
+        u32 address_left1,address_left2,address_right1,address_right2,width,height;
+    };
+    struct Image {
+        u32 addr,width,height,stride,pixel_format;
+        bool is_tiled,reduced_scale{},half_scale_x{},half_scale_y{};
+        Common::ResolutionScale res_scale{};
+    };
+    BottomTargets targets;
+    Screen top{1,2,0,0,240,400},lower{3,4,0,0,240,320};
+    Image src{5,240,320,240,1,true},dst{3,240,320,240,1,false};
+    bool changed=false;
+    targets.SetScreens(top,lower,true);
+    assert(targets.Transfer(src,dst,changed));
+    lower.address_left1=6;
+    targets.SetScreens(top,lower,true);
+    for(auto query : {src,dst}) {
+        auto native=query, enlarged=query;
+        ApplyBottomScale(native,1.f);
+        ApplyBottomScale(enlarged,1.5f);
+        assert(targets.ExactLower(query,native,1.f));
+        assert(!targets.ExactLower(query,enlarged,1.f));
+        native.height+=8;
+        assert(!targets.ExactLower(query,native,1.f));
+    }
+    top.address_left1=dst.addr;
+    targets.SetScreens(top,lower,true);
+    assert(!targets.LowerOutput(dst));
+    puts("PASS Vulkan fixed lower selection, rotation, partial images and shared outputs");
+}
+
 int main() {
     using namespace PeelGL;
     using namespace std::chrono;
+    fixedBottom();
     unsetenv("PEEL_BOTTOM_SCALE");
     setenv("PEEL_TOP_MIN","0.75",1);
     const int mode = RequestedScaleMode();

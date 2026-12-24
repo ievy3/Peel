@@ -111,6 +111,25 @@ int main(void) {
     assert(audio_drift(drift,0,0,0,480)==0);
     assert(audio_drift(drift,5376,3840,2496,480)>0.59);
     assert(audio_drift(drift,4000,3840,2496,0)==drift);
+    // No abrupt pitch step across the backlog threshold. A backlog
+    // drains faster without changing the rate limit or the steady target.
+    for (int mode=0;mode<3;mode++) {
+        int target=(int[]){80,64,48}[mode]*48;
+        int low=(int[]){52,42,32}[mode]*48;
+        int high=target+(target-low);
+        double last=0;
+        for(int fill=target;fill<=target*3;fill++){
+            double next=audio_drift(0,fill,target,low,480);
+            assert(next>=last && next<=1 && next-last<.005);
+            last=next;
+        }
+        double rate=0,fill=high;
+        for (int i=0;i<3000;i++){
+            rate=audio_drift(rate,(long)fill,target,low,480);
+            fill+=480/(1+.01*rate)-480;
+        }
+        assert(fill>=target-2 && fill<target+48);
+    }
     assert(poll_phase(1,0.45,0.25,0.25)==0);
     assert(poll_phase(1,0.1,0.55,0.25)==0);
     assert(poll_phase(1,0.1,0.25,0.55)==0);
@@ -230,9 +249,95 @@ int main(void) {
     audio_deadline=2.005; second=-EAGAIN; a_write(data,232,1);
     assert(a_drop==596 && frames==332 && waits==3);
     audio_deadline=2.005; second=-EPIPE; a_write(data,232,1);
-    assert(restarts==1 && waits==4 && audio_retries==4 && a_drop==596);
+    assert(restarts==1 && waits==4 && audio_retries==4 && a_drop==828);
 }
 C
 cc -Wall -Werror audio.c -o audio
 ./audio
 echo 'PASS ALSA retry budget, partial write, repeated EAGAIN, underrun and sample totals'
+
+cat >recovery.c <<'C'
+#include <stddef.h>
+#include <assert.h>
+static long a_target, a_low;
+static unsigned long a_buf=8160;
+static double a_in_rate=32728, a_drift;
+static int ff_active;
+static void audio_prime(int err,long fill) { assert(fill==a_low); }
+C
+sed -n '/^static int a_short, a_strikes;/,/^static void audio_advance(/p' front/peel.c >> recovery.c
+sed -n '/^static void audio_advance(/,/^}/p' front/peel.c | tail -n +2 >> recovery.c
+cat >>recovery.c <<'C'
+int main(void) {
+    audio_window(80);
+    for(int i=0;i<4;i++) audio_restart(-1);
+    assert(!a_quiet && !a_strikes && a_target==80*48);
+    a_short=1;
+    audio_window(48);
+    audio_restart(-1);
+    audio_advance(3*32728);
+    audio_restart(-1); audio_restart(-1);
+    assert(a_target==48*48);
+    audio_restart(-1);
+    assert(a_target==80*48 && a_quiet);
+    ff_active=1;
+    audio_advance(20*32728);
+    ff_active=0;
+    audio_advance(10*32728-1);
+    assert(a_target==80*48);
+    a_drift=.25;
+    audio_advance(1);
+    assert(a_target==64*48 && a_drift==0);
+    audio_restart(-1);
+    assert(a_target==80*48);
+    audio_advance(10*32728);
+    assert(a_target==64*48);
+    audio_advance(3*32728);
+    assert(a_target==48*48 && !a_quiet);
+}
+C
+cc -Wall -Werror recovery.c -o recovery
+./recovery
+echo 'PASS low-latency recovery, fast-forward exclusion and renewed underrun'
+
+cat >scanout.c <<'C'
+#include <assert.h>
+#include <errno.h>
+#include <poll.h>
+#include <string.h>
+#include <unistd.h>
+typedef void drmModeAtomicReq;
+static int vk_direct=1, nearest[2];
+static struct { int panel[2][8]; int active; } pixels[1];
+static void panel_box(int s,int *box){ for(int i=0;i<8;++i)box[i]=8*s+i; }
+static void nearest_rects(void *r,int b,int s){nearest[s]=1;}
+static void game_rects(void *r,int s,int rows){nearest[s]=0;}
+C
+sed -n '/^static void scanout_rects(/,/^}/p; /^static int fence_ready(/,/^}/p' front/peel.c >> scanout.c
+cat >>scanout.c <<'C'
+int main(void) {
+    int p[2];
+    assert(pipe(p)==0);
+    assert(fence_ready(p[0])==-EBUSY);
+    assert(write(p[1],"x",1)==1 && fence_ready(p[0])==0);
+    close(p[1]);
+    assert(fence_ready(p[0])==-EIO);
+    close(p[0]);
+    assert(fence_ready(p[0])==-EIO);
+    pixels[0].active=1;
+    for(int s=0;s<2;++s) {
+        panel_box(s,pixels[0].panel[s]);
+        scanout_rects(NULL,0,s,0);
+        assert(nearest[s]);
+    }
+    pixels[0].panel[0][0]+=40;
+    for(int s=0;s<2;++s)scanout_rects(NULL,0,s,0);
+    assert(!nearest[0] && nearest[1]);
+    pixels[0].active=0;
+    scanout_rects(NULL,0,1,0);
+    assert(!nearest[1]);
+}
+C
+cc -Wall -Werror scanout.c -o scanout
+./scanout
+echo 'PASS scanout readiness and independent panel layouts on resume'
