@@ -32,24 +32,70 @@ class LibraryTests(unittest.TestCase):
     def action(self, op, slot=0):
         m.save_action(op,self.title,self.key,slot)
 
-    def test_mii_archives(self):
+    @staticmethod
+    def mii_fixture(tid=m.MII_FACE):
         import hashlib
+        # Synthetic IVFC with three single-block levels.
+        b = bytearray(5*512)
+        b[256:260] = b"NCCH"
+        struct.pack_into("<I", b, 260, 5)
+        for offset in (264, 280):
+            struct.pack_into("<Q", b, offset, tid)
+        b[0x18d], b[0x18f] = 1, 4
+        struct.pack_into("<III", b, 432, 1, 4, 1)
+        b[512:516] = b"IVFC"
+        struct.pack_into("<II", b, 516, 0x10000, 32)
+        for i in range(3):
+            struct.pack_into("<QQI", b, 524+24*i, 512*i, 32 if i<2 else 512, 9)
+        for dest, src in ((2048,1024),(1536,2048),(608,1536),(480,512)):
+            b[dest:dest+32] = hashlib.sha256(b[src:src+512]).digest()
+        return b
+
+    def test_mii_direct(self):
+        card = m.ROOT/"sd2"/"peel"/"mii"
+        card.mkdir(parents=True)
+        source = card/"my-face.APP"
+        target = m.mii_target(m.MII_FACE)
+        valid = self.mii_fixture()
+        def install():
+            m.main(["mii-import", "-", "-", "1", "-", "-"])
+        with patch.object(m, "MII_SD2", card):
+            self.assertEqual(m.mii_status(), "missing")
+            with self.assertRaisesRegex(ValueError, "missing"):
+                install()
+            source.write_bytes(self.mii_fixture(0x0004009b00010402))
+            with self.assertRaisesRegex(ValueError, "mii-title"):
+                install()
+            for offset in (264, 0x18f, 1024):
+                bad = valid.copy()
+                bad[offset] ^= 4
+                source.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    install()
+            source.write_bytes(valid)
+            second = card/"another.app"
+            second.write_bytes(valid)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                install()
+            self.assertFalse(target.exists())
+            second.unlink()
+            install()
+            self.assertEqual(target.read_bytes(), valid)
+            before = target.stat().st_mtime_ns
+            install()
+            self.assertEqual(target.stat().st_mtime_ns, before)
+            source.unlink()
+            self.assertEqual(m.mii_status(), "ready")
+            target.write_bytes(b"damaged")
+            self.assertEqual(m.mii_status(), "invalid")
+            source.write_bytes(valid)
+            with self.assertRaisesRegex(ValueError, "conflict"):
+                install()
+            self.assertEqual(target.read_bytes(), b"damaged")
+
+    def test_mii_archives(self):
         import zipfile
-        def fixture(tid=0x0004009b00010202):
-            # Synthetic IVFC with three single-block levels.
-            b = bytearray(5*512)
-            b[256:260] = b"NCCH"
-            struct.pack_into("<I", b, 260, 5)
-            struct.pack_into("<Q", b, 280, tid)
-            b[0x18d], b[0x18f] = 1, 4
-            struct.pack_into("<III", b, 432, 1, 4, 1)
-            b[512:516] = b"IVFC"
-            struct.pack_into("<II", b, 516, 0x10000, 32)
-            for i in range(3):
-                struct.pack_into("<QQI", b, 524+24*i, 512*i, 32 if i<2 else 512, 9)
-            for dest, src in ((2048,1024),(1536,2048),(608,1536),(480,512)):
-                b[dest:dest+32] = hashlib.sha256(b[src:src+512]).digest()
-            return b
+        fixture = self.mii_fixture
         source = m.ROOT/"mii/system.zip"
         source.parent.mkdir()
         def write(data, other=None):

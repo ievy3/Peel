@@ -496,9 +496,14 @@ struct Catalog {
     string reloadKey() const {return !returnKey.empty()?returnKey:empty()?string():keys[index()];}
     // The game list is fixed while the library runs. Reload it after a file moved.
     void toolsDone() {
-        if(mi.page==MiiMenu::Import && tools.job=="mii-import" && !tools.busy()){
-            if(tools.notice=="mii"){mi.home();mi.status="imported";}
-            else mi.status=tools.reason=="conflict"?"conflict":"invalid";
+        if(mi.page==MiiMenu::Import && !tools.busy()){
+            if(tools.job=="mii-status"){
+                mi.face=tools.notice;
+                tools.notice.clear(); // A read-only check should not play the saved cue.
+            }else if(tools.job=="mii-import"){
+                if(tools.notice=="mii"){mi.face="ready";mi.home();mi.status="imported";}
+                else mi.status=tools.reason.empty()?"error":tools.reason;
+            }
             return;
         }
         if(!tools.removed)return;

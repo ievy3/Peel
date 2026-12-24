@@ -543,6 +543,12 @@ struct LibraryTools {
             return;
         }
         if(got<0 || status!=0) {notice="error";return;}
+        if(cmd=="face" && job=="mii-status"){
+            string state;
+            if(in>>state && (state=="ready" || state=="missing" || state=="invalid"))notice=state;
+            else notice="error";
+            return;
+        }
         if(cmd=="mii" && job=="mii-import"){notice="mii";return;}
         if(cmd=="contents" && page==4 && job=="contents"){readContent(in);return;}
         if(cmd=="trash" && page==7 && job=="trash-list"){readTrash(in);return;}

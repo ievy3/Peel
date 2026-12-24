@@ -7,12 +7,12 @@ struct MiiMenu {
     vector<Action> actions;
     vector<string> ids;
     int maker=-1,row=0,focus=0,country=0,region=0,oldCountry=0,oldRegion=0;
-    string status;
+    string status,face;
     int size() const {
         if(page==List)return int(ids.size());
         if(page==Country)return peel::mii::countryCount;
         if(page==Main)return int(actions.size());
-        return page==Import?1:3;
+        return page==Import?2:3;
     }
     void home() {page=Main;row=focus;}
 } mi;
@@ -65,6 +65,7 @@ void miiKey(Key k) {
     if(mi.page==M::Import) {
         if(k==Key::X){
             tools=LibraryTools{};
+            tools.slot=mi.row==0?1:0; // Direct face archive, or the original ZIP importer.
             tools.run("mii-import");
             if(!tools.busy())mi.status="error";
         }
@@ -110,7 +111,12 @@ void miiKey(Key k) {
             session=SessionTools{};launch=true;
             break;
         }
-        case M::Resources:mi.page=M::Import;mi.row=0;break;
+        case M::Resources:
+            mi.page=M::Import;mi.row=0;
+            tools=LibraryTools{};
+            tools.run("mii-status");
+            if(!tools.busy())mi.face="error";
+            break;
         case M::Place:
             if(!peel::ConsoleInfo::getLocation(mi.oldCountry,mi.oldRegion)){mi.status="start";break;}
             for(int i=0;i<countryCount;i++)if(countries[i].id==mi.oldCountry)mi.country=i;

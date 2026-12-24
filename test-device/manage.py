@@ -73,16 +73,21 @@ def publish_dsp(staged, path):
 
 
 # Only install data archives. Never extract archive paths, scripts or executable titles.
-MII_TITLES = {0x0004009B00010202, 0x0004009B00010402, 0x000400DB00010302,
+MII_FACE = 0x0004009B00010202
+MII_SD2 = Path("/run/sd2/peel/mii")
+MII_TITLES = {MII_FACE, 0x0004009B00010402, 0x000400DB00010302,
               *range(0x0004009B00014002, 0x0004009B00014402, 0x100)}
 MII_LIMIT = 16 * 1024 * 1024
 
 
-def mii_archive(data):
+def mii_archive(data, face_only=False):
     def u32(pos):
         return struct.unpack_from("<I", data, pos)[0]
     require(512 <= len(data) <= MII_LIMIT and data[256:260] == b"NCCH")
     title = int.from_bytes(data[280:288], "little")
+    if face_only:
+        require(title == MII_FACE, "mii-title")
+    require(data[264:272] == data[280:288])
     require(title in MII_TITLES and u32(260)*512 == len(data))
     require(data[0x18d] == 1 and data[0x18e] == 0 and data[0x18f] & 4)
     require(not u32(0x180) and not u32(0x1a0) and not u32(0x1a4))
@@ -112,43 +117,83 @@ def mii_archive(data):
     return title
 
 
-def import_mii():
+def mii_target(tid):
+    nand = (LEGACY if LEGACY.is_dir() else ROOT/"save")/"Azahar/nand"/ZERO/"title"
+    return checked(nand/f"{tid >> 32:08x}"/f"{tid & 0xffffffff:08x}"/"content/00000000.app")
+
+
+def mii_file(path):
+    require(checked(path).is_file() and 512 <= path.stat().st_size <= MII_LIMIT)
+    with path.open("rb") as f:
+        return f.read(MII_LIMIT+1)
+
+
+def mii_status():
+    try:
+        path = mii_target(MII_FACE)
+        if not path.exists():
+            return "missing"
+        mii_archive(mii_file(path), face_only=True)
+    except (ValueError, struct.error):
+        return "invalid"
+    return "ready"
+
+
+def mii_inputs(direct):
+    if direct:
+        # SD2 first for loose files. Never pick an arbitrary file by directory order.
+        for folder in (MII_SD2, ROOT/"mii"):
+            if not checked(folder).is_dir():
+                continue
+            source = None
+            for path in folder.iterdir():
+                if path.suffix.lower() == ".app":
+                    require(source is None, "duplicate")
+                    source = path
+            if source is not None:
+                yield mii_file(source)
+                return
+        raise ValueError("missing")
+
     import zipfile
     source = checked(ROOT/"mii/system.zip")
     if not source.exists():
-        source = checked(Path("/run/sd2/peel/mii/system.zip"))
+        source = checked(MII_SD2/"system.zip")
     require(source.is_file() and source.stat().st_size <= 64*1024*1024, "missing")
-    nand = (LEGACY if LEGACY.is_dir() else ROOT/"save")/"Azahar/nand"/ZERO/"title"
+    try:
+        with zipfile.ZipFile(source) as z:
+            require(len(z.infolist()) <= 256)
+            for info in z.infolist():
+                if not info.filename.lower().endswith(".app"):
+                    continue
+                require(0 < info.file_size <= MII_LIMIT)
+                require(info.compress_type in (0, 8) and not info.flag_bits & 1)
+                yield z.read(info)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+        raise ValueError("invalid") from exc
+
+
+def import_mii(direct=False):
     plan = {}
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        try:
-            with zipfile.ZipFile(source) as z:
-                require(len(z.infolist()) <= 256)
-                for info in z.infolist():
-                    if not info.filename.lower().endswith(".app"):
-                        continue
-                    require(0 < info.file_size <= MII_LIMIT and len(plan) < len(MII_TITLES))
-                    require(info.compress_type in (0, 8) and not info.flag_bits & 1)
-                    data = z.read(info)
-                    tid = mii_archive(data)
-                    require(tid not in plan)
-                    target = checked(nand/f"{tid >> 32:08x}"/f"{tid & 0xffffffff:08x}"/"content/00000000.app")
-                    if target.exists():
-                        require(target.is_file() and target.stat().st_size == len(data) and
-                                target.read_bytes() == data, "conflict")
-                        plan[tid] = None
-                        continue
-                    # Do not shadow a different installed version.
-                    require(not target.parent.exists() or not any(target.parent.iterdir()), "conflict")
-                    path = Path(tmp)/str(tid)
-                    with path.open("xb") as f:
-                        f.write(data)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    plan[tid] = (path, target)
-        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
-            raise ValueError("invalid") from exc
-        require(0x0004009B00010202 in plan, "missing")
+        for data in mii_inputs(direct):
+            tid = mii_archive(data, face_only=direct)
+            require(tid not in plan)
+            target = mii_target(tid)
+            if target.exists():
+                require(target.is_file() and target.stat().st_size == len(data) and
+                        target.read_bytes() == data, "conflict")
+                plan[tid] = None
+                continue
+            # Do not shadow a different installed version.
+            require(not target.parent.exists() or not any(target.parent.iterdir()), "conflict")
+            path = Path(tmp)/str(tid)
+            with path.open("xb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            plan[tid] = (path, target)
+        require(MII_FACE in plan, "missing")
         for pair in plan.values():
             if pair:
                 path, target = pair
@@ -284,7 +329,7 @@ def installed(title):
 CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
               8: "space", 9: "busy"}
 REASONS = {*CIA_ERRORS.values(), "invalid", "empty", "install", "missing", "changed", "hash", "duplicate",
-           "limit", "managed", "db", "inmine", "exists", "readonly", "conflict"}
+           "limit", "managed", "db", "inmine", "exists", "readonly", "conflict", "mii-title"}
 
 
 def describe(path, install=False, expected=""):
@@ -2086,8 +2131,11 @@ def main(args):
         cheat_open(title, key)
     elif op in ("dbcheats", "dbcheat-toggle", "dbcheat-ack", "dbcheats-off", "dbkeys", "cheat-sync"):
         db_action(op, title, key, int(slot), path, expected)
+    elif op == "mii-status":
+        emit("face", mii_status())
     elif op == "mii-import":
-        import_mii()
+        require(slot in ("0", "1"))
+        import_mii(direct=slot=="1")
     elif op == "opendsp":
         install_dsp()
     elif op == "export":
