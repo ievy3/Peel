@@ -25,9 +25,13 @@ static int duo_test() {
     v.settings(words,items[0],model.prefs,model.empty(),&model);
     require(saved!=v.panels[1],"Settings pixels unchanged");
     require(!strcmp(PEEL_STICK_PAD,"Retroid Pocket Duo Lite Gamepad"),"Pad profile");
+    require(stick_board()==STICK_DUOLITE && peel::dualStick(v.w),"Right stick hidden on 1280-wide panel");
+    peel::Values cfg;
+    cfg[peel::mapKey(1)]=peel::mapCodes[MAP_RIGHT];
+    require(peel::mapChoice(cfg,1,MAP_DPAD)==MAP_RIGHT,"Right stick mapping lost");
     auto p=banana::touchPoint(1,1,0,v.w,v.h);
     require(p.x==1279 && p.y==959,"Bottom touch bounds");
     require(!model.updates.startup,"Release updater enabled");
-    puts("PASS Duo Lite ARM picker, homebrew list, Korean settings, padded scanout and input");
+    puts("PASS Duo Lite ARM picker, homebrew list, Korean settings, padded scanout and both sticks");
     return 0;
 }

@@ -12,7 +12,7 @@ inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
 inline bool dualStick(int panelWidth=640) {
     static const int board=stick_board();
-    if(board==STICK_RGDS)return true;
+    if(board==STICK_RGDS || board==STICK_DUOLITE)return true;
     if(board==STICK_PLUS)return false;
     return panelWidth==640;
 }

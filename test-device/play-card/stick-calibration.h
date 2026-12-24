@@ -12,8 +12,12 @@
 #endif
 
 // Unknown boards retain their existing layout and input behavior.
-enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS };
+enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS, STICK_DUOLITE };
 static inline int stick_board(void) {
+#ifdef PEEL_DUOLITE
+    // The Duo Lite launcher checks the board, including device-tree-only boots.
+    return STICK_DUOLITE;
+#else
     char id[32]={0};
     FILE *fp=fopen("/etc/banana/board","r");
     if (!fp) return STICK_UNKNOWN;
@@ -22,6 +26,7 @@ static inline int stick_board(void) {
     if (ok && !strcmp(id,"rgds-plus")) return STICK_PLUS;
     if (ok && !strcmp(id,"rgds")) return STICK_RGDS;
     return STICK_UNKNOWN;
+#endif
 }
 
 struct stick_axis {
