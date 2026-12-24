@@ -18,9 +18,17 @@ if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     exit 1
 fi
 
-state=/data/peel
+# Select from the installed package, never from a caller-provided board name.
+if [ -f "$runtime/duolite" ]; then
+    system_gpu=1
+    state=/data/peel-duolite
+    legacy=$state/legacy
+else
+    system_gpu=0
+    state=/data/peel
+    legacy=/data/3ds-dev
+fi
 export PEEL_KEYBOARD_PREF="$state/keyboard-language.cfg"
-legacy=/data/3ds-dev
 PEEL_SAVE=$state/save
 PEEL_SYSTEM=$state/system
 MESA_SHADER_CACHE_DIR=$state/mesa
@@ -269,11 +277,18 @@ case "$gpu_overlap" in 1) ;; *) gpu_overlap=0 ;; esac
 
 HOME=$state
 XDG_CONFIG_HOME=$state
-# Peel uses its bundled Mesa. Regular apps and the menu use the base OS graphics stack.
-LD_LIBRARY_PATH="$runtime/mesa${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-GBM_BACKENDS_PATH=$runtime/mesa/gbm
+if [ "$system_gpu" = 1 ]; then
+    # The Duo Lite OS provides Freedreno and Turnip. Never switch kernel drivers.
+    unset GBM_BACKENDS_PATH MESA_LOADER_DRIVER_OVERRIDE VK_DRIVER_FILES VK_ICD_FILENAMES
+    unset PEEL_VK_DIRECT PEEL_VK_DECODER PAN_GLTHREAD_KEEP_RANGE PAN_BO_KEEP_MAP PAN_BO_CACHE_NO_LABEL PAN_GLTHREAD_SAFE
+    export HOME XDG_CONFIG_HOME MESA_SHADER_CACHE_DIR
+else
+    # Peel uses its bundled Mesa. Regular apps and the menu use the base OS graphics stack.
+    LD_LIBRARY_PATH="$runtime/mesa${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    GBM_BACKENDS_PATH=$runtime/mesa/gbm
+    export HOME XDG_CONFIG_HOME MESA_SHADER_CACHE_DIR LD_LIBRARY_PATH GBM_BACKENDS_PATH
+fi
 PEEL_LOG=$state/last.log
-export HOME XDG_CONFIG_HOME MESA_SHADER_CACHE_DIR LD_LIBRARY_PATH GBM_BACKENDS_PATH
 export PEEL_SAVE PEEL_SYSTEM PEEL_OPTS PEEL_LOG
 # Local wireless log (#53): create /data/peel/netdiag to add short network lines to last.log.
 [ -f "$state/netdiag" ] && export PEEL_NET_DIAG=1
@@ -309,7 +324,7 @@ export MESA_DISK_CACHE_DATABASE="${MESA_DISK_CACHE_DATABASE:-1}"
 # Ring fence skip: the core no longer asks the GPU about the fence of eight frames ago (user decision 2026-12-06: on).
 export PEEL_GL_RING_FENCE_SKIP="${PEEL_GL_RING_FENCE_SKIP:-1}"
 # Mesa glthread keeps the index range Azahar already computed (1 = keep, 0 = old behaviour, 2 = keep and verify, slow, tests only).
-export PAN_GLTHREAD_KEEP_RANGE="${PAN_GLTHREAD_KEEP_RANGE:-1}"
+if [ "$system_gpu" = 0 ]; then export PAN_GLTHREAD_KEEP_RANGE="${PAN_GLTHREAD_KEEP_RANGE:-1}"; fi
 # Core default (no line needed): PEEL_GL_INDEX_SINGLE_READ=1 reads the indices of a draw once. 0 = old double read.
 # Shader freeze mode 3 is now the menu setting "First-visit freezes" (settings.conf peel_shader_freeze = skip). Other switches, OFF by default:
 #   Shader freeze mode 3 = AZAHAR_GL_ASYNC_SHADERS=3. A draw to a screen-sized target may be left out while its program
@@ -318,8 +333,8 @@ export PAN_GLTHREAD_KEEP_RANGE="${PAN_GLTHREAD_KEEP_RANGE:-1}"
 #   AZAHAR_GL_ASYNC_WORKERS = shader compile threads (core default 2, 1 to 3).
 #export AZAHAR_GL_ASYNC_BUDGET_MS="${AZAHAR_GL_ASYNC_BUDGET_MS:-40}"
 # Peel Mesa: keep buffer mappings cached and run GL on its own thread (environment, not drirc, so the shader cache keys stay).
-export PAN_BO_KEEP_MAP="${PAN_BO_KEEP_MAP:-1}" PAN_BO_CACHE_NO_LABEL="${PAN_BO_CACHE_NO_LABEL:-1}"
-export PAN_GLTHREAD_SAFE="${PAN_GLTHREAD_SAFE:-1}" mesa_glthread="${mesa_glthread:-true}"
+if [ "$system_gpu" = 0 ]; then export PAN_BO_KEEP_MAP="${PAN_BO_KEEP_MAP:-1}" PAN_BO_CACHE_NO_LABEL="${PAN_BO_CACHE_NO_LABEL:-1}"; fi
+if [ "$system_gpu" = 0 ]; then export PAN_GLTHREAD_SAFE="${PAN_GLTHREAD_SAFE:-1}" mesa_glthread="${mesa_glthread:-true}"; fi
 
 # First visits (user decision 2026-12-13: on). Needs the core and the Mesa driver that go with it, others ignore these.
 #   GENERAL_FS: draw at once with a general shader while the exact one is compiled. SHADER_AHEAD: look ahead in the
@@ -355,31 +370,34 @@ case "${PEEL_INPUT_PROBE:-}" in
         exit "$code" ;;
 esac
 
-# The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
-# the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
-trim=$(peel_setting peel_menu_trim '^(on|off)$')
-[ "$trim" = off ] && trim=0 || trim=1
-# Report the effective policy per launch, never the contents of a stale helper log.
-case "$(cat /etc/banana/version 2>/dev/null)" in
-    0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
-    *) trim_supported=0 ;;
-esac
-if [ "${PEEL_MENU_TRIM:-$trim}" != 1 ]; then
-    menu_trim_status=off
-elif [ "$(cat /etc/banana/board 2>/dev/null)" != rgds-plus ]; then
+if [ "$system_gpu" = 1 ]; then
     menu_trim_status=unsupported_board
-elif [ "$trim_supported" != 1 ]; then
-    menu_trim_status=unsupported_os
-elif [ ! -x "$runtime/menutrim" ]; then
-    menu_trim_status=missing_helper
 else
-    menu_trim_status=no_menu
-    for menu_pid in $(pidof banana-ui 2>/dev/null); do
-        setsid "$runtime/menutrim" "$menu_pid" </dev/null >"$state/menu-trim.log" 2>&1 &
-        menu_trim_status=requested
-    done
+    # The BananaOS menu keeps the memory of pictures it has already freed. Have it give that back for the game, once and beside
+    # the launch (own session: nothing that ends the game ends this half way). PEEL_MENU_TRIM=0 leaves the menu alone.
+    trim=$(peel_setting peel_menu_trim '^(on|off)$')
+    [ "$trim" = off ] && trim=0 || trim=1
+    # Report the effective policy per launch, never the contents of a stale helper log.
+    case "$(cat /etc/banana/version 2>/dev/null)" in
+        0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
+        *) trim_supported=0 ;;
+    esac
+    if [ "${PEEL_MENU_TRIM:-$trim}" != 1 ]; then
+        menu_trim_status=off
+    elif [ "$(cat /etc/banana/board 2>/dev/null)" != rgds-plus ]; then
+        menu_trim_status=unsupported_board
+    elif [ "$trim_supported" != 1 ]; then
+        menu_trim_status=unsupported_os
+    elif [ ! -x "$runtime/menutrim" ]; then
+        menu_trim_status=missing_helper
+    else
+        menu_trim_status=no_menu
+        for menu_pid in $(pidof banana-ui 2>/dev/null); do
+            setsid "$runtime/menutrim" "$menu_pid" </dev/null >"$state/menu-trim.log" 2>&1 &
+            menu_trim_status=requested
+        done
+    fi
 fi
-
 # Finish a previously interrupted title transaction before starting the core.
 if [ -x "$runtime/peel-cia" ]; then
     "$runtime/peel-cia" recover >/dev/null || {
@@ -414,6 +432,16 @@ vulkan_mark=$state/vulkan-failed
 if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
     if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
         renderer_reason=no_core
+    elif [ "$system_gpu" = 1 ]; then
+        vulkan_key="$(uname -r) system-turnip $(cat "$runtime/../VERSION" 2>/dev/null)"
+        if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
+            renderer_reason=failed_before
+        elif echo "$vulkan_key" > "$vulkan_mark"; then
+            renderer=vulkan
+            renderer_reason=ok
+        else
+            renderer_reason=driver_error
+        fi
     elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
         vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
         if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
@@ -441,12 +469,14 @@ read -r started_at unused < /proc/uptime || started_at=''
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
 start_game() {
     (
-        [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
+        [ "$system_gpu" = 0 ] && [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
         case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
         if [ "$renderer" = vulkan ]; then
-            # Arm's libraries come after Peel's own
-            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
-            export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
+            if [ "$system_gpu" = 0 ]; then
+                export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
+                export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
+            fi
+            export PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export PEEL_RENDERER_MARK="$vulkan_mark"
             exec "$frontend" "$runtime/azahar_vulkan_libretro.so" "$1" </dev/null
         fi
@@ -510,7 +540,9 @@ while :; do
     wait "$game_pid"
     status=$?
     [ "$renderer" = vulkan ] || break
-    sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+    if [ "$system_gpu" = 0 ]; then
+        sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+    fi
     # Peel removes the mark at its first picture.
     [ -f "$vulkan_mark" ] || break
     if [ "$status" = 0 ] || [ "$stop_asked" = 1 ]; then rm -f "$vulkan_mark"; break; fi

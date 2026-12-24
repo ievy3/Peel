@@ -11,10 +11,15 @@ inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","l
 inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
 inline bool dualStick(int panelWidth=640) {
+#ifdef PEEL_DUOLITE
+    (void)panelWidth;
+    return true;
+#else
     static const int board=stick_board();
     if(board==STICK_RGDS)return true;
     if(board==STICK_PLUS)return false;
     return panelWidth==640;
+#endif
 }
 inline bool cameraRow(int i) {return i==MAP_L2_ROW || i==MAP_R2_ROW;}
 inline int mapChoice(const Values& v,int i,int fallback) {

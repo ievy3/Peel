@@ -7,6 +7,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 | Workflow | When | What |
 |---|---|---|
 | `ci.yml` | every pull request, every push to `main` that changes more than `assets/`, by hand | the four jobs below |
+| `duolite.yml` | pull requests changing the Duo Lite port, shared app, build entry point, pinned inputs or workflow, by hand | cross-build both ARM64 cores and app, test homebrew under QEMU, check the local ZIP |
 | `cross-build.yml` | pull requests that change `test-device/`, `tools/`, `build.sh` or the workflow itself, by hand | AArch64 cross build, including Mesa |
 | `reproduce.yml` | changes to this workflow, by hand | two release-mode builds must be identical |
 | `core-sources.yml` | changes to this workflow or its script, by hand | two commits must give the compiler the same core sources |

@@ -149,7 +149,11 @@ struct Updates {
         peel::Values cfg;
         try { cfg=peel::read(config); }
         catch (...) { startup=false; readable=false; return; }
+#ifdef PEEL_DUOLITE
+        startup=false;
+#else
         startup=cfg["check_on_start"]!="off";
+#endif
         auto pre=cfg.find("prereleases"), channel=cfg.find("channel");
         std::error_code ec;
         if (pre!=cfg.end()) previews=pre->second!="off";
@@ -173,6 +177,10 @@ struct Updates {
     bool busy() const { return state>=Download && state<=Restart; }
     void fail(string why) { state=Error; error=why; confirm=false; }
     void start(const string& action) {
+#ifdef PEEL_DUOLITE
+        fail("unavailable");
+        return;
+#endif
         if (worker>0) return;
         bool preview=action=="notes";
         auto startFailed=[&]() { if (!preview) fail("storage"); };

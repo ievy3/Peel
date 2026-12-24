@@ -1,5 +1,8 @@
 # Build the package
 
+The default target is RG DS and RG DS Plus. Explicit `--target rgds` uses the same path.
+For experimental Duo Lite instructions, see [Duo Lite](#duo-lite).
+
 Two commands on Ubuntu 24.04 (64-bit x86, WSL works too) turn a checkout into an installable ZIP.
 
 ```sh
@@ -62,3 +65,30 @@ The v0.2.10 archive supplies the base sources. This checkout adds the [core patc
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
 The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.
+
+## Duo Lite
+
+Build from a Linux filesystem. Use a fresh output directory.
+
+```sh
+bash tools/setup-ubuntu.sh qemu-user libgles2:arm64 libegl1 libgles2 libgl1-mesa-dri
+JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite /path/to/duolite-output
+```
+
+The output contains `Peel-DuoLite-local.zip` and `SHA256SUMS`. It uses the installed OS's
+Mesa stack. Do not set `MESA_DRIVER` or `GPU_DRIVER` for this target. Both cores use the
+shared patch series, ARMv8-A and no PGO or LTO. The package contains a board marker for
+the launcher and Python tools. Saves stay under `/data/peel-duolite`. RG DS updates are disabled.
+
+The common frontend selects the display hooks through
+[`peel-display.h`](../test-device/front/peel-display.h). The RG DS implementation is the
+default. [Duo Lite](../platforms/duolite/duo-display.h) supplies its own DRM selection,
+rotation, composition, touch and menu operations. The staging step patches only the pinned
+external BananaOS UI. Changes to the core, launcher and library belong in `test-device/`.
+
+For local iteration only, `--reuse-cores RUN` accepts a trusted Duo Lite work directory
+containing `base/` and `cores/`. Rebuild after changes to the core sources, patches or
+compiler configuration. The default build and CI always compile the cores.
+[Device checks and optional ARM64 Mesa tests](../platforms/duolite/README.ko.md)
+cover the remaining steps. Software tests cannot confirm electrical panel routing,
+physical controls or Adreno scanout.

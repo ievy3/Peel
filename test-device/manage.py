@@ -16,8 +16,12 @@ import select
 import time
 import zlib
 
-ROOT = Path("/data/peel")
-LEGACY = Path("/data/3ds-dev/save")
+if (Path(__file__).resolve().parent / "runtime/duolite").is_file():
+    ROOT = Path("/data/peel-duolite")
+    LEGACY = ROOT / "legacy/save"
+else:
+    ROOT = Path("/data/peel")
+    LEGACY = Path("/data/3ds-dev/save")
 INSTALLER = Path("runtime/peel-cia")
 ZERO = "0" * 32
 INSTALL_STALL = 300  # seconds without any installer output
