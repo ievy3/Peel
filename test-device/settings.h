@@ -1,4 +1,5 @@
 #pragma once
+#include "include/peel_paths.h"
 #include <array>
 #include <fcntl.h>
 #include <map>
@@ -213,7 +214,7 @@ inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
 // Rows without a per-game value of their own in settings.conf style
 inline bool sharedGraphics(int i) { return i>=graphicsRow && i<=modRow && !gameGraphics(i); }
 // Written by run-peel when Vulkan showed no picture. Choosing Vulkan again tries again.
-inline const fs::path rendererMark="/data/peel/vulkan-failed";
+inline const fs::path rendererMark=PEEL_DATA_ROOT "/vulkan-failed";
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
@@ -286,7 +287,7 @@ inline bool save(const fs::path& file, const Values& values) {
 inline fs::path profile(const string& id) {
     uint64_t hash=14695981039346656037ULL;
     for (unsigned char c:id) hash=(hash^c)*1099511628211ULL;
-    return fs::path("/data/peel/games")/(to_string(hash)+".conf");
+    return fs::path(PEEL_DATA_ROOT "/games")/(to_string(hash)+".conf");
 }
 
 // -1 inherits the global GLES flag. Explicit values survive a change of default.
@@ -305,7 +306,7 @@ inline bool halfByDefault(const string& code) {
 inline bool lookaheadByDefault(uint64_t title) {
     return title==0x000400000011C500ULL;
 }
-inline const fs::path namesPath="/data/peel/names.conf";
+inline const fs::path namesPath=PEEL_DATA_ROOT "/names.conf";
 inline string displayName(const Values& names,const string& id) {
     auto i=names.find(id);
     if(i==names.end())return {};
@@ -350,10 +351,10 @@ inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Rece
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
 enum class LibraryOrder { Name, Recent, Time };
 struct Preferences {
-    const fs::path defaults="/data/peel/settings.conf";
+    const fs::path defaults=PEEL_DATA_ROOT "/settings.conf";
     // run-peel reads these options before applying BananaOS, global and game settings.
     static Values baseLocale() {
-        for (auto file:{"/data/peel/core-options.cfg","/data/3ds-dev/core-options.cfg"}) {
+        for (auto file:{PEEL_DATA_ROOT "/core-options.cfg",PEEL_LEGACY_ROOT "/core-options.cfg"}) {
             error_code ec;
             if (!fs::is_regular_file(file,ec) || access(file,R_OK)) continue;
             auto cfg=loadOptional(file);
@@ -438,7 +439,7 @@ struct Preferences {
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
-        auto dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+        auto dir=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         uint64_t title=0;
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
         gameLookahead=lookaheadByDefault(title);

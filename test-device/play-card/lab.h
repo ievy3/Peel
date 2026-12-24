@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include "../settings.h"
 #include "timing.h"
 #include <charconv>
@@ -148,8 +149,8 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
     stamp("run-peel");
     stamp("runtime/menutrim");
     stamp("runtime/core-options.cfg");
-    stamp("/data/3ds-dev/core-options.cfg");
-    stamp("/data/peel/core-options.cfg");
+    stamp(PEEL_LEGACY_ROOT "/core-options.cfg");
+    stamp(PEEL_DATA_ROOT "/core-options.cfg");
     stamp("/data/banana/peel-per-game-accmul.conf");
     error_code ec;
     vector<string> files;

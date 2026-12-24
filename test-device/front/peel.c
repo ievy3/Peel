@@ -14,6 +14,7 @@
 //           PEEL_LOGLEVEL(코어 로그: 0 DEBUG 1 INFO 2 WARN(기본) 3 ERROR) BANANA_TOP(위 패널 커넥터, 기본 DSI-2) BANANA_TOUCH
 //           PEEL_SCREEN_FIT(위 화면: aspect = 비율 유지(기본), stretch = 늘리기, crop = 좌우 10% 잘라내기, half = 절충)
 #define _GNU_SOURCE
+#include "../include/peel_paths.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -196,9 +197,12 @@ static uint64_t prop_val(uint32_t obj, uint32_t type, const char *name) {
     return v;
 }
 
+#include "peel-display.h"
+#include PEEL_DRM_HEADER
+
 static void drm_open(void) {
-    drm_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
-    if (drm_fd < 0) die("open /dev/dri/card0: %s", strerror(errno));
+    drm_fd = platform_card();
+    if (drm_fd < 0) die("open display card: %s", strerror(errno));
     // 메뉴(banana-ui)는 게임을 띄우기 전에 화면을 닫는다. 아직 쥐고 있으면 잠깐 기다릴 뿐, 빼앗지 않는다.
     int ok = 0;
     for (int t = 0; t < 300 && !ok; t++) { if (drmSetMaster(drm_fd) == 0) ok = 1; else usleep(10000); }
@@ -206,12 +210,12 @@ static void drm_open(void) {
     if (drmSetClientCap(drm_fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) || drmSetClientCap(drm_fd, DRM_CLIENT_CAP_ATOMIC, 1)) die("atomic KMS 안 됨");
     drmModeRes *res = drmModeGetResources(drm_fd);
     if (!res) die("drmModeGetResources");
-    const char *top = envs("BANANA_TOP", "DSI-2");
+    const char *top = envs("BANANA_TOP", PEEL_TOP_CONNECTOR);
     int n = 0; uint32_t used_crtc = 0;
     for (int i = 0; i < res->count_connectors && n < 2; i++) {
         drmModeConnector *c = drmModeGetConnector(drm_fd, res->connectors[i]);
         if (!c) continue;
-        if (c->connection == DRM_MODE_CONNECTED && c->count_modes > 0) {
+        if (c->connection == DRM_MODE_CONNECTED && c->count_modes > 0 && platform_panel(c)) {
             struct screen *s = &scr[n];
             memset(s, 0, sizeof *s);
             snprintf(s->name, sizeof s->name, "%s-%u", drmModeGetConnectorTypeName(c->connector_type), c->connector_type_id);
@@ -233,12 +237,7 @@ static void drm_open(void) {
     drmModePlaneRes *pr = drmModeGetPlaneResources(drm_fd);
     for (int k = 0; k < 2; k++) {
         struct screen *s = &scr[k];
-        for (uint32_t i = 0; pr && i < pr->count_planes && !s->plane; i++) {
-            drmModePlane *p = drmModeGetPlane(drm_fd, pr->planes[i]);
-            if (!p) continue;
-            if ((p->possible_crtcs & s->crtc_mask) && prop_val(p->plane_id, DRM_MODE_OBJECT_PLANE, "type") == DRM_PLANE_TYPE_PRIMARY) s->plane = p->plane_id;
-            drmModeFreePlane(p);
-        }
+        platform_plane(pr, s, k);
         if (!s->plane) die("%s: 기본 플레인 없음", s->name);
 #define PP(f, nm) s->f = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, nm, NULL, NULL)
         PP(p_fb, "FB_ID"); PP(p_crtc, "CRTC_ID"); PP(p_sx, "SRC_X"); PP(p_sy, "SRC_Y"); PP(p_sw, "SRC_W"); PP(p_sh, "SRC_H");
@@ -254,7 +253,7 @@ static void drm_open(void) {
     }
     if (pr) drmModeFreePlaneResources(pr);
     drmModeFreeResources(res);
-    PW = scr[0].mode.hdisplay; PH = scr[0].mode.vdisplay;
+    platform_dimensions();
     period = (double)scr[0].mode.htotal * scr[0].mode.vtotal / (scr[0].mode.clock * 1000.0);
     say("주사율 %.3f Hz", 1 / period);
 }
@@ -341,14 +340,7 @@ static int margin_capacity(int w) {
     return margin_rows(game_h,(PH-panel_h)/2,panel_h);
 }
 #include "top-layout.h"
-static int use_fixed_top(int w,int h,const char *override) {
-    if (override && !strcmp(override,"1")) return 1;
-    if (override && !strcmp(override,"0")) return 0;
-    return w==640 && h==480;
-}
-static int panel_fit[NBUF];
-static void border_prepare(void);
-#include "panel-setup.h"
+#include PEEL_PANELS_HEADER
 static void bufs_make(int w, int h) {
     FW = w; FH = h;
     if (vk_direct) {
@@ -360,7 +352,7 @@ static void bufs_make(int w, int h) {
         say("Vulkan output %dx%d x%d, KMS fence %s", w, h, NBUF, scr[0].p_in_fence && scr[1].p_in_fence ? "yes" : "no");
         return;
     }
-    hud_capacity=margin_capacity(w);
+    hud_capacity=platform_hud_capacity(w);
     hud_shown=hud_refused=0;
     h+=hud_capacity;
     if (have_hw && (hw.depth || hw.stencil)) {
@@ -465,81 +457,7 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned 
 }
 // The plane rectangles that show the game frame on panel s (screen fit applied). Also used to come back from the menu.
 // The counter uses at most the bar of a centered image, even when a low image leaves twice that.
-static int hud_band(int y,int h) { int band=(PH-h)/2; return y<band?y:band; }
-static int hud_margin(void) {
-    int x,y,w,h;
-    panel_rect(0,&x,&y,&w,&h);
-    int rows=margin_rows((int)(240*(FW/400.0)),hud_band(y,h),h);
-    return !hud_refused && rows<=hud_capacity ? rows : 0;
-}
-static int frame_margin(int b) {
-    return bufs[b].hud_rows && bufs[b].hud_rows==hud_margin()?bufs[b].hud_rows:0;
-}
-#include "top-panel.h"
-#include "vk-border.h"
-static void plane_rects(drmModeAtomicReq *r, struct screen *c, int s, int rows) {
-    int sx, sy, sw, sh, dx, dy, dw, dh;
-    screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
-    if (s == 0) { int cut = top_cut(fit_mode); sx += cut; sw -= 2 * cut; }
-    // 코어는 아래가 원점(GL)으로 그리므로 버퍼 안에서는 위아래가 뒤집혀 있다: 자를 곳을 뒤집어 잡고, 플레인이 다시 뒤집는다
-    int my = vk_direct ? sy : FH - (sy + sh);
-    if (!s && rows) { int band=hud_band(dy,dh); sh+=rows; dh+=band; dy-=band; }
-    drmModeAtomicAddProperty(r, c->plane, c->p_crtc, c->crtc);
-    drmModeAtomicAddProperty(r, c->plane, c->p_sx, (uint64_t)sx << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sy, (uint64_t)my << 16);
-    drmModeAtomicAddProperty(r, c->plane, c->p_sw, (uint64_t)sw << 16); drmModeAtomicAddProperty(r, c->plane, c->p_sh, (uint64_t)sh << 16);
-    drmModeAtomicAddProperty(r, c->plane, c->p_cx, dx); drmModeAtomicAddProperty(r, c->plane, c->p_cy, dy);
-    drmModeAtomicAddProperty(r, c->plane, c->p_cw, dw); drmModeAtomicAddProperty(r, c->plane, c->p_ch, dh);
-    drmModeAtomicAddProperty(r, c->plane, c->p_rot, c->rot_0 | (vk_direct ? 0 : c->rot_reflect_y));
-    if (!modeset_done) say("%s: 버퍼 (%d,%d %dx%d) -> 패널 (%d,%d %dx%d)", c->name, sx, my, sw, sh, dx, dy, dw, dh);
-}
-static void game_rects(drmModeAtomicReq *r, int s, int rows) {
-    if (s ? fixed_low : fixed_top) native_panel_at(r,s,0);
-    else plane_rects(r,&scr[s],s,rows);
-}
-// 코어 버퍼 b 를 두 패널에 올린다. 0 = 됨. (mx 를 쥔 채 부른다)
-static int present(int b) {
-    int rows=frame_margin(b);
-    if (!fixed_top && rows!=hud_shown) need_rects=1;
-    drmModeAtomicReq *r = drmModeAtomicAlloc();
-    const int fence = vk_direct ? vk_fence[b] : -1;
-    if (fence >= 0 && !(scr[0].p_in_fence && scr[1].p_in_fence)) vk_wait(b);
-    // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
-    unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
-    for (int s = 0; s < 2; s++) {
-        struct screen *c = &scr[s];
-        if (!modeset_done) {
-            drmModeAtomicAddProperty(r, c->conn, c->n_crtc, c->crtc);
-            drmModeAtomicAddProperty(r, c->crtc, c->c_mode, c->blob);
-            drmModeAtomicAddProperty(r, c->crtc, c->c_active, 1);
-        }
-        drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
-        if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
-        if (need_rects) game_rects(r, s, rows);
-    }
-    double t = now();
-    int e = vk_direct ? border_commit(r,flags,1) :
-            drmModeAtomicCommit(drm_fd, r, flags, NULL);
-    commit_cost += now() - t;
-    drmModeAtomicFree(r);
-    if (e && !fixed_top && e!=-EBUSY && need_rects && rows) {
-        hud_refused=1;
-        say("Display rejected HUD margin, keeping the in-frame counter");
-        return present(b);
-    }
-    if (e && !fixed_top && e != -EBUSY && need_rects && fit_mode != FIT_ASPECT) {   // refused rectangles: go back to keep-aspect
-        say("screen fit: %s commit failed (%s), back to aspect", fit_name[fit_mode], strerror(-e));
-        meter.invalid=1; fit_mode = FIT_ASPECT;
-        return present(b);
-    }
-    if (e) return e;
-    if (modeset_done) { pending = 2; b_queued = b; } else b_front = b;
-    hud_shown=rows;
-    if (fixed_top) fit_shown=panel_fit[b];
-    else if (need_rects) fit_shown = fit_mode;
-    modeset_done = 1; need_rects = 0;
-    return 0;
-}
-// 화면 스레드: 플립 이벤트를 받고, 앞 플립이 끝나 있으면 기다리던 그림(b_ready)을 바로 올린다
+#include PEEL_PRESENT_HEADER
 static void *presenter(void *arg) {
     (void)arg;
     prctl(PR_SET_NAME, "peel:present");
@@ -895,7 +813,7 @@ static int key_bit(int code) {
     return -1;
 }
 static void input_open(void) {
-    const char *want_touch = envs("BANANA_TOUCH", "fe5e0000.i2c");
+    const char *want_touch = envs("BANANA_TOUCH", PEEL_BOTTOM_BUS);
     DIR *d = opendir("/dev/input"); struct dirent *e;
     while (d && (e = readdir(d))) {
         if (strncmp(e->d_name, "event", 5)) continue;
@@ -917,7 +835,7 @@ static void input_open(void) {
                 touch_fd = fd; say("터치: %s (%s) %d..%d x %d..%d", p, name, t_minx, t_maxx, t_miny, t_maxy);
                 continue;
             }
-            if (!strstr(rp, want_touch) && top_touch_open(fd, rp)) { say("Upper touchscreen: %s (%s)", p, name); continue; }
+            if (PEEL_TOP_DEVICE(rp, want_touch) && top_touch_open(fd, rp)) { say("Upper touchscreen: %s (%s)", p, name); continue; }
         } else if (TB(keys, BTN_SOUTH) && n_pad < 4) {
             // 패드: 읽기만 한다 (EVIOCGRAB 안 함: bananad 가 같은 장치에서 덮개/전원/음량을 읽는다)
             static const int axes[4] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
@@ -1186,17 +1104,7 @@ static uint16_t pad_state(void) {
     return m;
 }
 // 터치 위치를 프레임 픽셀로 (3DS 아래 화면 안으로 잘라서). 1 = 됨
-static int touch_frame(double *fx, double *fy) {
-    int sx, sy, sw, sh, dx, dy, dw, dh; screen_rect(1, &sx, &sy, &sw, &sh); panel_rect(1, &dx, &dy, &dw, &dh);
-    double px = (double)(t_x - t_minx) / (t_maxx - t_minx) * (PW - 1), py = (double)(t_y - t_miny) / (t_maxy - t_miny) * (PH - 1);
-    if (top_touch_active()) {
-        px = (double)(top_touch.x - top_touch.minx) / (top_touch.maxx - top_touch.minx) * (PW - 1);
-        py = (double)(top_touch.y - top_touch.miny) / (top_touch.maxy - top_touch.miny) * (PH - 1);
-    }
-    *fx = sx + (px - dx) / dw * sw; *fy = sy + (py - dy) / dh * sh;
-    *fx = *fx < sx ? sx : *fx > sx + sw - 1 ? sx + sw - 1 : *fx; *fy = *fy < sy ? sy : *fy > sy + sh - 1 ? sy + sh - 1 : *fy;
-    return 1;
-}
+#include PEEL_TOUCH_HEADER
 static int16_t input_state(unsigned port, unsigned dev, unsigned idx, unsigned id) {
     if (port) return 0;
     if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0); return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
@@ -1558,53 +1466,7 @@ static int volume(int dir) {
     pclose(f); return v;
 }
 static void stdin_poll(void); static int stdin_on;
-static void commit_fb(uint32_t fb) {
-    drmModeAtomicReq *r = drmModeAtomicAlloc();
-    for (int s = 0; s < 2; s++) {
-        if (fixed_low) {
-            // Swapped RG DS: put the controls on the lower panel and leave the prepared copy above.
-            drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,s ? game_fb(b_front,1) : fb);
-            if (s) game_rects(r,1,0);
-            else plane_rects(r,&scr[0],1,0);
-            continue;
-        }
-        // The classic menu draws controls on the lower screen. Keep the
-        // prepared top image instead of scanning a core-sized buffer 1:1.
-        drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,
-                                 fixed_top && !s ? game_fb(b_front,0) : fb);
-        game_rects(r,s,0);
-    }
-    int e = border_commit(r,0,0);
-    if (e) say("메뉴 commit 실패: %s", strerror(-e));
-    drmModeAtomicFree(r);
-}
-// The panel-sized menu buffer (PW x 2*PH, top panel above the bottom one) on both planes, unscaled and not flipped.
-static int commit_menu_hires(uint32_t fb) {
-    drmModeAtomicReq *r = drmModeAtomicAlloc();
-    for (int s = 0; s < 2; s++) {
-        struct screen *c = &scr[s^screens_swapped];              // the menu never swaps
-        drmModeAtomicAddProperty(r, c->plane, c->p_fb, fb);
-        native_panel(r,s);
-    }
-    int e = border_commit(r,0,0);
-    if (e) say("menu (panel size) commit failed: %s", strerror(-e));
-    drmModeAtomicFree(r);
-    return e;
-}
-// Back to the game frame b with its own rectangles.
-static void commit_game(int b) {
-    drmModeAtomicReq *r = drmModeAtomicAlloc();
-    int rows=frame_margin(b);
-    for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); game_rects(r, s, rows); }
-    int e = border_commit(r,0,1);
-    if (e) { need_rects=1; say("game commit after menu failed: %s", strerror(-e)); }
-    else {
-        hud_shown=rows;
-        fit_shown=fixed_top ? panel_fit[b] : fit_mode;
-        need_rects=0;
-    }
-    drmModeAtomicFree(r);
-}
+#include PEEL_MENU_HEADER
 static int battery_pct(void) {
     static const char *n[] = {"battery", "BAT0", "BAT1", "rk817-battery", "cw2015-battery"};
     for (unsigned i = 0; i < sizeof n / sizeof n[0]; i++) {
@@ -1946,6 +1808,7 @@ static void menu_run(void) {
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
             animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
+            platform_menu_pixels(1);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
                 if (commit_menu_hires(m_fb)) {                   // the planes refused: classic menu from here on
@@ -2001,6 +1864,7 @@ static void menu_run(void) {
                 int scale = rh >= 36 * k ? 2 * k : k;
                 m_ctext(bx + bw / 2, y + (rh - 16 * scale) / 2 + k, scale, i == sel ? 0x101010 : 0xF0F0F0, t);
             }
+            platform_menu_pixels(0);
             if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
             const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
             if (dump) {
@@ -2015,8 +1879,10 @@ static void menu_run(void) {
         for (int i = 0; i < n_pad; i++) pf_[np++] = (struct pollfd){pad_fd[i], POLLIN, 0};
         if (touch_fd >= 0) pf_[np++] = (struct pollfd){touch_fd, POLLIN, 0};
         poll(pf_, np, hires && animating?17:100);
-        if (hires && animating)
+        if (hires && animating) {
             animating=pause_cursor(&motion,back,m_px,m_pitch,(int64_t)(now()*1000));
+            platform_menu_pixels(1);
+        }
         input_poll();
         if (stdin_on) stdin_poll();
         uint16_t now_ = pad_raw(), down = pad_resynced ? 0 : (uint16_t)((now_ & ~prev) | pad_hit); prev = now_; pad_hit = 0;
@@ -2270,10 +2136,7 @@ static void menu_run(void) {
     if (!quit_req) {
         layout_apply(src);
         // Only the high-res menu owns a different top FB during pause.
-        if ((fixed_top || fixed_low) && hires && shown_once && panel_fit[src]!=fit_mode) {
-            compose_top(src);
-            glFlush();
-        }
+        platform_resume(src, hires, shown_once);
         commit_game(src); audio_pause(0);
     }
     if (hires) pm_fonts_close();
@@ -2421,7 +2284,7 @@ static int quick_save(slot_io peel_state_v1_p) {
     pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
     saved_picture.mode=meter.scale_mode;
     free(bg);
-    mkdir("/data/peel/states",0755);
+    mkdir(PEEL_DATA_ROOT "/states",0755);
     mkdir(PEEL_SLOT_ROOT,0755);
     int rc=peel_state_v1_p(target.dir,game_path,0);
     if(!rc && !slot_picture_write(&target,&saved_picture)) {
@@ -2436,8 +2299,8 @@ int main(int argc, char **argv) {
     logf_ = lp ? fopen(lp, "w") : NULL; if (!logf_) logf_ = stderr;
     setvbuf(logf_, NULL, _IOLBF, 0);
     if (argc < 3) { fprintf(stderr, "usage: peel core.so game\n"); return 1; }
-    snprintf(savedir, sizeof savedir, "%s", envs("PEEL_SAVE", "/data/3ds-dev/peel/save"));
-    snprintf(sysdir, sizeof sysdir, "%s", envs("PEEL_SYSTEM", "/data/3ds-dev/system"));
+    snprintf(savedir, sizeof savedir, "%s", envs("PEEL_SAVE", PEEL_LEGACY_ROOT "/peel/save"));
+    snprintf(sysdir, sizeof sysdir, "%s", envs("PEEL_SYSTEM", PEEL_LEGACY_ROOT "/system"));
     mkdir(savedir, 0777); mkdir(sysdir, 0777);
     have_auto = getenv("PEEL_KEYS") || getenv("PEEL_AUTO_A") || getenv("PEEL_CTL"); auto_init();
     int nodrop = getenv("PEEL_NODROP") != NULL;
@@ -2460,7 +2323,7 @@ int main(int argc, char **argv) {
     fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
     long probe_at = atol(envs("PEEL_STATE_PROBE", "0"));              // 시험용: 이 프레임에서 상태 저장 크기를 재 본다
     say("Peel v1: core=%s game=%s save=%s", argv[1], argv[2], savedir);
-    opts_load(envs("PEEL_OPTS", "/data/3ds-dev/core-options.cfg"));
+    opts_load(envs("PEEL_OPTS", PEEL_LEGACY_ROOT "/core-options.cfg"));
     // The launcher shares the per-game dead zone with tilt and pointer input.
     int deadzone=atoi(envs("PEEL_TILT_DEADZONE","15"));
     map_controls.deadzone_pct=deadzone>=0 && deadzone<=35 ? deadzone : 15;
@@ -2679,7 +2542,7 @@ int main(int argc, char **argv) {
                 audio_pause(1);
                 long before = rss_kb();
                 double start = now();
-                if (!load) mkdir("/data/peel/states", 0755);
+                if (!load) mkdir(PEEL_DATA_ROOT "/states", 0755);
                 const int undo=load && undo_selected;
                 const struct slot_info *info=undo?&undo_info:&slots.item[state_slot];
                 struct slot_info quick;
@@ -2786,7 +2649,7 @@ int main(int argc, char **argv) {
                 framegen_reset(top_fg);
                 double start=now(), start_cpu=tcpu();
                 say("Emergency save begin frame=%ld available_kib=%ld mode=%u",frame_no,kb,meter.scale_mode);
-                mkdir("/data/peel/states",0755);
+                mkdir(PEEL_DATA_ROOT "/states",0755);
                 mkdir(PEEL_SLOT_ROOT,0755);
                 refresh_slots();
                 int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
@@ -2953,7 +2816,7 @@ int main(int argc, char **argv) {
             if (vk_direct && !note.until) ov_off(1);
             if (fps_on) fps_draw(fps_now, fps_rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
-            if (fixed_top || fixed_low) compose_top(cur);
+            platform_compose(cur);
             if (!vk_direct) { glFlush(); rec_flushed(); }
             // A heavy 3D frame followed by a cheap update is the common
             // overwrite case. Give the ready buffer the *current* slack,
@@ -3083,8 +2946,7 @@ int main(int argc, char **argv) {
         drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, 0); drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_crtc, 0);
         if (scr[s].p_rot && scr[s].rot_0) drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_rot, scr[s].rot_0);
     }
-    border_commit(r,0,0); drmModeAtomicFree(r);
-    border_release();
+    platform_release(r);
     drmDropMaster(drm_fd); close(drm_fd);
     if (card_profile && playtime.elapsed>=1 && !card_commit(card_profile,(unsigned long long)playtime.elapsed))
         say("Unable to record play time");

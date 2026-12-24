@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
-#define PEEL_STICK_PATH "/data/peel/stick.conf"
+#define PEEL_STICK_PATH PEEL_DATA_ROOT "/stick.conf"
+#ifndef PEEL_STICK_PAD
 #define PEEL_STICK_PAD "retrogame_joypad"
+#endif
 
 // Unknown boards retain their existing layout and input behavior.
 enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS };

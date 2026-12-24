@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "include/peel_paths.h"
 #include <spawn.h>
 #include <sys/wait.h>
 #include <sstream>
@@ -98,7 +99,7 @@ struct Updates {
     }
     // Read both together: the first frame can bring a backup back after this was first read.
     void loadBackup() {
-        const fs::path dir="/data/peel/updates/previous";
+        const fs::path dir=PEEL_DATA_ROOT "/updates/previous";
         previous=release(dir);
         previousVerifies=verifies(dir);
     }
@@ -141,7 +142,7 @@ struct Updates {
         ::unlink(pendingStable().c_str());
         return true;
     }
-    explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
+    explicit Updates(fs::path file=PEEL_DATA_ROOT "/updates.conf") : config(std::move(file)) {
         current=release(".");
         localNotes=ReleaseNotes::installed(current);
         loadBackup();
