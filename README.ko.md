@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 라이선스 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">RG DS Plus에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
+<p align="center">RG DS series에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
 
