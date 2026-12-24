@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 许可证 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">一款独立运行的双屏 Nintendo 3DS 模拟器，针对 RG DS Plus 优化了模拟核心和图形驱动。</p>
+<p align="center">一款独立运行的双屏 Nintendo 3DS 模拟器，针对 RG DS series 优化了模拟核心和图形驱动。</p>
 <p align="center"><sub>Peel 是独立项目，与任天堂无关联。Nintendo 3DS 是任天堂的商标。</sub></p>
 
 
