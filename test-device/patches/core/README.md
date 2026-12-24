@@ -23,6 +23,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [13-lcd-filters](13-lcd-filters.patch) | LCD filters and color correction in the OpenGL and Vulkan presentation shaders |
 | [14-mii](14-mii.patch) | The optional Mii selector callback for both renderers |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
+| [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
 | [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |

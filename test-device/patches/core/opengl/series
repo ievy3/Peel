@@ -19,3 +19,4 @@ vert-scenes.patch
 depth-sampling.patch
 26-gl-blocking-lookahead.patch
 27-bottom-selection.patch
+28-vert-targets.patch
