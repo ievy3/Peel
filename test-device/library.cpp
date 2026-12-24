@@ -296,7 +296,9 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_SHOW_ADVICE");unsetenv("PEEL_FAILURE");
     model.welcome=argc==1 && !model.history.count("welcome.015");
     const bool updated=argc==2 && string(argv[1])=="--updated";
+#ifndef PEEL_DUOLITE
     if (argc==1 || updated) model.showNewVersion();
+#endif
     if (argc==1) model.interruptedRun();
     auto& updates=model.updates;
     if (updates.startup && argc==1 && updates.state==Updates::Idle) updates.start("check");
@@ -549,7 +551,13 @@ static Launch choose(int argc, char** argv) {
     return {chosen.file,std::to_string(model.tab),model.keys[model.index()],model.query};
 }
 
+#ifdef PEEL_DUOLITE
+#include "library-test.h"
+#endif
 int main(int argc, char** argv) try {
+#ifdef PEEL_DUOLITE
+    if (argc==2 && string(argv[1])=="--duo-test") return duo_test();
+#endif
     // The 0.1.4 updater only restores execute bits for files it already knows.
     // This also runs in the candidate directory before the first switch.
     const char* helper="runtime/peel-cia";

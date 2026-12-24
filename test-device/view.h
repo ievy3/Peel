@@ -44,6 +44,9 @@ struct View {
     void setLanguage(peel::Language lang) {
         font=rnds::Font::load(lang==peel::KO ? "NotoSansKR-600.ttf" : "/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
         if (!font) font=rnds::Font::load("/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
+#ifdef PEEL_DUOLITE
+        if (!font) font=rnds::Font::load("NotoSansKR-600.ttf");
+#endif
         if (!font) throw std::runtime_error("Inter font unavailable");
     }
 

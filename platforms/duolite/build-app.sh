@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Usage: bash build-app.sh CACHE OUTPUT.zip [--reuse-cores RUN]
+# RUN must be a trusted local build containing base/ and cores/.
+set -euo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(realpath "$here/../..")
+td=$root/test-device
+cache=$(realpath -m "$1")
+zip=$(realpath -m "$2")
+[[ ! -e $zip ]] || { echo "$zip already exists" >&2; exit 1; }
+bash "$here/build.sh" "$cache" "$zip" --inputs-only
+if [[ $# == 2 ]]; then
+    run=$(mktemp -d "$cache/app-XXXXXXXX")
+    echo "Building in $run"
+    mkdir "$run/base"
+    tar --warning=no-timestamp -xzf "$cache/peel-source-v0.2.10" -C "$run/base"
+    sed -i 's/-mcpu=cortex-a55/-march=armv8-a -mtune=cortex-a73 -mno-outline-atomics/g' \
+        "$run"/base/r22/{aarch64.cmake,rt11-build-command.json}
+    export PEEL_PGO=0 PEEL_CONFIGURE_ONLY=0 PEEL_CHECK_ONLY=0
+    JOBS=${JOBS:-4} bash "$td/state/build-core.sh" "$run/base" "$run/cores"
+elif [[ $# == 4 && $3 == --reuse-cores ]]; then
+    run=$(realpath "$4")
+else
+    exit 2
+fi
+cd "$run"
+ui=$(mktemp -d "$cache/ui-XXXXXXXX")
+python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
+(cd "$ui/app" && bash "$here/frontend.sh")
+bash "$here/verify.sh" "$ui/app" base cores
+python3 "$here/app-package.py" "$ui/app" base "$cache" cores/azahar_libretro.so \
+    cores/azahar_vulkan_libretro.so "$zip"

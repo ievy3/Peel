@@ -239,6 +239,29 @@ class BuildTests(unittest.TestCase):
         self.assertTrue((self.out / "azahar_libretro.so").read_text().startswith("none "))
         self.assertEqual(json.loads((self.out / "build.json").read_text())["cores"], "no PGO, no LTO")
 
+    def test_explicit_rgds_target(self):
+        result = self.build("--target", "rgds", "--fast", "--source", self.archive, self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.out / "Peel-3DS-local.zip").is_file())
+
+    def test_target_guards(self):
+        for args in (("--target", "unknown"), ("--target", "rgds", "--target", "duolite"),
+                     ("--target", "rgds", "--reuse-cores", self.place)):
+            with self.subTest(args=args):
+                self.refuse("Usage", *args, self.out)
+        for name in ("MESA_DRIVER", "GPU_DRIVER"):
+            self.refuse("system Mesa", "--target", "duolite", self.out, **{name: str(self.place)})
+
+    def test_duolite_dispatch(self):
+        target = self.repo / "platforms/duolite/target.sh"
+        target.parent.mkdir(parents=True)
+        target.write_text('set -eu\nprintf "%s\\n" "$@"\n')
+        done = self.build("--target", "duolite", "--source", self.archive,
+                          "--reuse-cores", self.place, self.out, GPU_DRIVER="", MESA_DRIVER="")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), list(map(str, (self.out, self.archive, self.place))))
+        self.clean()
+
     def test_usage(self):
         for args in ((), ("--source",), ("--other", self.out), (self.out, self.out), ("",)):
             with self.subTest(args):

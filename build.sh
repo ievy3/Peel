@@ -9,6 +9,7 @@ unset -f $(compgen -A function) 2>/dev/null || true
 for name in $(compgen -e); do
     case $name in
         HOME | TMPDIR | JOBS | MESA_DRIVER | GPU_DRIVER | PEEL_MESON | PEEL_MESA_GIT | PEEL_CI_CACHE) ;;
+        QEMU | GLES_LIBDIR | PEEL_PROBE | PEEL_TEST_MESA | ARM_MESA_LIBDIR | ARM_MESA_DEPS | ARM_EGL_JSON | ARM_LVP_JSON) ;;
         http_proxy | https_proxy | all_proxy | no_proxy | HTTP_PROXY | HTTPS_PROXY | ALL_PROXY | NO_PROXY) ;;
         # Bash does not let go of its own read-only variables, but it can stop passing them on.
         *) unset "$name" 2>/dev/null || export -n "$name" ;;
@@ -18,6 +19,8 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C.UTF-8 TZ=UTC
 usage() {
     cat >&2 <<'T'
 Usage: build.sh [options] <new output directory>
+  --target <board>  rgds (default) or duolite (experimental, no PGO/LTO, system Mesa)
+  --reuse-cores DIR trusted Duo Lite build directory with base/ and cores/ (Duo Lite only)
   --fast            build the cores without PGO and LTO, to check that the sources build
   --source <file>   take the pinned source archive from this file instead of downloading it
   --strict          stop if a build tool has another version than tools/build/toolchain.lock
@@ -27,9 +30,12 @@ Other settings from the environment are dropped, except those listed in docs/bui
 T
     exit 2
 }
-fast=0 strict=() source='' out=''
+fast=0 strict=() source='' out='' target='' reuse=''
 while (($#)); do
     case $1 in
+        --target) [[ -z $target && $# -ge 2 ]] || usage
+            case $2 in rgds|duolite) target=$2;; *) usage;; esac; shift ;;
+        --reuse-cores) [[ -z $reuse && -n ${2:-} && $2 != -* ]] || usage; reuse=$2; shift ;;
         --fast) fast=1 ;;
         --strict) strict=(--strict) ;;
         --source) source=${2:-}; [[ -n $source ]] || usage; shift ;;
@@ -43,6 +49,16 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 out=$(realpath -m "$out")
 [[ ! -e $out ]] || { echo "$out already exists" >&2; exit 1; }
 [[ -z $source ]] || source=$(realpath -e "$source")
+if [[ $target == duolite ]]; then
+    [[ -z ${MESA_DRIVER:-} && -z ${GPU_DRIVER:-} ]] || {
+        echo "Duo Lite uses system Mesa. Unset MESA_DRIVER and GPU_DRIVER." >&2
+        exit 2
+    }
+    if ((${#strict[@]})); then python3 "$root/tools/build/toolchain.py" check --strict; fi
+    exec bash "$root/platforms/duolite/target.sh" "$out" "$source" "$reuse"
+fi
+[[ -z $reuse ]] || usage
+unset QEMU GLES_LIBDIR PEEL_PROBE PEEL_TEST_MESA ARM_MESA_LIBDIR ARM_MESA_DEPS ARM_EGL_JSON ARM_LVP_JSON
 [[ -z ${MESA_DRIVER:-} ]] || MESA_DRIVER=$(realpath -e "$MESA_DRIVER")
 [[ -z ${GPU_DRIVER:-} ]] || GPU_DRIVER=$(realpath -e "$GPU_DRIVER")
 

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Test the real launcher with a stand-in for the DRM process and private paths."""
+from pathlib import Path
+import subprocess, sys, tempfile
+
+src = Path(sys.argv[1])/'standalone'
+with tempfile.TemporaryDirectory(prefix='duolite-') as tmp:
+    root = Path(tmp)
+    runtime = root/'runtime'
+    runtime.mkdir()
+    (runtime/'duolite').write_text('duolite\n')
+    (root/'run').mkdir()
+    state = root/'data/peel-duolite'
+    state.mkdir(parents=True)
+    script = (src/'run-peel').read_text()
+    for absolute in ('/run/', '/data/', '/sys/'):
+        script = script.replace(absolute, tmp+absolute)
+    (root/'run-peel').write_text(script)
+    (runtime/'core-options.cfg').write_bytes((src/'runtime/core-options.cfg').read_bytes())
+    (root/'VERSION').write_text('test\n')
+    for core in ('azahar_libretro.so','azahar_vulkan_libretro.so'):
+        (runtime/core).touch()
+    stub = runtime/'peel'
+    stub.write_text("""#!/bin/sh
+set -eu
+test -z "${VK_ICD_FILENAMES:-}${GBM_BACKENDS_PATH:-}${VK_DRIVER_FILES:-}"
+test -z "${PAN_JM_OVERLAP:-}${PAN_GLTHREAD_SAFE:-}${LD_LIBRARY_PATH:-}"
+test "$PEEL_SAVE" = "$PWD/data/peel-duolite/save"
+test "$PEEL_SYSTEM" = "$PWD/data/peel-duolite/system"
+env -0 > child.env
+echo "${1##*/} ${PEEL_VK_DIRECT:-0}" >> calls
+if [ "${PEEL_VK_DIRECT:-0}" = 1 ] && [ "$simulate" = fail ]; then exit 1; fi
+if [ -n "${PEEL_RENDERER_MARK:-}" ]; then unlink "$PEEL_RENDERER_MARK"; fi
+exit 0
+""")
+    stub.chmod(0o755)
+    calls = root/'calls'
+    gl, vk = 'azahar_libretro.so 0', 'azahar_vulkan_libretro.so 1'
+    for renderer,simulate,expected in [('', 'ok', [gl]),('vulkan','ok',[vk]),
+                                      ('vulkan','fail',[vk,gl]),('vulkan','ok',[gl])]:
+        calls.write_text('')
+        (state/'settings.conf').write_text('peel_renderer = '+renderer+'\n')
+        env = dict(PATH='/usr/bin:/bin', HOME=tmp, PEEL_SUPERVISED='1', simulate=simulate,
+                   VK_ICD_FILENAMES='invalid', GBM_BACKENDS_PATH='invalid', VK_DRIVER_FILES='invalid')
+        subprocess.run(['sh','./run-peel',str((src/'assets/files/probe.3dsx').resolve())],
+                       cwd=root, env=env, check=True,timeout=45)
+        if calls.read_text().splitlines()!=expected:
+            raise SystemExit(f'{renderer} {simulate}: unexpected calls {calls.read_text()!r}')
+        if renderer=='' and len(sys.argv)==3:
+            # Preserve the actual renderer toggles, never the temporary paths.
+            settings=(root/'child.env').read_bytes().split(b'\0')
+            with Path(sys.argv[2]).open('xb') as out:
+                for pair in settings:
+                    if pair.startswith((b'AZAHAR_',b'PEEL_',b'MESA_')) and b'/' not in pair:
+                        out.write(pair+b'\0')
+    print('PASS launcher: default GLES, Vulkan, no-picture retry and remembered failure')
