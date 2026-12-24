@@ -64,5 +64,5 @@ if [[ -n $mode ]]; then
     sed -i 's/-mcpu=cortex-a55/-march=armv8-a -mtune=cortex-a73 -mno-outline-atomics/g' base/r22/{aarch64.cmake,rt11-build-command.json}
     export PEEL_PGO=0 PEEL_CONFIGURE_ONLY=0 PEEL_CHECK_ONLY=0
     if [[ $mode == --configure-cores ]]; then export PEEL_CONFIGURE_ONLY=1; fi
-    bash "$td/state/build-core.sh" base cores
+    bash "$td/state/build-core.sh" base cores --duolite
 fi

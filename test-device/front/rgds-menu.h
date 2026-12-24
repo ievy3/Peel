@@ -57,7 +57,13 @@ static int keyboard_plane(void) {
     return err;
 }
 
-static void platform_menu_pixels(int hires) { (void)hires; }
+static int platform_menu_present(int hires,int shown,int cursor_only) {
+    (void)cursor_only;
+    if (shown) return 0;
+    if (hires) return commit_menu_hires(m_fb);
+    commit_fb(m_fb);
+    return 0;
+}
 static void platform_resume(int src, int hires, int shown_once) {
     if ((fixed_top || fixed_low) && hires && shown_once && panel_fit[src]!=fit_mode) {
         compose_top(src);

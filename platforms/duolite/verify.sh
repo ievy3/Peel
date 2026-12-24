@@ -7,6 +7,8 @@ base=$(realpath "$2")
 cores=$(realpath "$3")
 tests=$(mktemp -d "$app/tests-XXXXXXXX")
 for file in "$app"/standalone/{play.sh,run-peel} "$here/Peel Duo Lite.sh"; do sh -n "$file"; done
+gcc -std=c11 -O2 -Wall -Wextra -Werror "$here/test-menu.c" -o "$tests/menu"
+"$tests/menu"
 python3 "$here/test-launch.py" "$app"
 arm=("${QEMU:-qemu-aarch64}" -cpu cortex-a53 -L /usr/aarch64-linux-gnu
      -E LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu:"${GLES_LIBDIR:-/usr/lib/aarch64-linux-gnu}")
@@ -15,6 +17,12 @@ if "${arm[@]}" "$app/build/peel" >"$tests/usage" 2>&1; then exit 1; fi
 grep -F 'usage: peel core.so game' "$tests/usage"
 gcc -I"$base/mesa/include" "$here"/{test-gl,duo-gl}.c -l:libEGL.so.1 -l:libGLESv2.so.2 -o "$tests/gl"
 LIBGL_ALWAYS_SOFTWARE=1 "$tests/gl"
+# Probe the block emitted by the actual core generator, including the non-wide vertex path.
+gen="$cores/core-src/src/video_core/shader/generator/glsl_shader_gen.cpp"
+sed -n '/^constexpr std::string_view VSUniformBlockHead/,/^\/\/\/ The depth of the PICA/p' "$gen" >"$tests/block.inc"
+g++ -std=c++17 -I"$tests" -I"$base/mesa/include" "$here/test-shader.cpp" \
+    -l:libEGL.so.1 -l:libGLESv2.so.2 -o "$tests/link"
+LIBGL_ALWAYS_SOFTWARE=1 "$tests/link"
 for name in core-test probe-test; do
     aarch64-linux-gnu-gcc -std=gnu11 -march=armv8-a -mno-outline-atomics \
         -I"$base/core/externals/libretro-common/libretro-common/include" \

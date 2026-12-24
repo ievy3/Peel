@@ -5,6 +5,7 @@
 #define PEEL_PRESENT_HEADER "duo-present.h"
 #define PEEL_TOUCH_HEADER "duo-touch.h"
 #define PEEL_MENU_HEADER "duo-menu.h"
+#define PEEL_MENU_STAGING 1
 #define PEEL_BOTTOM_BUS "4c80000.i2c"
 #define PEEL_TOP_DEVICE(path, bottom) strstr((path),envs("BANANA_TOUCH_TOP","4a88000.i2c"))
 // The Vulkan decoder writes an intermediate image. Only the converted

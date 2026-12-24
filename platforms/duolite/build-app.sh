@@ -19,13 +19,17 @@ if [[ $# == 2 ]]; then
     sed -i 's/-mcpu=cortex-a55/-march=armv8-a -mtune=cortex-a73 -mno-outline-atomics/g' \
         "$run"/base/r22/{aarch64.cmake,rt11-build-command.json}
     export PEEL_PGO=0 PEEL_CONFIGURE_ONLY=0 PEEL_CHECK_ONLY=0
-    JOBS=${JOBS:-4} bash "$td/state/build-core.sh" "$run/base" "$run/cores"
+    JOBS=${JOBS:-4} bash "$td/state/build-core.sh" "$run/base" "$run/cores" --duolite
 elif [[ $# == 4 && $3 == --reuse-cores ]]; then
     run=$(realpath "$4")
 else
     exit 2
 fi
 cd "$run"
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$here/gles-vs-block.patch"; then
+    echo "Rebuild the Duo Lite OpenGL core with the matching vs_data layout." >&2
+    exit 1
+fi
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
 (cd "$ui/app" && bash "$here/frontend.sh")

@@ -1425,7 +1425,19 @@ static int m_make_wh(int w, int h) {
     return m_px == MAP_FAILED ? -1 : 0;
 }
 static int m_row(int j) { return vk_direct ? j : FH - 1 - j; }
-static int m_make(void) { return m_make_wh(FW, FH); }
+#ifdef PEEL_MENU_STAGING
+// The Duo compositor reads this image on the CPU. Keep the staging area in
+// ordinary cached memory. The keyboard still uses m_make_wh for direct scanout.
+static int m_menu_wh(int w, int h) {
+    m_pitch = w;
+    m_size = (size_t)w * h * sizeof(*m_px);
+    m_px = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    return m_px == MAP_FAILED ? -1 : 0;
+}
+#else
+#define m_menu_wh m_make_wh
+#endif
+static int m_make(void) { return m_menu_wh(FW, FH); }
 static void m_free(void) {
     if (m_px && m_px != MAP_FAILED) munmap(m_px, m_size);
     if (m_fb) drmModeRmFB(drm_fd, m_fb);
@@ -1553,7 +1565,7 @@ static void menu_run(void) {
     uint32_t *back = NULL, *backdrop = NULL;
     if (hires) {
         back = malloc((size_t)PW * 2 * PH * 4); backdrop = malloc((size_t)PW * 2 * PH * 4);
-        if (!back || !backdrop || m_make_wh(PW, 2 * PH)) { say("menu: no panel-size buffer, classic menu"); m_free(); pm_fonts_close(); free(back); free(backdrop); back = backdrop = NULL; hires = 0; }
+        if (!back || !backdrop || m_menu_wh(PW, 2 * PH)) { say("menu: no panel-size buffer, classic menu"); m_free(); pm_fonts_close(); free(back); free(backdrop); back = backdrop = NULL; hires = 0; }
     }
     if (!hires && m_make()) { say("메뉴를 못 엶"); m_free(); return; }
     audio_pause(1);
@@ -1808,10 +1820,10 @@ static void menu_run(void) {
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
             animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
-            platform_menu_pixels(1);
+            int menu_result=platform_menu_present(1,shown_once,0);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
-                if (commit_menu_hires(m_fb)) {                   // the planes refused: classic menu from here on
+                if (menu_result) {                   // the planes refused: classic menu from here on
                     m_free(); pm_fonts_close(); hires = 0; quick=0; sel=0;
                     free(back); free(backdrop); back = backdrop = NULL;
                     if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
@@ -1864,8 +1876,8 @@ static void menu_run(void) {
                 int scale = rh >= 36 * k ? 2 * k : k;
                 m_ctext(bx + bw / 2, y + (rh - 16 * scale) / 2 + k, scale, i == sel ? 0x101010 : 0xF0F0F0, t);
             }
-            platform_menu_pixels(0);
-            if (!shown_once) { commit_fb(m_fb); shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
+            platform_menu_present(0,shown_once,0);
+            if (!shown_once) { shown_once = 1; input_poll(); pad_hit = 0; t_tap = 0; prev = pad_raw(); ptouch = t_down; }
             const char *dump = getenv("PEEL_MENU_DUMP");                 // 시험용: 메뉴 그림을 PNG 로
             if (dump) {
                 unsigned char *t = malloc((size_t)FW * FH * 4);
@@ -1881,7 +1893,7 @@ static void menu_run(void) {
         poll(pf_, np, hires && animating?17:100);
         if (hires && animating) {
             animating=pause_cursor(&motion,back,m_px,m_pitch,(int64_t)(now()*1000));
-            platform_menu_pixels(1);
+            platform_menu_present(1,shown_once,1);
         }
         input_poll();
         if (stdin_on) stdin_poll();

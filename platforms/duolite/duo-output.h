@@ -8,7 +8,7 @@ struct duo_surface {
     struct buf gl;
     uint32_t handle;
 };
-static struct duo_surface duo_frames[2][NBUF],duo_menu[2];
+static struct duo_surface duo_frames[2][NBUF],duo_menu[2][2];
 
 static void duo_allocate(struct duo_surface *target,int s,int software) {
     struct buf *b=&target->gl;
@@ -27,8 +27,8 @@ static void duo_allocate(struct duo_surface *target,int s,int software) {
     memset(b->map,0,c.size);
 }
 static void duo_release(void) {
-    for(int s=0;s<2;s++)for(int i=0;i<=NBUF;i++){
-        struct duo_surface *t=i==NBUF?&duo_menu[s]:&duo_frames[s][i];
+    for(int s=0;s<2;s++)for(int i=0;i<NBUF+2;i++){
+        struct duo_surface *t=i>=NBUF?&duo_menu[s][i-NBUF]:&duo_frames[s][i];
         if(!t->gl.fb)continue;
         if(!t->handle){buf_free(&t->gl);continue;}
         munmap(t->gl.map,t->gl.length);

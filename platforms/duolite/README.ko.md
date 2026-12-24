@@ -1,10 +1,16 @@
-# Peel Duo Lite Alpha 02
+# Peel Duo Lite Alpha 03
 
 [rzrbld의 Duo Lite용 BananaOS](https://github.com/rzrbld/bananaos_duo)가 이미 부팅되는 Retroid Pocket Duo Lite에 설치하는 Peel 앱입니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
 
+## Alpha 03 변경 사항
+
+- OpenGL ES의 정점 셰이더와 지오메트리 셰이더가 같은 크기의 `vs_data`를 사용합니다. 새 OpenGL 프로그램 캐시를 별도로 생성하므로 이전 캐시를 지울 필요가 없습니다. 최초 실행에서 셰이더를 다시 만들 수 있습니다.
+- 일시정지 메뉴에서 다음 화면을 별도 버퍼에 그리고 커서 애니메이션은 아래 화면만 갱신합니다. 실기에서 그래픽과 메뉴 반응을 다시 확인해야 합니다.
+- Vulkan 코어와 사용자 데이터 경로는 Alpha 02와 같습니다.
+
 ## 앱 설치와 첫 실행
 
-1. 전원을 끄고 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-Alpha-02.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel Duo Lite.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
+1. 전원을 끄고 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-Alpha-03.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel Duo Lite.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
 2. BananaOS에서 **Peel Duo Lite**를 엽니다. 라이브러리에 기본으로 표시되는 입력 테스트 홈브루부터 실행합니다. 별도 게임 파일은 필요 없습니다. 사용자가 추가한 파일은 `roms/3ds/`에서 찾습니다.
 3. 기본 렌더러는 OpenGL ES입니다. 설정에서 Vulkan을 선택할 수 있습니다. 첫 화면 전에 Vulkan 실행이 실패하면 OpenGL ES로 재시도하며, 같은 커널과 앱 버전에서는 실패 기록을 기억합니다. 재검사하려면 앱을 종료하고 `peel-duolite/vulkan-failed` 파일만 지웁니다.
 4. 설정과 저장 데이터, 실행 기록은 데이터 파티션의 `peel-duolite/` 아래에 있습니다. 시작 오류는 `standalone.log`, 실행기 오류는 `last.log`, Vulkan 재시도 직전 기록은 `vulkan.log`에서 확인합니다. 이 기록은 기기와 로컬 PC에만 보관합니다.
@@ -52,6 +58,6 @@ bash platforms/duolite/build.sh ~/build/peel-duolite ~/Peel-DuoLite-Check-01.zip
 JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite ~/build/peel-duolite
 ```
 
-출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. Alpha 02는 이 ZIP의 설치용 이름입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
+출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. Alpha 03는 이 ZIP의 설치용 이름입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
 
-코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 기존 Duo Lite 작업 폴더입니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.
+코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 현재 버전의 Duo Lite 작업 폴더입니다. OpenGL 소스 검사에 `cores/core-src/`도 필요합니다. Alpha 02 코어는 재사용할 수 없습니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.
