@@ -152,6 +152,8 @@ Choose one of five slots with **Left/Right** in the pause menu and press **A** t
 
 In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
 
+On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game.
+
 To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
 
 **Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.

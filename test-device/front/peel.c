@@ -2450,7 +2450,37 @@ static void ctl_poll(void) {
     }
     if (n >= (int)sizeof buf - 1) n = 0;
 }
-static void on_sig(int s) { if (s == SIGUSR2) shot_req = 1; else quit_req = 1; }   // SIGTERM/SIGUSR1: 주 루프가 끝나며 코어가 세이브를 쓴다
+// BananaOS resumes the stopped process group just before terminating it
+// on sleep poweroff. Normal wake also sends SIGCONT. Never save in a handler.
+static volatile sig_atomic_t continued_at, term_received;
+static void on_sig(int s) {
+    if (s==SIGCONT) {
+        int saved=errno;
+        struct timespec ts;
+        continued_at=clock_gettime(CLOCK_MONOTONIC,&ts)==0 ? (sig_atomic_t)ts.tv_sec : 0;
+        errno=saved;
+    } else if (s==SIGUSR2) shot_req=1;
+    else {
+        if (s==SIGTERM) term_received=1;
+        quit_req=1;
+    }
+}
+static int sleep_poweroff(const char *path) {
+    struct timespec ts;
+    const sig_atomic_t resumed=continued_at;
+    if (!term_received || resumed<=0 || clock_gettime(CLOCK_MONOTONIC,&ts) ||
+        ts.tv_sec<resumed || ts.tv_sec-resumed>2) return 0;
+    // /run/banana/away is maintained by bananad. On an ordinary wake
+    // the second field returns to zero. Fail closed on older OS builds.
+    FILE *in=fopen(path,"r");
+    if (!in) return 0;
+    double total,since;
+    char extra;
+    int ok=fscanf(in,"%lf %lf %c",&total,&since,&extra)==2 &&
+           total>=0 && since>0 && since<=(double)resumed+1;
+    fclose(in);
+    return ok;
+}
 // 표준 입력 명령 (BananaFront / RetroArch 와 같은 낱말). /dev/null 이면 첫 읽기에서 끝(EOF)이 와서 그만 본다
 static int stdin_on = 1;
 static void stdin_poll(void) {
@@ -2592,6 +2622,8 @@ int main(int argc, char **argv) {
     int dbg_in = getenv("PEEL_DEBUG_INPUT") != NULL; uint16_t dbg_pad = 0; int dbg_touch = 0;
     struct sigaction sa = {0}; sa.sa_handler = on_sig;
     sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL); sigaction(SIGHUP, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGUSR2, &sa, NULL);
+    sa.sa_flags=SA_RESTART;
+    sigaction(SIGCONT,&sa,NULL);
     signal(SIGPIPE, SIG_IGN);
     card_profile=getenv("PEEL_GAME_SETTINGS");
     map_read_profile(card_profile,&map_controls.config);
@@ -3185,13 +3217,22 @@ int main(int argc, char **argv) {
         ru.ru_maxrss / 1024, ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6, ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6, first_frame);
     if (stf) fclose(stf);
     alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
+    const int quick_enabled=!strcmp(envs("PEEL_QUICK_SAVE","0"),"1");
+    const int sleep_save=quick_enabled && !manual_quit && !restart_game && !resume_slot &&
+        !preserve_quick && !plugin_rc && !*envs("PEEL_RETRY","") && frame_no>=5 &&
+        sleep_poweroff("/run/banana/away") && rescue_available()>=RESCUE_MIN;
     presenter_stop();
     int quick_failed=0;
-    if(manual_quit && (!preserve_quick || frame_no-preserve_from>=10800) && !keyboard_pending() && first_frame && !strcmp(envs("PEEL_QUICK_SAVE","0"),"1")) {
-        alarm(45);
+    if((manual_quit || sleep_save) && (!preserve_quick || frame_no-preserve_from>=10800) &&
+       !keyboard_pending() && first_frame && quick_enabled) {
+        // The OS allows ten seconds in total. Keep the original eight-second
+        // watchdog running through the atomic state write and core teardown.
+        if (!sleep_save) alarm(45);
+        double started=now();
         quick_failed=quick_save(peel_state_v1_p);
         say("Quick save result=%d mode=%u",quick_failed,meter.scale_mode);
-        alarm(8);
+        if (sleep_save) say("Sleep shutdown quick save result=%d elapsed=%.3f",quick_failed,now()-started);
+        else alarm(8);
     }
     if (diagnostic_enabled && pcm) {
         meter.audio_measured=1;

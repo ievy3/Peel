@@ -341,3 +341,44 @@ C
 cc -Wall -Werror scanout.c -o scanout
 ./scanout
 echo 'PASS scanout readiness and independent panel layouts on resume'
+
+cat >sleep.c <<'C'
+#include <assert.h>
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <time.h>
+static volatile sig_atomic_t quit_req, shot_req;
+C
+sed -n '/^static volatile sig_atomic_t continued_at, term_received;/,/^static int sleep_poweroff(/p' front/peel.c >> sleep.c
+sed -n '/^static int sleep_poweroff(/,/^}/p' front/peel.c | tail -n +2 >> sleep.c
+cat >>sleep.c <<'C'
+static void marker(const char *value) {
+    FILE *f=fopen("away","w");
+    assert(f && fputs(value,f)>=0 && fclose(f)==0);
+}
+int main(void) {
+    marker("0.0 1.0\n");
+    on_sig(SIGTERM);
+    assert(quit_req && !sleep_poweroff("away"));
+    term_received=quit_req=0;
+    on_sig(SIGCONT);
+    assert(!quit_req && !sleep_poweroff("away"));
+    on_sig(SIGUSR1);
+    assert(!sleep_poweroff("away"));
+    on_sig(SIGTERM);
+    on_sig(SIGTERM);
+    assert(sleep_poweroff("away"));
+    assert(!sleep_poweroff("missing"));
+    marker("1.0 0.0\n");
+    assert(!sleep_poweroff("away"));
+    marker("0.0 1.0 extra");
+    assert(!sleep_poweroff("away"));
+    marker("0.0 1.0\n");
+    continued_at-=4;
+    assert(!sleep_poweroff("away"));
+}
+C
+cc -Wall -Werror sleep.c -o sleep-test
+./sleep-test
+echo 'PASS sleep shutdown, wake, stale marker, duplicate signals and unrelated exits'
