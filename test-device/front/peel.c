@@ -129,7 +129,7 @@ static int vk_spare = -1;        // Vulkan with a decoder thread: the slot the c
 static struct buf top_panel[NBUF];
 // The lower image needs the same treatment only when an RG DS shows it on its upper panel.
 static struct buf low_panel[NBUF];
-static int fixed_top,fixed_low,screens_swapped;
+static int fixed_top,fixed_low,screens_swapped,nearest_panel;
 static struct buf bufs[NBUF];                   // 코어가 그리는 버퍼: 화면에 있는 것 / 플립 대기 / 완성돼 차례를 기다리는 것 / 그리는 중
 static unsigned depth_rb;
 static int vk_direct;                           // PEEL_VK_DIRECT=1: Vulkan core, no EGL/GL in this process
@@ -477,6 +477,42 @@ static int frame_margin(int b) {
 }
 #include "top-panel.h"
 #include "vk-border.h"
+// Optional Vulkan bridge contract. Only publish a layout for a slot
+// whose native-size copy the GPU will submit with that slot's fence.
+__attribute__((visibility("default"))) int peel_vk_nearest_v1(int *layout,int commit) {
+    if(!nearest_panel || !vk_direct)return 0;
+    struct pixel_layout *slot=&pixels[pixel_index];
+    if(commit){
+        memcpy(slot->panel,layout,sizeof slot->panel);
+        slot->active=1;
+        return 1;
+    }
+    pthread_mutex_lock(&mx);
+    for(int s=0;s<2;s++) {
+        int *box=layout+8*s;
+        screen_rect(s,box,box+1,box+2,box+3);
+        if(!s){int cut=top_cut(fit_mode);box[0]+=cut;box[2]-=cut*2;}
+        panel_rect(s,box+4,box+5,box+6,box+7);
+    }
+    layout[16]=PW;layout[17]=PH;
+    pthread_mutex_unlock(&mx);
+    return 1;
+}
+static void nearest_rects(drmModeAtomicReq *r,int b,int s) {
+    struct screen *c=&scr[s];
+    const int *box=pixels[b].panel[s];
+    int x=box[4],y=box[5],w=box[6],h=box[7];
+    drmModeAtomicAddProperty(r,c->plane,c->p_crtc,c->crtc);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sx,0);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sy,(uint64_t)(FH+s*PH)<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sw,(uint64_t)w<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sh,(uint64_t)h<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cx,x);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cy,y);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cw,w);
+    drmModeAtomicAddProperty(r,c->plane,c->p_ch,h);
+    if(c->p_rot && c->rot_0) drmModeAtomicAddProperty(r,c->plane,c->p_rot,c->rot_0);
+}
 static void plane_rects(drmModeAtomicReq *r, struct screen *c, int s, int rows) {
     int sx, sy, sw, sh, dx, dy, dw, dh;
     screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
@@ -501,8 +537,15 @@ static int present(int b) {
     int rows=frame_margin(b);
     if (!fixed_top && rows!=hud_shown) need_rects=1;
     drmModeAtomicReq *r = drmModeAtomicAlloc();
-    const int fence = vk_direct ? vk_fence[b] : -1;
-    if (fence >= 0 && !(scr[0].p_in_fence && scr[1].p_in_fence)) vk_wait(b);
+    // Some KMS drivers expose IN_FENCE_FD but reject it on a particular
+    // plane combination. Retry that frame with a completed copy before
+    // dropping the counter, changing fit or giving up the frame.
+    static int cpu_fences;
+    int fence = vk_direct ? vk_fence[b] : -1;
+    if (fence >= 0 && (cpu_fences || !(scr[0].p_in_fence && scr[1].p_in_fence))) {
+        vk_wait(b);
+        fence = -1;
+    }
     // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
     unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
     for (int s = 0; s < 2; s++) {
@@ -514,13 +557,23 @@ static int present(int b) {
         }
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
         if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
-        if (need_rects) game_rects(r, s, rows);
+        if (need_rects || (vk_direct && nearest_panel)) {
+            if (vk_direct && pixels[b].active) nearest_rects(r,b,s);
+            else game_rects(r,s,rows);
+        }
     }
     double t = now();
     int e = vk_direct ? border_commit(r,flags,1) :
             drmModeAtomicCommit(drm_fd, r, flags, NULL);
     commit_cost += now() - t;
     drmModeAtomicFree(r);
+    if (fence >= 0 && (e == -EINVAL || e == -EOPNOTSUPP)) {
+        cpu_fences=1;
+        e=present(b);
+        if (e) cpu_fences=0;
+        else say("Vulkan scanout: KMS rejected input fence, using completed copies");
+        return e;
+    }
     if (e && !fixed_top && e!=-EBUSY && need_rects && rows) {
         hud_refused=1;
         say("Display rejected HUD margin, keeping the in-frame counter");
@@ -660,7 +713,8 @@ static snd_pcm_t *pcm;
 static double a_in_rate = 32728, a_pos;          // a_pos: 다음 출력 샘플의 입력 위치 (-1..0 = 앞 묶음의 마지막 샘플과 사이)
 static int16_t a_prev[2];
 static snd_pcm_uframes_t a_buf;
-static long a_target, a_low, a_fill;
+static long a_target, a_low, a_fill, a_peak;
+static double a_observed, a_depth_sum;
 static long a_under, a_drop, a_frames, a_stretch;
 static int a_fade, a_since, a_grain;
 static double a_drift;
@@ -671,7 +725,12 @@ static double audio_drift(double previous, long fill, long target, long low, dou
     if (target <= 0) return 0;
     double e = (double)(fill - target) / target;
     e = e < -1 ? -1 : e > 1 ? 1 : e;
-    if (fill <= low || fill - target >= target - low) return e;
+    if (fill <= low) return e;
+    // Limit accumulated latency after a burst. Drain the surplus faster
+    // near overflow, without dropping samples or changing the target.
+    if (fill - target > target - low) return e < 2. / 3. ? 1.5 * e : 1.;
+    if (fill - target == target - low) return e;
+    if (frames <= 0) return previous;
     return previous + (e - previous) * frames / (2400.0 + frames);
 }
 #define AH 2048
@@ -684,7 +743,27 @@ static void audio_prime(int err, long fill) {
     while (want > 0) { snd_pcm_sframes_t n = snd_pcm_writei(pcm, z, want > 1024 ? 1024 : want); if (n <= 0) break; want -= n; }
     a_fill=fill-want; a_hn = 0; a_fade = 128; a_since = 0; a_grain = 0;
 }
-static void audio_restart(int err) { audio_prime(err,a_low); }
+// Count audio samples, not menu time or frames rendered. After repeated
+// underruns recover the normal buffer, then ease back to the requested one.
+static int a_short, a_strikes;
+static long a_quiet, a_last_error;
+static void audio_window(int ms) {
+    a_target=ms*48;
+    a_low=(ms==80?52:ms==64?42:32)*48;
+    if (a_target > (long)a_buf / 2) { a_target = a_buf / 2; a_low = a_target * 5 / 8; }
+}
+static void audio_restart(int err) {
+    if (err && a_short && !ff_active) {
+        if (a_frames-a_last_error > 2*a_in_rate) a_strikes=0;
+        a_last_error=a_frames;
+        if (++a_strikes >= 3 || a_quiet) {
+            audio_window(80);
+            a_quiet=a_frames+(long)(10*a_in_rate);
+            a_strikes=0;
+        }
+    }
+    audio_prime(err,a_low);
+}
 // One retry per video frame for a short real-audio burst. The deadline
 // excludes the last millisecond of the remaining pacing budget.
 static double audio_deadline;
@@ -766,8 +845,9 @@ static void audio_open(double rate) {
     snd_pcm_get_params(pcm, &a_buf, &per);
     snd_pcm_sw_params_t *sp; snd_pcm_sw_params_alloca(&sp);
     if (snd_pcm_sw_params_current(pcm, sp) >= 0) { snd_pcm_sw_params_set_start_threshold(pcm, sp, 1); snd_pcm_sw_params(pcm, sp); }
-    a_target = 80 * 48; a_low = 52 * 48;
-    if (a_target > (long)a_buf / 2) { a_target = a_buf / 2; a_low = a_target * 5 / 8; }
+    a_short=!strcmp(envs("PEEL_LOW_LATENCY","0"),"1");
+    a_quiet=a_strikes=0;
+    audio_window(a_short?48:80);
     say("소리: 코어 %.0f Hz -> 48000 Hz, 버퍼 %lu 프레임 (%.0f ms), 주기 %lu, 목표 %ld ms", rate, (unsigned long)a_buf, a_buf / 48.0, (unsigned long)per, a_target / 48);
     audio_restart(0);
 }
@@ -789,15 +869,22 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     static int16_t out[2 * 2048];
     snd_pcm_sframes_t av = snd_pcm_avail(pcm);
     if (av < 0) { audio_restart((int)av); av = snd_pcm_avail(pcm); if (av < 0) return n; }
+    if (a_quiet && a_frames>=a_quiet && !ff_active) {
+        int mid=a_target>64*48;
+        audio_window(mid?64:48);
+        a_quiet=mid?a_frames+(long)(3*a_in_rate):0;
+    }
     a_fill = (long)a_buf - av;
     if (ff_active && a_fill > a_target) { a_drift=0; a_pos=0; a_hn=0; a_since=0; return n; }                    // 빨리 감기: 버퍼가 받을 만큼만 낸다
-    double e;
-    if (vk_direct) {
-        e = (double)(a_fill - a_target) / a_target;
-        e = e < -1 ? -1 : e > 1 ? 1 : e;
-    } else {
-        a_drift = audio_drift(a_drift, a_fill, a_target, a_low, n * 48000.0 / a_in_rate);
-        e = a_drift;
+    // Track elapsed samples on both renderers. Do not carry a fast-forward
+    // correction or old menu audio into the normal playback clock.
+    double produced = n * 48000.0 / a_in_rate;
+    a_drift = ff_active ? 0 : audio_drift(a_drift, a_fill, a_target, a_low, produced);
+    const double e = a_drift;
+    if (!ff_active) {
+        a_observed += produced;
+        a_depth_sum += produced * a_fill;
+        if (a_fill > a_peak) a_peak = a_fill;
     }
     double step = a_in_rate / 48000.0 * (1.0 + 0.01 * e);        // 버퍼가 차면 조금 빨리, 비면 조금 천천히
     size_t o = 0;
@@ -816,6 +903,12 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     a_pos = p - n; a_prev[0] = d[2 * n - 2]; a_prev[1] = d[2 * n - 1];
     if (o) a_write(out, o, 1);
     if (a_fill < a_low && a_since >= a_grain && !ff_active) audio_stretch();
+    if (a_observed >= 48000. * 10) {
+        say("Audio queue: mean=%.1f ms peak=%.1f ms target=%ld ms underruns=%ld lost=%ld ms",
+            a_depth_sum / a_observed / 48., a_peak / 48., a_target / 48, a_under, a_drop / 48);
+        a_observed = a_depth_sum = 0;
+        a_peak = 0;
+    }
     return n;
 }
 static void audio_one(int16_t l, int16_t r) { int16_t s[2] = {l, r}; audio_batch(s, 1); }
@@ -832,7 +925,7 @@ static int16_t stick[4];                  // 왼쪽 x y, 오른쪽 x y
 #include "stick-calibration.h"
 #include "tilt.h"
 #include "button-map.h"
-static struct map_state map_controls={.config={{16,17,8,0,9,1,10,11,12,13,3,2}}};
+static struct map_state map_controls={.config={{16,17,8,0,9,1,10,11,12,13,3,2,14,15}}};
 static struct mapped_input mapped;
 static int16_t before_cal[4];
 static int diagnostic_enabled;
@@ -1561,7 +1654,7 @@ static void stdin_poll(void); static int stdin_on;
 static void commit_fb(uint32_t fb) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     for (int s = 0; s < 2; s++) {
-        if (fixed_low) {
+        if (fixed_low && screens_swapped) {
             // Swapped RG DS: put the controls on the lower panel and leave the prepared copy above.
             drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,s ? game_fb(b_front,1) : fb);
             if (s) game_rects(r,1,0);
@@ -1572,7 +1665,8 @@ static void commit_fb(uint32_t fb) {
         // prepared top image instead of scanning a core-sized buffer 1:1.
         drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,
                                  fixed_top && !s ? game_fb(b_front,0) : fb);
-        game_rects(r,s,0);
+        if (fixed_low && s) plane_rects(r,&scr[s],s,0);
+        else game_rects(r,s,0);
     }
     int e = border_commit(r,0,0);
     if (e) say("메뉴 commit 실패: %s", strerror(-e));
@@ -2385,6 +2479,8 @@ static const char *graphics_option(const char *key,const char *fallback) {
     return fallback;
 }
 static void graphics_report(void) {
+    say("Presentation scaling=%s low_latency=%s",nearest_panel?"nearest":"default",
+        !strcmp(envs("PEEL_LOW_LATENCY","0"),"1")?"on":"off");
     say("Graphics v1 renderer=%s internal=%s bottom=%s auto=%u top_min=%s bottom_min=%s fit=%s vert=%s fps=%d",
         vk_direct?"vulkan":"opengl",graphics_option("citra_resolution_factor","1"),
         envs("PEEL_BOTTOM_SCALE","0"),meter.scale_mode,envs("PEEL_TOP_MIN","1"),
@@ -2469,6 +2565,7 @@ int main(int argc, char **argv) {
     board_type=stick_board();
     right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
     vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
+    nearest_panel = !strcmp(envs("PEEL_NEAREST","0"),"1");
     drm_open(); if (!vk_direct) egl_open(); input_open();
     map_controls.right_disabled=disable_right_binding();
     if(map_controls.right_disabled)say("Physical right stick disabled (%s)",right_off?"setting":"single-stick board");

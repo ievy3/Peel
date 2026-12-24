@@ -301,6 +301,9 @@ static void test_updates021() {
     auto duration=profile(items[2].source);
     ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
     c.key(Key::X);c.changePage(2);
+    c.key(Key::UP);assert(c.appRow==AppMii);
+    c.key(Key::RIGHT);assert(p.miiValue()=="ask");
+    c.key(Key::X);assert(p.miiValue().empty());
     c.key(Key::UP);assert(c.appRow==AppDiagnostics && p.diagnostics());
     c.key(Key::LEFT);assert(!Preferences().diagnostics());
     take("diagnostics");
@@ -326,7 +329,7 @@ static void test_updates021() {
         v.animate(1000,area);
         assert(!v.nextTick && v.tabSlide.fromX==v.tabSlide.toX && !v.strips[0].overflow);
     }
-    c.tap(520,SettingsLayout::list+3*p.pitch()+10);assert(p.animations());
+    c.tap(520,SettingsLayout::list+2*p.pitch()+10);assert(p.animations());
     c.key(Key::LEFT);assert(!p.animations());
     c.key(Key::X);assert(p.animations() && original==p.global);
     puts("PASS animation toggle, immediate tabs, static titles, touch, persistence and reset");
@@ -343,7 +346,7 @@ static void test_updates021() {
     assert(p.menuVolume()==0);
     for(int i=0;i<21;i++)c.key(Key::RIGHT);
     assert(p.menuVolume()==100);
-    c.tap(370,SettingsLayout::list+1*p.pitch()+10);
+    c.tap(370,SettingsLayout::list+10);
     assert(p.menuVolume()==95);
     c.key(Key::X);assert(p.global==original && p.game.empty());
     take("sound");

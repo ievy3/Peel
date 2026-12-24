@@ -91,6 +91,15 @@ static void rotatingScreens() {
     ApplyBottomScale(dst,0.75f);
     assert(fixed.AtLowerScale(dst,0.75f) && !fixed.AtLowerScale(dst,1.f));
     assert(!fixed.AtLowerScale(upper,1.f) && !fixed.AtLowerScale(map,1.f));
+    Image scaled=map;
+    ApplyBottomScale(scaled,1.f);
+    assert(fixed.WholeSource(scaled,map) && fixed.ExactLower(map,scaled,1.f));
+    assert(!fixed.ExactLower(map,scaled,1.5f));
+    scaled.height+=8;
+    assert(!fixed.WholeSource(scaled,map) && !fixed.ExactLower(map,scaled,1.f));
+    scaled=map;
+    scaled.addr+=8;
+    assert(!fixed.ExactLower(map,scaled,1.f));
     dst.half_scale_x=true;
     assert(!fixed.AtLowerScale(dst,0.75f));
     puts("PASS rotated LCD outputs, padded upper depth and distinct map at one address");

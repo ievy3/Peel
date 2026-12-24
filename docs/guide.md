@@ -248,6 +248,16 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
 
+## Mii and presentation settings in 0.3.2
+
+Open **System → Mii** in the library. Use Left and Right to switch between the default Mii, **Ask each time** and your own profiles. Press A on the default Mii to change its name. Use the per-game settings to make a different choice for one title. Restart the game after a change.
+
+To use your own profiles, copy your personal Mii database to `peel/mii/CFL_DB.dat` on SD2 before opening Peel. A valid database in `/data/peel/mii/CFL_DB.dat` takes priority. Peel checks the personal table and reads it without writing back. Keep the file private. A missing selection falls back to the default Mii. This works when a title opens the Mii selector. It does not install Mii Maker or supply system files.
+
+- **Controls** lets you assign or disable L3 and R3 where available. The tilt setting takes priority over the selected button assignment. F + L3 still cycles screen fit.
+- **Graphics → Advanced → Screen scaling** changes how the completed image fits the display. Nearest preserves hard edges. Default keeps the previous behavior. Texture sampling and LCD effects remain separate.
+- **Low latency** shortens the audio queue. Frequent underruns temporarily restore the usual buffer. Leave it off for the original target.
+
 ## Per-game shared fonts
 
 Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.

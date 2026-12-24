@@ -740,15 +740,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.3.1-dev";
+        u.current="v0.3.2-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.3.1");
+        assert(std::getline(notesFile,row) && row=="v0.3.2");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.2").items.size());
-        assert(!ReleaseNotes::parse("v0.3.1\nnew\tshort","v0.3.1").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.3").items.size());
+        assert(!ReleaseNotes::parse("v0.3.2\nnew\tshort","v0.3.2").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -764,7 +764,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.3.1"; again.showNewVersion();
+        a.current="v0.3.2"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
@@ -787,7 +787,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.3.1 123 digest");
+        a.message("available v0.3.2 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -807,9 +807,9 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.3.1" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.3.2" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.3.1");
+        assert(a.worker<0 && a.notes().tag=="v0.3.2");
         again.key(Key::B);
         a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
@@ -926,19 +926,20 @@ int main() {
         m.key(Key::B); assert(!m.credits && m.editing);
         puts("PASS Credits navigation, touch and back");
         // The pager turns both ways and Up / Down walk across the page break.
-        m.tap(300,75); assert(p.pageStart(m.appRow)==6 && p.row==peel::sections[3]-1 && !m.appRow);
+        m.tap(300,75); assert(p.pageStart(m.appRow)==7 && m.appRow==peel::AppVolume);
         m.tap(50,75); assert(p.pageStart(m.appRow)==0 && p.row==peel::interfaceRow);
-        m.tap(50,75); assert(p.pageStart(m.appRow)==6);
-        m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==5);
-        m.key(Key::DOWN); assert(p.pageStart(m.appRow)==6 && p.position()==6);
-        m.tap(180,peel::SettingsLayout::list+p.pitch()*5+14); assert(m.appRow==5);
+        m.tap(50,75); assert(p.pageStart(m.appRow)==7);
+        m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==6);
+        m.key(Key::DOWN); assert(p.pageStart(m.appRow)==7 && m.appRow==peel::AppVolume);
+        m.tap(180,peel::SettingsLayout::list+p.pitch()*5+14); assert(m.appRow==peel::AppMii);
         m.key(Key::DOWN); assert(!m.appRow && p.row==peel::interfaceRow);
-        m.tap(180,peel::SettingsLayout::list+p.pitch()*6+2); assert(p.row==peel::interfaceRow);
-        m.key(Key::UP); assert(m.appRow==5);
+        m.tap(180,peel::SettingsLayout::top-3); assert(p.row==peel::interfaceRow);
+        m.key(Key::UP); assert(m.appRow==peel::AppMii);
         m.tap(180,peel::SettingsLayout::list+14);
-        assert(p.row==peel::sections[3]-1 && !m.appRow);
+        assert(p.row==peel::sections[3]-1 && m.appRow==peel::AppVolume);
+        m.key(Key::UP);assert(!m.appRow);
         p.row=peel::themeRow; p.toggleScope();
-        assert(p.row==peel::themeRow+1 && p.pitch()==53);
+        assert(p.row==peel::themeRow+1 && p.pitch()==46);
         p.toggleScope(); p.row=peel::themeRow; p.change(0);
         assert(!p.light() && !peel::Preferences().light());
         const int order[]={DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_INPUT,DISPLAY_SYSTEM,DISPLAY_MANAGE};
@@ -967,8 +968,8 @@ int main() {
             m.editing=true;
         }
         bool seen[DISPLAY_END]={};
-        assert(display_advanced_count()==3);
-        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1,DISPLAY_DETAIL+2}) {
+        assert(display_advanced_count()==4);
+        for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_DETAIL,DISPLAY_DETAIL+1,DISPLAY_DETAIL+2,DISPLAY_DETAIL+3}) {
             const auto& page=*display_page(group);
             assert(page.count>0 && page.count+display_action_count(group)<=6);
             for(int j=0;j<page.count;j++) {
@@ -1046,10 +1047,10 @@ int main() {
         auto& p=layout.prefs;
         for(bool local:{false,true}) {
             p.local=local;
-            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+2,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
+            for(int group:std::initializer_list<int>{DISPLAY_COMMON,DISPLAY_RENDERER,DISPLAY_SYSTEM,DISPLAY_INPUT,DISPLAY_DETAIL+3,DISPLAY_DETAIL+2,DISPLAY_DETAIL+1,DISPLAY_DETAIL}){
                 layout.changePage(group);
                 int count=p.visibleCount(group)+(group==3?2:group==2?p.systemExtras():0);
-                if(p.paged()){layout.tap(300,75);count=S::pageRows;}
+                if(p.paged()){layout.tap(300,75);count-=S::pageRows;}
                 int end=S::list+count*p.pitch()-p.rowGap();
                 assert(end+display_action_count(group)*p.pitch()+S::footerGap<=S::top);
                 assert(end+S::footerGap<=S::top);
@@ -1344,6 +1345,14 @@ int main() {
                 assert(pixel(537,282)==(width==640?0x79dfc2u:0x222328u));
                 edit.rx=0;
             }
+            for(int i:{MAP_L3_ROW,MAP_R3_ROW}){
+                edit.row=i;edit.activate(c.prefs);
+                assert(edit.option(0)==map_sources[i] && edit.option(1)==MAP_OFF);
+                c.key(Key::B);
+            }
+            assert(peel::resolveMap({{"peel_map_l3","off"}}).target[MAP_L3_ROW]==MAP_OFF);
+            assert(peel::resolveMap({{"peel_map_l3","a"}}).target[MAP_L3_ROW]==8);
+            assert(peel::resolveMap({{"peel_map_l3","off"}},{{"peel_map_l3","l3"}}).target[MAP_L3_ROW]==14);
             c.tap(50,128);assert(edit.page==peel::ButtonEditor::Choices && edit.count()==5);
             assert(edit.option(2)==MAP_CSTICK && edit.option(3)==MAP_RIGHT && edit.option(4)==MAP_OFF);
             c.tap(50,200);

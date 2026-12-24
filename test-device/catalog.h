@@ -27,7 +27,7 @@ static uint16_t physicalButton(Key k) {
 struct Catalog {
     peel::ButtonEditor mapping;
     bool mapFocus=false,renaming=false,namesChanged=false;
-    int typing=0; // what the keyboard edits: 0 game title, 1 console name, 2 Play Coins
+    int typing=0; // what the keyboard edits: 0 game title, 1 console name, 2 Play Coins, 3 default Mii
     void startTyping() {
         if(!tools.typing)return;
         typing=tools.typing;tools.typing=0;
@@ -46,6 +46,7 @@ struct Catalog {
         typing=0;
         if(target)++tools.revision;
         if(button<1)return;
+        if(target==3){prefs.nameMii(button==1?"":name);return;}
         if(target==1){tools.consoleDone(tools.console.setName(name,button==1));return;}
         if(target==2){tools.consoleDone(tools.console.setCoins(std::min(atoi(name),peel::ConsoleInfo::coinLimit)));return;}
         namesChanged=peel::saveName(keys[index()],name,button==1);
@@ -171,6 +172,7 @@ struct Catalog {
     peel::GameFonts fonts;
     int appRow=0; // Additional System rows depend on the active scope.
     void appChange(int step) {
+        if(prefs.isMii(appRow)){prefs.changeMii(step);return;}
         if(prefs.local){fonts.change(prefs,step);return;}
         if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
@@ -632,6 +634,14 @@ struct Catalog {
                 return;
             }
             if(appRow && (k==Key::LEFT || k==Key::RIGHT || k==Key::A || k==Key::X)){
+                if(prefs.isMii(appRow) && k==Key::A){
+                    auto id=prefs.miiValue();
+                    if(id.empty() || id=="default"){
+                        typing=3;renaming=true;
+                        keyboard_text_start(language(prefs.interfaceLanguage()).lang,10,0);
+                        return;
+                    }
+                }
                 appChange(k==Key::LEFT?-1:k==Key::X?0:1);return;
             }
             if(k==Key::Y || k==Key::B)appRow=0;

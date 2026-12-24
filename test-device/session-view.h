@@ -3,13 +3,17 @@ void renameView(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     const auto* v=keyboard_display(words.lang);
     if(!v)return;
-    auto titleText=m.typing==1?tr({"Console name","본체 이름","主机名称","主機名稱"}):
+    auto titleText=m.typing==3?"Mii":m.typing==1?tr({"Console name","본체 이름","主机名称","主機名稱"}):
         m.typing==2?tr({"Play Coins","플레이 코인","游戏币","遊戲幣"}):tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
     for(auto& p:panels)std::fill(p.begin(),p.end(),ui(ink));
     resetTitles(-1);
     textAt(0,titleText,PEEL_EDGE,20,PEEL_HEADING,gold,PEEL_INNER);
     box(0,20,76,600,235,18,0x222328);
-    if(m.typing) {
+    if(m.typing==3) {
+        mark(0,272,106,96,MARK_LIBRARY,gold);
+        titleBlock(m.prefs.miiLabel(words.lang),218,572,PEEL_HEADING);
+        textAt(0,tr({"Up to 10 characters","최대 10글자","最多 10 个字符","最多 10 個字元"}),30,344,19,paper,580,1);
+    } else if(m.typing) {
         const auto& c=m.tools.console;
         mark(0,272,106,96,m.typing==1?MARK_CONSOLE:MARK_COIN,gold);
         titleBlock(m.typing==1?c.name:std::to_string(c.coins),218,572,PEEL_HEADING);

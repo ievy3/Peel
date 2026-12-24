@@ -26,8 +26,8 @@ static void panels_setup(void) {
     screens_set(want_swap);
     if(vk_direct) { fixed_top=fixed_low=0; border_prepare(); return; }   // these copies are made with GL
     int fixed=use_fixed_top(PW,PH,getenv("PEEL_FIXED_TOP"));
-    fixed_top=panels_make(top_panel,fixed || border_on());
-    fixed_low=panels_make(low_panel,fixed && screens_swapped);
+    fixed_top=panels_make(top_panel,fixed || nearest_panel || border_on());
+    fixed_low=panels_make(low_panel,nearest_panel || (fixed && screens_swapped));
     if(fixed_top || fixed_low)
         say("Panel copies: top image %d, bottom image %d, %dx%d, border %d",fixed_top,fixed_low,PW,PH,top_art);
 }

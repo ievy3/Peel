@@ -338,13 +338,15 @@ struct View {
         bool fontSettings=appSettings && prefs.local;
         int appRow=appSettings && model?model->appRow:0;
         auto appName=[&](int n){
+            if(prefs.isMii(n))return "Mii";
             if(fontSettings)return peel::GameFonts::label.get(words.lang);
             if(n==peel::AppDiagnostics)return peel::diagnosticsLabel.get(words.lang);
             if(n==peel::AppIndicator)return peel::indicatorLabel.get(words.lang);
             return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
         };
-        auto appMark=[&](int n){return fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
+        auto appMark=[&](int n){return prefs.isMii(n)?MARK_LIBRARY:fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
+            if(prefs.isMii(n))return prefs.miiLabel(words.lang);
             if(fontSettings)return peel::GameFonts::title(prefs,words.lang);
             if(n==peel::AppDiagnostics)return (prefs.diagnostics()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppIndicator)return (prefs.indicator()?peel::on:peel::off).title.get(words.lang);
@@ -358,7 +360,7 @@ struct View {
         const bool perGame=action?action!=DISPLAY_MORE:shared ? mods && !empty : prefs.local;
         const auto scope = perGame ? tr({"This game","이 게임","当前游戏","目前遊戲"})
                                        : tr({"All games","전체 게임","所有游戏","所有遊戲"});
-        if(appRow && fontSettings){
+        if(appRow && fontSettings && !prefs.isMii(appRow)){
             using F=peel::GameFonts;
             const auto& fonts=model->fonts;
             const bool rejected=!fonts.rejected.empty(),missing=!fonts.found(prefs);
@@ -387,7 +389,8 @@ struct View {
             textAt(0,appName(appRow),38,148,21,paper,564,1);
             textAt(0,appValue(appRow),38,184,34,color,564,1);
             if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
-            auto help=appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
+            auto help=prefs.isMii(appRow)?tr({"Left/right to select. A renames the default Mii.","좌우로 선택하고 기본 Mii에서 A로 이름을 바꾸세요.","左右选择，按 A 修改默认 Mii 名称。","左右選擇，按 A 修改預設 Mii 名稱。" }):
+                appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
                 appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
                 tr({"Sort All and Favorites. Recent keeps its order.","전체와 즐겨찾기 탭에 적용됩니다. 최근 실행 순서는 유지됩니다.","仅更改全部和收藏的顺序。","僅變更全部和收藏的順序。"});
@@ -395,7 +398,7 @@ struct View {
             textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 audio && peel::lab::field(prefs.system,"sounds")=="off"?
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
-                (appRow==peel::AppIndicator || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
+                (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
                 tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
         }
         else if(action) {
@@ -583,7 +586,7 @@ struct View {
             bool active=appRow==n;
             if(active)draw(1,row,px(22),px(top),gold);
             mark(1,38,top+(rowHeight-21)/2,21,appMark(n),active?ink:muted);
-            rowText(1,string(fontSettings && !peel::GameFonts::selected(prefs).empty()?"* ":"")+appName(n),69,top,rowHeight,18,active?ink:paper,280);
+            rowText(1,string((prefs.isMii(n)?(prefs.local && prefs.game.count("peel_mii")):fontSettings && !peel::GameFonts::selected(prefs).empty())?"* ":"")+appName(n),69,top,rowHeight,18,active?ink:paper,280);
             arrow(358,top+(rowHeight-16)/2,16,false,active?ink:muted);
             arrow(580,top+(rowHeight-16)/2,16,true,active?ink:muted);
             rowText(1,appValue(n),378,top,rowHeight,18,active?ink:paper,198,1);
@@ -759,6 +762,7 @@ struct View {
         for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ui(ink));
         tabSlide={};
         if (!m.lab.open || !m.cardOpen || m.empty()) motion={};
+        if(m.renaming && m.typing==3){renameView(words,m);return;}
         if (m.tools.open) { if(m.renaming)renameView(words,m);else toolsView(words,m); return; }
         if(m.learning.open){learningView(words,m);return;}
         if(m.session.page){sessionView(words,m);return;}

@@ -109,6 +109,8 @@ int main(void) {
     assert(audio_drift(drift,0,3840,2496,1)==-1);
     assert(audio_drift(drift,8000,3840,2496,1)==1);
     assert(audio_drift(drift,0,0,0,480)==0);
+    assert(audio_drift(drift,5376,3840,2496,480)>0.59);
+    assert(audio_drift(drift,4000,3840,2496,0)==drift);
     assert(poll_phase(1,0.45,0.25,0.25)==0);
     assert(poll_phase(1,0.1,0.55,0.25)==0);
     assert(poll_phase(1,0.1,0.25,0.55)==0);

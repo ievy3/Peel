@@ -59,7 +59,8 @@ async_shaders=${AZAHAR_GL_ASYNC_SHADERS:-2}
 shader_cache_size=${MESA_SHADER_CACHE_MAX_SIZE:-}
 unset PEEL_GL_FS_CONFIG_HOIST PAN_JM_OVERLAP PEEL_GL_VS_DIRECT_UNIFORMS PEEL_GL_KEEP_ATTACHMENTS
 unset PEEL_GL_VERTEX_CACHE PEEL_GL_VERTEX_CACHE_MB PEEL_GL_VERTEX_CACHE_LOG PEEL_GL_VS_STRAIGHT_JUMPS PEEL_GL_RENDER_PACE
-unset PEEL_R2_TILT PEEL_TILT_DEADZONE
+unset PEEL_MII PEEL_MII_NAME
+unset PEEL_R2_TILT PEEL_TILT_DEADZONE PEEL_NEAREST PEEL_LOW_LATENCY
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
@@ -216,10 +217,17 @@ $1 = \"$2\""
     export PEEL_TILT_DEADZONE="${deadzone:-15}"
     add_override citra_enable_motion enabled
     add_override citra_motion_sensitivity 1.0
+    PEEL_MII=$(peel_setting peel_mii '^(default|ask|[0-9a-f]{8})$')
+    PEEL_MII_NAME=$(peel_setting peel_mii_name '^.{1,40}$')
+    export PEEL_MII PEEL_MII_NAME
+    if [ "$(peel_setting peel_screen_scaling '^(default|nearest)$')" = nearest ]; then export PEEL_NEAREST=1; fi
+    if [ "$(peel_setting peel_low_latency '^(on|off)$')" = on ]; then export PEEL_LOW_LATENCY=1; fi
     # The setting keeps its old name and "on" still means R2.
-    case "$(peel_setting peel_r2_tilt '^(on|l2|off)$')" in
+    case "$(peel_setting peel_r2_tilt '^(on|l2|l3|r3|off)$')" in
         on) export PEEL_R2_TILT=1 ;;
         l2) export PEEL_R2_TILT=2 ;;
+        l3) export PEEL_R2_TILT=3 ;;
+        r3) export PEEL_R2_TILT=4 ;;
     esac
     [ -z "$right_stick" ] || add_override citra_analog_function "$right_stick"
     [ -z "$deadzone" ] || add_override citra_analog_deadzone "$deadzone"

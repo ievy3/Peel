@@ -7,7 +7,7 @@
 #include <vector>
 namespace peel {
 inline constexpr const char* mapCodes[]={"b","y","select","start","up","down","left","right",
-    "a","x","l","r","zl","zr","","","circle","dpad","off","right_swap","c_stick","c_stick_face"};
+    "a","x","l","r","zl","zr","l3","r3","circle","dpad","off","right_swap","c_stick","c_stick_face"};
 inline constexpr int mapChoices[]={8,0,9,1,10,11,12,13,3,2,4,5,6,7,MAP_OFF};
 inline string mapKey(int i) {return string("peel_map_")+mapCodes[map_sources[i]];}
 inline bool dualStick(int panelWidth=640) {
@@ -19,6 +19,7 @@ inline bool dualStick(int panelWidth=640) {
 inline bool cameraRow(int i) {return i==MAP_L2_ROW || i==MAP_R2_ROW;}
 inline int mapChoice(const Values& v,int i,int fallback) {
     auto it=v.find(mapKey(i));
+    if(i>=MAP_L3_ROW && it!=v.end() && it->second==mapCodes[map_sources[i]])return map_sources[i];
     if(i==1 && it!=v.end() && it->second==mapCodes[MAP_CSTICK])return MAP_CSTICK;
     if(cameraRow(i) && it!=v.end() && it->second==mapCodes[MAP_CAMERA])return MAP_CAMERA;
     if(i==1 && it!=v.end() && it->second==mapCodes[MAP_RIGHT])
@@ -37,12 +38,12 @@ inline button_map resolveMap(const Values& global,const Values& game={}) {
     return m;
 }
 struct ButtonEditor {
-    enum {Swap=12,Copy,Reset};
+    enum {Swap=MAP_ROWS,Copy,Reset};
     enum Page {Grid,Choices,Sources,Confirm};
     bool open=false,local=false,failed=false,noCopies=false;
     int row=0,cursor=0;
-    int tilt=0; // 0 off, 1 R2, 2 L2
-    int tiltRow() const {return tilt==2?MAP_L2_ROW:tilt?MAP_R2_ROW:-1;}
+    int tilt=0; // 0 off, 1 R2, 2 L2, 3 L3, 4 R3
+    int tiltRow() const {return tilt==4?MAP_R3_ROW:tilt==3?MAP_L3_ROW:tilt==2?MAP_L2_ROW:tilt?MAP_R2_ROW:-1;}
     uint16_t live=0;
     int sx=0,sy=0,rx=0,ry=0,rightMode=2;
     Page page=Grid;
@@ -136,13 +137,18 @@ struct ButtonEditor {
     int count() const {
         if(page==Sources)return int(sources.size());
         if(row==1)return dualStick() && rightEnabled()?5:4;
-        return row==0?3:15+cameraRow(row);
+        return row==0?3:15+cameraRow(row)+(row>=MAP_L3_ROW);
     }
     int option(int j) const {
         if(row==1) {
             // Keep Off last with or without the optional right-stick swap.
             if(j==2)return MAP_CSTICK;
             if(j==count()-1)return MAP_OFF;
+        }
+        if(row>=MAP_L3_ROW) {
+            if(!j)return map_sources[row];
+            if(j==1)return MAP_OFF;
+            return mapChoices[j-2];
         }
         if(cameraRow(row)){if(!j)return MAP_CAMERA;--j;}
         return row<2?MAP_STICK+j:mapChoices[j];
@@ -172,8 +178,8 @@ struct ButtonEditor {
                 if(page==Grid){reset=x>=194 && x<410; saveNow=x>=420;}
                 else ok=x>=420;
             }else if(page==Grid){
-                if(y>=68 && y<344 && (y-68)%46<40 && (x<314||x>=326)){
-                    row=(y-68)/46+(x>=326?6:0);ok=true;
+                if(y>=68 && y<344 && (y-68)%39<35 && (y-68)/39<7 && (x<314||x>=326)){
+                    row=(y-68)/39+(x>=326?7:0);ok=true;
                 }else if(y>=354 && y<400){row=Swap+(x-20)/203;ok=true;}
             }else if(page!=Confirm && y>=72 && y<396 && (y-72)%54<48){
                 int j=cursor/6*6+(y-72)/54;
@@ -206,10 +212,10 @@ struct ButtonEditor {
             failed=true;
         }else if(reset && row<MAP_ROWS)assign(row,-1);
         else if(ok)activate(p);
-        else if(h)row=row<Swap?(row+6)%12:Swap+(row-Swap+h+3)%3;
+        else if(h)row=row<Swap?(row+7)%MAP_ROWS:Swap+(row-Swap+h+3)%3;
         else if(v){
-            if(row>=Swap)row=(row==Reset?6:0)+(v>0?0:5);
-            else if(row%6==(v>0?5:0))row=row<6?Swap:Reset;
+            if(row>=Swap)row=(row==Reset?7:0)+(v>0?0:6);
+            else if(row%7==(v>0?6:0))row=row<7?Swap:Reset;
             else row+=v;
         }
         return 1;

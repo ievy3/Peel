@@ -1,0 +1,76 @@
+diff --git a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
+--- a/src/video_core/rasterizer_cache/peel_bottom.h
++++ b/src/video_core/rasterizer_cache/peel_bottom.h
+@@ -118,6 +118,22 @@
+         return LowerOutput(p) && !p.half_scale_x && !p.half_scale_y &&
+                p.reduced_scale == (scale == 0.75f) &&
+                p.res_scale.Steps() == std::max(4u, static_cast<unsigned>(scale * 4));
++    }
++    // A crop flag alone is not proof of a subimage. A complete tiled
++    // source can be learned, but never promote a window of a larger parent.
++    template <typename Image, typename Window>
++    bool WholeSource(const Image& image, const Window& window) const {
++        return image.is_tiled && window.is_tiled && image.addr == window.addr &&
++               image.width == window.width && image.height == window.height &&
++               image.stride == window.stride && image.pixel_format == window.pixel_format;
++    }
++    template <typename Params, typename Image>
++    bool ExactLower(const Params& query, const Image& image, float scale) const {
++        if (LowerOutput(query)) return AtLowerScale(image, scale) && image.addr == query.addr;
++        return query.is_tiled && Matches(query) && WholeSource(image, query) &&
++               !image.half_scale_x && !image.half_scale_y &&
++               image.reduced_scale == (scale == 0.75f) &&
++               image.res_scale.Steps() == std::max(4u, static_cast<unsigned>(scale * 4));
+     }
+     bool Tick() {
+         bool changed = false;
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -572,14 +572,15 @@
+         }
+     }
+     bool lower = false;
+-    if (cropped && sample_count == 1 && PeelGL::BottomScale()) {
++    const bool windowed = cropped && (input.IsCustom() || !bottom_targets.WholeSource(input, src_params));
++    if (windowed && sample_count == 1 && PeelGL::BottomScale()) {
+         // The LCD copy can be a window into a larger image. Scale the lower
+         // destination only; never tag its parent as a dedicated lower target.
+         lower = bottom_targets.LowerOutput(dst_params);
+-        if (automatic && bottom_targets.UpperOutput(dst_params) && input.is_tiled && !input.IsCustom()) {
++        if (bottom_targets.UpperOutput(dst_params) && input.is_tiled && !input.IsCustom()) {
+             bottom_targets.Transfer(input, dst_params, changed);
+         }
+-    } else if (!cropped && PeelGL::BottomScale() && sample_count == 1) {
++    } else if (!windowed && PeelGL::BottomScale() && sample_count == 1) {
+         lower = bottom_targets.Transfer(src_params, dst_params, changed);
+     }
+     if (changed) {
+@@ -1775,18 +1776,16 @@
+                 if (is_valid) UpdateMatch();
+                 return;
+             }
++            // Two valid copies may survive a scale change. Use the requested
++            // bottom scale for complete targets, including the tiled source.
+             if (match_id && is_valid && match_valid && match_scale_type == ScaleMatch::Ignore &&
+-                !True(find_flags & MatchFlags::Copy) && sample_count == 1 && !params.is_tiled &&
+-                PeelGL::BottomScale() && bottom_targets.LowerOutput(params)) {
+-                const auto& prior = slot_surfaces[match_id];
+-                if (surface.addr == params.addr && prior.addr == params.addr &&
+-                    bottom_targets.LowerOutput(surface) && bottom_targets.LowerOutput(prior)) {
+-                    const float scale = PeelGL::BottomScale();
+-                    const bool exact = bottom_targets.AtLowerScale(surface, scale);
+-                    if (exact != bottom_targets.AtLowerScale(prior, scale)) {
+-                        if (exact) UpdateMatch();
+-                        return;
+-                    }
++                !True(find_flags & MatchFlags::Copy) && sample_count == 1 && PeelGL::BottomScale() &&
++                surface.addr == params.addr && slot_surfaces[match_id].addr == params.addr) {
++                const float scale = PeelGL::BottomScale();
++                const bool exact = bottom_targets.ExactLower(params, surface, scale);
++                if (exact != bottom_targets.ExactLower(params, slot_surfaces[match_id], scale)) {
++                    if (exact) UpdateMatch();
++                    return;
+                 }
+             }
+             if (surface.res_scale > match_scale) {

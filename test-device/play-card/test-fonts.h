@@ -7,7 +7,7 @@ static void test_game_fonts() {
                         {"Second.3dsx","Second","SD 2  /  Font.3dsx"}};
     Catalog c(items);
     auto selectFont=[&]{
-        c.key(Key::X); c.key(Key::L); c.key(Key::L); c.key(Key::Y);c.key(Key::UP);
+        c.key(Key::X); c.key(Key::L); c.key(Key::L); c.key(Key::Y);c.key(Key::UP);c.key(Key::UP);
         assert(c.editing && c.prefs.local && c.appRow==1);
     };
     selectFont();

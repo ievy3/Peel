@@ -127,3 +127,467 @@
              BlitScale(blit, true);
          }
      }
+diff --git a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
+--- a/src/video_core/rasterizer_cache/peel_bottom.h
++++ b/src/video_core/rasterizer_cache/peel_bottom.h
+@@ -15,13 +15,29 @@
+ }
+ 
+ // ResolutionScale clamps to 1x. Use the same 3/4 surface transform as the
+-// global 0.75x mode, independently of the top screen and its half-scale flags.
++// global 0.75x mode. Preserve the half axes of an oversized upper 3D scene:
++// clearing them when dropping from 2x to 1.75x would increase the work.
+ template <typename Params>
+-inline void ApplyBottomScale(Params& target, float scale) {
++inline void ApplyUpperScale(Params& target, float scale) {
+     target.reduced_scale = scale == 0.75f;
+     target.res_scale = target.reduced_scale ? Common::ResolutionScale{}
+                                             : Common::ResolutionScale::Closest(scale);
++}
++
++template <typename Params>
++inline void ApplyBottomScale(Params& target, float scale) {
++    ApplyUpperScale(target, scale);
+     target.half_scale_x = target.half_scale_y = false;
++}
++
++// A validation copy from the previous, larger image must not promote the
++// new color or depth buffer back to the old scale on every draw.
++template <typename Params>
++inline bool IsAdaptiveScale(const Params& target) {
++    const auto& ctl = dynamicScale;
++    if (!ctl.mode || !ctl.topDrop) return false;
++    const auto steps = ctl.topSteps();
++    return target.res_scale.Steps() == std::max(steps, 4u) && target.reduced_scale == (steps == 3);
+ }
+ 
+ // Only learn from a complete display transfer into a known LCD buffer. An address
+@@ -34,28 +50,94 @@
+     std::array<Target, 12> recent{};
+     std::array<u32, 4> upper{};
+     std::array<u32, 2> lower{};
+-    u32 width{}, height{};
++    u32 width{}, height{}, top_width{}, top_height{};
++
++    // A triple-buffered game writes the next LCD image before selecting it.
++    // Remember recently displayed addresses, never infer a screen from size alone.
++    struct Screens {
++        std::array<u32, 4> top{};
++        std::array<u32, 2> bottom{};
++        unsigned age{};
++    };
++    std::array<Screens, 3> history{};
++    unsigned cursor{};
++    bool track_rotation{};
++    unsigned Screen(u32 addr) const {
++        if (!addr) return 0;
++        unsigned mask = 0;
++        auto include = [&](const auto& a, const auto& b) {
++            if (std::find(a.begin(), a.end(), addr) != a.end()) mask |= 1;
++            if (std::find(b.begin(), b.end(), addr) != b.end()) mask |= 2;
++        };
++        include(upper, lower);
++        if (track_rotation || dynamicScale.mode) {
++            for (const auto& h : history) if (h.age) include(h.top, h.bottom);
++        }
++        return mask;
++    }
+ public:
+     template <typename Config>
+-    bool SetScreens(const Config& top, const Config& bottom) {
++    bool SetScreens(const Config& top, const Config& bottom, bool track = false) {
++        track_rotation = track;
+         const std::array<u32, 4> a{top.address_left1, top.address_left2,
+                                    top.address_right1, top.address_right2};
+         const std::array<u32, 2> b{bottom.address_left1, bottom.address_left2};
+-        if (upper == a && lower == b && width == bottom.width && height == bottom.height)
+-            return false;
++        const bool resized = width != bottom.width || height != bottom.height ||
++                             top_width != top.width || top_height != top.height;
++        if (upper == a && lower == b && !resized) return false;
++        if (resized || !(track_rotation || dynamicScale.mode)) {
++            history = {};
++            recent = {};
++        } else {
++            history[cursor++ % history.size()] = {upper, lower, 6};
++        }
++        top_width = top.width;
++        top_height = top.height;
+         upper = a;
+         lower = b;
+         width = bottom.width;
+         height = bottom.height;
+-        recent = {};
+         return true;
+     }
+     bool IsOutput(u32 addr) const {
+-        return addr && std::find(lower.begin(), lower.end(), addr) != lower.end() &&
+-               std::find(upper.begin(), upper.end(), addr) == upper.end();
++        return Screen(addr) == 2;
++    }
++    template <typename Params>
++    bool LowerOutput(const Params& dst) const {
++        return !dst.is_tiled && dst.width == width && dst.height == height && IsOutput(dst.addr);
++    }
++    template <typename Params>
++    bool UpperOutput(const Params& dst) const {
++        return !dst.is_tiled && dst.width == top_width && dst.height == top_height && Screen(dst.addr) == 1;
++    }
++    // If two valid copies of a complete LCD image coexist, a larger
++    // validation copy must not win just because its nominal scale is higher.
++    // Never apply this preference to a tiled parent or a partial copy.
++    template <typename Params>
++    bool AtLowerScale(const Params& p, float scale) const {
++        return LowerOutput(p) && !p.half_scale_x && !p.half_scale_y &&
++               p.reduced_scale == (scale == 0.75f) &&
++               p.res_scale.Steps() == std::max(4u, static_cast<unsigned>(scale * 4));
++    }
++    // A crop flag alone is not proof of a subimage. A complete tiled
++    // source can be learned, but never promote a window of a larger parent.
++    template <typename Image, typename Window>
++    bool WholeSource(const Image& image, const Window& window) const {
++        return image.is_tiled && window.is_tiled && image.addr == window.addr &&
++               image.width == window.width && image.height == window.height &&
++               image.stride == window.stride && image.pixel_format == window.pixel_format;
++    }
++    template <typename Params, typename Image>
++    bool ExactLower(const Params& query, const Image& image, float scale) const {
++        if (LowerOutput(query)) return AtLowerScale(image, scale) && image.addr == query.addr;
++        return query.is_tiled && Matches(query) && WholeSource(image, query) &&
++               !image.half_scale_x && !image.half_scale_y &&
++               image.reduced_scale == (scale == 0.75f) &&
++               image.res_scale.Steps() == std::max(4u, static_cast<unsigned>(scale * 4));
+     }
+     bool Tick() {
+         bool changed = false;
++        for (auto& h : history) if (h.age && !--h.age) changed = true;
+         for (auto& item : recent) {
+             if (item.addr && ++item.age > 4) {
+                 item = {};
+@@ -64,20 +146,23 @@
+         }
+         return changed;
+     }
+-    template <typename Params>
+-    bool Transfer(const Params& src, const Params& dst, bool& changed) {
++    template <typename Params, typename Output>
++    bool Transfer(const Params& src, const Output& dst, bool& changed) {
+         if (!dst.addr || !src.addr || !src.is_tiled || dst.is_tiled) return false;
+-        const bool top = std::find(upper.begin(), upper.end(), dst.addr) != upper.end();
+-        const bool overlap = top && std::find(lower.begin(), lower.end(), dst.addr) != lower.end();
+-        const bool bottom = !top && dst.width == width && dst.height == height &&
+-            std::find(lower.begin(), lower.end(), dst.addr) != lower.end();
++        const auto screen = Screen(dst.addr);
++        const bool top = (screen & 1) != 0;
++        const bool overlap = screen == 3;
++        const bool bottom = screen == 2 && dst.width == width && dst.height == height;
+         if (!top && !bottom) return false;
+         Target* free_slot = nullptr;
+         for (auto& item : recent) {
+             if (!item.addr) free_slot = &item;
+             if (item.addr != src.addr) continue;
+-            if (overlap || item.upper_only != top || item.stride != src.stride || item.height != src.height ||
+-                item.format != static_cast<u32>(src.pixel_format)) {
++            // A 256x416 3D pass and a 240x320 map can reuse the same VRAM.
++            const bool same = item.stride == src.stride && item.height == src.height &&
++                              item.format == static_cast<u32>(src.pixel_format);
++            if ((track_rotation || dynamicScale.mode) && !same) continue;
++            if (!same || overlap || item.upper_only != top) {
+                 changed |= !item.shared;
+                 item.shared = true;
+             }
+@@ -94,13 +179,29 @@
+     // A later UI pass without depth must keep the 3D target's scale.
+     template <typename Params>
+     bool Upper3D(const Params& color, bool depth) {
+-        if (!Matches(color, true)) return false;
++        if (!color.addr || !color.is_tiled) return false;
++        Target* available = nullptr;
++        bool separate_map = false;
+         for (auto& t : recent) {
++            if (!t.addr) { available = &t; continue; }
+             if (t.addr != color.addr) continue;
++            if (t.stride != color.stride || t.height != color.height ||
++                t.format != static_cast<u32>(color.pixel_format)) {
++                separate_map |= !t.shared && !t.upper_only && t.height == height && t.stride == width;
++                continue;
++            }
++            if (t.shared || !t.upper_only) return false;
+             t.depth_seen |= depth;
+             return t.depth_seen;
+         }
+-        return false;
++        // A padded 3D pass may reach the display through an intermediate blit.
++        // Require a distinct map at the same address and a tile border on each side.
++        if (!available || !depth || !separate_map || top_width != 240 || top_height != 400 ||
++            color.width != top_width + 16 || color.height != top_height + 16 ||
++            color.stride != color.width || Screen(color.addr)) return false;
++        *available = {color.addr, color.stride, color.height, static_cast<u32>(color.pixel_format),
++                      0, false, true, true};
++        return true;
+     }
+     template <typename Params>
+     bool Matches(const Params& color, bool top = false) const {
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -551,14 +551,21 @@
+     dst_params.reduced_scale = !native_copy && !dst_params.is_tiled && input.reduced_scale;
+ 
+     bool changed = false;
+-    const bool lower = PeelGL::BottomScale() && sample_count == 1 &&
+-                       !config.crop_input_lines &&
+-                       bottom_targets.Transfer(src_params, dst_params, changed);
++    bool lower = false;
++    if (PeelGL::BottomScale() && sample_count == 1) {
++        if (!config.crop_input_lines || (!input.IsCustom() && bottom_targets.WholeSource(input, src_params))) {
++            lower = bottom_targets.Transfer(src_params, dst_params, changed);
++        } else {
++            lower = bottom_targets.LowerOutput(dst_params);
++            if (bottom_targets.UpperOutput(dst_params) && input.is_tiled && !input.IsCustom())
++                bottom_targets.Transfer(input, dst_params, changed);
++        }
++    }
+     if (changed) {
+         last_target.valid = false;
+         ++surface_set_epoch;
+     }
+-    if (lower && (!PeelGL::dynamicScale.mode || bottom_targets.Matches(src_params))) {
++    if (lower) {
+         PeelGL::ApplyBottomScale(dst_params, PeelGL::BottomScale());
+     }
+     const auto match = native_copy || dst_params.reduced_scale || lower
+@@ -1742,6 +1749,18 @@
+                 if (is_valid) UpdateMatch();
+                 return;
+             }
++            // Two valid copies may survive a scale change. Use the requested
++            // bottom scale for complete targets, including the tiled source.
++            if (match_id && is_valid && match_valid && match_scale_type == ScaleMatch::Ignore &&
++                !True(find_flags & MatchFlags::Copy) && sample_count == 1 && PeelGL::BottomScale() &&
++                surface.addr == params.addr && slot_surfaces[match_id].addr == params.addr) {
++                const float scale = PeelGL::BottomScale();
++                const bool exact = bottom_targets.ExactLower(params, surface, scale);
++                if (exact != bottom_targets.ExactLower(params, slot_surfaces[match_id], scale)) {
++                    if (exact) UpdateMatch();
++                    return;
++                }
++            }
+             if (surface.res_scale > match_scale) {
+                 UpdateMatch();
+                 return;
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -94,7 +94,7 @@
+ 
+     template <typename Config>
+     void SetScreens(const Config& top, const Config& bottom) {
+-        if (PeelGL::BottomScale() && bottom_targets.SetScreens(top, bottom)) {
++        if (PeelGL::BottomScale() && bottom_targets.SetScreens(top, bottom, true)) {
+             last_target.valid = false;
+             ++surface_set_epoch;
+         }
+diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -3,6 +3,8 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include <algorithm>
++#include <array>
++#include <dlfcn.h>
+ #include <memory>
+ #include <stdexcept>
+ #include <vector>
+@@ -440,6 +442,8 @@
+     WaitPresent();
+     device.waitIdle();
+ 
++    if (nearest_image)
++        vmaDestroyImage(instance.GetAllocator(), nearest_image, nearest_allocation);
+     // Destroy frame resources
+     DestroyFrameResources();
+ 
+@@ -774,8 +778,45 @@
+             // (Shared: what is recorded is copied as it is)
+             auto overlays = std::make_shared<std::vector<LibRetro::VkBridge::Overlay>>(
+                 LibRetro::VkBridge::TakeOverlays());
++            // A host with room for native panel copies supplies two source/destination
++            // rectangles followed by panel width and height. Keep the unscaled copy for
++            // captures and pause. Both copies are covered by the same scanout fence.
++            using Layout = int (*)(int*, int);
++            static const auto layout = reinterpret_cast<Layout>(
++                dlsym(RTLD_DEFAULT, "peel_vk_nearest_v1"));
++            std::array<int, 18> boxes{};
++            vk::Image scaled{};
++            if (layout && !nearest_failed && layout(boxes.data(), 0)) {
++                if (!nearest_image) {
++                    const vk::ImageCreateInfo info{
++                        .imageType = vk::ImageType::e2D,
++                        .format = output_format,
++                        .extent = {u32(boxes[16]), 2u * boxes[17], 1},
++                        .mipLevels = 1,
++                        .arrayLayers = 1,
++                        .samples = vk::SampleCountFlagBits::e1,
++                        .tiling = vk::ImageTiling::eOptimal,
++                        .usage = vk::ImageUsageFlagBits::eTransferSrc |
++                                 vk::ImageUsageFlagBits::eTransferDst,
++                    };
++                    VmaAllocationCreateInfo alloc{};
++                    alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
++                    alloc.flags = VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
++                    VkImage image{};
++                    if (vmaCreateImage(instance.GetAllocator(),
++                                       reinterpret_cast<const VkImageCreateInfo*>(&info), &alloc,
++                                       &image, &nearest_allocation, nullptr) == VK_SUCCESS) {
++                        nearest_image = image;
++                    } else {
++                        nearest_failed = true;
++                        LOG_WARNING(Render_Vulkan, "Nearest output unavailable, using panel scaling");
++                    }
++                }
++                if (nearest_image && layout(boxes.data(), 1))
++                    scaled = nearest_image;
++            }
+             scheduler.Record([src = frame->image, scanout, w = frame->width, h = frame->height,
+-                              row_texels, overlays](vk::CommandBuffer cmdbuf) {
++                              row_texels, overlays, scaled, boxes](vk::CommandBuffer cmdbuf) {
+                 const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+                 vk::ImageMemoryBarrier barrier{
+                     .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite |
+@@ -800,6 +841,47 @@
+                     .imageExtent = {w, h, 1},
+                 };
+                 cmdbuf.copyImageToBuffer(src, vk::ImageLayout::eTransferSrcOptimal, scanout, copy);
++                if (scaled) {
++                    // The previous use of this single scratch image was a transfer read.
++                    vk::ImageMemoryBarrier scale_barrier{
++                        .srcAccessMask = vk::AccessFlagBits::eTransferRead,
++                        .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
++                        .oldLayout = vk::ImageLayout::eUndefined,
++                        .newLayout = vk::ImageLayout::eTransferDstOptimal,
++                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                        .image = scaled,
++                        .subresourceRange = range,
++                    };
++                    const auto transfer = vk::PipelineStageFlagBits::eTransfer;
++                    cmdbuf.pipelineBarrier(transfer, transfer, {}, {}, {}, scale_barrier);
++                    std::array<vk::ImageBlit, 2> blits{};
++                    std::array<vk::BufferImageCopy, 2> regions{};
++                    for (int i = 0; i < 2; ++i) {
++                        const int* b = boxes.data() + 8 * i;
++                        const int y0 = i * boxes[17];
++                        auto& blit = blits[i];
++                        blit.srcSubresource = blit.dstSubresource = copy.imageSubresource;
++                        blit.srcOffsets[0] = vk::Offset3D{b[0], b[1], 0};
++                        blit.srcOffsets[1] = vk::Offset3D{b[0] + b[2], b[1] + b[3], 1};
++                        blit.dstOffsets[0] = vk::Offset3D{0, y0, 0};
++                        blit.dstOffsets[1] = vk::Offset3D{b[6], y0 + b[7], 1};
++                        auto& region = regions[i];
++                        region.bufferOffset = u64(h + y0) * row_texels * 4;
++                        region.bufferRowLength = row_texels;
++                        region.imageSubresource = copy.imageSubresource;
++                        region.imageOffset = blit.dstOffsets[0];
++                        region.imageExtent = vk::Extent3D{u32(b[6]), u32(b[7]), 1};
++                    }
++                    cmdbuf.blitImage(src, vk::ImageLayout::eTransferSrcOptimal, scaled,
++                                     vk::ImageLayout::eTransferDstOptimal, blits, vk::Filter::eNearest);
++                    std::swap(scale_barrier.srcAccessMask, scale_barrier.dstAccessMask);
++                    scale_barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
++                    scale_barrier.newLayout = vk::ImageLayout::eTransferSrcOptimal;
++                    cmdbuf.pipelineBarrier(transfer, transfer, {}, {}, {}, scale_barrier);
++                    cmdbuf.copyImageToBuffer(scaled, vk::ImageLayout::eTransferSrcOptimal,
++                                             scanout, regions);
++                }
+                 bool ordered = false;
+                 for (const auto& one : *overlays) {
+                     const u32 x = one.box[0], y = one.box[1], ow = one.box[2], oh = one.box[3];
+@@ -820,6 +902,33 @@
+                     for (u32 row = 0; row < oh; ++row) {
+                         cmdbuf.updateBuffer(scanout, (u64{y + row} * row_texels + x) * 4,
+                                             u64{ow} * 4, one.pixels.data() + size_t{row} * ow);
++                    }
++                    if (!scaled)
++                        continue;
++                    // Replicate only the two small host overlays from CPU memory.
++                    // Reading the full DMA transfer back stalls the renderer.
++                    for (int i = 0; i < 2; ++i) {
++                        const int* b = boxes.data() + 8 * i;
++                        auto edge = [](int value, int src_size, int dst_size) {
++                            value = std::clamp(value, 0, src_size);
++                            return (2 * value * dst_size + src_size - 1) / (2 * src_size);
++                        };
++                        const int left = edge(int(x) - b[0], b[2], b[6]);
++                        const int right = edge(int(x + ow) - b[0], b[2], b[6]);
++                        const int top = edge(int(y) - b[1], b[3], b[7]);
++                        const int bottom = edge(int(y + oh) - b[1], b[3], b[7]);
++                        if (right <= left || bottom <= top)
++                            continue;
++                        std::vector<u32> line(right - left);
++                        for (int dy = top; dy < bottom; ++dy) {
++                            const u32 sy = b[1] + (2 * dy + 1) * b[3] / (2 * b[7]) - y;
++                            for (int dx = left; dx < right; ++dx) {
++                                const u32 sx = b[0] + (2 * dx + 1) * b[2] / (2 * b[6]) - x;
++                                line[dx - left] = one.pixels[size_t{sy} * ow + sx];
++                            }
++                            const u64 at = u64(h + i * boxes[17] + dy) * row_texels + left;
++                            cmdbuf.updateBuffer(scanout, at * 4, line.size() * 4, line.data());
++                        }
+                     }
+                 }
+                 barrier.srcAccessMask = vk::AccessFlagBits::eNone;
+@@ -990,7 +1099,9 @@
+ }
+ 
+ MasterSemaphoreLibRetro::~MasterSemaphoreLibRetro() {
+-    // wait_thread will be automatically stopped by jthread destructor
++    // The waiter appends to free_queue. Stop it before destroying the pool.
++    wait_thread.request_stop();
++    wait_thread.join();
+     // Clean up remaining fences
+     const vk::Device device{instance.GetDevice()};
+     for (const auto& fence : free_queue) {
+@@ -1084,9 +1195,25 @@
+         }
+ 
+         // Wait for fence (blocks only this background thread)
+-        const vk::Result result = device.waitForFences(fence, true, UINT64_MAX);
+-        if (result != vk::Result::eSuccess) {
+-            LOG_ERROR(Render_Vulkan, "Fence wait failed: {}", vk::to_string(result));
++        unsigned seconds = 0;
++        for (;;) {
++            try {
++                const auto result = device.waitForFences(fence, true, 1000000000ULL);
++                if (result == vk::Result::eSuccess)
++                    break;
++                if (result != vk::Result::eTimeout) {
++                    LibRetro::VkBridge::ReportFailure("GPU fence wait failed");
++                    return;
++                }
++            } catch (const vk::SystemError&) {
++                LibRetro::VkBridge::ReportFailure("GPU fence lost");
++                return;
++            }
++            if (++seconds == 2 || seconds % 30 == 0)
++                LOG_WARNING(Render_Vulkan, "GPU fence {} still pending after {} s", signal_value,
++                            seconds);
++            if (token.stop_requested())
++                return;
+         }
+ 
+         // Reset fence and return to pool
+diff --git a/src/citra_libretro/libretro_vk.h b/src/citra_libretro/libretro_vk.h
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -184,6 +184,9 @@
+     [[maybe_unused]] Scheduler& scheduler;
+ 
+     // LibRetro output texture (replaces swapchain)
++    vk::Image nearest_image{};
++    VmaAllocation nearest_allocation{};
++    bool nearest_failed{};
+     vk::Image output_image{};
+     vk::ImageView output_image_view{};
+     VmaAllocation output_allocation{};
