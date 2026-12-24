@@ -12,7 +12,10 @@
 #endif
 
 // Unknown boards retain their existing layout and input behavior.
-enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS, STICK_DUOLITE };
+enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS };
+#ifdef PEEL_DUOLITE
+enum { STICK_DUOLITE = STICK_PLUS + 1 };
+#endif
 static inline int stick_board(void) {
 #ifdef PEEL_DUOLITE
     // The Duo Lite launcher checks the board, including device-tree-only boots.
