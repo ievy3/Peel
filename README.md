@@ -85,6 +85,16 @@ After the first launch, refresh the launcher to see **Apps → Peel**. Custom na
 
 <details><summary>Verify the installation ZIP · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
 
+## Mii setup (v0.3.2)
+
+Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+
+1. To display Mii faces, put one unencrypted `.app` file with Title ID `0004009B00010202` (for example, `00000000.app`) in `peel/mii/` on SD2.
+2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**. Check for **Installed**.
+3. To create or edit Miis, also put your decrypted `MiiMaker.cxi` in `roms/3ds/` on either card. Reopen Peel and choose **System → Mii → Mii Maker**.
+
+See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
+
 ## Quick controls
 
 | Where | Buttons | Action |

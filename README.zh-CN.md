@@ -85,6 +85,16 @@
 
 <details><summary>验证安装包 · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
 
+## Mii 设置（v0.3.2）
+
+Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的文件。
+
+1. 要正常显示 Mii 的脸部，请将一个标题 ID 为 `0004009B00010202` 的未加密 `.app` 文件（如 `00000000.app`）放入 SD2 的 `peel/mii/` 目录。
+2. 在游戏库按 **X** 打开全局设置。进入 **系统 → Mii → 导入系统文件**，选择 **Mii 脸部数据**，按 **X**，确认状态显示为 **已安装**。
+3. 要创建或编辑 Mii，还需将已解密的 `MiiMaker.cxi` 放入任意一张卡的 `roms/3ds/` 目录。重新打开 Peel，选择 **系统 → Mii → Mii Maker**。
+
+如需通过 `system.zip` 安装，请参阅 [Mii 设置指南](docs/guide.zh-CN.md#mii-设置)。
+
 ## 常用操作
 
 | 位置 | 按键 | 功能 |

@@ -252,13 +252,29 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 Open **System → Mii** in the library and press A. Choose a Mii for all games or use the per-game settings to pick a different one. **Auto** uses the first valid personal Mii saved in Mii Maker. Without one it uses the built-in Mii. You can rename the built-in Mii, select a specific profile or use **Ask each time**. The selection applies to games that call the emulated Mii selector. Games reading the shared database directly use their own selection rules.
 
-Peel does not include Mii Maker or console system files. To use your own dumps, follow these steps.
+### Mii setup
 
-1. Place your own decrypted Mii Maker CXI in **roms/3ds**. Open the global Mii settings to see its shortcut.
-2. For faces, put **one** unencrypted CFA `.app` file with its RomFS intact in **peel/mii/** on SD2. The name can vary. Peel checks the embedded Title ID `0004009B00010202` and the data integrity. For a loose file, SD2 takes priority over `/data/peel/mii/`. To include optional country data, shared fonts or the word list, put the face archive and optional archives in **peel/mii/system.zip** instead. For ZIP imports, `/data/peel/mii/system.zip` takes priority.
-3. Open **Import system files** to check the installed Mii face data. Select **Mii face data** for a single file or **System archive** for the ZIP, then press X. Peel validates the data locally, skips identical copies and stops on conflicting files. The status refers to the installed copy, so you can remove the source after a successful import.
-4. Open Mii Maker, save a Mii and return to the library. The Mii list reads the shared database and also checks `/data/peel/mii/CFL_DB.dat` and SD2 `peel/mii/CFL_DB.dat` for additional profiles. The shared version takes priority for the same ID.
-5. To change the console location, open **Country and region** after the first game launch. Pick a country, use its suggested subregion or enter a valid local ID (0 for none), then choose **Save location**. This affects all games, independently of game region and language. Peel keeps the initial configuration as `config.before-location`. Start a fresh session after changes.
+Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+
+| Purpose | File | Where to put it |
+|---|---|---|
+| Display Mii faces | One unencrypted CFA `.app` with an intact RomFS and Title ID `0004009B00010202` | `peel/mii/` on SD2 |
+| Create or edit Miis | Decrypted `MiiMaker.cxi` | `roms/3ds/` on either card |
+
+1. Copy the files you need, then open Peel. The face file can have any name, such as `00000000.app`. Keep only one `.app` in the folder.
+2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**.
+3. Check for **Installed**. Peel checks the Title ID and file integrity, skips identical copies and leaves conflicting files untouched. Once installed, you can remove the source `.app`.
+4. To create or edit a Mii, keep the CXI on the card and choose **System → Mii → Mii Maker**. Save your Mii and return to the library.
+
+**ZIP option.** Place `system.zip` in `peel/mii/` on SD2 and select **System archive** in step 2. Include the face `.app` in the ZIP. Country data, shared fonts and the word list are optional. If both cards have a copy, Peel checks SD2 first for a single `.app` and `/data/peel/mii/` first for `system.zip`.
+
+### Mii profiles and console location
+
+The Mii list reads the shared database and also checks `/data/peel/mii/CFL_DB.dat` and SD2 `peel/mii/CFL_DB.dat` for additional profiles. The shared version takes priority for the same ID.
+
+To change the console location, open **Country and region** after the first game launch. Pick a country, use its suggested subregion or enter a valid local ID (0 for none), then choose **Save location**. This affects all games, independently of game region and language. Peel keeps the initial configuration as `config.before-location`. Start a fresh session after changes.
+
+### Presentation settings
 
 - **Controls** lets you assign or disable L3 and R3 where available. The tilt setting takes priority over the selected button assignment. F + L3 still cycles screen fit.
 - **Graphics → Advanced → Screen scaling** changes how the completed image fits the display. Nearest preserves hard edges. Default keeps the previous behavior. Texture sampling and LCD effects remain separate.
