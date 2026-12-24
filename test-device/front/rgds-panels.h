@@ -9,6 +9,7 @@ static void border_prepare(void);
 #include "panel-setup.h"
 
 static int platform_hud_capacity(int w) { return margin_capacity(w); }
+static void compose_top(int b);
 static void platform_compose(int b) {
     if (fixed_top || fixed_low) compose_top(b);
 }
