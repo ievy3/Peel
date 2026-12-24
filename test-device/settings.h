@@ -526,12 +526,18 @@ struct Preferences {
         if(local && game.count(key))return game.at(key);
         return global.count(key)?global.at(key):"";
     }
-    string miiLabel(Language lang) const {
-        string id=miiValue();
+    string miiOption(const string& id,Language lang) const {
+        if(id.empty() || id=="auto")return Text{"Auto (Mii Maker)","자동 (Mii Maker)","自动 (Mii Maker)","自動 (Mii Maker)"}.get(lang);
         if(id=="ask")return Text{"Ask each time","매번 선택","每次询问","每次詢問"}.get(lang);
         for(auto& p:miis)if(p.id==id)return p.name;
         auto name=miiValue("peel_mii_name");
         return name.empty()?Text{"Default","기본","默认","預設"}.get(lang):name;
+    }
+    string miiLabel(Language lang) const {return miiOption(miiValue(),lang);}
+    vector<string> miiChoices() const {
+        vector<string> choices={"auto","default","ask"};
+        for(auto& p:miis)choices.push_back(p.id);
+        return choices;
     }
     void saveMii(string key,string value) {
         auto& layer=local?game:global;
@@ -543,8 +549,7 @@ struct Preferences {
         if(!failed)layer.swap(next);
     }
     void changeMii(int step) {
-        vector<string> choices={"default","ask"};
-        for(auto& p:miis)choices.push_back(p.id);
+        auto choices=miiChoices();
         auto it=find(choices.begin(),choices.end(),miiValue());
         int i=it==choices.end()?0:int(it-choices.begin());
         saveMii("peel_mii",step?choices[(i+int(choices.size())+step)%choices.size()]:"");

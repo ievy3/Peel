@@ -43,8 +43,8 @@ PY
 echo 0.1.5-dev > VERSION
 printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
 # Keep the displayed license directory literal in Credits screenshots.
-sed -i -e "/runtime\/licenses/!s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h td/play-card/mii-profiles.h
-sed -i "s|/run/sd2/|$tmp/mock-sd/|g" td/play-card/mii-profiles.h
+sed -i -e "/runtime\/licenses/!s|\"/data/|\"$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h td/play-card/mii-profiles.h
+sed -i "s|/run/sd2/|$tmp/mock-sd/|g" td/play-card/mii-profiles.h manage.py
 sed -i "s|/data/peel/states|$tmp/data/peel/states|g" front/peel.c
 sed -n '/^static void menu_run(void) {/,/^}/p' front/peel.c > front/menu-loop.inc
 sed -n '/^static void keyboard_run(void) {/,/^}/p' td/play-card/keyboard-ui.h > front/keyboard-loop.inc

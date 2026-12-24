@@ -72,6 +72,91 @@ def publish_dsp(staged, path):
         rename_new(staged, path)
 
 
+# Only install data archives. Never extract archive paths, scripts or executable titles.
+MII_TITLES = {0x0004009B00010202, 0x0004009B00010402, 0x000400DB00010302,
+              *range(0x0004009B00014002, 0x0004009B00014402, 0x100)}
+MII_LIMIT = 16 * 1024 * 1024
+
+
+def mii_archive(data):
+    def u32(pos):
+        return struct.unpack_from("<I", data, pos)[0]
+    require(512 <= len(data) <= MII_LIMIT and data[256:260] == b"NCCH")
+    title = int.from_bytes(data[280:288], "little")
+    require(title in MII_TITLES and u32(260)*512 == len(data))
+    require(data[0x18d] == 1 and data[0x18e] == 0 and data[0x18f] & 4)
+    require(not u32(0x180) and not u32(0x1a0) and not u32(0x1a4))
+    start, size, covered = (u32(i)*512 for i in (432, 436, 440))
+    require(start >= 512 and 512 <= covered <= size and start+size <= len(data))
+    rom = memoryview(data)[start:start+size]
+    require(rom[:4] == b"IVFC" and hashlib.sha256(rom[:covered]).digest() == data[480:512])
+    # RomFS layout on disk is master, file data, L1 and L2.
+    master = u32(start+8)
+    require(0 < master <= covered-0x60)
+    levels = [struct.unpack_from("<QQI", rom, 12+i*24) for i in range(3)]
+    require(all(9 <= bits <= 16 and 0 < length <= size for _, length, bits in levels))
+    def align(n, b):
+        return (n+b-1)//b*b
+    block = 1 << levels[2][2]
+    pos = align(0x60+master, block)
+    tree = align(pos+levels[2][1], block)
+    hashes = rom[0x60:0x60+master]
+    for i, (off, length, bits) in enumerate(levels):
+        at = pos if i == 2 else tree+off
+        step = 1 << bits
+        require(len(hashes) == align(length, step)//step*32 and at+align(length, step) <= size)
+        for j in range(0, length, step):
+            k = j//step*32
+            require(hashlib.sha256(rom[at+j:at+j+step]).digest() == hashes[k:k+32])
+        hashes = rom[at:at+length]
+    return title
+
+
+def import_mii():
+    import zipfile
+    source = checked(ROOT/"mii/system.zip")
+    if not source.exists():
+        source = checked(Path("/run/sd2/peel/mii/system.zip"))
+    require(source.is_file() and source.stat().st_size <= 64*1024*1024, "missing")
+    nand = (LEGACY if LEGACY.is_dir() else ROOT/"save")/"Azahar/nand"/ZERO/"title"
+    plan = {}
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        try:
+            with zipfile.ZipFile(source) as z:
+                require(len(z.infolist()) <= 256)
+                for info in z.infolist():
+                    if not info.filename.lower().endswith(".app"):
+                        continue
+                    require(0 < info.file_size <= MII_LIMIT and len(plan) < len(MII_TITLES))
+                    require(info.compress_type in (0, 8) and not info.flag_bits & 1)
+                    data = z.read(info)
+                    tid = mii_archive(data)
+                    require(tid not in plan)
+                    target = checked(nand/f"{tid >> 32:08x}"/f"{tid & 0xffffffff:08x}"/"content/00000000.app")
+                    if target.exists():
+                        require(target.is_file() and target.stat().st_size == len(data) and
+                                target.read_bytes() == data, "conflict")
+                        plan[tid] = None
+                        continue
+                    # Do not shadow a different installed version.
+                    require(not target.parent.exists() or not any(target.parent.iterdir()), "conflict")
+                    path = Path(tmp)/str(tid)
+                    with path.open("xb") as f:
+                        f.write(data)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    plan[tid] = (path, target)
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+            raise ValueError("invalid") from exc
+        require(0x0004009B00010202 in plan, "missing")
+        for pair in plan.values():
+            if pair:
+                path, target = pair
+                checked(target.parent).mkdir(parents=True, exist_ok=True)
+                publish_dsp(path, checked(target))
+    emit("mii", len(plan))
+
+
 def install_dsp():
     data = checked(Path("runtime/opendsp.cdc")).read_bytes()
     require(hashlib.sha256(data).hexdigest() == DSP_SHA256, "hash")
@@ -199,7 +284,7 @@ def installed(title):
 CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
               8: "space", 9: "busy"}
 REASONS = {*CIA_ERRORS.values(), "invalid", "empty", "install", "missing", "changed", "hash", "duplicate",
-           "limit", "managed", "db", "inmine", "exists", "readonly"}
+           "limit", "managed", "db", "inmine", "exists", "readonly", "conflict"}
 
 
 def describe(path, install=False, expected=""):
@@ -2001,6 +2086,8 @@ def main(args):
         cheat_open(title, key)
     elif op in ("dbcheats", "dbcheat-toggle", "dbcheat-ack", "dbcheats-off", "dbkeys", "cheat-sync"):
         db_action(op, title, key, int(slot), path, expected)
+    elif op == "mii-import":
+        import_mii()
     elif op == "opendsp":
         install_dsp()
     elif op == "export":

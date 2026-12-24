@@ -24,7 +24,10 @@ extern "C" int mii_choose(void* record,unsigned size,int cancel,unsigned initial
     memcpy(standard.data(),record,size);
     if(auto name=getenv("PEEL_MII_NAME"))setName(standard,name);
     const char* setting=getenv("PEEL_MII");
-    if(setting && *setting && strcmp(setting,"default")){
+    if(!setting || !*setting || !strcmp(setting,"auto")){
+        auto local=saved();
+        if(!local.empty())standard=local.front().bytes;
+    }else if(strcmp(setting,"default")){
         auto list=profiles();
         if(!strcmp(setting,"ask") && prompt){
             auto builtIn=label(standard);

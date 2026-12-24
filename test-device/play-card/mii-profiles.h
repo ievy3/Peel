@@ -82,8 +82,20 @@ inline List readList(const char* file) {
     }
     return list;
 }
+inline List saved() {
+    const std::string root=access("/data/3ds-dev/save",F_OK)==0?"/data/3ds-dev/save":"/data/peel/save";
+    return readList((root+"/Azahar/nand/data/00000000000000000000000000000000"
+                     "/extdata/00048000/F000000B/user/CFL_DB.dat").c_str());
+}
 inline List profiles() {
-    auto list=readList("/data/peel/mii/CFL_DB.dat");
-    return list.empty()?readList("/run/sd2/peel/mii/CFL_DB.dat"):list;
+    auto list=saved();
+    for(auto file:{"/data/peel/mii/CFL_DB.dat","/run/sd2/peel/mii/CFL_DB.dat"}) {
+        for(auto& extra:readList(file)) {
+            if(std::none_of(list.begin(),list.end(),[&](auto& p){return p.id==extra.id;}))
+                list.push_back(std::move(extra));
+            if(list.size()>=100)return list;
+        }
+    }
+    return list;
 }
 } // namespace peel::mii

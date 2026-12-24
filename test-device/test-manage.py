@@ -32,6 +32,51 @@ class LibraryTests(unittest.TestCase):
     def action(self, op, slot=0):
         m.save_action(op,self.title,self.key,slot)
 
+    def test_mii_archives(self):
+        import hashlib
+        import zipfile
+        def fixture(tid=0x0004009b00010202):
+            # Synthetic IVFC with three single-block levels.
+            b = bytearray(5*512)
+            b[256:260] = b"NCCH"
+            struct.pack_into("<I", b, 260, 5)
+            struct.pack_into("<Q", b, 280, tid)
+            b[0x18d], b[0x18f] = 1, 4
+            struct.pack_into("<III", b, 432, 1, 4, 1)
+            b[512:516] = b"IVFC"
+            struct.pack_into("<II", b, 516, 0x10000, 32)
+            for i in range(3):
+                struct.pack_into("<QQI", b, 524+24*i, 512*i, 32 if i<2 else 512, 9)
+            for dest, src in ((2048,1024),(1536,2048),(608,1536),(480,512)):
+                b[dest:dest+32] = hashlib.sha256(b[src:src+512]).digest()
+            return b
+        source = m.ROOT/"mii/system.zip"
+        source.parent.mkdir()
+        def write(data, other=None):
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("content/data.app", data)
+                z.writestr("not-for-install.cxi", b"ignored")
+                if other is not None:
+                    z.writestr("second.app", other)
+        target = m.ROOT/"save/Azahar/nand"/m.ZERO/"title/0004009b/00010202/content/00000000.app"
+        valid = fixture()
+        for bad in (fixture(0x0004001000010000), valid[:400], valid, valid[:-1]+b"x"):
+            write(valid, bad)
+            with self.assertRaises(ValueError):
+                m.import_mii()
+            self.assertFalse(target.exists())
+        write(valid)
+        m.import_mii()
+        before = target.stat().st_mtime_ns
+        m.import_mii()
+        self.assertEqual(target.stat().st_mtime_ns, before)
+        self.assertEqual(target.read_bytes(), valid)
+        self.assertFalse(list(m.ROOT.rglob("*.cxi")))
+        target.write_bytes(b"original")
+        with self.assertRaisesRegex(ValueError,"conflict"):
+            m.import_mii()
+        self.assertEqual(target.read_bytes(), b"original")
+
     def test_vault_history_and_copy(self):
         live, vault, _ = m.save_target(self.title, self.key, 0)
         data = live/"00000001"/"chapter"

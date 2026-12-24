@@ -204,6 +204,7 @@ struct View {
     int64_t sceneAt=0;
     vector<uint32_t> slidePixels;
     static int sceneFor(const Catalog& m) {
+        if(m.mi.page)return 180+int(m.mi.page);
         if(m.updates.reading())return 160;
         if(m.updates.open)return 150;
         if(m.welcome)return 130+m.guidePage;
@@ -389,7 +390,7 @@ struct View {
             textAt(0,appName(appRow),38,148,21,paper,564,1);
             textAt(0,appValue(appRow),38,184,34,color,564,1);
             if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
-            auto help=prefs.isMii(appRow)?tr({"Left/right to select. A renames the default Mii.","좌우로 선택하고 기본 Mii에서 A로 이름을 바꾸세요.","左右选择，按 A 修改默认 Mii 名称。","左右選擇，按 A 修改預設 Mii 名稱。" }):
+            auto help=prefs.isMii(appRow)?tr({"Left/right to select. A opens Mii settings.","좌우로 선택하고 A로 Mii 설정을 여세요.","左右选择，按 A 打开 Mii 设置。","左右選擇，按 A 開啟 Mii 設定。" }):
                 appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
                 appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
@@ -748,6 +749,7 @@ struct View {
     #include "tools-view.h"
     #include "play-card/start-view.h"
     #include "session-view.h"
+    #include "mii-view.h"
     #include "play-card/learning-view.h"
 
 #include "install-view.h"
@@ -762,7 +764,8 @@ struct View {
         for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ui(ink));
         tabSlide={};
         if (!m.lab.open || !m.cardOpen || m.empty()) motion={};
-        if(m.renaming && m.typing==3){renameView(words,m);return;}
+        if(m.renaming && (m.typing==3 || m.typing==4)){renameView(words,m);return;}
+        if(m.mi.page){miiView(words,m);return;}
         if (m.tools.open) { if(m.renaming)renameView(words,m);else toolsView(words,m); return; }
         if(m.learning.open){learningView(words,m);return;}
         if(m.session.page){sessionView(words,m);return;}

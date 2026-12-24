@@ -302,7 +302,12 @@ static void test_updates021() {
     ofstream(duration.replace_extension(".play"))<<"play1 150 15 3";
     c.key(Key::X);c.changePage(2);
     c.key(Key::UP);assert(c.appRow==AppMii);
+    assert(p.miiValue().empty() && p.miiLabel(language("en").lang)=="Auto (Mii Maker)");
+    c.key(Key::RIGHT);assert(p.miiValue()=="default");
     c.key(Key::RIGHT);assert(p.miiValue()=="ask");
+    c.key(Key::A);assert(c.mi.page==Catalog::MiiMenu::Main);
+    c.key(Key::A);assert(c.mi.page==Catalog::MiiMenu::List && c.mi.row==2);
+    c.key(Key::B);c.key(Key::B);assert(!c.mi.page);
     c.key(Key::X);assert(p.miiValue().empty());
     c.key(Key::UP);assert(c.appRow==AppDiagnostics && p.diagnostics());
     c.key(Key::LEFT);assert(!Preferences().diagnostics());

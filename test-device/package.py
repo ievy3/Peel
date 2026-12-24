@@ -394,6 +394,13 @@ def package(src, dest, rebuilt=False):
         "vulkan.sh": sha(files[RUNTIME + "vulkan.sh"]),
         "core-options.cfg": sha(files[RUNTIME + "core-options.cfg"]),
     }
+    # Console applications, system archives and personal data are local inputs only.
+    for entry, data in files.items():
+        leaf = Path(entry).name.lower()
+        if (leaf.endswith((".cxi", ".app", ".cia", ".romfs", ".cfa")) or
+                leaf in ("system.zip", "cfl_db.dat", "cfl_res.dat") or
+                data[256:260] in (b"NCCH", b"NCSD")):
+            raise SystemExit("Console data cannot be distributed with Peel: " + entry)
     files[APP + "VERSION"] = (manifest["release"][1:] + "\n").encode()
     files[RUNTIME + "peel-runtime.json"] = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
     executable = {APP + "library", APP + "run-peel", APP + "play.sh", RUNTIME + "peel", RUNTIME + "menutrim", RUNTIME + "peel-cia", RUNTIME + "vulkan.sh", "store/tiles/Peel 3DS.sh"}

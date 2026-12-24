@@ -250,9 +250,15 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 ## Mii and presentation settings in 0.3.2
 
-Open **System → Mii** in the library. Use Left and Right to switch between the default Mii, **Ask each time** and your own profiles. Press A on the default Mii to change its name. Use the per-game settings to make a different choice for one title. Restart the game after a change.
+Open **System → Mii** in the library and press A. Choose a Mii for all games or use the per-game settings to pick a different one. **Auto** uses the first valid personal Mii saved in Mii Maker. Without one it uses the built-in Mii. You can rename the built-in Mii, select a specific profile or use **Ask each time**. The selection applies to games that call the emulated Mii selector. Games reading the shared database directly use their own selection rules.
 
-To use your own profiles, copy your personal Mii database to `peel/mii/CFL_DB.dat` on SD2 before opening Peel. A valid database in `/data/peel/mii/CFL_DB.dat` takes priority. Peel checks the personal table and reads it without writing back. Keep the file private. A missing selection falls back to the default Mii. This works when a title opens the Mii selector. It does not install Mii Maker or supply system files.
+Peel does not include Mii Maker or console system files. To use your own dumps, follow these steps.
+
+1. Place your own decrypted Mii Maker CXI in **roms/3ds**. Open the global Mii settings to see its shortcut.
+2. Put your system data archives in **peel/mii/system.zip** on SD2. An archive in `/data/peel/mii/system.zip` takes priority. Include the Mii resource archive. Optional data archives include country data, shared fonts and the word list. Use unencrypted CFA `.app` files with their RomFS intact.
+3. Select **Import system files**, then press X to confirm. Peel validates the data before writing, skips identical copies and stops on conflicting files. The archive is read locally.
+4. Open Mii Maker, save a Mii and return to the library. The Mii list reads the shared database and also checks `/data/peel/mii/CFL_DB.dat` and SD2 `peel/mii/CFL_DB.dat` for additional profiles. The shared version takes priority for the same ID.
+5. To change the console location, open **Country and region** after the first game launch. Pick a country, use its suggested subregion or enter a valid local ID (0 for none), then choose **Save location**. This affects all games, independently of game region and language. Peel keeps the initial configuration as `config.before-location`. Start a fresh session after changes.
 
 - **Controls** lets you assign or disable L3 and R3 where available. The tilt setting takes priority over the selected button assignment. F + L3 still cycles screen fit.
 - **Graphics → Advanced → Screen scaling** changes how the completed image fits the display. Nearest preserves hard edges. Default keeps the previous behavior. Texture sampling and LCD effects remain separate.

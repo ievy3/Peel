@@ -2,6 +2,7 @@
 #include "mii-profiles.h"
 #include <cassert>
 #include <fstream>
+#include <filesystem>
 #include "keyboard.h"
 
 static int chosen;
@@ -60,6 +61,23 @@ int main() {
     chosen=0;assert(run()==std::make_pair(0,std::string("Local")));
     setenv("PEEL_MII","14000000",1);
     assert(run().second=="Test");
+    auto nand="data/peel/save/Azahar/nand/data/00000000000000000000000000000000"
+              "/extdata/00048000/F000000B/user/CFL_DB.dat";
+    std::filesystem::create_directories(std::filesystem::path(nand).parent_path());
+    file=nand;
+    auto personal=r;
+    assert(setName(personal,"Made here"));
+    memcpy(data.data()+8,personal.data(),92);seal();
+    assert(profiles().size()==1 && profiles().front().name=="Made here");
+    unsetenv("PEEL_MII");
+    assert(run().second=="Made here");
+    setenv("PEEL_MII","default",1);assert(run().second=="Local");
+    setenv("PEEL_MII","auto",1);assert(run().second=="Made here");
+    data[21]^=1;publish();
+    assert(run().second=="Local" && profiles().front().name=="Test");
+    unlink(nand);
+    file="data/peel/mii/CFL_DB.dat";
+    setenv("PEEL_MII","14000000",1);
     data.resize(128);publish();
     assert(readList(file).empty() && run().second=="Local");
     unlink(file);
