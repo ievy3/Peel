@@ -1,3 +1,4 @@
+#include "../include/peel_paths.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 static int media_enabled(void) { return !strcmp(envs("PEEL_REC","0"),"1"); }
@@ -10,8 +11,8 @@ static int media_reason_for(int row) {
     if((row==2 && cam_pick>=0) || (row==3 && amiibo_on))return MEDIA_OK;
     if(row==3 && !core_amiibo_waiting())return MEDIA_WAIT;
     char files[DEV_MAX][DEV_NAME];
-    if(row==2)return dev_list(envs("PEEL_CAMERA_DIR","/data/peel/camera"),".png",files)?MEDIA_OK:MEDIA_NO_IMAGE;
-    return dev_list(envs("PEEL_AMIIBO_DIR","/data/peel/amiibo"),".bin",files)?MEDIA_OK:MEDIA_NO_TAG;
+    if(row==2)return dev_list(envs("PEEL_CAMERA_DIR",PEEL_DATA_ROOT "/camera"),".png",files)?MEDIA_OK:MEDIA_NO_IMAGE;
+    return dev_list(envs("PEEL_AMIIBO_DIR",PEEL_DATA_ROOT "/amiibo"),".bin",files)?MEDIA_OK:MEDIA_NO_TAG;
 }
 static void media_draw(struct tool_view *t,int lang) {
     const char *off=TXT("Off","끔","关","關"),*on=TXT("On","켬","开","開");
@@ -40,23 +41,23 @@ static void media_draw(struct tool_view *t,int lang) {
             "本次游戏允许录制后可在此开始或停止。AVI 保存到 /data/recordings。",
             "本次遊戲允許錄影後可在此開始或停止。AVI 儲存到 /data/recordings。"):
         t->row==2?
-        TXT("F + L2 cycles PNG files in /data/peel/camera. After the last image the camera turns off.",
-            "F + L2로 /data/peel/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
-            "F + L2 切换 /data/peel/camera 中的 PNG。最后一张之后关闭。",
-            "F + L2 切換 /data/peel/camera 中的 PNG。最後一張之後關閉。"):
-        TXT("F + B cycles your .bin files in /data/peel/amiibo when a game requests a tag.",
-            "게임이 태그를 요청하면 F + B로 /data/peel/amiibo 의 .bin 파일을 선택합니다.",
-            "游戏请求时按 F + B 选择 /data/peel/amiibo 中的 .bin 文件。",
-            "遊戲請求時按 F + B 選擇 /data/peel/amiibo 中的 .bin 檔案。");
+        TXT("F + L2 cycles PNG files in " PEEL_DATA_ROOT "/camera. After the last image the camera turns off.",
+            "F + L2로 " PEEL_DATA_ROOT "/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
+            "F + L2 切换 " PEEL_DATA_ROOT "/camera 中的 PNG。最后一张之后关闭。",
+            "F + L2 切換 " PEEL_DATA_ROOT "/camera 中的 PNG。最後一張之後關閉。"):
+        TXT("F + B cycles your .bin files in " PEEL_DATA_ROOT "/amiibo when a game requests a tag.",
+            "게임이 태그를 요청하면 F + B로 " PEEL_DATA_ROOT "/amiibo 의 .bin 파일을 선택합니다.",
+            "游戏请求时按 F + B 选择 " PEEL_DATA_ROOT "/amiibo 中的 .bin 文件。",
+            "遊戲請求時按 F + B 選擇 " PEEL_DATA_ROOT "/amiibo 中的 .bin 檔案。");
     if(reason==MEDIA_PERMISSION)help=TXT("Turn on Allow recording above to start capturing this session.",
         "위에서 녹화 허용을 켜면 이번 게임을 녹화할 수 있습니다.","请先开启上方的允许录制。","請先開啟上方的允許錄影。");
     if(reason==MEDIA_WAIT)help=TXT("Open the amiibo reader in the game first, then press F + B.",
         "게임에서 amiibo 읽기 화면을 연 다음 F + B를 누르세요.","请先在游戏中打开 amiibo 读取界面，再按 F + B。","請先在遊戲中開啟 amiibo 讀取畫面，再按 F + B。");
     if(reason==MEDIA_NO_IMAGE || reason==MEDIA_NO_TAG)help=reason==MEDIA_NO_IMAGE?
-        TXT("Add a PNG image to /data/peel/camera and reopen Media.","/data/peel/camera 폴더에 PNG 파일을 넣고 미디어를 다시 여세요.",
-            "请将 PNG 图片放入 /data/peel/camera，再打开媒体。","請將 PNG 圖片放入 /data/peel/camera，再開啟媒體。"):
-        TXT("Add your .bin files to /data/peel/amiibo and reopen Media.","/data/peel/amiibo 폴더에 .bin 파일을 넣고 미디어를 다시 여세요.",
-            "请将 .bin 文件放入 /data/peel/amiibo，再打开媒体。","請將 .bin 檔案放入 /data/peel/amiibo，再開啟媒體。");
+        TXT("Add a PNG image to " PEEL_DATA_ROOT "/camera and reopen Media.",PEEL_DATA_ROOT "/camera 폴더에 PNG 파일을 넣고 미디어를 다시 여세요.",
+            "请将 PNG 图片放入 " PEEL_DATA_ROOT "/camera，再打开媒体。","請將 PNG 圖片放入 " PEEL_DATA_ROOT "/camera，再開啟媒體。"):
+        TXT("Add your .bin files to " PEEL_DATA_ROOT "/amiibo and reopen Media.",PEEL_DATA_ROOT "/amiibo 폴더에 .bin 파일을 넣고 미디어를 다시 여세요.",
+            "请将 .bin 文件放入 " PEEL_DATA_ROOT "/amiibo，再打开媒体。","請將 .bin 檔案放入 " PEEL_DATA_ROOT "/amiibo，再開啟媒體。");
     if(reason==MEDIA_CORE)help=TXT("Requires a newer core.","새 코어가 필요합니다.","需要更新核心。","需要更新核心。");
     t->blocked=reason!=MEDIA_OK;
     tool_help(reason?status[reason]:names[t->row],help,t->blocked);

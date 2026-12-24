@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A single pause row opens related controls. Keep the parent tabs intact.
 #pragma once
+#include "../include/peel_paths.h"
 #include "room-control.h"
 #define TXT(en,ko,cn,tw) pm_pick(lang,en,ko,cn,tw)
 struct tool_view {
@@ -99,10 +100,10 @@ static void tool_display(struct tool_view *t,int lang) {
         t->row==2?TXT("Place the top image at the top, center or bottom. Only visible when there are bars.",
             "상단 화면을 위, 가운데, 아래 중 한 곳에 맞춥니다. 여백이 있을 때만 차이가 보입니다.",
             "将上屏画面放在顶部、居中或底部。仅在有留白时可见。","將上螢幕畫面放在頂部、置中或底部。僅在有留白時可見。"):
-        t->row==3?TXT("Color of the bars around the top image. A color hides backlight glow. Add /data/peel/background.png to pick PNG.",
-            "상단 화면 여백의 색입니다. 검정이 아니면 빛샘이 덜 보입니다. PNG는 /data/peel/background.png 를 씁니다.",
-            "上屏留白的颜色，可减轻漏光。放入 /data/peel/background.png 后可选择 PNG。",
-            "上螢幕留白的顏色，可減輕漏光。放入 /data/peel/background.png 後可選擇 PNG。"):
+        t->row==3?TXT("Color of the bars around the top image. A color hides backlight glow. Add " PEEL_DATA_ROOT "/background.png to pick PNG.",
+            "상단 화면 여백의 색입니다. 검정이 아니면 빛샘이 덜 보입니다. PNG는 " PEEL_DATA_ROOT "/background.png 를 씁니다.",
+            "上屏留白的颜色，可减轻漏光。放入 " PEEL_DATA_ROOT "/background.png 后可选择 PNG。",
+            "上螢幕留白的顏色，可減輕漏光。放入 " PEEL_DATA_ROOT "/background.png 後可選擇 PNG。"):
         top_touch.fd>=0?TXT("Show the game's touch screen on the upper panel and touch it there. Menus stay in place.",
             "게임의 터치 화면을 위 패널에 보여 주고 위에서 직접 터치합니다. 메뉴 위치는 그대로입니다.",
             "将游戏的触摸屏显示在上方并直接触摸。菜单位置不变。","將遊戲的觸控螢幕顯示在上方並直接觸控。選單位置不變。"):
@@ -111,9 +112,9 @@ static void tool_display(struct tool_view *t,int lang) {
             "将游戏的触摸屏显示在上方。请触摸下屏的相同位置。菜单位置不变。","將遊戲的觸控螢幕顯示在上方。請觸控下螢幕的相同位置。選單位置不變。");
     if(t->error==1) help=TXT("Cannot change brightness.","밝기를 변경할 수 없습니다.","无法更改亮度。","無法變更亮度。");
     if(t->error==2) help=TXT("Cannot save settings.","설정을 저장할 수 없습니다.","无法保存设置。","無法儲存設定。");
-    if(t->error==3) help=TXT("Check /data/peel/background.png (up to 2 MP, 8 MiB).",
-        "/data/peel/background.png 를 확인하세요. 최대 2백만 화소, 8 MiB입니다.",
-        "请检查 /data/peel/background.png（最多 200 万像素，8 MiB）。","請檢查 /data/peel/background.png（最多 200 萬像素，8 MiB）。");
+    if(t->error==3) help=TXT("Check " PEEL_DATA_ROOT "/background.png (up to 2 MP, 8 MiB).",
+        PEEL_DATA_ROOT "/background.png 를 확인하세요. 최대 2백만 화소, 8 MiB입니다.",
+        "请检查 " PEEL_DATA_ROOT "/background.png（最多 200 万像素，8 MiB）。","請檢查 " PEEL_DATA_ROOT "/background.png（最多 200 萬像素，8 MiB）。");
     const char *caption=t->error?TXT("Check setting","설정 확인","检查设置","檢查設定"):
         t->row<2?TXT("This session","이번 실행에만 적용","仅本次游戏","限本次遊戲"):
         TXT("All games, when you resume","전체 게임 · 게임으로 돌아가면 적용","所有游戏 · 返回游戏后生效","所有遊戲 · 返回遊戲後生效");

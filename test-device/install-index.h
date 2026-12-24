@@ -1,3 +1,4 @@
+#include "include/peel_paths.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // Read just the title metadata for the visible page. This is an advisory label.
@@ -30,7 +31,7 @@ struct InstallInfo {
     }
     static fs::path titlesRoot() {
         std::error_code ec;
-        fs::path root=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+        fs::path root=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         string zero(32,'0');
         return root/"Azahar/sdmc/Nintendo 3DS"/zero/zero/"title";
     }

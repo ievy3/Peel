@@ -19,8 +19,10 @@ static void vk_buf_make(int i,int w,int h) {
     b->map=mmap(NULL,c.size,PROT_READ|PROT_WRITE,MAP_SHARED,drm_fd,m.offset);
     if(b->map==MAP_FAILED) die("dumb buffer mmap: %s",strerror(errno));
     memset(b->map,0,c.size);
+#if PEEL_VK_SCANOUT_FB
     uint32_t hd[4]={c.handle},st[4]={c.pitch},of[4]={0};
     if(drmModeAddFB2(drm_fd,w,h,DRM_FORMAT_XBGR8888,hd,st,of,&b->fb,0)) die("dumb AddFB2: %s",strerror(errno));
+#endif
     if(drmPrimeHandleToFD(drm_fd,c.handle,DRM_CLOEXEC|DRM_RDWR,&b->dma_fd)) die("dumb export: %s",strerror(errno));
     b->stride=c.pitch; b->length=c.size;
     vk_handle[i]=c.handle; vk_fence[i]=-1; vk_generation[i]=++generation;
@@ -38,7 +40,9 @@ static void vk_buf_free(int i) {
     if(vk_fence[i]>=0) close(vk_fence[i]);
     vk_fence[i]=-1;
     munmap(b->map,b->length); close(b->dma_fd);
+#if PEEL_VK_SCANOUT_FB
     drmModeRmFB(drm_fd,b->fb);
+#endif
     struct drm_mode_destroy_dumb d={.handle=vk_handle[i]};
     ioctl(drm_fd,DRM_IOCTL_MODE_DESTROY_DUMB,&d);
     memset(b,0,sizeof *b);

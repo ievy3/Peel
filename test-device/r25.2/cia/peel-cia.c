@@ -16,6 +16,7 @@
 // The last line of stderr is `reason <word>`.
 
 #define _GNU_SOURCE
+#include "../../include/peel_paths.h"
 #include <dlfcn.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -90,10 +91,10 @@ static int is_dir(const char* path) {
 static int open_titles(void) {
     const char* save = getenv("PEEL_SAVE");
     if (!save || !*save) { // (the rule of run-peel and manage.py)
-        save = "/data/3ds-dev/save";
+        save = PEEL_LEGACY_ROOT "/save";
         if (!is_dir(save)) {
-            save = "/data/peel/save";
-            if (is_dir("/data/peel")) mkdir(save, 0777);
+            save = PEEL_DATA_ROOT "/save";
+            if (is_dir(PEEL_DATA_ROOT)) mkdir(save, 0777);
         }
     }
     int (*open_v1)(const char*) = function("peel_titles_open_v1");

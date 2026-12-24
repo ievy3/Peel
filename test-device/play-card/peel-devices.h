@@ -6,6 +6,7 @@
 //            the reader while the game asks for one; otherwise take it off
 // Licensed under GPLv2 or any later version.
 #pragma once
+#include "../include/peel_paths.h"
 #include <dirent.h>
 #include <strings.h>
 
@@ -50,7 +51,7 @@ static void camera_next(void) {
     int lang = notice_language();
     char msg[200];
     if (!core_camera_image) { dev_notice(pm_pick(lang, "Camera picture needs a newer core", "이 코어는 카메라 그림을 지원하지 않음", "此核心不支持相机图片", "此核心不支援相機圖片")); return; }
-    const char *dir = envs("PEEL_CAMERA_DIR", "/data/peel/camera");
+    const char *dir = envs("PEEL_CAMERA_DIR", PEEL_DATA_ROOT "/camera");
     static char names[DEV_MAX][DEV_NAME];
     int n = dev_list(dir, ".png", names);
     if (!n) {
@@ -86,7 +87,7 @@ static void amiibo_next(void) {
         } else dev_notice(pm_pick(lang, "The game is not asking for an amiibo", "게임이 아미보를 기다리지 않음", "游戏未在等待 amiibo", "遊戲未在等待 amiibo"));
         return;
     }
-    const char *dir = envs("PEEL_AMIIBO_DIR", "/data/peel/amiibo");
+    const char *dir = envs("PEEL_AMIIBO_DIR", PEEL_DATA_ROOT "/amiibo");
     static char names[DEV_MAX][DEV_NAME];
     int n = dev_list(dir, ".bin", names);
     if (!n) {

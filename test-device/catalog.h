@@ -1,4 +1,5 @@
 #pragma once
+#include "include/peel_paths.h"
 #include "search.h"
 #include "updates.h"
 #include "state/slots.h"
@@ -279,7 +280,7 @@ struct Catalog {
     string notesKey() const {return "notes."+updates.current;}
     // A missing end marker can also mean power loss. Offer a local report once,
     // without guessing why the previous session stopped or submitting anything.
-    void interruptedRun(const fs::path& path="/data/peel/last.log") {
+    void interruptedRun(const fs::path& path=PEEL_DATA_ROOT "/last.log") {
         if(!prefs.diagnostics() || welcome || updates.reading() || tools.open)return;
         struct stat st{};
         if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || st.st_size<=0)return;
@@ -336,7 +337,7 @@ struct Catalog {
     int savedCursor=0;
     peel::Preferences prefs;
     peel::lab::Controls lab;
-    const fs::path state="/data/peel/library.conf";
+    const fs::path state=PEEL_DATA_ROOT "/library.conf";
     bool historyReadable=true;
     peel::Values history;
     bool saveHistory(const peel::Values& values) const {

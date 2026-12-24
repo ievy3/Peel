@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared by the picker and the lightweight frontend. Only the core writes .ps1 files.
 #pragma once
+#include "../include/peel_paths.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +13,7 @@
 #include <xxhash.h>
 
 #ifndef PEEL_SLOT_ROOT
-#define PEEL_SLOT_ROOT "/data/peel/states/r24u"
+#define PEEL_SLOT_ROOT PEEL_DATA_ROOT "/states/r24u"
 #endif
 enum { SLOT_COUNT=5, SLOT_W=244, SLOT_H=147 };
 struct slot_info {

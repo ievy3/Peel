@@ -1,4 +1,5 @@
 #pragma once
+#include "include/peel_paths.h"
 #include <chrono>
 #include "play-card/card.h"
 #include "play-card/marks.h"
@@ -292,7 +293,7 @@ struct View {
         label(1,"© 2014–2026 Citra and Azahar contributors",40,126,17,muted,555);
         label(1,tr({"Redistribution allowed under GNU GPL v3.","GNU GPL v3에 따라 재배포할 수 있습니다.","可按 GNU GPL v3 条款再分发。","可按 GNU GPL v3 條款再散布。"}),40,164,17,paper,555);
         label(1,tr({"No warranty. See included terms for each component.","보증 없이 제공됩니다. 구성 요소별 조건은 동봉된 파일을 참조하세요.","不提供担保。各组件条款见随附文件。","不提供擔保。各元件條款見隨附檔案。"}),40,200,16,muted,555);
-        label(1,"/data/store/apps/peel3ds/runtime/licenses/",40,233,16,gold,555);
+        label(1,PEEL_APP_ROOT "/runtime/licenses/",40,233,16,gold,555);
         label(1,tr({"Source & full notices","소스 및 전체 고지","源码和完整声明","原始碼與完整聲明"}),26,296,17,muted,585);
         label(1,"github.com/ievy3/Peel-3DS",26,327,21,gold,580);
         label(1,"THIRD_PARTY.md   /   Releases",26,367,16,paper,580);
