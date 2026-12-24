@@ -21,11 +21,12 @@ cc=(aarch64-linux-gnu-gcc -std=gnu11 -O2 -march=armv8-a -mno-outline-atomics
     "$here/probe-test.c" -ldl -pthread -L"$driver" -L"$libdir" -Wl,--allow-shlib-undefined -o probe)
 case "$4" in
     gles)
-        "${cc[@]}" -DPROBE_GLES -l:libEGL.so.1 -l:libGLESv2.so.2
+        "${cc[@]}" -I"$app/standalone/include" -DPROBE_GLES -l:libEGL.so.1 -l:libGLESv2.so.2
         python3 "$here/test-launch.py" "$app" "$tmp/options"
         while IFS= read -r -d '' pair; do export "$pair"; done < options
         q+=(-E LIBGL_DRIVERS_PATH="$driver/dri"
             -E __EGL_VENDOR_LIBRARY_FILENAMES="${ARM_EGL_JSON:-/usr/share/glvnd/egl_vendor.d/50_mesa.json}")
+        q+=(-E DUO_EXPECT_ASYNC=2 -E PEEL_DUO_ASYNC_GS=1)
         core=$cores/azahar_libretro.so
         ;;
     vulkan)
@@ -37,4 +38,11 @@ case "$4" in
     *) exit 2;;
 esac
 ulimit -c 0
-timeout 360 "${q[@]}" ./probe "$core" "$app/standalone/assets/files/probe.3dsx" "$app/standalone/runtime/core-options.cfg"
+run_probe() {
+    timeout 360 "${q[@]}" "$@" "$tmp/probe" "$core" "$app/standalone/assets/files/probe.3dsx" "$app/standalone/runtime/core-options.cfg"
+}
+run_probe
+if [[ $4 == gles ]]; then
+    mkdir sync
+    (cd sync && run_probe -E MESA_GLES_VERSION_OVERRIDE=3.2 -E PEEL_DUO_ASYNC_GS=0 -E DUO_EXPECT_ASYNC=0)
+fi

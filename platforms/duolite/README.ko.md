@@ -1,16 +1,27 @@
-# Peel Duo Lite Alpha 03
+# Peel Duo Lite Alpha 04
 
 [rzrbld의 Duo Lite용 BananaOS](https://github.com/rzrbld/bananaos_duo)가 이미 부팅되는 Retroid Pocket Duo Lite에 설치하는 Peel 앱입니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
 
-## Alpha 03 변경 사항
+## Alpha 04 변경 사항
 
-- OpenGL ES의 정점 셰이더와 지오메트리 셰이더가 같은 크기의 `vs_data`를 사용합니다. 새 OpenGL 프로그램 캐시를 별도로 생성하므로 이전 캐시를 지울 필요가 없습니다. 최초 실행에서 셰이더를 다시 만들 수 있습니다.
-- 일시정지 메뉴에서 다음 화면을 별도 버퍼에 그리고 커서 애니메이션은 아래 화면만 갱신합니다. 실기에서 그래픽과 메뉴 반응을 다시 확인해야 합니다.
-- Vulkan 코어와 사용자 데이터 경로는 Alpha 02와 같습니다.
+- OpenGL ES 3.2에서 정점·지오메트리·프래그먼트 셰이더를 함께 비동기로 연결합니다. 조명 보정이 필요한 그리기는 지오메트리 단계를 유지합니다. 선행 컴파일도 같은 구성을 사용하고, 두 단계용 범용 셰이더는 호환되는 그리기에만 사용합니다.
+- 컴파일 스레드가 넘긴 바이너리를 사용할 수 없으면 그리기 스레드에서 원래 셰이더를 다시 연결합니다. 기본 설정인 완료까지 대기를 유지합니다. 일부 생략을 직접 선택하면 첫 화면에서 오브젝트가 늦게 나타날 수 있습니다.
+- GPU 지오메트리 옵션을 켜면 새 병렬 연산 프로그램의 첫 출력을 CPU 계산과 비교합니다. 차이가 허용 범위를 벗어나거나 읽기에 실패하면 해당 구성만 CPU로 처리합니다. 빈 출력이면 한 번 더 검사합니다. 최초 비교에는 일시적인 비용이 듭니다.
+- 축소한 렌더 타깃이 원래 해상도로 필요했던 경우 그 타깃이 추적되는 동안 축소하지 않습니다. 생략하면 안 됐던 최근 메모리 영역 4개에 쓰는 작업도 다시 생략하지 않도록 합니다.
+- Alpha 03의 셰이더 블록 보정과 메뉴 이중 버퍼링을 유지합니다. Vulkan 코어는 변경하지 않았습니다. 기존 사용자 데이터나 캐시는 삭제할 필요가 없습니다.
+
+### 개발자 확인 항목
+
+기본 OpenGL ES 설정에서 같은 장면을 두 번 실행해 첫 사용 지연과 재실행 지연을 구분합니다. 실제 Adreno 화면과 조작 지연은 기기에서 확인해야 합니다. 진단 기록은 로컬에서만 확인하세요.
+
+- `DuoGL requested=2 active=2`는 대기 모드의 비동기 컴파일이 켜진 상태입니다. `active=0`이면 동기 경로입니다. `PEEL_DUO_ASYNC_GS=0`으로 GLES 3.2의 기존 동기 경로를 비교할 수 있습니다.
+- `compiled`는 성공적으로 가져온 전체 프로그램 수, `gs_jobs`는 고정 지오메트리 단계가 포함된 컴파일 요청 수입니다. `ahead`는 선행 요청, `general`은 범용 셰이더로 그린 횟수입니다.
+- `disk_loaded`는 코어 캐시에서 읽은 고유 바이너리 수이고 `disk_used`는 그중 드라이버가 처음 받아들인 수입니다. 미리 불러온 항목도 포함합니다. Mesa 내부 캐시 적중률과 구분하세요. 타이틀 ID가 없는 홈브루는 코어 캐시를 저장하지 않습니다.
+- `binary_rejected`는 보관 중인 바이너리의 로드 실패, `sync_retry`는 작업 스레드 실패 후 동기 재시도, `blocked_us`는 누적 대기 시간입니다. `geometry_sample`의 `cpu_only=true`는 해당 연산 구성의 CPU 전환입니다. 비교용으로만 `PEEL_DUO_GS_CHECK=0`을 쓰면 자동 대조를 끌 수 있습니다.
 
 ## 앱 설치와 첫 실행
 
-1. 전원을 끄고 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-Alpha-03.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel Duo Lite.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
+1. 전원을 끄고 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-Alpha-04.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel Duo Lite.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
 2. BananaOS에서 **Peel Duo Lite**를 엽니다. 라이브러리에 기본으로 표시되는 입력 테스트 홈브루부터 실행합니다. 별도 게임 파일은 필요 없습니다. 사용자가 추가한 파일은 `roms/3ds/`에서 찾습니다.
 3. 기본 렌더러는 OpenGL ES입니다. 설정에서 Vulkan을 선택할 수 있습니다. 첫 화면 전에 Vulkan 실행이 실패하면 OpenGL ES로 재시도하며, 같은 커널과 앱 버전에서는 실패 기록을 기억합니다. 재검사하려면 앱을 종료하고 `peel-duolite/vulkan-failed` 파일만 지웁니다.
 4. 설정과 저장 데이터, 실행 기록은 데이터 파티션의 `peel-duolite/` 아래에 있습니다. 시작 오류는 `standalone.log`, 실행기 오류는 `last.log`, Vulkan 재시도 직전 기록은 `vulkan.log`에서 확인합니다. 이 기록은 기기와 로컬 PC에만 보관합니다.
@@ -58,6 +69,6 @@ bash platforms/duolite/build.sh ~/build/peel-duolite ~/Peel-DuoLite-Check-01.zip
 JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite ~/build/peel-duolite
 ```
 
-출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. Alpha 03는 이 ZIP의 설치용 이름입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
+출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. Alpha 04는 이 ZIP의 설치용 이름입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
 
-코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 현재 버전의 Duo Lite 작업 폴더입니다. OpenGL 소스 검사에 `cores/core-src/`도 필요합니다. Alpha 02 코어는 재사용할 수 없습니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.
+코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 현재 버전의 Duo Lite 작업 폴더입니다. OpenGL 소스 검사에 `cores/core-src/`도 필요합니다. 이전 Alpha 코어는 재사용할 수 없습니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.

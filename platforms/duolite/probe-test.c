@@ -28,6 +28,7 @@ static void load_settings(const char *path) {
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
+#include "peel_api.h"
 #include <assert.h>
 static struct retro_hw_render_callback hw;
 static GLuint fbo;
@@ -185,6 +186,15 @@ int main(int argc,char **argv) {
     for(int i=0;i<180 && visible<2;i++)f_retro_run();
     fprintf(stderr,"%u frames, %u non-uniform at %ux%u\n",frames,visible,width,height);
 #if defined(PROBE_GLES) || defined(PROBE_VULKAN)
+#ifdef PROBE_GLES
+    struct peel_metrics stats={.size=sizeof(stats)};
+    int (*read_stats)(struct peel_metrics*)=dlsym(core,"peel_metrics_v1");
+    if(!read_stats || read_stats(&stats) || !stats.renderers || !stats.system_frames)return 4;
+    const char *expected=getenv("DUO_EXPECT_ASYNC");
+    fprintf(stderr,"GLES actual async=%u programs=%lu ahead=%lu\n",stats.async_mode,
+            (unsigned long)stats.programs_made,(unsigned long)stats.shader_ahead_queued);
+    if(expected && stats.async_mode!=(unsigned)atoi(expected))return 5;
+#endif
     if(hw.context_destroy)hw.context_destroy();
 #endif
     f_retro_unload_game();

@@ -55,7 +55,9 @@ python3 -B "$patches/tree.py" check opengl .
 python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
 # The Duo Lite GLES overlay is applied only after the three base trees match their locks.
 if [[ ${3:-} == --duolite ]]; then
-    patch --batch --forward --fuzz=0 -p1 < "$here/../../platforms/duolite/gles-vs-block.patch"
+    for overlay in gles-vs-block duo-graphics; do
+        patch --batch --forward --fuzz=0 -p1 < "$here/../../platforms/duolite/$overlay.patch"
+    done
 fi
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).

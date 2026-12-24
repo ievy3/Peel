@@ -30,6 +30,11 @@ if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$her
     echo "Rebuild the Duo Lite OpenGL core with the matching vs_data layout." >&2
     exit 1
 fi
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$here/duo-graphics.patch" ||
+   ! grep -aFq 'PEEL_DUO_ASYNC_GS' cores/azahar_libretro.so; then
+    echo "Rebuild the Duo Lite OpenGL core for the current worker and geometry checks." >&2
+    exit 1
+fi
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
 (cd "$ui/app" && bash "$here/frontend.sh")

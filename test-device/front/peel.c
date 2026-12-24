@@ -1136,6 +1136,13 @@ static void opts_load(const char *path) {
 static int log_min = RETRO_LOG_WARN;    // 코어는 DEBUG 까지 다 보낸다 (13분에 3천 줄): 기본은 WARN 부터만 적는다
 static void core_log(enum retro_log_level l, const char *f, ...) {
     static const char *lv[] = {"DEBUG", "INFO", "WARN", "ERROR"};
+#ifdef PEEL_DUOLITE
+    // The core supplies an already formatted line. Retain only the bounded GPU summaries.
+    if (l == RETRO_LOG_INFO && log_min == RETRO_LOG_WARN && strstr(f, "DuoGL ")) {
+        fprintf(logf_, "[libretro INFO] %s", f);
+        return;
+    }
+#endif
     if ((int)l < log_min) return;
     va_list a; va_start(a, f); fprintf(logf_, "[libretro %s] ", lv[l & 3]); vfprintf(logf_, f, a); va_end(a);
 }
