@@ -263,13 +263,28 @@ static long a_target, a_low;
 static unsigned long a_buf=8160;
 static double a_in_rate=32728, a_drift;
 static int ff_active;
-static void audio_prime(int err,long fill) { assert(fill==a_low); }
+static long video_start_samples, primed;
+static void audio_prime(int err,long fill) { primed=fill; }
 C
+sed -n '/^static long audio_entry_low(/,/^}/p' front/peel.c >> recovery.c
 sed -n '/^static int a_short, a_strikes;/,/^static void audio_advance(/p' front/peel.c >> recovery.c
 sed -n '/^static void audio_advance(/,/^}/p' front/peel.c | tail -n +2 >> recovery.c
 cat >>recovery.c <<'C'
 int main(void) {
     audio_window(80);
+    audio_restart(-1);
+    assert(primed==a_low);
+    video_start_samples=32728;
+    audio_restart(-1);
+    assert(primed==(long)a_buf/2);
+    video_start_samples/=2;
+    audio_restart(-1);
+    assert(primed==a_low+((long)a_buf/2-a_low)/2);
+    ff_active=1;
+    audio_restart(-1);
+    assert(primed==a_low);
+    ff_active=0;
+    video_start_samples=0;
     for(int i=0;i<4;i++) audio_restart(-1);
     assert(!a_quiet && !a_strikes && a_target==80*48);
     a_short=1;

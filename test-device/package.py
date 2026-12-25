@@ -14,7 +14,7 @@ import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
 ASSETS_SHA256 = "6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc"
-RELEASE = "v0.3.2-dev"
+RELEASE = "v0.3.2"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -153,7 +153,7 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-0210", "v0.2.10"),
         ("r35net.1-0211", "v0.2.11"),
         ("r35net.1-0300", "v0.3.0"),
-        ("r35net.1-0302", "v0.3.2-dev"),
+        ("r35net.1-0302", "v0.3.2-dev"), ("r35net.1-0302", "v0.3.2"),
         ("r35net.1-0301", "v0.3.1-dev"), ("r35net.1-0301", "v0.3.1"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):

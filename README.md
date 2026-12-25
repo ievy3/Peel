@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## New in v0.3.1
+## New in v0.3.2
 
-- **Quick resume** can now load automatically per game. Restart from the pause menu after saving your progress.
-- **OpenGL ES** can prepare shaders early in Skip draws mode. Both renderers avoid some unnecessary texture work.
-- **Emergency recovery** filters short memory dips and spaces out saves. Diagnostics include graphics and recovery details.
-- **Vulkan** remains experimental. Its FPS counter moves above the picture when space and hardware allow.
+- **Quick resume** can try to save before BananaOS 0.8.1 powers off after sleep. Enable Ask first or Automatic per game and keep saving in-game.
+- **System → Mii** supports your own profiles and face data. Mii Maker and system files are not included.
+- Remap L3 and R3, choose **Nearest** for screen scaling or try **Low latency** for a shorter audio queue.
+- Video sync, bottom-screen scaling and OpenGL ES Vert+ have been improved. Vulkan remains experimental.
 
-[Full 0.3.1 notes and credits](https://github.com/ievy3/Peel/releases/tag/v0.3.1) · [Previous preview · v0.3.0](https://github.com/ievy3/Peel/releases/tag/v0.3.0)
+[Full 0.3.2 notes and credits](docs/releases/v0.3.2.md) · [Previous release · v0.3.1](https://github.com/ievy3/Peel/releases/tag/v0.3.1)
 
 ## Features
 

@@ -12,13 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.1
+### Getting started with 0.3.2
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.1 notes and credits](releases/v0.3.1.md) · [Read notes on the device](#whats-new)
+[Full 0.3.2 notes and credits](releases/v0.3.2.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.1, use Left and Right to browse seven items across two pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.2, use Left and Right to browse eleven items across three pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
