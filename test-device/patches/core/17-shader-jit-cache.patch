@@ -1,3 +1,6 @@
+Limit the shader JIT cache.
+
+diff --git a/src/video_core/pica/shader_setup.h b/src/video_core/pica/shader_setup.h
 --- a/src/video_core/pica/shader_setup.h
 +++ b/src/video_core/pica/shader_setup.h
 @@ -4,6 +4,7 @@
@@ -8,7 +11,7 @@
  #include <optional>
  #include <unordered_map>
  #include <boost/container/static_vector.hpp>
-@@ -218,7 +219,8 @@
+@@ -218,7 +219,8 @@ public:
      Uniforms uniforms;
      PackedAttribute uniform_queue;
      u32 entry_point{};
@@ -18,26 +21,10 @@
      bool uniforms_dirty = true;
      /// Counts the changes of float uniforms, for what is worked out from their values
      u32 uniforms_epoch = 1;
---- a/src/video_core/shader/shader_jit.h
-+++ b/src/video_core/shader/shader_jit.h
-@@ -31,7 +31,13 @@
- private:
-     /// The compiled shaders. One that is being compiled in the background is there already,
-     /// empty.
--    std::unordered_map<u64, std::unique_ptr<JitShader>> cache;
-+    struct Entry {
-+        std::shared_ptr<JitShader> shader;
-+        u64 used{};
-+    };
-+    std::unordered_map<u64, Entry> cache;
-+    u64 clock = 0;
-+    bool MakeRoom();
-     std::mutex cache_mutex;
-     std::condition_variable compiled;
-     /// Compiles the shaders that small batches came across. Last, so that it is gone before
+diff --git a/src/video_core/shader/shader_jit.cpp b/src/video_core/shader/shader_jit.cpp
 --- a/src/video_core/shader/shader_jit.cpp
 +++ b/src/video_core/shader/shader_jit.cpp
-@@ -39,6 +39,22 @@
+@@ -39,6 +39,22 @@ double MsSince(std::chrono::steady_clock::time_point start) {
  JitEngine::JitEngine() : compiler{1, "PICA shader JIT"} {}
  JitEngine::~JitEngine() = default;
  
@@ -60,7 +47,7 @@
  void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
      ASSERT(entry_point < MAX_PROGRAM_CODE_LENGTH);
      setup.entry_point = entry_point;
-@@ -57,20 +73,26 @@
+@@ -57,20 +73,26 @@ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
  #ifdef CITRA_ENABLE_TRACE_MARKERS
          const auto start = std::chrono::steady_clock::now();
  #endif
@@ -92,7 +79,7 @@
  }
  
  bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
-@@ -81,14 +103,17 @@
+@@ -81,15 +103,18 @@ bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
      const u64 cache_key =
          Common::HashCombine(setup.GetProgramCodeHash(), setup.GetSwizzleDataHash());
      std::scoped_lock lock{cache_mutex};
@@ -108,13 +95,14 @@
 +        setup.cached_shader = iter->second.shader;
          return true;
      }
-+
+ 
 +    if (!MakeRoom()) return false;
 +    cache.try_emplace(cache_key, Entry{nullptr, ++clock});
- 
++
      // Compiling a program takes around ten milliseconds on a phone, most of a frame, and a
      // handful of vertices are interpreted in a fraction of that. So it is done in the
-@@ -101,11 +126,11 @@
+     // background, from copies: the game may have loaded other code by the time it is its turn.
+@@ -101,11 +126,11 @@ bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
  #ifdef CITRA_ENABLE_TRACE_MARKERS
          const auto start = std::chrono::steady_clock::now();
  #endif
@@ -128,7 +116,7 @@
          }
          compiled.notify_all();
  #ifdef CITRA_ENABLE_TRACE_MARKERS
-@@ -123,7 +148,7 @@
+@@ -123,7 +148,7 @@ void JitEngine::Run(const ShaderSetup& setup, ShaderUnit& state) const {
  
      MICROPROFILE_SCOPE(GPU_Shader);
  
@@ -137,3 +125,21 @@
      shader->Run(setup, state, setup.entry_point);
  }
  
+diff --git a/src/video_core/shader/shader_jit.h b/src/video_core/shader/shader_jit.h
+--- a/src/video_core/shader/shader_jit.h
++++ b/src/video_core/shader/shader_jit.h
+@@ -31,7 +31,13 @@ public:
+ private:
+     /// The compiled shaders. One that is being compiled in the background is there already,
+     /// empty.
+-    std::unordered_map<u64, std::unique_ptr<JitShader>> cache;
++    struct Entry {
++        std::shared_ptr<JitShader> shader;
++        u64 used{};
++    };
++    std::unordered_map<u64, Entry> cache;
++    u64 clock = 0;
++    bool MakeRoom();
+     std::mutex cache_mutex;
+     std::condition_variable compiled;
+     /// Compiles the shaders that small batches came across. Last, so that it is gone before

@@ -1,6 +1,9 @@
+Respect the title region when selecting Korean system settings.
+
+diff --git a/src/core/loader/ncch.cpp b/src/core/loader/ncch.cpp
 --- a/src/core/loader/ncch.cpp
 +++ b/src/core/loader/ncch.cpp
-@@ -284,6 +284,28 @@
+@@ -284,6 +284,28 @@ void AppLoader_NCCH::ParseRegionLockoutInfo(u64 program_id) {
          SMDH smdh;
          std::memcpy(&smdh, smdh_buffer.data(), sizeof(SMDH));
          u32 region_lockout = smdh.region_lockout;

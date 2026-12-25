@@ -1,6 +1,9 @@
+Index translated blocks for ahead compilation.
+
+diff --git a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
 --- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
 +++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
-@@ -66,6 +66,10 @@
+@@ -66,6 +66,10 @@ namespace Dynarmic::A32 {
  
  using namespace Backend::Arm64;
  
@@ -11,7 +14,7 @@
  struct TranslatedAhead::Impl::Worker {
      u32 kind;
      Direct::Callbacks callbacks;
-@@ -126,7 +130,10 @@
+@@ -126,7 +130,10 @@ void TranslatedAhead::Impl::Insert(const std::shared_ptr<const KeptRegion>& regi
  
  void TranslatedAhead::Impl::Keep(std::shared_ptr<const KeptRegion> region, u32 kind) {
      std::scoped_lock lock{mutex};
@@ -23,7 +26,7 @@
          return;
      }
      Insert(region);
-@@ -148,7 +155,8 @@
+@@ -148,7 +155,8 @@ TranslatedAhead::Translation TranslatedAhead::Translate(std::uint64_t location,
      {
          std::scoped_lock lock{impl->mutex};
          kind = impl->current_kind;

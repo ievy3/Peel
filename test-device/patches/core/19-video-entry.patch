@@ -1,3 +1,22 @@
+Speed up planar Y2R conversion and buffer audio at video startup.
+
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -1101,6 +1101,12 @@ void retro_cheat_reset() {}
+ 
+ void retro_cheat_set(unsigned index, bool enabled, const char* code) {}
+ 
++// Optional frontend query on the emulation thread, immediately after retro_run.
++extern "C" int peel_video_playing_v1() {
++    return emu_instance && emu_instance->game_loaded && emu_instance->governing_video_clock &&
++           !emu_instance->ff_seen;
++}
++
+ #include "peel_state_core.inc"
+ #include "peel_titles.inc"
+ #include "peel_metrics.inc"
+diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
 --- a/src/core/hw/y2r.cpp
 +++ b/src/core/hw/y2r.cpp
 @@ -6,6 +6,10 @@
@@ -11,7 +30,7 @@
  #include "common/assert.h"
  #include "common/color.h"
  #include "common/common_types.h"
-@@ -24,12 +28,66 @@
+@@ -24,12 +28,66 @@ static const std::size_t MAX_TILES = 1024 / 8;
  static const std::size_t TILE_SIZE = 8 * 8;
  using ImageTile = std::array<u32, TILE_SIZE>;
  
@@ -78,18 +97,3 @@
      for (unsigned int y = 0; y < height; ++y) {
          for (unsigned int x = 0; x < width; ++x) {
              s32 Y;
---- a/src/citra_libretro/citra_libretro.cpp
-+++ b/src/citra_libretro/citra_libretro.cpp
-@@ -1101,6 +1101,12 @@
- 
- void retro_cheat_set(unsigned index, bool enabled, const char* code) {}
- 
-+// Optional frontend query on the emulation thread, immediately after retro_run.
-+extern "C" int peel_video_playing_v1() {
-+    return emu_instance && emu_instance->game_loaded && emu_instance->governing_video_clock &&
-+           !emu_instance->ff_seen;
-+}
-+
- #include "peel_state_core.inc"
- #include "peel_titles.inc"
- #include "peel_metrics.inc"

@@ -1,6 +1,9 @@
+Skip redundant GPU command checks.
+
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
-@@ -5061,31 +5061,24 @@
+@@ -5061,31 +5061,24 @@ constexpr bool IsDrawTrigger(u32 reg) {
  }
  static_assert(PICA_REG_INDEX(pipeline.trigger_draw) + 1 ==
                PICA_REG_INDEX(pipeline.trigger_draw_indexed));
@@ -21,15 +24,13 @@
 -           (low <= PICA_REG_INDEX(pipeline.command_buffer.trigger[0]) + 1 &&
 -            high >= PICA_REG_INDEX(pipeline.command_buffer.size[0]));
 -}
--
+ 
 -/// And whether any of them is one a draw's vertices and indices, or its textures, are found by
 -constexpr bool RunHasVertexSlot(u32 low, u32 high) {
 -    return (low < SCAN_VERTEX_FIRST + PicaCore::ListScanState::VERTEX_REGS &&
 -            high >= SCAN_VERTEX_FIRST) ||
 -           (low < SCAN_TEXTURE_FIRST + PicaCore::ListScanState::TEXTURE_REGS &&
 -            high >= SCAN_TEXTURE_FIRST);
--}
-+
 +// The next register the command-list scan needs, including the register
 +// itself. The sentinel also handles groups extending beyond the register file.
 +constexpr auto NextScanRegister(bool follow_draws) {
@@ -44,13 +45,13 @@
 +        next[i] = found;
 +    }
 +    return next;
-+}
+ }
 +constexpr auto SCAN_TARGETS = NextScanRegister(false);
 +constexpr auto SCAN_DRAWS = NextScanRegister(true);
  
  /// A draw is about to be found in a list that is handed over: tells the memory system what
  /// vertex and index data it reads, which is what LoadVertices and the rasterizers'
-@@ -5287,11 +5280,18 @@
+@@ -5287,11 +5280,18 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
          }
          targets.emplace_back(addr, bytes);
      };
@@ -69,7 +70,7 @@
          const u32 dims = state.regs[ListScanState::FbDims];
          const u32 pixels = (dims & 0x7FF) * (((dims >> 12) & 0x3FF) + 1);
          // Bytes per pixel as FramebufferRegs::BytesPerColorPixel and BytesPerDepthPixel say,
-@@ -5345,6 +5345,8 @@
+@@ -5345,6 +5345,8 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
          }
          if (slot < SCAN_JUMP) {
              const u32 write_mask = ExpandBitsToBytes[mask];
@@ -78,7 +79,7 @@
              state.regs[slot] = (state.regs[slot] & ~write_mask) | (value & write_mask);
              if (static_cast<u32>(slot) >= ListScanState::FbDepthFormat &&
                  static_cast<u32>(slot) <= ListScanState::FbDims && !state.targets_known) {
-@@ -5396,23 +5398,19 @@
+@@ -5396,23 +5398,19 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
          index = 0;
      };
  
@@ -106,7 +107,7 @@
              if (stop) {
                  break;
              }
-@@ -5451,26 +5449,21 @@
+@@ -5451,26 +5449,21 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
          }
          // The registers after it, one after the other. Those followed are picked out first:
          // a jump among them moves the walk, and the rest are still the old list's.
@@ -114,14 +115,14 @@
 -            !(follow_draws && RunHasVertexSlot(id + 1, id + have)) &&
 -            !RunHasDrawTrigger(id + 1, id + have)) [[likely]] {
 +        if (id >= RegsInternal::NUM_REGS) {
-             continue;
-         }
--        // (No more of them than there are places in SCAN_SLOTS)
++            continue;
++        }
 +        const u32 end = std::min<u32>(id + 1 + have, RegsInternal::NUM_REGS);
 +        u32 reg = next[id + 1];
 +        if (reg >= end) {
-+            continue;
-+        }
+             continue;
+         }
+-        // (No more of them than there are places in SCAN_SLOTS)
          std::array<std::pair<u32, u32>, 64> found;
          u32 found_count = 0;
 -        bool found_all = true;
@@ -135,11 +136,10 @@
 -                    found_all = false;
 -                }
 -            }
--        }
 +        while (reg < end && found_count < found.size()) {
 +            found[found_count++] = {reg, head[first + (reg - id - 1)]};
 +            reg = next[reg + 1];
-+        }
+         }
 +        const bool found_all = reg >= end;
          for (u32 i = 0; i < found_count && !stop; i++) {
              handle(found[i].first, found[i].second, header.parameter_mask);

@@ -1,6 +1,9 @@
+Keep audio on the emulated clock during video playback.
+
+diff --git a/src/core/core.cpp b/src/core/core.cpp
 --- a/src/core/core.cpp
 +++ b/src/core/core.cpp
-@@ -678,6 +678,15 @@
+@@ -678,6 +678,15 @@ double System::GetStableFrameTimeScale() {
          std::chrono::duration<double>(now - audio_time_scale_updated).count(), LONGEST_STEP);
      audio_time_scale_updated = now;
  

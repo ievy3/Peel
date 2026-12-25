@@ -1,6 +1,20 @@
+Flush pending system files asynchronously after startup.
+
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -578,6 +578,7 @@ static bool do_load_game() {
+ 
+     switch (load_result) {
+     case Core::System::ResultStatus::Success:
++        Common::PeelSaveSync::FlushStartupAsync();
+         break; // Expected case
+     case Core::System::ResultStatus::ErrorGetLoader:
+         LibRetro::DisplayMessage("Failed to obtain loader for specified ROM!");
+diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
 --- a/src/common/peel_save_sync.h
 +++ b/src/common/peel_save_sync.h
-@@ -103,6 +103,7 @@
+@@ -103,6 +103,7 @@ struct State {
      Clock::time_point first_note{};
      Clock::time_point last_note{};
      std::thread worker;
@@ -8,7 +22,7 @@
      bool running = false; // worker loop is alive
      bool stop = false;    // sync everything pending now, then leave the loop
      u64 synced = 0;
-@@ -138,7 +139,7 @@
+@@ -138,7 +139,7 @@ inline void WorkerLoop(State* s) {
              s->work_cv.wait(lk);
              continue;
          }
@@ -17,7 +31,7 @@
              const auto due = std::min(s->last_note + kQuiet, s->first_note + kMaxDelay);
              if (Clock::now() < due) {
                  s->work_cv.wait_until(lk, due);
-@@ -146,6 +147,7 @@
+@@ -146,6 +147,7 @@ inline void WorkerLoop(State* s) {
              }
          }
          std::set<std::string> batch;
@@ -25,7 +39,7 @@
          batch.swap(s->pending);
          lk.unlock();
          u64 ok = 0;
-@@ -228,6 +230,21 @@
+@@ -228,6 +230,21 @@ inline void NoteDirty(const std::string& path) {
  #endif
  }
  
@@ -47,13 +61,3 @@
  /// Syncs everything noted so far and stops the worker, waiting at most `max_wait`.
  /// Call after all save files are closed (System::Shutdown). Returns false on timeout.
  inline bool FinalSync(std::chrono::milliseconds max_wait) {
---- a/src/citra_libretro/citra_libretro.cpp
-+++ b/src/citra_libretro/citra_libretro.cpp
-@@ -578,6 +578,7 @@
- 
-     switch (load_result) {
-     case Core::System::ResultStatus::Success:
-+        Common::PeelSaveSync::FlushStartupAsync();
-         break; // Expected case
-     case Core::System::ResultStatus::ErrorGetLoader:
-         LibRetro::DisplayMessage("Failed to obtain loader for specified ROM!");

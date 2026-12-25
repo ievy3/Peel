@@ -1,6 +1,9 @@
+Collect protected pages while tracking GPU writes.
+
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
 --- a/src/core/memory.cpp
 +++ b/src/core/memory.cpp
-@@ -504,21 +504,53 @@
+@@ -504,22 +504,54 @@ public:
      /// or by a command at hand-over). Only ever added to. For reads of what merely shares a
      /// page with that, see ReadIsBesideGpuWritten.
      std::vector<u64> written_cells;
@@ -14,12 +17,24 @@
 +            return;
 +        }
          const u64 last = u64{addr} + size - 1;
+-        for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
+-            const auto page = CellPage(static_cast<PAddr>(at));
+-            if (!page) {
+-                continue;
+-            }
+-            const u32 first = at < addr ? addr & CITRA_PAGE_MASK : 0;
+-            const u32 end = at + CITRA_PAGE_SIZE - 1 > last
+-                                ? static_cast<u32>(last) & CITRA_PAGE_MASK
+-                                : CITRA_PAGE_MASK;
+-            const u64 mask = CellMask(first, end);
+-            if ((written_cells[*page] & mask) != mask) {
+-                written_cells[*page] |= mask;
 +        const auto note = [&](std::size_t page, u64 mask) {
 +            u64& cells = written_cells[page];
 +            if ((cells & mask) != mask) {
 +                cells |= mask;
-+                written_note_changes++;
-+            }
+                 written_note_changes++;
+             }
 +            // Even a previously seen write refreshes the page's age.
 +            visit(static_cast<u32>(page));
 +        };
@@ -45,29 +60,18 @@
 +
 +        // A range can cross unmapped space. Keep the physical address
 +        // check for every page, just as for individual references.
-         for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
--            const auto page = CellPage(static_cast<PAddr>(at));
--            if (!page) {
--                continue;
--            }
--            const u32 first = at < addr ? addr & CITRA_PAGE_MASK : 0;
--            const u32 end = at + CITRA_PAGE_SIZE - 1 > last
--                                ? static_cast<u32>(last) & CITRA_PAGE_MASK
--                                : CITRA_PAGE_MASK;
--            const u64 mask = CellMask(first, end);
--            if ((written_cells[*page] & mask) != mask) {
--                written_cells[*page] |= mask;
--                written_note_changes++;
++        for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
 +            if (const auto page = CellPage(static_cast<PAddr>(at))) {
 +                const u32 first = at < addr ? addr & CITRA_PAGE_MASK : 0;
 +                const u32 end = at + CITRA_PAGE_SIZE - 1 > last
 +                                    ? static_cast<u32>(last) & CITRA_PAGE_MASK
 +                                    : CITRA_PAGE_MASK;
 +                note(*page, CellMask(first, end));
-             }
++            }
          }
      }
-@@ -923,7 +955,7 @@
+     /// Decoder thread: counts what NoteGpuWritten newly notes (cells, pages), for
+@@ -923,7 +955,7 @@ public:
              return;
          }
          if (bit == 2) {
@@ -76,7 +80,7 @@
          }
          if (kind == GpuReference::Surface && (bit != 1 || !NarrowSafely())) {
              // (Only a list's reads can go without a copy: a transfer's always come with one,
-@@ -2574,21 +2606,12 @@
+@@ -2574,21 +2606,12 @@ void MemorySystem::ArmGpuReferences(bool for_list, bool for_transfer, u64 queued
          }
      }
      for (const auto& [addr, size] : written) {
@@ -93,13 +97,12 @@
 -            impl->gpu_wrote[*page] = impl->late_vblank;
 -            if ((impl->reference_state[*page] & 4) == 0) {
 -                fresh_written.push_back(static_cast<u32>(*page));
--            }
--        }
 +        impl->NoteWrittenCells(addr, size, [&](u32 page) {
 +            impl->gpu_wrote[page] = impl->late_vblank;
 +            if ((impl->reference_state[page] & 4) == 0) {
 +                fresh_written.push_back(page);
-+            }
+             }
+-        }
 +        });
      }
      std::vector<u8>& state = impl->reference_state;
