@@ -1,0 +1,139 @@
+--- a/src/video_core/pica/shader_setup.h
++++ b/src/video_core/pica/shader_setup.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <memory>
+ #include <optional>
+ #include <unordered_map>
+ #include <boost/container/static_vector.hpp>
+@@ -218,7 +219,8 @@
+     Uniforms uniforms;
+     PackedAttribute uniform_queue;
+     u32 entry_point{};
+-    const void* cached_shader{};
++    // A prepared batch can outlive its cache entry (e.g. interleaved VS and GS).
++    std::shared_ptr<const void> cached_shader{};
+     bool uniforms_dirty = true;
+     /// Counts the changes of float uniforms, for what is worked out from their values
+     u32 uniforms_epoch = 1;
+--- a/src/video_core/shader/shader_jit.h
++++ b/src/video_core/shader/shader_jit.h
+@@ -31,7 +31,13 @@
+ private:
+     /// The compiled shaders. One that is being compiled in the background is there already,
+     /// empty.
+-    std::unordered_map<u64, std::unique_ptr<JitShader>> cache;
++    struct Entry {
++        std::shared_ptr<JitShader> shader;
++        u64 used{};
++    };
++    std::unordered_map<u64, Entry> cache;
++    u64 clock = 0;
++    bool MakeRoom();
+     std::mutex cache_mutex;
+     std::condition_variable compiled;
+     /// Compiles the shaders that small batches came across. Last, so that it is gone before
+--- a/src/video_core/shader/shader_jit.cpp
++++ b/src/video_core/shader/shader_jit.cpp
+@@ -39,6 +39,22 @@
+ JitEngine::JitEngine() : compiler{1, "PICA shader JIT"} {}
+ JitEngine::~JitEngine() = default;
+ 
++// Called only by the submitting thread, with cache_mutex held. The
++// compiler must always be able to find its pending slot. Active batches
++// own their shader separately, so eviction never invalidates a draw.
++bool JitEngine::MakeRoom() {
++    constexpr size_t capacity = 64;
++    if (cache.size() < capacity) return true;
++    auto oldest = cache.end();
++    for (auto it = cache.begin(); it != cache.end(); ++it) {
++        if (it->second.shader && (oldest == cache.end() || it->second.used < oldest->second.used))
++            oldest = it;
++    }
++    if (oldest == cache.end()) return false;
++    cache.erase(oldest);
++    return true;
++}
++
+ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
+     ASSERT(entry_point < MAX_PROGRAM_CODE_LENGTH);
+     setup.entry_point = entry_point;
+@@ -57,20 +73,26 @@
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+         const auto start = std::chrono::steady_clock::now();
+ #endif
+-        auto shader = std::make_unique<JitShader>();
++        auto shader = std::make_shared<JitShader>();
+         shader->Compile(&setup.GetProgramCode(), &setup.GetSwizzleData());
+-        iter = cache.emplace(cache_key, std::move(shader)).first;
++        if (!MakeRoom()) {
++            // Every slot has a queued compile. Run this batch uncached.
++            setup.cached_shader = std::move(shader);
++            return;
++        }
++        iter = cache.emplace(cache_key, Entry{std::move(shader)}).first;
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+         LOG_INFO(HW_GPU, "PICA shader compiled for the CPU by its caller: {:.1f} ms",
+                  MsSince(start));
+ #endif
+-    } else if (!iter->second) {
++    } else if (!iter->second.shader) {
+         // On its way through the background compiler for a small batch that came before. Only
+         // this thread adds entries, so the one found stays where it is meanwhile.
+         CITRA_HITCH_SCOPE(ShaderCompile);
+-        compiled.wait(lock, [&] { return iter->second != nullptr; });
++        compiled.wait(lock, [&] { return iter->second.shader != nullptr; });
+     }
+-    setup.cached_shader = iter->second.get();
++    iter->second.used = ++clock;
++    setup.cached_shader = iter->second.shader;
+ }
+ 
+ bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
+@@ -81,14 +103,17 @@
+     const u64 cache_key =
+         Common::HashCombine(setup.GetProgramCodeHash(), setup.GetSwizzleDataHash());
+     std::scoped_lock lock{cache_mutex};
+-    const auto [iter, is_new] = cache.try_emplace(cache_key);
+-    if (!is_new) {
+-        if (!iter->second) {
++    if (const auto iter = cache.find(cache_key); iter != cache.end()) {
++        if (!iter->second.shader) {
+             return false;
+         }
+-        setup.cached_shader = iter->second.get();
++        iter->second.used = ++clock;
++        setup.cached_shader = iter->second.shader;
+         return true;
+     }
++
++    if (!MakeRoom()) return false;
++    cache.try_emplace(cache_key, Entry{nullptr, ++clock});
+ 
+     // Compiling a program takes around ten milliseconds on a phone, most of a frame, and a
+     // handful of vertices are interpreted in a fraction of that. So it is done in the
+@@ -101,11 +126,11 @@
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+         const auto start = std::chrono::steady_clock::now();
+ #endif
+-        auto shader = std::make_unique<JitShader>();
++        auto shader = std::make_shared<JitShader>();
+         shader->Compile(code.get(), swizzle.get());
+         {
+             std::scoped_lock cache_lock{cache_mutex};
+-            cache.find(cache_key)->second = std::move(shader);
++            cache.at(cache_key).shader = std::move(shader);
+         }
+         compiled.notify_all();
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+@@ -123,7 +148,7 @@
+ 
+     MICROPROFILE_SCOPE(GPU_Shader);
+ 
+-    const JitShader* shader = static_cast<const JitShader*>(setup.cached_shader);
++    const JitShader* shader = static_cast<const JitShader*>(setup.cached_shader.get());
+     shader->Run(setup, state, setup.entry_point);
+ }
+ 

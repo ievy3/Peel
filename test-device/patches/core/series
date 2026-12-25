@@ -13,3 +13,5 @@
 13-lcd-filters.patch
 14-mii.patch
 15-auto-region.patch
+16-ahead-index.patch
+17-shader-jit-cache.patch

@@ -183,6 +183,68 @@ static void verticalExpansion() {
         preview.tick(1);
     }
     assert(preview.active);
+    // A sparse doubled world and held frames can follow a dense pass.
+    for (int frame=0;frame<240;frame++) {
+        if (!(frame%2)) {
+            for (int draw=0;draw<21;draw++) preview.observe(12,VertLayout::Doubled);
+            preview.flat=true;
+        }
+        preview.tick(1);
+        assert(preview.active);
+    }
+    for (int frame=0;frame<110;frame++) {
+        preview.tick(1);
+        assert(preview.active);
+    }
+    // Sustained flat menus still exit. A short result animation must
+    // not immediately expand the panel again.
+    for (int frame=0;frame<48;frame++) {
+        for (int draw=0;draw<15;draw++) preview.observe(100,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+    }
+    assert(!preview.active);
+    for (int frame=0;frame<140;frame++) {
+        for (int draw=0;draw<52;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(!preview.active);
+    }
+    for (int frame=0;frame<18;frame++) {
+        preview.flat=true;
+        preview.tick(1);
+        assert(!preview.active);
+    }
+    for (int frame=0;frame<186;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(preview.active==(frame==185));
+    }
+    for (int frame=0;frame<120;frame++) {
+        for (int draw=0;draw<15;draw++) preview.observe(100,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+        assert(preview.active==(frame<47));
+    }
+    for (int frame=0;frame<30;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(preview.active==(frame==29));
+    }
+    // Only an established mixed scene gets an extended grace period.
+    for (int frame=0;frame<240;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+    }
+    for (int frame=0;frame<480;frame++) {
+        preview.flat=true;
+        preview.tick(1);
+        assert(preview.active==(frame<479));
+    }
+    preview.tick(0);
+    assert(!preview.active);
+    preview.tick(2);
+    assert(preview.active);
     VertScene inset;
     for(int frame=0;frame<120;frame++) {
         const int draws = frame < 6 ? 160 : 3;

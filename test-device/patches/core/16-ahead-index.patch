@@ -1,0 +1,35 @@
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
+@@ -66,6 +66,10 @@
+ 
+ using namespace Backend::Arm64;
+ 
++// Host code bytes exclude the lookup table and per-entry metadata.
++// Bound new admissions, never invalidate code currently being placed.
++static constexpr size_t MAX_AHEAD_LOCATIONS = 128 * 1024;
++
+ struct TranslatedAhead::Impl::Worker {
+     u32 kind;
+     Direct::Callbacks callbacks;
+@@ -126,7 +130,10 @@
+ 
+ void TranslatedAhead::Impl::Keep(std::shared_ptr<const KeptRegion> region, u32 kind) {
+     std::scoped_lock lock{mutex};
+-    if (kind != current_kind || !region->IsComplete() || host_bytes >= MOST_HOST_BYTES || regions.contains(region->entries.front().first.Value())) {
++    if (kind != current_kind || !region->IsComplete() || host_bytes >= MOST_HOST_BYTES ||
++        regions.size() >= MAX_AHEAD_LOCATIONS ||
++        region->entries.size() > MAX_AHEAD_LOCATIONS - regions.size() ||
++        regions.contains(region->entries.front().first.Value())) {
+         return;
+     }
+     Insert(region);
+@@ -148,7 +155,8 @@
+     {
+         std::scoped_lock lock{impl->mutex};
+         kind = impl->current_kind;
+-        if (!impl->config || impl->host_bytes >= Impl::MOST_HOST_BYTES || impl->regions.contains(location)) {
++        if (!impl->config || impl->host_bytes >= Impl::MOST_HOST_BYTES ||
++            impl->regions.size() >= MAX_AHEAD_LOCATIONS || impl->regions.contains(location)) {
+             return result;
+         }
+         if (!impl->worker || impl->worker->kind != kind) {
