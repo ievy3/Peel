@@ -27,6 +27,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [17-shader-jit-cache](17-shader-jit-cache.patch) | Limit compiled PICA shaders and keep prepared batches valid across eviction |
 | [18-video-audio](18-video-audio.patch) | Keep audio on the emulated clock during governed video playback at normal speed |
 | [19-video-entry](19-video-entry.patch) | Vectorize planar Y2R conversion on ARM64 and expose governed video playback to the audio frontend |
+| [20-command-scan](20-command-scan.patch) | Skip unrelated registers and avoid repeated render target checks when scanning GPU command lists |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
 | [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |
