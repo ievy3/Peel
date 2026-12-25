@@ -742,6 +742,21 @@ static long a_target, a_low, a_fill, a_peak;
 static double a_observed, a_depth_sum;
 static long a_under, a_drop, a_frames, a_stretch;
 static int a_fade, a_since, a_grain;
+static int (*video_playing)(void);
+static int video_active;
+static long video_start_samples;
+
+// At movie entry the first decoded frames can take several audio periods.
+// Build a small reserve from recent audio, then taper back to the user's
+// normal watermark. Measure the window in source samples, not wall time.
+static long audio_entry_low(void) {
+    if (!video_start_samples || ff_active) return a_low;
+    long limit = (long)a_buf / 2;
+    if (limit > 96 * 48) limit = 96 * 48;
+    if (limit <= a_low) return a_low;
+    double fade = video_start_samples / a_in_rate;
+    return a_low + (long)((limit - a_low) * (fade < 1.0 ? fade : 1.0));
+}
 static double a_drift;
 // Smooth the rate correction across ALSA period boundaries. Weight by
 // elapsed audio, including cores which deliver one sample per callback.
@@ -792,7 +807,7 @@ static void audio_restart(int err) {
             a_strikes=0;
         }
     }
-    audio_prime(err,a_low);
+    audio_prime(err,audio_entry_low());
 }
 static void audio_advance(size_t frames) {
     // Fast-forward skips queued sound. It cannot demonstrate stable playback.
@@ -945,7 +960,25 @@ static size_t audio_batch(const int16_t *d, size_t n) {
     }
     a_pos = p - n; a_prev[0] = d[2 * n - 2]; a_prev[1] = d[2 * n - 1];
     if (o) a_write(out, o, 1);
-    if (a_fill < a_low && a_since >= a_grain && !ff_active) audio_stretch();
+    const long low = audio_entry_low();
+    if (low > a_low && a_fill < low && a_since > 0) {
+        // A decoded pair of frames may cost five times its audio duration.
+        // Only expand newly accepted sound, with bounded work per callback.
+        // Stop early on a short write, an empty history or a device reset.
+        if (a_since >= (a_grain + 4) / 5) {
+            const long budget = a_since * 5L;
+            const long start = a_fill;
+            for (int i = 0; i < 5 && a_fill < low && a_fill - start < budget; ++i) {
+                const long before = a_fill;
+                audio_stretch();
+                if (!a_hn || a_fill - before < a_grain) break;
+            }
+        }
+    } else if (a_fill < a_low && a_since >= a_grain && !ff_active) {
+        audio_stretch();
+    }
+    if (video_start_samples)
+        video_start_samples = n >= (size_t)video_start_samples ? 0 : video_start_samples - (long)n;
     if (a_observed >= 48000. * 10) {
         say("Audio queue: mean=%.1f ms peak=%.1f ms target=%ld ms underruns=%ld lost=%ld ms",
             a_depth_sum / a_observed / 48., a_peak / 48., a_target / 48, a_under, a_drop / 48);
@@ -2714,6 +2747,7 @@ int main(int argc, char **argv) {
     retro_set_input_poll_p(game_input_poll); retro_set_input_state_p(input_state);
     struct retro_game_info gi = {.path = argv[2]};
     if (!retro_load_game_p(&gi)) die("retro_load_game 실패");
+    video_playing=dlsym(core,"peel_video_playing_v1");
     plugin_status=dlsym(core,"peel_plugin_status_v1");
     unsigned plugin_rc=0;
     int plugin_report=0;
@@ -3020,6 +3054,13 @@ int main(int argc, char **argv) {
         audio_deadline = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg
                        ? t_prev + period - (debt > 0 ? debt : 0) : 0;
         retro_run_p();
+        if (video_playing) {
+            int playing = !ff_active && video_playing();
+            if (playing != video_active) {
+                video_active = playing;
+                video_start_samples = playing ? (long)(2 * a_in_rate) : 0;
+            }
+        }
         audio_deadline = 0;
         double t1 = now(), dt = t1 - t0;
         // Hardware context reset can leave the loader pending until the first run returns.

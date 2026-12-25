@@ -16,3 +16,4 @@
 16-ahead-index.patch
 17-shader-jit-cache.patch
 18-video-audio.patch
+19-video-entry.patch

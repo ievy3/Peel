@@ -1,0 +1,95 @@
+--- a/src/core/hw/y2r.cpp
++++ b/src/core/hw/y2r.cpp
+@@ -6,6 +6,10 @@
+ #include <array>
+ #include <cstddef>
+ #include <memory>
++#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__AARCH64EB__)
++#include <arm_neon.h>
++#include <cstring>
++#endif
+ #include "common/assert.h"
+ #include "common/color.h"
+ #include "common/common_types.h"
+@@ -24,12 +28,66 @@
+ static const std::size_t TILE_SIZE = 8 * 8;
+ using ImageTile = std::array<u32, TILE_SIZE>;
+ 
++#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__AARCH64EB__)
++// Four chroma samples cover one eight-pixel row of a tile. Load exactly
++// four bytes, even at the end of a plane, then duplicate adjacent lanes.
++static int16x8_t ExpandChroma(const u8* src) {
++    u32 packed;
++    std::memcpy(&packed, src, sizeof(packed));
++    const uint8x8_t bytes = vreinterpret_u8_u32(vdup_n_u32(packed));
++    return vreinterpretq_s16_u16(vmovl_u8(vzip1_u8(bytes, bytes)));
++}
++
++static uint8x8_t FinishChannel(int32x4_t lo, int32x4_t hi, s16 bias) {
++    // ((value >> 3) + bias + 24) >> 5, without narrowing before clamping.
++    const auto offset = vdupq_n_s32((static_cast<s32>(bias) + 24) * 8);
++    return vqmovn_u16(vcombine_u16(vqshrun_n_s32(vaddq_s32(lo, offset), 8),
++                                  vqshrun_n_s32(vaddq_s32(hi, offset), 8)));
++}
++
++template <bool HalfHeight>
++static void ConvertPlanarRows(const u8* luma, const u8* cb, const u8* cr, ImageTile output[],
++                              unsigned width, unsigned height, const CoefficientSet& c) {
++    for (unsigned y = 0; y < height; ++y) {
++        const unsigned row = (HalfHeight ? y / 2 : y) * (width / 2);
++        for (unsigned x = 0; x < width; x += 8) {
++            const auto Y = vreinterpretq_s16_u16(vmovl_u8(vld1_u8(luma + y * width + x)));
++            const auto U = ExpandChroma(cb + row + x / 2);
++            const auto V = ExpandChroma(cr + row + x / 2);
++            const auto lo = vmull_n_s16(vget_low_s16(Y), c[0]);
++            const auto hi = vmull_high_n_s16(Y, c[0]);
++            const auto red = FinishChannel(vmlal_n_s16(lo, vget_low_s16(V), c[1]),
++                                           vmlal_high_n_s16(hi, V, c[1]), c[5]);
++            const auto gl = vmlsl_n_s16(lo, vget_low_s16(V), c[2]);
++            const auto gh = vmlsl_high_n_s16(hi, V, c[2]);
++            const auto green = FinishChannel(vmlsl_n_s16(gl, vget_low_s16(U), c[3]),
++                                             vmlsl_high_n_s16(gh, U, c[3]), c[6]);
++            const auto blue = FinishChannel(vmlal_n_s16(lo, vget_low_s16(U), c[4]),
++                                            vmlal_high_n_s16(hi, U, c[4]), c[7]);
++            const uint8x8x4_t pixels{{vdup_n_u8(0), blue, green, red}};
++            vst4_u8(reinterpret_cast<u8*>(&output[x / 8][y * 8]), pixels);
++        }
++    }
++}
++#endif
++
+ /// Converts a image strip from the source YUV format into individual 8x8 RGB32 tiles.
+ template <InputFormat input_format>
+ static void ConvertYUVToRGB(const u8* input_Y, const u8* input_U, const u8* input_V,
+                             ImageTile output[], unsigned int width, unsigned int height,
+                             const CoefficientSet& coefficients) {
+ 
++#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__AARCH64EB__)
++    // ReceiveData has already unpacked 16-bit input into byte planes.
++    if constexpr (input_format != InputFormat::YUYV422_Interleaved) {
++        if (width % 8 == 0) {
++            constexpr bool half = input_format == InputFormat::YUV420_Indiv8 ||
++                                  input_format == InputFormat::YUV420_Indiv16;
++            return ConvertPlanarRows<half>(input_Y, input_U, input_V, output, width, height,
++                                           coefficients);
++        }
++    }
++#endif
+     for (unsigned int y = 0; y < height; ++y) {
+         for (unsigned int x = 0; x < width; ++x) {
+             s32 Y;
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -1101,6 +1101,12 @@
+ 
+ void retro_cheat_set(unsigned index, bool enabled, const char* code) {}
+ 
++// Optional frontend query on the emulation thread, immediately after retro_run.
++extern "C" int peel_video_playing_v1() {
++    return emu_instance && emu_instance->game_loaded && emu_instance->governing_video_clock &&
++           !emu_instance->ff_seen;
++}
++
+ #include "peel_state_core.inc"
+ #include "peel_titles.inc"
+ #include "peel_metrics.inc"
