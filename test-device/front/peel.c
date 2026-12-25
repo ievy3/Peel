@@ -18,6 +18,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <elf.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sys/eventfd.h>
@@ -2486,23 +2487,26 @@ static void ctl_poll(void) {
 // BananaOS resumes the stopped process group just before terminating it
 // on sleep poweroff. Normal wake also sends SIGCONT. Never save in a handler.
 static volatile sig_atomic_t continued_at, term_received;
+static sig_atomic_t signal_time(void) {
+    int saved=errno;
+    struct timespec ts;
+    sig_atomic_t t=clock_gettime(CLOCK_MONOTONIC,&ts)==0 ? (sig_atomic_t)ts.tv_sec : 0;
+    errno=saved;
+    return t;
+}
 static void on_sig(int s) {
     if (s==SIGCONT) {
-        int saved=errno;
-        struct timespec ts;
-        continued_at=clock_gettime(CLOCK_MONOTONIC,&ts)==0 ? (sig_atomic_t)ts.tv_sec : 0;
-        errno=saved;
+        continued_at=signal_time();
     } else if (s==SIGUSR2) shot_req=1;
     else {
-        if (s==SIGTERM) term_received=1;
+        if (s==SIGTERM && !term_received) term_received=signal_time();
         quit_req=1;
     }
 }
 static int sleep_poweroff(const char *path) {
-    struct timespec ts;
-    const sig_atomic_t resumed=continued_at;
-    if (!term_received || resumed<=0 || clock_gettime(CLOCK_MONOTONIC,&ts) ||
-        ts.tv_sec<resumed || ts.tv_sec-resumed>2) return 0;
+    // A frame may still be waiting on storage when both signals arrive.
+    const sig_atomic_t resumed=continued_at, stopped=term_received;
+    if (resumed<=0 || stopped<resumed || stopped-resumed>2) return 0;
     // /run/banana/away is maintained by bananad. On an ordinary wake
     // the second field returns to zero. Fail closed on older OS builds.
     FILE *in=fopen(path,"r");
@@ -2632,6 +2636,43 @@ static int quick_save(slot_io peel_state_v1_p) {
     return rc;
 }
 
+// Hint code and read-only constants of the selected AArch64 core. A single
+// load segment also includes large symbol and relocation tables. Missing
+// section headers just leave normal demand paging in effect.
+enum { CORE_HINT_BYTES=25*1024*1024 };
+static void *prefetch_core(void *path) {
+    const double until=now()+1.5;
+    int fd=open(path,O_RDONLY|O_CLOEXEC|O_NONBLOCK);
+    if(fd<0) return NULL;
+    struct stat st;
+    Elf64_Ehdr h;
+    Elf64_Shdr sections[64];
+    size_t budget=CORE_HINT_BYTES;
+    if(fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size<(off_t)sizeof h ||
+       pread(fd,&h,sizeof h,0)!=sizeof h || memcmp(h.e_ident,ELFMAG,SELFMAG) ||
+       h.e_ident[EI_CLASS]!=ELFCLASS64 || h.e_machine!=EM_AARCH64 ||
+       h.e_shentsize!=sizeof sections[0] || !h.e_shnum || h.e_shnum>64) goto done;
+    const size_t bytes=h.e_shnum*sizeof sections[0];
+    if(h.e_shoff>(uint64_t)st.st_size || bytes>(uint64_t)st.st_size-h.e_shoff ||
+       pread(fd,sections,bytes,h.e_shoff)!=(ssize_t)bytes) goto done;
+    for(unsigned i=0;i<h.e_shnum && budget;i++) {
+        const Elf64_Shdr *s=&sections[i];
+        if(s->sh_type!=SHT_PROGBITS || !(s->sh_flags&SHF_ALLOC) || (s->sh_flags&SHF_WRITE) ||
+           s->sh_offset>(uint64_t)st.st_size || s->sh_size>(uint64_t)st.st_size-s->sh_offset) continue;
+        for(size_t at=0;at<s->sh_size && budget;) {
+            size_t n=s->sh_size-at;
+            if(n>256*1024) n=256*1024;
+            if(n>budget) n=budget;
+            if(now()>=until || posix_fadvise(fd,s->sh_offset+at,n,POSIX_FADV_WILLNEED)) goto done;
+            budget-=n;
+            at+=n;
+        }
+    }
+done:
+    close(fd);
+    return NULL;
+}
+
 int main(int argc, char **argv) {
     t_start = now();
     const char *lp = getenv("PEEL_LOG");
@@ -2658,6 +2699,10 @@ int main(int argc, char **argv) {
     sa.sa_flags=SA_RESTART;
     sigaction(SIGCONT,&sa,NULL);
     signal(SIGPIPE, SIG_IGN);
+    pthread_t prefetch;
+    if(rescue_available()>RESCUE_RECOVERED+CORE_HINT_BYTES/1024 &&
+       pthread_create(&prefetch,NULL,prefetch_core,argv[1])==0)
+        pthread_detach(prefetch);
     card_profile=getenv("PEEL_GAME_SETTINGS");
     map_read_profile(card_profile,&map_controls.config);
     game_path = argv[2]; log_min = atoi(envs("PEEL_LOGLEVEL", "2"));
@@ -3308,6 +3353,8 @@ int main(int argc, char **argv) {
     border_commit(r,0,0); drmModeAtomicFree(r);
     border_release();
     drmDropMaster(drm_fd); close(drm_fd);
+    // Storage accounting gets its own bounded window after core teardown.
+    alarm(8);
     if (card_profile && playtime.elapsed>=1 && !card_commit(card_profile,(unsigned long long)playtime.elapsed))
         say("Unable to record play time");
     fflush(stderr);

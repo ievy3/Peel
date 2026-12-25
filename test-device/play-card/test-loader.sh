@@ -392,8 +392,63 @@ int main(void) {
     marker("0.0 1.0\n");
     continued_at-=4;
     assert(!sleep_poweroff("away"));
+    // The signal pair was timely but the frame was blocked on storage.
+    term_received-=4;
+    assert(sleep_poweroff("away"));
+    on_sig(SIGTERM);
+    assert(sleep_poweroff("away"));
+    term_received=continued_at+3;
+    assert(!sleep_poweroff("away"));
+    term_received=continued_at-1;
+    assert(!sleep_poweroff("away"));
 }
 C
 cc -Wall -Werror sleep.c -o sleep-test
 ./sleep-test
 echo 'PASS sleep shutdown, wake, stale marker, duplicate signals and unrelated exits'
+
+# Run the same read-ahead selection on a sparse mock core without doing I/O hints.
+cat >hint.c <<'C'
+#include <assert.h>
+#include <elf.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static double now(void) { return 0; }
+static size_t hinted;
+static int hint(int fd,off_t off,off_t bytes,int advice) {
+    assert(fd>=0 && advice==POSIX_FADV_WILLNEED);
+    assert(off==(off_t)(4096+hinted) && bytes>0 && bytes<=256*1024);
+    hinted+=bytes;
+    return 0;
+}
+#define posix_fadvise hint
+C
+sed -n '/^enum { CORE_HINT_BYTES=/,/^}/p' front/peel.c >> hint.c
+cat >>hint.c <<'C'
+int main(void) {
+    Elf64_Ehdr h={.e_machine=EM_AARCH64,.e_shoff=sizeof h,.e_shnum=5,.e_shentsize=sizeof(Elf64_Shdr)};
+    memcpy(h.e_ident,ELFMAG,SELFMAG);
+    h.e_ident[EI_CLASS]=ELFCLASS64;
+    Elf64_Shdr s[]={
+        {.sh_offset=1024,.sh_type=SHT_PROGBITS,.sh_size=64},
+        {.sh_offset=UINT64_MAX,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC,.sh_size=64},
+        {.sh_offset=2048,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC|SHF_WRITE,.sh_size=128},
+        {.sh_offset=4096,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC|SHF_EXECINSTR,.sh_size=512},
+        {.sh_offset=4608,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC,.sh_size=CORE_HINT_BYTES-511}
+    };
+    int fd=open("mock.so",O_RDWR|O_CREAT|O_TRUNC,0600);
+    assert(fd>=0 && write(fd,&h,sizeof h)==sizeof h && write(fd,s,sizeof s)==sizeof s);
+    prefetch_core("mock.so");
+    assert(hinted==0);
+    assert(!ftruncate(fd,4096+CORE_HINT_BYTES+1));
+    prefetch_core("mock.so");
+    assert(hinted==CORE_HINT_BYTES);
+    close(fd);
+}
+C
+cc -Wall -Werror hint.c -o hint
+./hint
+echo 'PASS code and constants, truncated core, invalid range and read-ahead budget'

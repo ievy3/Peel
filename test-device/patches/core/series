@@ -19,3 +19,4 @@
 19-video-entry.patch
 20-command-scan.patch
 21-gpu-pages.patch
+22-startup-sync.patch
