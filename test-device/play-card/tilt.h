@@ -37,11 +37,13 @@ static void tilt_init(bool enabled,int deadzone) {
     tilt.accel=tilt.gyro=false;
     tilt_enable(enabled,false);
 }
-// 0 off, 1 R2, 2 L2: the order of the menu choices.
-static int tilt_mode(void) {return !tilt.enabled?0:tilt.button==TILT_L2?2:1;}
+#define TILT_L3 (1u << RETRO_DEVICE_ID_JOYPAD_L3)
+#define TILT_R3 (1u << RETRO_DEVICE_ID_JOYPAD_R3)
+// Same order as the settings row. Stick clicks keep their mapping when tilt is off.
+static int tilt_mode(void) {return !tilt.enabled?0:tilt.button==TILT_R3?4:tilt.button==TILT_L3?3:tilt.button==TILT_L2?2:1;}
 static void tilt_choose(int mode,uint32_t pad) {
-    tilt.button=mode==2?TILT_L2:TILT_R2;
-    tilt_enable(mode==1 || mode==2,(pad&tilt.button)!=0);
+    tilt.button=mode==4?TILT_R3:mode==3?TILT_L3:mode==2?TILT_L2:TILT_R2;
+    tilt_enable(mode>=1 && mode<=4,(pad&tilt.button)!=0);
 }
 static bool tilt_set(unsigned port,enum retro_sensor_action action,unsigned rate) {
     (void)rate; // The host samples at the core's input poll cadence.

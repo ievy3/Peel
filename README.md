@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## New in v0.3.1
+## New in v0.3.2
 
-- **Quick resume** can now load automatically per game. Restart from the pause menu after saving your progress.
-- **OpenGL ES** can prepare shaders early in Skip draws mode. Both renderers avoid some unnecessary texture work.
-- **Emergency recovery** filters short memory dips and spaces out saves. Diagnostics include graphics and recovery details.
-- **Vulkan** remains experimental. Its FPS counter moves above the picture when space and hardware allow.
+- **Quick resume** can try to save before BananaOS 0.8.1 powers off after sleep. Enable Ask first or Automatic per game and keep saving in-game.
+- **System → Mii** supports your own profiles and face data. Mii Maker and system files are not included.
+- Remap L3 and R3, choose **Nearest** for screen scaling or try **Low latency** for a shorter audio queue.
+- Video sync, bottom-screen scaling and OpenGL ES Vert+ have been improved. Vulkan remains experimental.
 
-[Full 0.3.1 notes and credits](https://github.com/ievy3/Peel/releases/tag/v0.3.1) · [Previous preview · v0.3.0](https://github.com/ievy3/Peel/releases/tag/v0.3.0)
+[Full 0.3.2 notes and credits](docs/releases/v0.3.2.md) · [Previous release · v0.3.1](https://github.com/ievy3/Peel/releases/tag/v0.3.1)
 
 ## Features
 
@@ -84,6 +84,16 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 After the first launch, refresh the launcher to see **Apps → Peel**. Custom names are preserved.
 
 <details><summary>Verify the installation ZIP · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
+
+## Mii setup (v0.3.2)
+
+Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+
+1. To display Mii faces, put one unencrypted `.app` file with Title ID `0004009B00010202` (for example, `00000000.app`) in `peel/mii/` on SD2.
+2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**. Check for **Installed**.
+3. To create or edit Miis, also put your decrypted `MiiMaker.cxi` in `roms/3ds/` on either card. Reopen Peel and choose **System → Mii → Mii Maker**.
+
+See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 
 ## Quick controls
 

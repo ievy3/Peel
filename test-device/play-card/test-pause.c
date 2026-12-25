@@ -881,10 +881,10 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY}};
+    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,2};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
-    assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
+    assert(display_advanced_count()==4 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
     for(int p=0;p<PAGE_DETAIL+display_advanced_count();p++) {
@@ -917,7 +917,7 @@ static void test_menu_icons(void) {
     // The API row is an ordinary per-game setting, not one of the stored GLES switches.
     assert(card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
     setenv("PEEL_VK_DIRECT","1",1);
-    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==2 && card_count(PAGE_DETAIL)==5);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==3 && card_count(PAGE_DETAIL)==5);
     assert(display_has_pager(1) && card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL+1,3)==GFX_HALF);
     for (int id=FILTER_MODE; id<FILTER_END; ++id) {
         int row=1+id-FILTER_MODE;
@@ -925,7 +925,7 @@ static void test_menu_icons(void) {
         assert(card_mark(PAGE_VIDEO,row)==peel_setting_marks[id]);
     }
     unsetenv("PEEL_VK_DIRECT");
-    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==3);
+    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==4);
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {

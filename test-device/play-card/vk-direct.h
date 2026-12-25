@@ -9,10 +9,20 @@ static uint32_t vk_handle[NBUF],vk_generation[NBUF];
 static long vk_frames,vk_fenced,vk_stale;
 // The buffers are remade on the main thread; the core may ask for one on its decoder thread.
 static pthread_mutex_t vk_mx=PTHREAD_MUTEX_INITIALIZER;
+// The original frame stays available for pause, screenshots and restores.
+// On request the GPU puts the two scaled views below it in the same DMA buffer.
+struct pixel_layout {int panel[2][8];int active;};
+static struct pixel_layout pixels[NBUF];
+static int pixel_index;
 static void vk_buf_make(int i,int w,int h) {
     static uint32_t generation;
     struct buf *b=&bufs[i];
     struct drm_mode_create_dumb c={.width=w,.height=h,.bpp=32};
+    pixels[i].active=0;
+    if(nearest_panel){
+        if(c.width<(unsigned)PW)c.width=PW;
+        c.height+=2*PH;
+    }
     if(ioctl(drm_fd,DRM_IOCTL_MODE_CREATE_DUMB,&c)) die("dumb buffer %dx%d: %s",w,h,strerror(errno));
     struct drm_mode_map_dumb m={.handle=c.handle};
     if(ioctl(drm_fd,DRM_IOCTL_MODE_MAP_DUMB,&m)) die("dumb buffer map: %s",strerror(errno));
@@ -20,7 +30,7 @@ static void vk_buf_make(int i,int w,int h) {
     if(b->map==MAP_FAILED) die("dumb buffer mmap: %s",strerror(errno));
     memset(b->map,0,c.size);
     uint32_t hd[4]={c.handle},st[4]={c.pitch},of[4]={0};
-    if(drmModeAddFB2(drm_fd,w,h,DRM_FORMAT_XBGR8888,hd,st,of,&b->fb,0)) die("dumb AddFB2: %s",strerror(errno));
+    if(drmModeAddFB2(drm_fd,c.width,c.height,DRM_FORMAT_XBGR8888,hd,st,of,&b->fb,0)) die("dumb AddFB2: %s",strerror(errno));
     if(drmPrimeHandleToFD(drm_fd,c.handle,DRM_CLOEXEC|DRM_RDWR,&b->dma_fd)) die("dumb export: %s",strerror(errno));
     b->stride=c.pitch; b->length=c.size;
     vk_handle[i]=c.handle; vk_fence[i]=-1; vk_generation[i]=++generation;
@@ -30,7 +40,8 @@ static void vk_wait(int i) {
     struct pollfd p={vk_fence[i],POLLIN,0};
     int r;
     do r=poll(&p,1,5000); while(r<0 && errno==EINTR);
-    if(r<=0) die("Vulkan copy never finished");
+    if(r<=0 || !(p.revents&POLLIN) || (p.revents&(POLLERR|POLLNVAL|POLLHUP)))
+        die("Vulkan scanout fence failed (slot %d, poll %d, events %x)",i,r,p.revents);
 }
 static void vk_buf_free(int i) {
     struct buf *b=&bufs[i];
@@ -51,6 +62,8 @@ __attribute__((visibility("default"))) int peel_vk_scanout_acquire_v2(struct vk_
     const int i=vk_spare>=0 ? vk_spare : cur;
     vk_wait(i);         // a frame that was replaced before it was shown may still be copied into
     struct buf *b=&bufs[i];
+    pixel_index=i;
+    pixels[i].active=0;
     *out=(struct vk_scanout){b->dma_fd,FW,FH,b->stride,vk_generation[i],b->length};
     pthread_mutex_unlock(&vk_mx);
     return i;

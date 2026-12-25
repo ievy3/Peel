@@ -109,6 +109,27 @@ int main(void) {
     assert(audio_drift(drift,0,3840,2496,1)==-1);
     assert(audio_drift(drift,8000,3840,2496,1)==1);
     assert(audio_drift(drift,0,0,0,480)==0);
+    assert(audio_drift(drift,5376,3840,2496,480)>0.59);
+    assert(audio_drift(drift,4000,3840,2496,0)==drift);
+    // No abrupt pitch step across the backlog threshold. A backlog
+    // drains faster without changing the rate limit or the steady target.
+    for (int mode=0;mode<3;mode++) {
+        int target=(int[]){80,64,48}[mode]*48;
+        int low=(int[]){52,42,32}[mode]*48;
+        int high=target+(target-low);
+        double last=0;
+        for(int fill=target;fill<=target*3;fill++){
+            double next=audio_drift(0,fill,target,low,480);
+            assert(next>=last && next<=1 && next-last<.005);
+            last=next;
+        }
+        double rate=0,fill=high;
+        for (int i=0;i<3000;i++){
+            rate=audio_drift(rate,(long)fill,target,low,480);
+            fill+=480/(1+.01*rate)-480;
+        }
+        assert(fill>=target-2 && fill<target+48);
+    }
     assert(poll_phase(1,0.45,0.25,0.25)==0);
     assert(poll_phase(1,0.1,0.55,0.25)==0);
     assert(poll_phase(1,0.1,0.25,0.55)==0);
@@ -228,9 +249,206 @@ int main(void) {
     audio_deadline=2.005; second=-EAGAIN; a_write(data,232,1);
     assert(a_drop==596 && frames==332 && waits==3);
     audio_deadline=2.005; second=-EPIPE; a_write(data,232,1);
-    assert(restarts==1 && waits==4 && audio_retries==4 && a_drop==596);
+    assert(restarts==1 && waits==4 && audio_retries==4 && a_drop==828);
 }
 C
 cc -Wall -Werror audio.c -o audio
 ./audio
 echo 'PASS ALSA retry budget, partial write, repeated EAGAIN, underrun and sample totals'
+
+cat >recovery.c <<'C'
+#include <stddef.h>
+#include <assert.h>
+static long a_target, a_low;
+static unsigned long a_buf=8160;
+static double a_in_rate=32728, a_drift;
+static int ff_active;
+static long video_start_samples, primed;
+static void audio_prime(int err,long fill) { primed=fill; }
+C
+sed -n '/^static long audio_entry_low(/,/^}/p' front/peel.c >> recovery.c
+sed -n '/^static int a_short, a_strikes;/,/^static void audio_advance(/p' front/peel.c >> recovery.c
+sed -n '/^static void audio_advance(/,/^}/p' front/peel.c | tail -n +2 >> recovery.c
+cat >>recovery.c <<'C'
+int main(void) {
+    audio_window(80);
+    audio_restart(-1);
+    assert(primed==a_low);
+    video_start_samples=32728;
+    audio_restart(-1);
+    assert(primed==(long)a_buf/2);
+    video_start_samples/=2;
+    audio_restart(-1);
+    assert(primed==a_low+((long)a_buf/2-a_low)/2);
+    ff_active=1;
+    audio_restart(-1);
+    assert(primed==a_low);
+    ff_active=0;
+    video_start_samples=0;
+    for(int i=0;i<4;i++) audio_restart(-1);
+    assert(!a_quiet && !a_strikes && a_target==80*48);
+    a_short=1;
+    audio_window(48);
+    audio_restart(-1);
+    audio_advance(3*32728);
+    audio_restart(-1); audio_restart(-1);
+    assert(a_target==48*48);
+    audio_restart(-1);
+    assert(a_target==80*48 && a_quiet);
+    ff_active=1;
+    audio_advance(20*32728);
+    ff_active=0;
+    audio_advance(10*32728-1);
+    assert(a_target==80*48);
+    a_drift=.25;
+    audio_advance(1);
+    assert(a_target==64*48 && a_drift==0);
+    audio_restart(-1);
+    assert(a_target==80*48);
+    audio_advance(10*32728);
+    assert(a_target==64*48);
+    audio_advance(3*32728);
+    assert(a_target==48*48 && !a_quiet);
+}
+C
+cc -Wall -Werror recovery.c -o recovery
+./recovery
+echo 'PASS low-latency recovery, fast-forward exclusion and renewed underrun'
+
+cat >scanout.c <<'C'
+#include <assert.h>
+#include <errno.h>
+#include <poll.h>
+#include <string.h>
+#include <unistd.h>
+typedef void drmModeAtomicReq;
+static int vk_direct=1, nearest[2];
+static struct { int panel[2][8]; int active; } pixels[1];
+static void panel_box(int s,int *box){ for(int i=0;i<8;++i)box[i]=8*s+i; }
+static void nearest_rects(void *r,int b,int s){nearest[s]=1;}
+static void game_rects(void *r,int s,int rows){nearest[s]=0;}
+C
+sed -n '/^static void scanout_rects(/,/^}/p; /^static int fence_ready(/,/^}/p' front/peel.c >> scanout.c
+cat >>scanout.c <<'C'
+int main(void) {
+    int p[2];
+    assert(pipe(p)==0);
+    assert(fence_ready(p[0])==-EBUSY);
+    assert(write(p[1],"x",1)==1 && fence_ready(p[0])==0);
+    close(p[1]);
+    assert(fence_ready(p[0])==-EIO);
+    close(p[0]);
+    assert(fence_ready(p[0])==-EIO);
+    pixels[0].active=1;
+    for(int s=0;s<2;++s) {
+        panel_box(s,pixels[0].panel[s]);
+        scanout_rects(NULL,0,s,0);
+        assert(nearest[s]);
+    }
+    pixels[0].panel[0][0]+=40;
+    for(int s=0;s<2;++s)scanout_rects(NULL,0,s,0);
+    assert(!nearest[0] && nearest[1]);
+    pixels[0].active=0;
+    scanout_rects(NULL,0,1,0);
+    assert(!nearest[1]);
+}
+C
+cc -Wall -Werror scanout.c -o scanout
+./scanout
+echo 'PASS scanout readiness and independent panel layouts on resume'
+
+cat >sleep.c <<'C'
+#include <assert.h>
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <time.h>
+static volatile sig_atomic_t quit_req, shot_req;
+C
+sed -n '/^static volatile sig_atomic_t continued_at, term_received;/,/^static int sleep_poweroff(/p' front/peel.c >> sleep.c
+sed -n '/^static int sleep_poweroff(/,/^}/p' front/peel.c | tail -n +2 >> sleep.c
+cat >>sleep.c <<'C'
+static void marker(const char *value) {
+    FILE *f=fopen("away","w");
+    assert(f && fputs(value,f)>=0 && fclose(f)==0);
+}
+int main(void) {
+    marker("0.0 1.0\n");
+    on_sig(SIGTERM);
+    assert(quit_req && !sleep_poweroff("away"));
+    term_received=quit_req=0;
+    on_sig(SIGCONT);
+    assert(!quit_req && !sleep_poweroff("away"));
+    on_sig(SIGUSR1);
+    assert(!sleep_poweroff("away"));
+    on_sig(SIGTERM);
+    on_sig(SIGTERM);
+    assert(sleep_poweroff("away"));
+    assert(!sleep_poweroff("missing"));
+    marker("1.0 0.0\n");
+    assert(!sleep_poweroff("away"));
+    marker("0.0 1.0 extra");
+    assert(!sleep_poweroff("away"));
+    marker("0.0 1.0\n");
+    continued_at-=4;
+    assert(!sleep_poweroff("away"));
+    // The signal pair was timely but the frame was blocked on storage.
+    term_received-=4;
+    assert(sleep_poweroff("away"));
+    on_sig(SIGTERM);
+    assert(sleep_poweroff("away"));
+    term_received=continued_at+3;
+    assert(!sleep_poweroff("away"));
+    term_received=continued_at-1;
+    assert(!sleep_poweroff("away"));
+}
+C
+cc -Wall -Werror sleep.c -o sleep-test
+./sleep-test
+echo 'PASS sleep shutdown, wake, stale marker, duplicate signals and unrelated exits'
+
+# Run the same read-ahead selection on a sparse mock core without doing I/O hints.
+cat >hint.c <<'C'
+#include <assert.h>
+#include <elf.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static double now(void) { return 0; }
+static size_t hinted;
+static int hint(int fd,off_t off,off_t bytes,int advice) {
+    assert(fd>=0 && advice==POSIX_FADV_WILLNEED);
+    assert(off==(off_t)(4096+hinted) && bytes>0 && bytes<=256*1024);
+    hinted+=bytes;
+    return 0;
+}
+#define posix_fadvise hint
+C
+sed -n '/^enum { CORE_HINT_BYTES=/,/^}/p' front/peel.c >> hint.c
+cat >>hint.c <<'C'
+int main(void) {
+    Elf64_Ehdr h={.e_machine=EM_AARCH64,.e_shoff=sizeof h,.e_shnum=5,.e_shentsize=sizeof(Elf64_Shdr)};
+    memcpy(h.e_ident,ELFMAG,SELFMAG);
+    h.e_ident[EI_CLASS]=ELFCLASS64;
+    Elf64_Shdr s[]={
+        {.sh_offset=1024,.sh_type=SHT_PROGBITS,.sh_size=64},
+        {.sh_offset=UINT64_MAX,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC,.sh_size=64},
+        {.sh_offset=2048,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC|SHF_WRITE,.sh_size=128},
+        {.sh_offset=4096,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC|SHF_EXECINSTR,.sh_size=512},
+        {.sh_offset=4608,.sh_type=SHT_PROGBITS,.sh_flags=SHF_ALLOC,.sh_size=CORE_HINT_BYTES-511}
+    };
+    int fd=open("mock.so",O_RDWR|O_CREAT|O_TRUNC,0600);
+    assert(fd>=0 && write(fd,&h,sizeof h)==sizeof h && write(fd,s,sizeof s)==sizeof s);
+    prefetch_core("mock.so");
+    assert(hinted==0);
+    assert(!ftruncate(fd,4096+CORE_HINT_BYTES+1));
+    prefetch_core("mock.so");
+    assert(hinted==CORE_HINT_BYTES);
+    close(fd);
+}
+C
+cc -Wall -Werror hint.c -o hint
+./hint
+echo 'PASS code and constants, truncated core, invalid range and read-ahead budget'

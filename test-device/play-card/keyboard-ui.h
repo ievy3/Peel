@@ -97,6 +97,44 @@ static int keyboard_plane(void) {
     return err;
 }
 
+// The selector runs synchronously during retro_run, sharing keyboard display and input ownership.
+static struct {
+    const char* const* names;
+    int count,focus,cancel,done,result;
+} chooser;
+static void mii_paint(uint32_t* pixels,int lang) {
+    pm_px=pixels;pm_pitch=pm_W=PW;pm_H=PH;pm_oy=0;pm_X=PH/480.;
+    for(int i=0;i<PW*PH;i++)pixels[i]=PM_HERO;
+    pm_row_text(28,31,0,23,1,PM_INK,pm_pick(lang,"Choose a Mii","Mii 선택","选择 Mii","選擇 Mii"));
+    int start=chooser.focus/6*6;
+    char page[24];snprintf(page,sizeof page,"%d / %d",start/6+1,(chooser.count+5)/6);
+    pm_row_text(609,31,2,18,1,PM_DIM,page);
+    for(int i=start;i<start+6 && i<chooser.count;i++) {
+        int y=62+56*(i-start),focus=i==chooser.focus;
+        pm_box(24,y,592,50,12,focus?PM_ACCENT:PM_PANEL,255,0,0);
+        char line[96];snprintf(line,sizeof line,"%02d   %s",i,chooser.names[i]);
+        pm_row_text(48,y+25,0,22,1,focus?(pm_light?0xffffff:0x211604):PM_INK,line);
+    }
+    pm_row_text(35,437,0,19,1,PM_INK,"<");
+    pm_row_text(320,437,1,18,1,PM_INK,chooser.cancel?
+        pm_pick(lang,"A  OK     B  Cancel","A  확인     B  취소","A  确定     B  取消","A  確定     B  取消"):
+        pm_pick(lang,"A  OK","A  확인","A  确定","A  確定"));
+    pm_row_text(605,437,2,19,1,PM_INK,">");
+}
+static int mii_input(int down,int x,int y) {
+    if(x>=24 && x<616 && y>=62 && y<398 && (y-62)%56<50){
+        int i=chooser.focus/6*6+(y-62)/56;
+        if(i<chooser.count){chooser.focus=i;down=256;}
+    }
+    if(x>=0 && y>=406)down=x<130?64:x>=510?128:x>=320 && chooser.cancel?1:256;
+    if(down&256){chooser.done=1;chooser.result=chooser.focus;}
+    else if((down&(1|4)) && chooser.cancel){chooser.done=1;chooser.result=-1;}
+    else if(down&16)chooser.focus=(chooser.focus+chooser.count-1)%chooser.count;
+    else if(down&32)chooser.focus=(chooser.focus+1)%chooser.count;
+    else if(down&(64|1024))chooser.focus=chooser.focus>=6?chooser.focus-6:0;
+    else if(down&(128|2048))chooser.focus=chooser.focus+6<chooser.count?chooser.focus+6:chooser.count-1;
+    return 1;
+}
 static void keyboard_run(void) {
     const char* ml=envs("PEEL_MENU_LANGUAGE","en");
     int lang=!strcmp(ml,"ko")?1:!strcmp(ml,"zh-cn")?2:!strcmp(ml,"zh-hant")?3:0;
@@ -118,9 +156,10 @@ static void keyboard_run(void) {
     if(touch_fd>=0)pf[np++]=(struct pollfd){touch_fd,POLLIN,0};
     int redraw=1,ptouch=0;
     uint16_t prev=0;
-    while(!quit_req && keyboard_pending()) {
+    while(!quit_req && (chooser.names?!chooser.done:keyboard_pending())) {
         if(redraw) {
-            keyboard_paint(pixels,PW,PH,lang);
+            if(chooser.names)mii_paint(pixels,lang);
+            else keyboard_paint(pixels,PW,PH,lang);
             for(int y=0;y<PH;y++)memcpy(m_px+y*m_pitch,pixels+y*PW,PW*sizeof(*pixels));
             if(!visible) {
                 if(keyboard_plane())break;
@@ -138,18 +177,18 @@ static void keyboard_run(void) {
         int tapped=t_tap || (t_down && !ptouch);
         ptouch=t_down;t_tap=0;
         if(quit_req)break;
-        if(menu_req){menu_req=0;redraw=keyboard_cancel();continue;}
+        if(menu_req){menu_req=0;redraw=chooser.names?mii_input(4,-1,-1):keyboard_cancel();continue;}
         int x=-1,y=-1;
         if(tapped && t_maxx>t_minx && t_maxy>t_miny) {
             x=(t_x-t_minx)*640./(t_maxx-t_minx);
             y=(t_y-t_miny)*480./(t_maxy-t_miny);
         }
-        if(!f_held && (down || tapped))redraw=keyboard_input(down,x,y);
+        if(!f_held && (down || tapped))redraw=chooser.names?mii_input(down,x,y):keyboard_input(down,x,y);
     }
 cleanup:
     // A mandatory prompt has no valid cancel result. Keep its composition
     // intact so the outer loop can present a frame and retry the overlay.
-    int retry=!visible && !quit_req && !keyboard_cancel();
+    int retry=!chooser.names && !visible && !quit_req && !keyboard_cancel();
     if(visible && !quit_req)commit_game(src);
     pthread_mutex_lock(&mx);scr[0].have_seq=scr[1].have_seq=0;pthread_mutex_unlock(&mx);
     pm_fonts_close();m_free();free(pixels);
@@ -172,4 +211,18 @@ cleanup:
         warned++;
         usleep(250000);
     } else warned=0;
+}
+
+static int mii_prompt_run(const char* const* names,int count,int cancel,unsigned initial) {
+    say("Mii selector opened");
+    chooser.names=names;chooser.count=count;chooser.cancel=cancel;
+    chooser.focus=initial<(unsigned)count?(int)initial:0;
+    chooser.done=chooser.result=0;
+    keyboard_run();
+    chooser.names=NULL;
+    say("Mii selector %s",!chooser.done?"unavailable":chooser.result<0?"cancelled":"confirmed");
+    return chooser.result;
+}
+int peel_pick_mii_v1(void* record,unsigned size,int cancel,unsigned initial) {
+    return mii_choose(record,size,cancel,initial,mii_prompt_run);
 }

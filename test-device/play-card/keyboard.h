@@ -20,6 +20,8 @@ struct keyboard_view {
     char hint[272],tail[560],error[1056];
     struct keyboard_key keys[56];
 };
+typedef int (*mii_prompt)(const char* const* names,int count,int allow_cancel,unsigned initial);
+int mii_choose(void* record,unsigned size,int cancel,unsigned initial,mii_prompt prompt);
 int keyboard_install(void* core);
 int keyboard_pending(void);
 void keyboard_name_start(int lang);

@@ -1,0 +1,146 @@
+Skip redundant GPU command checks.
+
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -5061,31 +5061,24 @@ constexpr bool IsDrawTrigger(u32 reg) {
+ }
+ static_assert(PICA_REG_INDEX(pipeline.trigger_draw) + 1 ==
+               PICA_REG_INDEX(pipeline.trigger_draw_indexed));
+-constexpr bool RunHasDrawTrigger(u32 low, u32 high) {
+-    return (low <= PICA_REG_INDEX(pipeline.trigger_draw_indexed) &&
+-            high >= PICA_REG_INDEX(pipeline.trigger_draw)) ||
+-           (low <= PICA_REG_INDEX(pipeline.vs_default_attributes_setup.set_value[2]) &&
+-            high >= PICA_REG_INDEX(pipeline.vs_default_attributes_setup.set_value[0]));
+-}
+-
+-/// Whether any of the registers `low` to `high` is one TakeCalledLists has to do with
+-constexpr bool RunHasScanSlot(u32 low, u32 high) {
+-    const auto has = [low, high](u32 reg) { return low <= reg && reg <= high; };
+-    return has(PICA_REG_INDEX(irq_request)) || has(PICA_REG_INDEX(irq_compare)) ||
+-           has(PICA_REG_INDEX(irq_autostop)) ||
+-           (low <= PICA_REG_INDEX(framebuffer.framebuffer.color_buffer_address) + 1 &&
+-            high >= PICA_REG_INDEX(framebuffer.framebuffer.depth_format)) ||
+-           (low <= PICA_REG_INDEX(pipeline.command_buffer.trigger[0]) + 1 &&
+-            high >= PICA_REG_INDEX(pipeline.command_buffer.size[0]));
+-}
+ 
+-/// And whether any of them is one a draw's vertices and indices, or its textures, are found by
+-constexpr bool RunHasVertexSlot(u32 low, u32 high) {
+-    return (low < SCAN_VERTEX_FIRST + PicaCore::ListScanState::VERTEX_REGS &&
+-            high >= SCAN_VERTEX_FIRST) ||
+-           (low < SCAN_TEXTURE_FIRST + PicaCore::ListScanState::TEXTURE_REGS &&
+-            high >= SCAN_TEXTURE_FIRST);
++// The next register the command-list scan needs, including the register
++// itself. The sentinel also handles groups extending beyond the register file.
++constexpr auto NextScanRegister(bool follow_draws) {
++    std::array<u16, RegsInternal::NUM_REGS + 1> next{};
++    u16 found = RegsInternal::NUM_REGS;
++    next[found] = found;
++    for (u32 i = RegsInternal::NUM_REGS; i-- > 0;) {
++        const s8 slot = SCAN_SLOTS[i];
++        if (IsDrawTrigger(i) || (slot >= 0 && (slot < SCAN_VERTEX || follow_draws))) {
++            found = static_cast<u16>(i);
++        }
++        next[i] = found;
++    }
++    return next;
+ }
++constexpr auto SCAN_TARGETS = NextScanRegister(false);
++constexpr auto SCAN_DRAWS = NextScanRegister(true);
+ 
+ /// A draw is about to be found in a list that is handed over: tells the memory system what
+ /// vertex and index data it reads, which is what LoadVertices and the rasterizers'
+@@ -5287,11 +5280,18 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
+         }
+         targets.emplace_back(addr, bytes);
+     };
++    // Target ranges only accumulate during this walk. Revisit them after
++    // a framebuffer write, including a partial write or a write after a jump.
++    bool targets_dirty = true;
+     const auto note_draw = [&] {
+         if (!state.targets_known) {
+             targets_unknown = true;
+             return;
+         }
++        if (!targets_dirty) {
++            return;
++        }
++        targets_dirty = false;
+         const u32 dims = state.regs[ListScanState::FbDims];
+         const u32 pixels = (dims & 0x7FF) * (((dims >> 12) & 0x3FF) + 1);
+         // Bytes per pixel as FramebufferRegs::BytesPerColorPixel and BytesPerDepthPixel say,
+@@ -5345,6 +5345,8 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
+         }
+         if (slot < SCAN_JUMP) {
+             const u32 write_mask = ExpandBitsToBytes[mask];
++            // This branch handles control and framebuffer registers only.
++            targets_dirty = true;
+             state.regs[slot] = (state.regs[slot] & ~write_mask) | (value & write_mask);
+             if (static_cast<u32>(slot) >= ListScanState::FbDepthFormat &&
+                 static_cast<u32>(slot) <= ListScanState::FbDims && !state.targets_known) {
+@@ -5396,23 +5398,19 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
+         index = 0;
+     };
+ 
++    const auto& next = follow_draws ? SCAN_DRAWS : SCAN_TARGETS;
+     while (index < length && !stop) {
+-        if (index % 2 != 0) {
+-            index++;
+-        }
++        index += index & 1u;
+         if (index + 1 >= words) {
+             break;
+         }
+-        const u32 value = head[index];
+         const CommandHeader header{head[index + 1]};
+         index += 2;
+         const u32 id = header.cmd_id;
+         const u32 count = header.extra_data_length;
+-        const s8 own_slot = id < RegsInternal::NUM_REGS ? SCAN_SLOTS[id] : s8{-1};
+-        const bool followed =
+-            (own_slot >= 0 && (own_slot < SCAN_VERTEX || follow_draws)) || IsDrawTrigger(id);
++        const bool followed = id < RegsInternal::NUM_REGS && next[id] == id;
+         if (followed) [[unlikely]] {
+-            handle(id, value, header.parameter_mask);
++            handle(id, head[index - 2], header.parameter_mask);
+             if (stop) {
+                 break;
+             }
+@@ -5451,26 +5449,21 @@ bool PicaCore::TakeCalledLists(Memory::MemorySystem& memory, const u8* bytes, u3
+         }
+         // The registers after it, one after the other. Those followed are picked out first:
+         // a jump among them moves the walk, and the rest are still the old list's.
+-        if (!RunHasScanSlot(id + 1, id + have) &&
+-            !(follow_draws && RunHasVertexSlot(id + 1, id + have)) &&
+-            !RunHasDrawTrigger(id + 1, id + have)) [[likely]] {
++        if (id >= RegsInternal::NUM_REGS) {
++            continue;
++        }
++        const u32 end = std::min<u32>(id + 1 + have, RegsInternal::NUM_REGS);
++        u32 reg = next[id + 1];
++        if (reg >= end) {
+             continue;
+         }
+-        // (No more of them than there are places in SCAN_SLOTS)
+         std::array<std::pair<u32, u32>, 64> found;
+         u32 found_count = 0;
+-        bool found_all = true;
+-        for (u32 i = 0; i < have && id + 1 + i < RegsInternal::NUM_REGS; i++) {
+-            const s8 slot = SCAN_SLOTS[id + 1 + i];
+-            if ((slot >= 0 && (slot < SCAN_VERTEX || follow_draws)) ||
+-                IsDrawTrigger(id + 1 + i)) {
+-                if (found_count < found.size()) {
+-                    found[found_count++] = {id + 1 + i, head[first + i]};
+-                } else {
+-                    found_all = false;
+-                }
+-            }
++        while (reg < end && found_count < found.size()) {
++            found[found_count++] = {reg, head[first + (reg - id - 1)]};
++            reg = next[reg + 1];
+         }
++        const bool found_all = reg >= end;
+         for (u32 i = 0; i < found_count && !stop; i++) {
+             handle(found[i].first, found[i].second, header.parameter_mask);
+         }

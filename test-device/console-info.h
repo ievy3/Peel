@@ -123,6 +123,41 @@ struct ConsoleInfo {
         try{chosen=displayName(peel::read(namesPath),nameKey);}catch(...){}
         if(!chosen.empty() && !writeName(chosen))std::fprintf(stderr,"Peel: console name not applied\n");
     }
+    // Short CFG blocks live inside the table entry, not at an offset.
+    static size_t location(const string& d) {
+        if(d.size()!=0x8000 || le(d,0,2)>1479)return 0;
+        size_t found=0;
+        for(unsigned i=0;i<le(d,0,2);i++){
+            size_t at=4+i*12;
+            if(le(d,at,4)!=0xb0000)continue;
+            if(found || le(d,at+8,2)!=4 || !(le(d,at+10,2)&4))return 0;
+            found=at+4;
+        }
+        return found;
+    }
+    static bool getLocation(int& country,int& region) {
+        string d;
+        if(!load(config(),0x8000,d))return false;
+        auto off=location(d);
+        if(!off)return false;
+        country=le(d,off+3,1);region=le(d,off+2,1);
+        return true;
+    }
+    static bool setLocation(int country,int region,int oldCountry,int oldRegion) {
+        string d;
+        if(country<1 || country>186 || region<0 || region>255 || !load(config(),0x8000,d))return false;
+        auto off=location(d);
+        if(!off || int(le(d,off+3,1))!=oldCountry || int(le(d,off+2,1))!=oldRegion)return false;
+        if(country==oldCountry && region==oldRegion)return true;
+        auto backup=config().string()+".before-location";
+        string original;
+        if(!load(backup,0x8000,original)) {
+            std::error_code ec;
+            if(fs::exists(fs::symlink_status(backup,ec)) || !store(backup,d))return false;
+        }
+        d[off+3]=char(country);d[off+2]=char(region);
+        return store(config(),d);
+    }
     bool setCoins(int n) {
         string d;
         if(n<0 || n>coinLimit || !load(coinFile(),20,d) || le(d,0,4)!=0x4F00)return false;

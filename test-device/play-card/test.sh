@@ -43,7 +43,8 @@ PY
 echo 0.1.5-dev > VERSION
 printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
 # Keep the displayed license directory literal in Credits screenshots.
-sed -i -e "/runtime\/licenses/!s|/data/|$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h
+sed -i -e "/runtime\/licenses/!s|\"/data/|\"$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h td/play-card/mii-profiles.h
+sed -i "s|/run/sd2/|$tmp/mock-sd/|g" td/play-card/mii-profiles.h manage.py
 sed -i "s|/data/peel/states|$tmp/data/peel/states|g" front/peel.c
 sed -n '/^static void menu_run(void) {/,/^}/p' front/peel.c > front/menu-loop.inc
 sed -n '/^static void keyboard_run(void) {/,/^}/p' td/play-card/keyboard-ui.h > front/keyboard-loop.inc
@@ -60,6 +61,9 @@ gcc -std=gnu11 "${flags[@]}" -I"$base/core/externals/libretro-common/libretro-co
     -c td/play-card/test-pause.c -o pause.o
 g++ -std=c++20 -O2 -Wall -Wextra -I"$base/core/src" -I"$base/core/externals/fmt/include" td/play-card/test-ime-memory.cpp -ldl -o memory-test
 ./memory-test
+mkdir -p data/peel/mii
+g++ -std=c++20 "${flags[@]}" -Wl,--gc-sections td/play-card/test-mii.cpp keyboard.o -ldl -o test-mii
+./test-mii
 g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \

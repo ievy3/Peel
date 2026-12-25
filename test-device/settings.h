@@ -4,6 +4,7 @@
 #include <map>
 #include <utility>
 #include "graphics.h"
+#include "play-card/mii-profiles.h"
 #include "play-card/display-pages.h"
 #include "play-card/fit-help.h"
 
@@ -104,11 +105,11 @@ inline const array<Setting,DISPLAY_END> options{{
       "实验功能。正常速度可能延迟或跳过对白。重启游戏后生效。","實驗功能。正常速度可能延遲或略過對話。重啟遊戲後生效。"},
      {{"game",{"Game speed","게임 속도","游戏速度","遊戲速度"}},{"normal",{"Normal speed","일반 속도","正常速度","正常速度"}}},0},
     {"peel_r2_tilt",{"Tilt button","기울이기 버튼","倾斜按键","傾斜按鍵"},
-     {"Hold it and move the left stick to tilt. Let go to level. R2 replaces ZR and L2 replaces ZL. F shortcuts still work.",
-      "누른 채 왼쪽 스틱으로 기울이고, 놓으면 수평으로 돌아옵니다. R2는 ZR, L2는 ZL 대신 사용하며 F 단축키는 유지됩니다.",
-      "按住并移动左摇杆来倾斜，松开回正。R2 替代 ZR，L2 替代 ZL，F 快捷键仍可使用。",
-      "按住並移動左搖桿來傾斜，放開回正。R2 取代 ZR，L2 取代 ZL，F 快捷鍵仍可使用。"},
-     {off,Choice("on","R2"),Choice("l2","L2")},0},
+     {"Hold it and move the left stick to tilt. Let go to level. Overrides the button mapping. R3 needs a second stick.",
+      "누른 채 왼쪽 스틱으로 기울이고, 놓으면 수평으로 돌아옵니다. 버튼 할당보다 우선합니다. R3는 오른쪽 스틱이 필요합니다.",
+      "按住并移动左摇杆来倾斜，松开回正。优先于按键映射。R3 需要右摇杆。",
+      "按住並移動左搖桿來傾斜，放開回正。優先於按鍵映射。R3 需要右搖桿。"},
+     {off,Choice("on","R2"),Choice("l2","L2"),Choice("l3","L3"),Choice("r3","R3")},0},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
      {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
       "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
@@ -190,6 +191,18 @@ inline const array<Setting,DISPLAY_END> options{{
       "跳过绘制时提前编译着色器。若游戏变慢，请关闭并重启游戏。",
       "略過繪製時預先編譯著色器。若遊戲變慢，請關閉並重新啟動遊戲。"},
      {off,on},0},
+    {"peel_screen_scaling", {"Screen scaling","화면 확대 방식","画面缩放","畫面縮放"},
+     {"Nearest keeps pixel edges sharp. Uses more memory. Restart to apply.",
+      "최근접은 픽셀 경계를 선명하게 합니다. 메모리를 더 사용하며 재실행 시 적용됩니다.",
+      "最近邻保留像素边缘，会使用更多内存。重启游戏后生效。",
+      "最近鄰保留像素邊緣，會使用更多記憶體。重啟遊戲後生效。"},
+     {{"default",{"Default","기본","默认","預設"}},{"nearest",{"Nearest","최근접","最近邻","最近鄰"}}},0},
+    {"peel_low_latency", {"Low latency","저지연 모드","低延迟模式","低延遲模式"},
+     {"Reduces the audio queue. Turn off if audio breaks up. Restart to apply.",
+      "오디오 대기 시간을 줄입니다. 소리가 끊기면 끄세요. 재실행 시 적용됩니다.",
+      "减少音频缓冲。如有断音请关闭。重启游戏后生效。",
+      "減少音訊緩衝。如有斷音請關閉。重啟遊戲後生效。"},
+     {off,on},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -199,7 +212,7 @@ struct SettingsLayout {
     static constexpr int half=(span-gap)/2, credits=center+half+gap;
     static constexpr int top=424, height=46, list=100, scope=328;
     static constexpr int rowGap=7, footerGap=9;
-    static constexpr int pageRows=6;  // Rows per page when the System list is split.
+    static constexpr int pageRows=7;  // Rows per page when the System list is split.
     static constexpr int pitch(int rows) {
         return std::min(63,(top-list-footerGap+rowGap)/rows);
     }
@@ -344,7 +357,7 @@ inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록",
 inline constexpr Text diagnosticsHelp{"Keep local measurements and show automatic diagnoses.",
     "측정값을 기기에 기록하고 추천 화면에 자동 진단을 표시합니다.",
     "在本机记录测量值并显示自动诊断。","在本機記錄測量值並顯示自動診斷。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppRows=AppDiagnostics };
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppMii, AppRows=AppMii };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -506,7 +519,48 @@ struct Preferences {
         int group=section();
         return display_page(group)?display_position(group,row):row-first(group);
     }
-    int systemExtras() const { return local?1:int(AppRows); }
+    int systemExtras() const { return local?2:int(AppRows); }
+    bool isMii(int n) const {return n==(local?2:int(AppMii));}
+    mii::List miis=mii::profiles();
+    string miiValue(const char* key="peel_mii") const {
+        if(local && game.count(key))return game.at(key);
+        return global.count(key)?global.at(key):"";
+    }
+    string miiOption(const string& id,Language lang) const {
+        if(id.empty() || id=="auto")return Text{"Auto (Mii Maker)","자동 (Mii Maker)","自动 (Mii Maker)","自動 (Mii Maker)"}.get(lang);
+        if(id=="ask")return Text{"Ask each time","매번 선택","每次询问","每次詢問"}.get(lang);
+        for(auto& p:miis)if(p.id==id)return p.name;
+        auto name=miiValue("peel_mii_name");
+        return name.empty()?Text{"Default","기본","默认","預設"}.get(lang):name;
+    }
+    string miiLabel(Language lang) const {return miiOption(miiValue(),lang);}
+    vector<string> miiChoices() const {
+        vector<string> choices={"auto","default","ask"};
+        for(auto& p:miis)choices.push_back(p.id);
+        return choices;
+    }
+    void saveMii(string key,string value) {
+        auto& layer=local?game:global;
+        const auto& target=local?path:defaults;
+        auto next=layer;
+        if(value.empty())next.erase(key);else next[key]=value;
+        failed=next!=layer && (!(local?gameReadable:globalReadable) || target.empty() ||
+                               !unchanged(target,layer) || !save(target,next));
+        if(!failed)layer.swap(next);
+    }
+    void changeMii(int step) {
+        auto choices=miiChoices();
+        auto it=find(choices.begin(),choices.end(),miiValue());
+        int i=it==choices.end()?0:int(it-choices.begin());
+        saveMii("peel_mii",step?choices[(i+int(choices.size())+step)%choices.size()]:"");
+    }
+    void nameMii(string name) {
+        mii::Record check{};
+        if(!name.empty() && (!mii::setName(check,name) || name.find_first_of("\\\"'\r\n")!=string::npos)){
+            failed=true;return;
+        }
+        saveMii("peel_mii_name",name);
+    }
     // Too many rows for one screen would squeeze the text, so the list turns pages.
     int systemRows() const { return visibleCount(DISPLAY_SYSTEM)+systemExtras(); }
     bool paged() const { return section()==DISPLAY_SYSTEM && systemRows()>8; }

@@ -436,7 +436,9 @@ void test() {
 }
 } // namespace PresentProbe
 
+@vk_screen_probe@
 int main() {
+    CheckDisplayTransfer();
     CheckDepthSampling();
     PresentProbe::test();
     test_shadow();

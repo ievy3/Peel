@@ -336,7 +336,7 @@ static Launch choose(int argc, char** argv) {
                 view.whatsNew(words,updates);
             } else if (updates.open) {
                 view.software(words,updates);
-            } else if (model.welcome) {
+            } else if (model.welcome || model.mi.page) {
                 view.render(words,model);
             } else if (model.credits) {
                 view.showCredits(words,updates.current);

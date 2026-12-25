@@ -1,0 +1,21 @@
+Keep audio on the emulated clock during video playback.
+
+diff --git a/src/core/core.cpp b/src/core/core.cpp
+--- a/src/core/core.cpp
++++ b/src/core/core.cpp
+@@ -678,6 +678,15 @@ double System::GetStableFrameTimeScale() {
+         std::chrono::duration<double>(now - audio_time_scale_updated).count(), LONGEST_STEP);
+     audio_time_scale_updated = now;
+ 
++    // During an externally paced video stream, frames follow guest time.
++    // Advancing the DSP at host speed when emulation falls behind drains
++    // the soundtrack ahead of the picture. Keep both on the guest clock.
++    // Reset the rate as well as the timestamp for the return to gameplay.
++    if (frame_limiter.ExternallyPaced() && !frame_limiter.IsFastForward()) {
++        audio_time_scale.store(1.0, std::memory_order_relaxed);
++        return 1.0;
++    }
++
+     double wanted = std::clamp(1.0 / frame_limiter.GetEmulationSpeed(), 0.1, HIGHEST);
+     if (frame_limiter.IsFastForward()) {
+         // More than real time is what was asked for. Sound kept to real time would pass more

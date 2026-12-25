@@ -15,9 +15,9 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         paint.text(paint.ctx,screen,x,y,size,w,c,text.c_str(),align);
     };
     const char* labels[]={"B","Y","SELECT","START",tr({"Up","위","上","上"}),tr({"Down","아래","下","下"}),
-        tr({"Left","왼쪽","左","左"}),tr({"Right","오른쪽","右","右"}),"A","X","L","R","ZL","ZR","","",
+        tr({"Left","왼쪽","左","左"}),tr({"Right","오른쪽","右","右"}),"A","X","L","R","ZL","ZR",tr({"Swap screens","화면 교환","交换屏幕","交換螢幕"}),"R3",
         tr({"Circle Pad","슬라이드 패드","摇杆","搖桿"}),tr({"D-pad","십자키","十字键","十字鍵"}),tr({"Off","해제","禁用","停用"}),tr({"Swap R stick","오른쪽과 교환","互换右摇杆","互換右搖桿"}),"C-Stick","ABXY → C-Stick"};
-    const char* inputs[]={tr({"Left stick","왼쪽 스틱","左摇杆","左搖桿"}),labels[17],"A","B","X","Y","L1","R1","L2","R2","START","SELECT"};
+    const char* inputs[]={tr({"Left stick","왼쪽 스틱","左摇杆","左搖桿"}),labels[17],"A","B","X","Y","L1","R1","L2","R2","START","SELECT","L3","R3"};
     const char* actions[]={tr({"Swap stick / pad","스틱 ↔ 십자키","交换摇杆与十字键","交換搖桿與十字鍵"}),
         tr({"Copy from game","다른 게임 복사","从游戏复制","從遊戲複製"}),tr({"Reset all","전체 초기화","全部重置","全部重設"})};
     auto title=buttonTitle(lang);
@@ -64,10 +64,10 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
     const int tilted=tiltRow();
     if(tilt && (live&(1u<<map_sources[tilted])))focus=tilted;
     const bool showRight=dpad!=MAP_CSTICK && rightActive && !live && abs(sx)<=5500 && abs(sy)<=5500 && page==Grid;
-    txt(215,162,17,210,dim,showRight?options[stickRow].name.get(lang):focus<12?inputs[focus]:title,1);
-    int target=focus<12?activeTarget(focus):0;
+    txt(215,162,17,210,dim,showRight?options[stickRow].name.get(lang):focus<MAP_ROWS?inputs[focus]:title,1);
+    int target=focus<MAP_ROWS?activeTarget(focus):0;
     if(page==Choices && focus==row)target=option(cursor);
-    txt(215,205,21,210,accent,showRight?(rightSwap?labels[MAP_DPAD]:options[stickRow].choices[rightMode].title.get(lang)):focus==1 && rightSwap?options[stickRow].choices[rightMode].title.get(lang):focus>=12?actions[focus-12]:tilt && focus==tilted && page!=Choices?
+    txt(215,205,21,210,accent,showRight?(rightSwap?labels[MAP_DPAD]:options[stickRow].choices[rightMode].title.get(lang)):focus==1 && rightSwap?options[stickRow].choices[rightMode].title.get(lang):focus>=MAP_ROWS?actions[focus-MAP_ROWS]:tilt && focus==tilted && page!=Choices?
         tr({"Tilt","기울이기","倾斜","傾斜"}):labels[target],1);
     box(20,350,600,107,16,panel);
     string info=tr({"Choose an input with A. Green shows held controls.","A로 입력을 고르세요. 누른 버튼은 초록색입니다.","按 A 选择输入，绿色表示正在按下。","按 A 選擇輸入，綠色表示正在按下。"});
@@ -111,18 +111,18 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         txt(x+6,y+23,16,w-12,active?bg:fg,title,1);
     };
     if(grid){
-        for(int i=0;i<12;i++){
-            int x=20+306*(i/6),y=68+46*(i%6);
+        for(int i=0;i<MAP_ROWS;i++){
+            int x=20+306*(i/7),y=68+39*(i%7);
             bool held=i==0?(abs(sx)>5500 || abs(sy)>5500):i==1?(live&240):(live&(1u<<map_sources[i]));
-            box(x,y,294,40,10,row==i?accent:panel);
-            if(held)box(x+3,y+7,6,26,3,row==i?bg:mint);
-            txt(x+13,y+20,16,99,row==i?bg:fg,inputs[i]);
+            box(x,y,294,35,10,row==i?accent:panel);
+            if(held)box(x+3,y+5,6,25,3,row==i?bg:mint);
+            txt(x+13,y+17,16,99,row==i?bg:fg,inputs[i]);
             bool locked=i==tilted;
-            txt(x+119,y+20,16,162,row==i?bg:duplicate(i)?warning:mint,
+            txt(x+119,y+17,16,162,row==i?bg:duplicate(i)?warning:mint,
                 string(local && custom[i]?"* ":"")+(locked?tr({"Tilt","기울이기","倾斜","傾斜"}):labels[activeTarget(i)]),2);
         }
-        for(int i=0;i<3;i++)action(20+203*i,354,194,row==12+i,actions[i]);
-        if(row<12)action(194,422,216,false,tr({"X  Reset key","X  항목 초기화","X  重置单项","X  重設單項"}));
+        for(int i=0;i<3;i++)action(20+203*i,354,194,row==MAP_ROWS+i,actions[i]);
+        if(row<MAP_ROWS)action(194,422,216,false,tr({"X  Reset key","X  항목 초기화","X  重置单项","X  重設單項"}));
     }else if(page==Confirm){
         box(20,130,600,173,20,panel);
         txt(32,181,22,576,fg,local?tr({"Use global controls for this game?","이 게임에 전체 설정을 사용할까요?","此游戏使用全局设置？","此遊戲使用全域設定？"}):

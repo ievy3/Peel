@@ -11,3 +11,12 @@
 11-system-services.patch
 12-stability.patch
 13-lcd-filters.patch
+14-mii.patch
+15-auto-region.patch
+16-ahead-index.patch
+17-shader-jit-cache.patch
+18-video-audio.patch
+19-video-entry.patch
+20-command-scan.patch
+21-gpu-pages.patch
+22-startup-sync.patch

@@ -12,13 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.1
+### Getting started with 0.3.2
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.1 notes and credits](releases/v0.3.1.md) · [Read notes on the device](#whats-new)
+[Full 0.3.2 notes and credits](releases/v0.3.2.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.1, use Left and Right to browse seven items across two pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.2, use Left and Right to browse eleven items across three pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -152,6 +152,8 @@ Choose one of five slots with **Left/Right** in the pause menu and press **A** t
 
 In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
 
+On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game.
+
 To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
 
 **Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.
@@ -247,6 +249,38 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
 **If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
+
+## Mii and presentation settings in 0.3.2
+
+Open **System → Mii** in the library and press A. Choose a Mii for all games or use the per-game settings to pick a different one. **Auto** uses the first valid personal Mii saved in Mii Maker. Without one it uses the built-in Mii. You can rename the built-in Mii, select a specific profile or use **Ask each time**. The selection applies to games that call the emulated Mii selector. Games reading the shared database directly use their own selection rules.
+
+### Mii setup
+
+Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+
+| Purpose | File | Where to put it |
+|---|---|---|
+| Display Mii faces | One unencrypted CFA `.app` with an intact RomFS and Title ID `0004009B00010202` | `peel/mii/` on SD2 |
+| Create or edit Miis | Decrypted `MiiMaker.cxi` | `roms/3ds/` on either card |
+
+1. Copy the files you need, then open Peel. The face file can have any name, such as `00000000.app`. Keep only one `.app` in the folder.
+2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**.
+3. Check for **Installed**. Peel checks the Title ID and file integrity, skips identical copies and leaves conflicting files untouched. Once installed, you can remove the source `.app`.
+4. To create or edit a Mii, keep the CXI on the card and choose **System → Mii → Mii Maker**. Save your Mii and return to the library.
+
+**ZIP option.** Place `system.zip` in `peel/mii/` on SD2 and select **System archive** in step 2. Include the face `.app` in the ZIP. Country data, shared fonts and the word list are optional. If both cards have a copy, Peel checks SD2 first for a single `.app` and `/data/peel/mii/` first for `system.zip`.
+
+### Mii profiles and console location
+
+The Mii list reads the shared database and also checks `/data/peel/mii/CFL_DB.dat` and SD2 `peel/mii/CFL_DB.dat` for additional profiles. The shared version takes priority for the same ID.
+
+To change the console location, open **Country and region** after the first game launch. Pick a country, use its suggested subregion or enter a valid local ID (0 for none), then choose **Save location**. This affects all games, independently of game region and language. Peel keeps the initial configuration as `config.before-location`. Start a fresh session after changes.
+
+### Presentation settings
+
+- **Controls** lets you assign or disable L3 and R3 where available. The tilt setting takes priority over the selected button assignment. F + L3 still cycles screen fit.
+- **Graphics → Advanced → Screen scaling** changes how the completed image fits the display. Nearest preserves hard edges. Default keeps the previous behavior. Texture sampling and LCD effects remain separate.
+- **Low latency** shortens the audio queue. Frequent underruns temporarily restore the usual buffer. Leave it off for the original target.
 
 ## Per-game shared fonts
 

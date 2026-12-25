@@ -12,6 +12,7 @@ struct Image {
     u32 addr{},width{},height{},stride{},pixel_format{};
     bool is_tiled{},reduced_scale{},half_scale_x{},half_scale_y{};
     Common::ResolutionScale res_scale{};
+    u32 BytesInPixels(u32 pixels) const { return pixels * 2; }
 };
 
 static void targets() {
@@ -31,6 +32,30 @@ static void targets() {
     assert(!b.Matches(lo) && !b.Upper3D(lo,true)); // shared, bottom to top
     assert(b.Transfer(hi,dst,changed));
     assert(!b.Matches(hi) && !b.Upper3D(hi,true)); // shared, top to bottom
+    Image doubled{22,480,400,480,1,true};
+    {
+        BottomTargets cropped;
+        cropped.SetScreens(top,bottom,true);
+        Image window{23,480,400,512,1,true}, fb{23,512,400,512,1,true};
+        Image parent{23,512,512,512,1,true};
+        cropped.VertCrop(window,parent,dst,changed);
+        assert(!cropped.Upper3D(fb,true));
+        for (int frame=0;frame<180;++frame) {
+            cropped.Tick();
+            cropped.VertCrop(window,frame%60<10 ? fb : parent,upper,changed);
+            assert(cropped.Upper3D(fb,true) && !cropped.Matches(parent,true));
+        }
+        for (int i=0;i<5;++i) cropped.Tick();
+        assert(!cropped.Upper3D(fb,true));
+        ++window.addr;
+        cropped.VertCrop(window,parent,upper,changed);
+        assert(!cropped.Upper3D(fb,true));
+    }
+    assert(!b.Upper3D(doubled,true) && !b.Matches(doubled,true));
+    assert(!b.Transfer(doubled,upper,changed));
+    assert(b.Upper3D(doubled,true) && b.Matches(doubled,true));
+    assert(b.Transfer(doubled,dst,changed));
+    assert(!b.Upper3D(doubled,true) && !b.Matches(doubled,true));
     for (int i=0;i<5;i++) b.Tick();
     assert(b.Transfer(lo,dst,changed) && b.Matches(lo));
     bottom.address_left1=1;
@@ -60,6 +85,27 @@ static void rotatingScreens() {
     Image dst{5,240,320,240,1},upper{1,240,400,240,1};
     bool changed=false;
     b.SetScreens(top,bottom);
+    {
+        BottomTargets padded;
+        Image out{0x10000,256,416,256,1};
+        Screen lcd{0x12000,0,0,0,240,400};
+        padded.SetScreens(lcd,bottom,true);
+        auto wrong = out;
+        wrong.addr += 2;
+        padded.VertTransfer(scene,wrong,changed);
+        assert(!padded.Upper3D(scene,true));
+        padded.VertTransfer(map,out,changed);
+        assert(!padded.Upper3D(map,true));
+        padded.VertTransfer(scene,out,changed);
+        bool inset = false;
+        assert(padded.Upper3D(scene,true,&inset) && inset);
+        for(int i=0;i<5;i++) padded.Tick();
+        assert(!padded.Upper3D(scene,true));
+        Screen shared{0x12000,6,0,0,240,320};
+        padded.SetScreens(lcd,shared,true);
+        padded.VertTransfer(scene,out,changed);
+        assert(!padded.Upper3D(scene,true));
+    }
     assert(!b.Upper3D(scene,true)); // size alone is not enough
     assert(b.Transfer(map,dst,changed));
     assert(!b.Upper3D(scene,false) && b.Upper3D(scene,true));
@@ -91,6 +137,15 @@ static void rotatingScreens() {
     ApplyBottomScale(dst,0.75f);
     assert(fixed.AtLowerScale(dst,0.75f) && !fixed.AtLowerScale(dst,1.f));
     assert(!fixed.AtLowerScale(upper,1.f) && !fixed.AtLowerScale(map,1.f));
+    Image scaled=map;
+    ApplyBottomScale(scaled,1.f);
+    assert(fixed.WholeSource(scaled,map) && fixed.ExactLower(map,scaled,1.f));
+    assert(!fixed.ExactLower(map,scaled,1.5f));
+    scaled.height+=8;
+    assert(!fixed.WholeSource(scaled,map) && !fixed.ExactLower(map,scaled,1.f));
+    scaled=map;
+    scaled.addr+=8;
+    assert(!fixed.ExactLower(map,scaled,1.f));
     dst.half_scale_x=true;
     assert(!fixed.AtLowerScale(dst,0.75f));
     puts("PASS rotated LCD outputs, padded upper depth and distinct map at one address");
@@ -98,6 +153,14 @@ static void rotatingScreens() {
 
 static void verticalExpansion() {
     assert(TopViewport(240,400,0,0,240,400));
+    assert(TopViewport(480,400,0,0,480,400));
+    assert(TopViewport(512,400,0,0,480,400));
+    assert(!TopViewport(512,512,0,0,480,400));
+    assert(!TopViewport(512,400,0,0,480,320));
+    assert(!TopViewport(512,400,0,0,512,400));
+    assert(!TopViewport(480,400,0,0,240,400));
+    assert(!TopViewport(480,400,1,0,481,400));
+    assert(!TopViewport(480,320,0,0,480,320));
     assert(TopViewport(256,416,8,8,248,408));
     assert(TopViewport(256,512,0,0,240,400));
     assert(!TopViewport(240,400,0,0,240,320));
@@ -108,6 +171,87 @@ static void verticalExpansion() {
     assert(!SplitProjection(5.f/3.f,1.f,0.f));
     assert(!SplitProjection(10.f/3.f,0.f,0.f));
     assert(!SplitProjection(10.f/3.f,1.f,0.5f));
+    VertScene preview;
+    for(int frame=0;frame<18;frame++) {
+        for(int draw=0;draw<30;draw++) preview.observe(1024,VertLayout::Doubled);
+        for(int draw=0;draw<96;draw++) preview.observe(1024,VertLayout::Inset);
+        preview.tick(1);
+        assert(!preview.active);
+    }
+    for(int frame=0;frame<6;frame++) {
+        for(int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+    }
+    assert(preview.active);
+    // A sparse doubled world and held frames can follow a dense pass.
+    for (int frame=0;frame<240;frame++) {
+        if (!(frame%2)) {
+            for (int draw=0;draw<21;draw++) preview.observe(12,VertLayout::Doubled);
+            preview.flat=true;
+        }
+        preview.tick(1);
+        assert(preview.active);
+    }
+    for (int frame=0;frame<110;frame++) {
+        preview.tick(1);
+        assert(preview.active);
+    }
+    // Sustained flat menus still exit. A short result animation must
+    // not immediately expand the panel again.
+    for (int frame=0;frame<48;frame++) {
+        for (int draw=0;draw<15;draw++) preview.observe(100,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+    }
+    assert(!preview.active);
+    for (int frame=0;frame<140;frame++) {
+        for (int draw=0;draw<52;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(!preview.active);
+    }
+    for (int frame=0;frame<18;frame++) {
+        preview.flat=true;
+        preview.tick(1);
+        assert(!preview.active);
+    }
+    for (int frame=0;frame<186;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(preview.active==(frame==185));
+    }
+    for (int frame=0;frame<120;frame++) {
+        for (int draw=0;draw<15;draw++) preview.observe(100,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+        assert(preview.active==(frame<47));
+    }
+    for (int frame=0;frame<30;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.tick(1);
+        assert(preview.active==(frame==29));
+    }
+    // Only an established mixed scene gets an extended grace period.
+    for (int frame=0;frame<240;frame++) {
+        for (int draw=0;draw<40;draw++) preview.observe(12,VertLayout::Doubled);
+        preview.flat=true;
+        preview.tick(1);
+    }
+    for (int frame=0;frame<480;frame++) {
+        preview.flat=true;
+        preview.tick(1);
+        assert(preview.active==(frame<479));
+    }
+    preview.tick(0);
+    assert(!preview.active);
+    preview.tick(2);
+    assert(preview.active);
+    VertScene inset;
+    for(int frame=0;frame<120;frame++) {
+        const int draws = frame < 6 ? 160 : 3;
+        for(int draw=0;draw<draws;draw++) inset.observe(12,VertLayout::Inset);
+        inset.tick(1);
+        if(frame>=5) assert(inset.active);
+    }
     VertScene scene;
     for (int i=0;i<300;++i) { scene.tick(1); assert(!scene.active); }
     scene.observe(100);

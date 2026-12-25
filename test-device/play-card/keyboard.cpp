@@ -15,6 +15,32 @@
 #include "pinyin.h"
 #include "kana.h"
 #include "keyboard.h"
+#include "mii-profiles.h"
+
+extern "C" int mii_choose(void* record,unsigned size,int cancel,unsigned initial,mii_prompt prompt) {
+    using namespace peel::mii;
+    if(!record || size!=sizeof(Record))return 0;
+    Record standard;
+    memcpy(standard.data(),record,size);
+    if(auto name=getenv("PEEL_MII_NAME"))setName(standard,name);
+    const char* setting=getenv("PEEL_MII");
+    if(!setting || !*setting || !strcmp(setting,"auto")){
+        auto local=saved();
+        if(!local.empty())standard=local.front().bytes;
+    }else if(strcmp(setting,"default")){
+        auto list=profiles();
+        if(!strcmp(setting,"ask") && prompt){
+            auto builtIn=label(standard);
+            std::vector<const char*> names{builtIn.c_str()};
+            for(auto& p:list)names.push_back(p.name.c_str());
+            int i=prompt(names.data(),int(names.size()),cancel,initial);
+            if(i<0 && cancel)return 1;
+            if(i>0 && size_t(i)<=list.size())standard=list[i-1].bytes;
+        }else for(auto& p:list)if(p.id==setting){standard=p.bytes;break;}
+    }
+    memcpy(record,standard.data(),size);
+    return 0;
+}
 
 namespace {
 using namespace Frontend;

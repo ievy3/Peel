@@ -1,0 +1,31 @@
+Let the frontend select a Mii and keep the built-in fallback for other hosts.
+
+diff --git a/src/core/frontend/applets/mii_selector.cpp b/src/core/frontend/applets/mii_selector.cpp
+--- a/src/core/frontend/applets/mii_selector.cpp
++++ b/src/core/frontend/applets/mii_selector.cpp
+@@ -9,6 +9,10 @@
+ #include "core/frontend/applets/mii_selector.h"
+ #include "core/hle/service/ptm/ptm.h"
+ 
++// Optional host hook. The frontend can edit a copy, never the database.
++extern "C" int peel_pick_mii_v1(void* record, unsigned size, int cancel, unsigned initial)
++    __attribute__((weak, visibility("default")));
++
+ namespace Frontend {
+ 
+ void MiiSelector::Finalize(u32 return_code, Mii::MiiData mii) {
+@@ -54,7 +58,13 @@ std::vector<Mii::MiiData> LoadMiis() {
+ 
+ void DefaultMiiSelector::Setup(const Frontend::MiiSelectorConfig& config) {
+     MiiSelector::Setup(config);
+-    Finalize(0, HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data);
++    Mii::MiiData selected = HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data;
++    bool cancelled = false;
++    if (peel_pick_mii_v1) {
++        cancelled = peel_pick_mii_v1(&selected, sizeof(selected), config.enable_cancel_button,
++                                     config.initially_selected_mii_index) != 0;
++    }
++    Finalize(cancelled && config.enable_cancel_button ? 1 : 0, selected);
+ }
+ 
+ } // namespace Frontend
