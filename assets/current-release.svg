@@ -1,5 +1,5 @@
-<svg aria-label="Current Release: v0.3.1" xmlns="http://www.w3.org/2000/svg" width="171" height="20" role="img">
-  <title>Current Release: v0.3.1</title>
+<svg aria-label="Current Release: v0.3.2" xmlns="http://www.w3.org/2000/svg" width="171" height="20" role="img">
+  <title>Current Release: v0.3.2</title>
   <defs>
     <clipPath id="edges">
       <rect width="171" height="20" rx="3" />
@@ -11,6 +11,6 @@
   </g>
   <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle" fill="white">
     <text x="58.5" y="14">Current Release</text>
-    <text x="144.0" y="14">v0.3.1</text>
+    <text x="144.0" y="14">v0.3.2</text>
   </g>
 </svg>
