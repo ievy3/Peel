@@ -33,6 +33,24 @@ static void targets() {
     assert(b.Transfer(hi,dst,changed));
     assert(!b.Matches(hi) && !b.Upper3D(hi,true)); // shared, top to bottom
     Image doubled{22,480,400,480,1,true};
+    {
+        BottomTargets cropped;
+        cropped.SetScreens(top,bottom,true);
+        Image window{23,480,400,512,1,true}, fb{23,512,400,512,1,true};
+        Image parent{23,512,512,512,1,true};
+        cropped.VertCrop(window,parent,dst,changed);
+        assert(!cropped.Upper3D(fb,true));
+        for (int frame=0;frame<180;++frame) {
+            cropped.Tick();
+            cropped.VertCrop(window,frame%60<10 ? fb : parent,upper,changed);
+            assert(cropped.Upper3D(fb,true) && !cropped.Matches(parent,true));
+        }
+        for (int i=0;i<5;++i) cropped.Tick();
+        assert(!cropped.Upper3D(fb,true));
+        ++window.addr;
+        cropped.VertCrop(window,parent,upper,changed);
+        assert(!cropped.Upper3D(fb,true));
+    }
     assert(!b.Upper3D(doubled,true) && !b.Matches(doubled,true));
     assert(!b.Transfer(doubled,upper,changed));
     assert(b.Upper3D(doubled,true) && b.Matches(doubled,true));
@@ -136,7 +154,9 @@ static void rotatingScreens() {
 static void verticalExpansion() {
     assert(TopViewport(240,400,0,0,240,400));
     assert(TopViewport(480,400,0,0,480,400));
-    assert(!TopViewport(512,400,0,0,480,400));
+    assert(TopViewport(512,400,0,0,480,400));
+    assert(!TopViewport(512,512,0,0,480,400));
+    assert(!TopViewport(512,400,0,0,480,320));
     assert(!TopViewport(512,400,0,0,512,400));
     assert(!TopViewport(480,400,0,0,240,400));
     assert(!TopViewport(480,400,1,0,481,400));

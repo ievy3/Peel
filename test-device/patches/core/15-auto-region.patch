@@ -1,0 +1,31 @@
+--- a/src/core/loader/ncch.cpp
++++ b/src/core/loader/ncch.cpp
+@@ -284,6 +284,28 @@
+         SMDH smdh;
+         std::memcpy(&smdh, smdh_buffer.data(), sizeof(SMDH));
+         u32 region_lockout = smdh.region_lockout;
++        // Some retail images advertise every region even though their
++        // resources only support the domestic language. An English menu
++        // label alone is not proof of English in-game resources.
++        const auto& product = base_ncch.ncch_header.product_code;
++        if (region_lockout == 0x7FFFFFFFu && std::memcmp(product, "CTR-P-", 6) == 0 &&
++            product[9] == 'K' && product[10] == 0 && IsValidSMDH(smdh_buffer)) {
++            constexpr auto ko = static_cast<size_t>(SMDH::TitleLanguage::Korean);
++            constexpr auto en = static_cast<size_t>(SMDH::TitleLanguage::English);
++            const auto& korean = smdh.titles[ko].short_title;
++            bool domestic = false;
++            for (const auto ch : korean) {
++                if (!ch) break;
++                if (ch >= 0xAC00 && ch <= 0xD7A3) domestic = true;
++            }
++            for (size_t i = 0; i < smdh.titles.size(); ++i) {
++                if (i != ko && i != en && smdh.titles[i].short_title[0]) domestic = false;
++            }
++            if (domestic && korean != smdh.titles[en].short_title) {
++                preferred_regions.push_back(static_cast<u32>(SMDH::GameRegion::Korea));
++                return;
++            }
++        }
+         constexpr u32 REGION_COUNT = 7;
+         for (u32 region = 0; region < REGION_COUNT; ++region) {
+             if (region_lockout & 1) {
