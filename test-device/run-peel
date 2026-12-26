@@ -368,7 +368,8 @@ esac
 trim=$(peel_setting peel_menu_trim '^(on|off)$')
 [ "$trim" = off ] && trim=0 || trim=1
 # Report the effective policy per launch, never the contents of a stale helper log.
-case "$(cat /etc/banana/version 2>/dev/null)" in
+banana_version=$(cat /etc/banana/version 2>/dev/null || :)
+case "$banana_version" in
     0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
     *) trim_supported=0 ;;
 esac
@@ -418,11 +419,16 @@ fi
 # chosen again. The mark is written first, so a handheld that had to be switched off does not try again either.
 renderer=opengl
 renderer_reason=''
+driver_source=none
 vulkan_mark=$state/vulkan-failed
 if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
     if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
         renderer_reason=no_core
     elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+        case "$vulkan_dir" in
+            "$runtime"/vulkan/*) driver_source=bundled ;;
+            *) driver_source=easypsp ;;
+        esac
         vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
         if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
             renderer_reason=failed_before
@@ -450,7 +456,11 @@ read -r started_at unused < /proc/uptime || started_at=''
 start_game() {
     (
         [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
-        case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
+        case "$renderer_reason" in
+            ''|ok) ;;
+            incomplete_driver) export PEEL_RENDERER_NOTE=no_driver ;;
+            *) export PEEL_RENDERER_NOTE="$renderer_reason" ;;
+        esac
         if [ "$renderer" = vulkan ]; then
             # Arm's libraries come after Peel's own
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib" PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
@@ -518,7 +528,7 @@ while :; do
     wait "$game_pid"
     status=$?
     [ "$renderer" = vulkan ] || break
-    sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+    sh "$runtime/vulkan.sh" restore $$ || echo "GPU driver was not restored" >&2
     # Peel removes the mark at its first picture.
     [ -f "$vulkan_mark" ] || break
     if [ "$status" = 0 ] || [ "$stop_asked" = 1 ]; then rm -f "$vulkan_mark"; break; fi
@@ -564,6 +574,14 @@ if [ -f "$PEEL_LOG" ]; then
     input_size "$1"
     if [ "$PEEL_RUN_DIAGNOSTICS" = 1 ]; then
         printf '\n[menu-trim] status=%s\n' "$menu_trim_status" >> "$PEEL_LOG" || :
+        printf '[platform] os=%s kernel=%s selected=%s renderer=%s\n' \
+            "$banana_version" "$(uname -r)" "$driver_source" "$renderer" >> "$PEEL_LOG" || :
+        if [ "$menu_trim_status" = requested ] && [ -f "$state/menu-trim.log" ]; then
+            # Keep only RSS samples, never the helper PID or free-form errors.
+            awk '/^trimmed [0-9]+: returned [01], [0-9]+ -> [0-9]+ KB in / {
+                print "[menu-rss] before_kib=" $5 " after_kib=" $7; exit
+            }' "$state/menu-trim.log" >> "$PEEL_LOG" || :
+        fi
         if [ "$guard_stop" = 1 ]; then
             printf '[memory-guard] %s\n' "$guard_sample" >> "$PEEL_LOG" || :
         fi

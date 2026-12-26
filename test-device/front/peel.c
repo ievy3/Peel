@@ -429,7 +429,10 @@ static void trace_scanout(const struct buf *b, long frame) {
     uint64_t hash = UINT64_C(14695981039346656037);
     // Reading every word of uncached scanout memory can cost a VBlank.
     // Use a fixed 4x4 sampling grid. Mode 1 is the full-image reference.
-    for (int row = fixed_top ? 0 : FH-y-height; row < (fixed_top ? PH : FH-y); row += 4) {
+    // Sample the same source rows as the top KMS plane. Vulkan scanout is
+    // top-down; using the GL reflection here sampled the lower screen.
+    const int first = fixed_top ? 0 : (vk_direct ? y : FH - y - height);
+    for (int row = first; row < first + height; row += 4) {
         const uint32_t *pixels = (const uint32_t *)(b->map + row * b->stride) + x;
         for (int i = 0; i < width; i += 4) {
             hash ^= pixels[i] & 0xffffff;

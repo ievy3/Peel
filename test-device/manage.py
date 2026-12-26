@@ -1029,7 +1029,7 @@ def native_fault(ranges, pid):
 _PLAYBACK_SEGMENT = re.compile(
     r"seg +(?P<end_frame>[0-9]{1,10}) +emu +(?P<fps>[0-9]{1,5}\.[0-9]) fps"
     r" +shown +(?P<shown>[0-9]{1,10}) drop +(?P<dropped>[0-9]{1,10})"
-    r" dupe +(?P<dupes>[0-9]{1,10}) missvbl +[0-9]{1,10} flips +[0-9]{1,10}"
+    r" dupe +(?P<dupes>[0-9]{1,10}) missvbl +(?P<vblank_gaps>[0-9]{1,10}) flips +(?P<flips>[0-9]{1,10})"
     r" +run avg +[0-9]{1,8}\.[0-9]{2} max +(?P<max_run_ms>[0-9]{1,8}\.[0-9]) ms"
     r" +over +[0-9]{1,10}/(?P<frames>[0-9]{1,10}) +maincpu +[0-9]{1,6}\.[0-9]%"
     r" +commit [0-9]{1,8}\.[0-9]{3} ms +rss [0-9]{1,6} MB"
@@ -1061,10 +1061,30 @@ _GRAPHICS_VALUES = {
     **dict.fromkeys(("skip","half","reuse","dedup","depth","ahead"),"0 1")
 }
 
+# Only classify known service messages. Never retain paths, IDs, peers or
+# arbitrary log text. A client can ignore an unrelated broadcast normally.
+_DLP_EVENTS = {
+    "Could not open DLP child archive":"archive_unavailable",
+    "DLP child is missing from archive":"child_not_found",
+    "DLP child is cut off":"child_truncated",
+    "Could not load DLP child header":"child_header_error",
+    "Failed to load DLP child SMDH":"child_metadata_error",
+    "Got title info, but it did not match title id filter":"discovery_filter_mismatch",
+    "Could not validate DLP packet header":"transfer_header_error",
+    "Could not install DLP encrypted content":"install_error",
+    "Client was not ready start distribution":"client_not_ready",
+}
+_DLP_LINE = re.compile(
+    r"\[libretro (?:WARN|ERROR)\] \[ *[0-9.]{1,24}\] Service\.DLP <(?:Warning|Error)> "
+    r"core/hle/service/dlp/dlp_(?:srvr|clt_base)\.cpp:[^:\n]{1,128}:\d{1,6}: (.+)"
+)
+
+
 def runtime_samples(text):
     graphics={}
     checkpoints=[]
     health=[]
+    dlp={}
     segments=[]
     totals=None
     diagnosis=None
@@ -1077,6 +1097,12 @@ def runtime_samples(text):
     normal=None
     for line in text.splitlines():
         line=re.sub(r"^\[peel +[\d.]+\] ","",line)
+        if line.startswith("[libretro "):
+            event=_DLP_LINE.fullmatch(line)
+            if event and event[1] in _DLP_EVENTS:
+                key=_DLP_EVENTS[event[1]]
+                dlp[key]=dlp.get(key,0)+1
+            continue
         if line.startswith("Graphics v1 "):
             for field in line[12:].split():
                 key,_,value=field.partition("=")
@@ -1105,7 +1131,12 @@ def runtime_samples(text):
         if line.startswith("seg "):
             seg=_PLAYBACK_SEGMENT.fullmatch(line)
             if seg:
-                segments.append({k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()})
+                row={k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()}
+                # KMS submissions can repeat pixels. A gap between flips does not
+                # necessarily mean a lost frame (the core can reuse an image).
+                if row["frames"]:
+                    row["submitted_fps"]=round(row["fps"]*row["shown"]/row["frames"],1)
+                segments.append(row)
                 if len(segments)>10: segments.pop(0)
             continue
         if line.startswith("Diagnosis v1 "):
@@ -1156,13 +1187,22 @@ def runtime_samples(text):
     info={}
     if graphics: info["launch_graphics"]=graphics
     if checkpoints: info["emergency_saves"]=checkpoints
+    if dlp: info["download_play"]=dlp
     if segments: info["playback_segments"]=segments
     if totals: info["playback_totals"]=totals
     if diagnosis: info["diagnosis"]=diagnosis
     if health: info["health"]=health[-10:]
     trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]
-    renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
+    rss=re.findall(r"^\[menu-rss\] before_kib=(\d{1,8}) after_kib=(\d{1,8})$",text,re.M)
+    if rss and trim and trim[-1]=="requested":
+        info["menu_rss_kib"]=dict(zip(("before","after"),map(int,rss[-1])))
+    platform=re.findall(r"^\[platform\] os=(\d{1,3}(?:\.\d{1,3}){2}(?:-rc\d{1,3})?) "
+                        r"kernel=(\d{1,3}(?:\.\d{1,3}){2}(?:-banana)?)(?:[-+._a-zA-Z0-9]{0,48}) "
+                        r"selected=(none|bundled|easypsp) renderer=(opengl|vulkan)$",text,re.M)
+    if platform:
+        info["platform"]=dict(zip(("os","kernel","selected_driver","renderer"),platform[-1]))
+    renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|incomplete_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
     if renderer: info["renderer"]=dict(zip(("used","reason"),renderer[-1]))
     guard=re.findall(r"^\[memory-guard\] available_kib=(\d{1,9}) swap_free_kib=(\d{1,9})$",text,re.M)
     if guard and re.search(r"^\[launcher\] exit=\d{1,3} memory_guard=1$",text,re.M):
