@@ -454,6 +454,67 @@ struct MasterSemaphoreLibRetro {
 };
 @vk_copy_wait@
 #ifdef CHECK_SCANOUT_SUBMIT
+struct Stream {
+    struct Watch { u64 tick, upper_bound; };
+    struct {
+        u64 tick{1}, finished{};
+        std::vector<u64> waits;
+        u64 CurrentTick() const { return tick; }
+        bool IsFree(u64 t) const { return t <= finished; }
+        void Wait(u64 t) {
+            assert(t <= tick);
+            if (t == tick)
+                ++tick;
+            waits.push_back(t);
+            finished = t;
+        }
+    } scheduler;
+    std::vector<Watch> current_watches, previous_watches;
+    std::size_t current_watch_cursor{}, wait_cursor{};
+    std::optional<std::size_t> invalidation_mark;
+    u64 offset{}, wait_bound{};
+    static constexpr std::size_t WATCHES_RESERVE_CHUNK = 2;
+    void ReserveWatches(std::vector<Watch>& watches, std::size_t n) {
+        watches.resize(watches.size() + n);
+    }
+    void Commit(u32 size) {
+@stream_commit@
+    }
+    void Wrap() {
+@stream_wrap@
+    }
+    void Access(u64 requested_upper_bound) {
+@stream_wait@
+    }
+};
+void CheckStream() {
+    Stream s;
+    s.Commit(16);
+    s.Commit(0);
+    s.Commit(8);
+    assert(s.current_watch_cursor == 1 && s.current_watches[0].upper_bound == 24);
+    ++s.scheduler.tick;
+    s.Commit(8);
+    ++s.scheduler.tick;
+    s.Commit(32);
+    s.Wrap();
+    s.scheduler.finished = 1;
+    s.Access(24);
+    assert(s.scheduler.waits.empty() && s.wait_bound == 24);
+    s.Commit(24);
+    s.Access(25);
+    s.Access(32);
+    assert(s.scheduler.waits.size() == 1 && s.scheduler.waits.front() == 2);
+    s.Commit(8);
+    assert(s.current_watch_cursor == 1 && s.current_watches[0].tick == 3);
+    s.Access(64);
+    assert(s.scheduler.waits.size() == 2 && s.scheduler.waits.back() == 3);
+    s.Commit(32);
+    s.Wrap();
+    s.Access(33);
+    assert(s.scheduler.waits.size() == 3 && s.scheduler.waits.back() == 4);
+    std::cout << "PASS Vulkan stream ranges and submission boundaries\n";
+}
 namespace LibRetro::VkBridge {
 bool success = true;
 int exports{}, failures{};
@@ -690,6 +751,9 @@ int main() {
     TransferTest::check();
     CheckDisplayTransfer();
     ScanoutProbe::Check();
+#ifdef CHECK_SCANOUT_SUBMIT
+    ScanoutProbe::CheckStream();
+#endif
     CheckDepthSampling();
     PresentProbe::test();
     test_shadow();

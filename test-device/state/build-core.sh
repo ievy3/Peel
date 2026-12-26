@@ -43,6 +43,7 @@ apply_vulkan() {
     apply_dynamic
     patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
     patch --batch --fuzz=0 -p1 < "$here/../vulkan/scanout-submit.patch"
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/stream-watches.patch"
     cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.

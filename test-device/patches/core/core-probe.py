@@ -69,9 +69,17 @@ pieces = {
 }
 pieces['vk_depth_check'] = ''
 pieces['vk_screen_probe'] = 'static void CheckDisplayTransfer() {}'
+pieces['stream_commit'] = ''
+pieces['stream_wait'] = ''
+pieces['stream_wrap'] = ''
 pieces['vk_copy_wait'] = ''
 pieces['vk_copy_finish'] = ''
 if args.vulkan_tree:
+    stream = 'video_core/renderer_vulkan/vk_stream_buffer.cpp'
+    pieces['stream_commit'] = extract(stream, '    offset += size;', '\n}', args.vulkan_tree)
+    pieces['stream_wait'] = extract(stream, '    if (!invalidation_mark)', '\n}', args.vulkan_tree)
+    pieces['stream_wrap'] = extract(stream, '        invalidation_mark = current_watch_cursor;',
+                                    '\n    }', args.vulkan_tree)
     vk = 'citra_libretro/libretro_vk.cpp'
     pieces['vk_copy_wait'] = '#define CHECK_SCANOUT_SUBMIT 1\n' + extract(
         vk, 'bool MasterSemaphoreLibRetro::WaitForCopySubmit(',

@@ -6,7 +6,8 @@ Both renderer cores include LCD filters and select fixed or automatic scaling at
 `core-0300-vulkan.patch` applies to the [core patch series](../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
-The shared scaling patch, `auto-scale.patch` and `scanout-submit.patch` follow in that order.
+The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch` and `stream-watches.patch` follow in that order.
+The stream buffer keeps one range per submission until it wraps. A new range waits for the previous use only when its submission is still pending.
 `state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.
 
