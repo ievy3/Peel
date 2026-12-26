@@ -26,6 +26,63 @@ cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
 )
 echo 'PASS Vulkan marker sync and fallback'
 
+# A cold cache should not allocate all the default database parts on SD.
+# A sparse older cache can still contain entries beyond the new limit.
+(
+    MESA_SHADER_CACHE_DIR="$tmp/cache"
+    unset MESA_DISK_CACHE_DATABASE MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    sed -n '/^export MESA_DISK_CACHE_DATABASE=/,/^fi$/p' run-peel > parts.sh
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 16
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    mkdir -p "$db/part0" "$db/part15"
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 16
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    mkdir "$db/part49"
+    source parts.sh
+    test -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}"
+    MESA_DISK_CACHE_DATABASE_NUM_PARTS=8
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 8
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    MESA_DISK_CACHE_DATABASE=0
+    MESA_SHADER_CACHE_DIR="$tmp/other"
+    source parts.sh
+    test -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}"
+)
+echo 'PASS cold Mesa layout, existing sparse cache and environment overrides'
+
+# Check the early read hint against a fake clock and fake memory samples.
+sed -n '/python3 -ISB - "\$hint_core"/,/^PY$/p' run-peel | sed '1d;$d' > hint.py
+test -s hint.py
+python3 -ISB - <<'PY'
+import io, os, sys, tempfile, time
+from unittest.mock import patch
+code = compile(open("hint.py").read(), "hint.py", "exec")
+with tempfile.NamedTemporaryFile() as f:
+    sys.argv = ["hint.py", f.name]
+    def simulate(kib, length, tick):
+        f.truncate(length)
+        calls = []
+        def advise(fd, offset, size, why):
+            assert why == os.POSIX_FADV_WILLNEED and size <= 256*1024
+            assert offset == sum(calls) and offset+size <= length
+            calls.append(size)
+        with patch("os.posix_fadvise", advise), patch("time.monotonic", side_effect=tick):
+            try:
+                exec(code, {"open":lambda p, *a: io.StringIO("MemAvailable: %d kB\n" % kib)
+                            if p == "/proc/meminfo" else open(p, *a)})
+            except SystemExit as e:
+                assert e.code == 0
+        return sum(calls)
+    assert simulate(120000, 500000, [0]) == 0
+    assert simulate(400000, 500000, [0,0,0]) == 500000
+    assert simulate(400000, 20000000, [0]*41) == 10*1024*1024
+    assert simulate(400000, 500000, [0,0,1]) == 256*1024
+PY
+echo 'PASS low memory, short core, early read budget and timeout'
+
 touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"

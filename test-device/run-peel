@@ -113,6 +113,29 @@ if [ -r "$settings" ]; then
             END { take(); print value }
         ' "$settings" "$defaults" "$profile"
     }
+    # The dynamic linker reads the symbol and relocation tables before the
+    # frontend needs the code. Hint the selected core's prefix while the
+    # remaining options and GPU are set up. Never wait for the helper.
+    requested_renderer=$(peel_setting peel_renderer '^(opengl|vulkan)$')
+    hint_core=$core
+    if [ "$requested_renderer" = vulkan ]; then hint_core=$runtime/azahar_vulkan_libretro.so; fi
+    if [ -f "$hint_core" ] && [ -s "$hint_core" ]; then
+        python3 -ISB - "$hint_core" >/dev/null 2>&1 <<'PY' &
+import os, sys, time
+# Allow for the frontend's separate 25 MiB hint and the recovery threshold.
+with open("/proc/meminfo") as mem:
+    if next((int(row.split()[1]) for row in mem if row.startswith("MemAvailable:")), 0) < 240*1024:
+        sys.exit(0)
+end = time.monotonic() + 0.6
+with open(sys.argv[1], "rb") as core:
+    limit = min(os.fstat(core.fileno()).st_size, 10*1024*1024)
+    step = 256*1024
+    for offset in range(0, limit, step):
+        if time.monotonic() >= end:
+            break
+        os.posix_fadvise(core.fileno(), offset, min(limit-offset, step), os.POSIX_FADV_WILLNEED)
+PY
+    fi
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
     case $(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') ;; esac
@@ -313,6 +336,21 @@ export PEEL_GLTHREAD_BATCHES="${PEEL_GLTHREAD_BATCHES:-64}" PEEL_PICA_SW_VERTEX_
 # Mesa driver shader cache packed into a few files: on exFAT one small file takes 128 KB, so the multi-file
 # cache was full at 8192 entries (29 MB of data) and kept evicting. 0 from the environment = old layout.
 export MESA_DISK_CACHE_DATABASE="${MESA_DISK_CACHE_DATABASE:-1}"
+# Mesa opens every part on the first cache miss. On exFAT, each empty
+# directory, index and data file occupies a cluster. Keep existing larger
+# databases readable and respect an explicit partition count.
+if [ "$MESA_DISK_CACHE_DATABASE" = 1 ] && [ -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}" ]; then
+    db=$MESA_SHADER_CACHE_DIR/mesa_shader_cache_db
+    parts=16
+    for part in "$db"/part[0-9]*; do
+        [ -d "$part" ] || continue
+        case "${part##*/}" in
+            part[0-9]|part1[0-5]) ;;
+            *) parts=''; break ;;
+        esac
+    done
+    [ -z "$parts" ] || export MESA_DISK_CACHE_DATABASE_NUM_PARTS="$parts"
+fi
 # bundle1 (core cand4 + Peel Mesa with the glthread keep-range patch). Each can be turned off from the environment.
 # Ring fence skip: the core no longer asks the GPU about the fence of eight frames ago (user decision 2026-12-06: on).
 export PEEL_GL_RING_FENCE_SKIP="${PEEL_GL_RING_FENCE_SKIP:-1}"
@@ -421,7 +459,7 @@ renderer=opengl
 renderer_reason=''
 driver_source=none
 vulkan_mark=$state/vulkan-failed
-if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
+if [ "${requested_renderer:-}" = vulkan ]; then
     if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
         renderer_reason=no_core
     elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then

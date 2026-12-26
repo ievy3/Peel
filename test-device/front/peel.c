@@ -721,8 +721,10 @@ static double poll_phase(double period, double lag, double last, double run) {
 // next vblank can shorten a two-refresh hold to one. Only use spare time
 // when the last top flip is known, never delay late frames or catch-up.
 static double repeat_slack(double refresh, double age, double spare) {
-    const double wait = refresh * 0.875 - age;
-    return wait > 0 && wait < refresh * 0.65 && wait + refresh * 0.35 < spare ? wait : 0;
+    // Aim just beyond the repeated refresh. Include the next input poll
+    // in the newer frame without giving up its remaining render budget.
+    const double wait = refresh * 1.0625 - age;
+    return wait > 0 && wait < refresh * 0.75 && wait + refresh * 0.25 < spare ? wait : 0;
 }
 
 static void align_next_poll(double lag, double last, double run) {
@@ -3280,6 +3282,11 @@ int main(int argc, char **argv) {
             if (waited && !nodrop && !full_wait && !top_fg) {
                 if (!vk_direct) {
                     align_next_poll(d, prev_run, dt);
+                } else if (repeat_at >= 0 && frame_no - repeat_at == 2 && d < -0.2 * period &&
+                           prev_run < 0.55 * period && dt < 0.8 * period) {
+                    // A short/long pair after a repeat often precedes another
+                    // short frame. Use its measured cost to poll closer to scanout.
+                    align_next_poll(d, prev_run, prev_run);
                 } else if (repeat_at >= 0 && frame_no - repeat_at <= 3 && d < 0 &&
                            prev_run < 0.8 * period && dt < 0.8 * period && prev_run + dt < period) {
                     // Direct scanout can alternate short and long submissions.

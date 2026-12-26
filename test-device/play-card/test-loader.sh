@@ -135,7 +135,7 @@ sed -n '/^static double audio_drift(/,/^}/p' front/peel.c >> pace.c
 sed -n '/^static double poll_phase(/,/^}/p; /^static double repeat_slack(/,/^}/p' front/peel.c >> pace.c
 cat >>pace.c <<'C'
 int main(void) {
-    assert(repeat_slack(16,12,12)==2);
+    assert(repeat_slack(16,15,12)==2);
     assert(repeat_slack(16,12,1)==0); // no spare time
     assert(repeat_slack(16,17,4)==0); // already passed
     assert(repeat_slack(16,2,20)==0); // too early to wait
