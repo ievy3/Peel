@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.1"><strong>v0.3.1 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.2"><strong>v0.3.2 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.2/Peel-3DS-v0.3.2-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -76,14 +76,14 @@
 
 **v0.1.4 이상에서 업데이트하려면** Wi-Fi에 연결하고 **X → 시스템 → START**에서 [업데이트를 확인하세요](docs/guide.ko.md#자체-업데이트). 정식판도 받으려면 **업데이트 채널 → 베타**를 선택하세요. 구버전에서는 **정식판 포함**을 켜세요.
 
-1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.1)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
+1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.2)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 2. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 기존 `store/` 폴더와 병합하고 Peel 파일만 덮어쓰세요. `store/tiles/`에 있는 런처 파일의 이름은 그대로 두세요.
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 게임과 본체 키가 없습니다.
 4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel**](test-device/tile.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **홈브루 → 화면 및 입력 테스트**로 조작을 확인할 수 있습니다.
 
 처음 실행한 뒤 런처를 다시 시작하면 **앱 → Peel**로 표시됩니다. 직접 지정한 이름은 유지됩니다.
 
-<details><summary>설치 파일 확인 · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
+<details><summary>설치 파일 확인 · SHA-256</summary><code>2431715c63ea882494a76aac51bb381daed84879383d97e55b13204996b91be7</code></details>
 
 ## Mii 설정 (v0.3.2)
 
@@ -114,4 +114,4 @@ Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니
 
 Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
 
-[빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
+[빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel/releases/download/v0.3.2/Peel-3DS-v0.3.2-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
