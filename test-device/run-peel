@@ -437,7 +437,18 @@ if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
             renderer_reason=ok
             setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
             echo "$vulkan_key" > "$vulkan_mark"
-            sync
+            # Persist the failure marker without waiting on every mounted
+            # filesystem. Keep the full sync fallback on older platforms.
+            python3 -ISB - "$vulkan_mark" 2>/dev/null <<'PY' || sync
+import os, sys
+with open(sys.argv[1], "rb") as marker:
+    os.fsync(marker.fileno())
+fd = os.open(os.path.dirname(sys.argv[1]), os.O_RDONLY | os.O_DIRECTORY)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PY
         else
             renderer_reason=driver_error
         fi

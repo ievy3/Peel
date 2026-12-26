@@ -9,6 +9,23 @@ mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
 sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
 cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
+# A working marker and directory must not flush other mounted cards.
+# A missing marker must still use the compatibility fallback.
+(
+    vulkan_mark="$tmp/data/peel/vulkan-failed"
+    sync() { echo fallback >> sync.calls; }
+    sed -n '/^ *python3 -ISB - "\$vulkan_mark"/,/^PY$/p' run-peel > marker.sh
+    test -s marker.sh
+    echo key > "$vulkan_mark"
+    source marker.sh
+    test ! -e sync.calls
+    grep -Fxq key "$vulkan_mark"
+    rm "$vulkan_mark"
+    source marker.sh
+    grep -Fxq fallback sync.calls
+)
+echo 'PASS Vulkan marker sync and fallback'
+
 touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"
