@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## New in v0.3.2
+## New in v0.3.3
 
-- **Quick resume** can try to save before BananaOS 0.8.1 powers off after sleep. Enable Ask first or Automatic per game and keep saving in-game.
-- **System → Mii** supports your own profiles and face data. Mii Maker and system files are not included.
-- Remap L3 and R3, choose **Nearest** for screen scaling or try **Low latency** for a shorter audio queue.
-- Video sync, bottom-screen scaling and OpenGL ES Vert+ have been improved. Vulkan remains experimental.
+- **Vulkan** is no longer marked experimental, and its images reach the screen more evenly. OpenGL ES stays the default. Recording and Vert+ still need it.
+- Both renderers do less repeated work in scenes with many objects. The gain depends on the game.
+- The FPS counter shows game FPS and emulation speed (**EMU**) separately. EMU 100% is normal speed.
+- Video color conversion, Download Play checks and storage writes have been improved.
 
-[Full 0.3.2 notes and credits](docs/releases/v0.3.2.md) · [Previous release · v0.3.1](https://github.com/ievy3/Peel/releases/tag/v0.3.1)
+[Full 0.3.3 notes and credits](docs/releases/v0.3.3.md) · [Previous release · v0.3.2](https://github.com/ievy3/Peel/releases/tag/v0.3.2)
 
 ## Features
 

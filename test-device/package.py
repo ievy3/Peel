@@ -14,7 +14,7 @@ import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
 ASSETS_SHA256 = "6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc"
-RELEASE = "v0.3.2"
+RELEASE = "v0.3.3"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -154,6 +154,7 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-0211", "v0.2.11"),
         ("r35net.1-0300", "v0.3.0"),
         ("r35net.1-0302", "v0.3.2-dev"), ("r35net.1-0302", "v0.3.2"),
+        ("r35net.1-0303", "v0.3.3"),
         ("r35net.1-0301", "v0.3.1-dev"), ("r35net.1-0301", "v0.3.1"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
@@ -163,7 +164,7 @@ def package(src, dest, rebuilt=False):
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
         # A "+local" manifest under a release name is rejected by the updater.
         raise SystemExit("Locally rebuilt packages must not use a release file name")
-    manifest.update(version="r35net.1-0302", release=RELEASE, core_build_date="2026-12-24",
+    manifest.update(version="r35net.1-0303", release=RELEASE, core_build_date="2026-12-27",
                     core_note="r35net.1 OpenGL ES and Vulkan cores with Mii selection, separate lower-screen scaling, JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
@@ -178,7 +179,10 @@ def package(src, dest, rebuilt=False):
     manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode, bounded presentation waits and optional 4:3 Vert+."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
-                                           "standalone/vulkan/auto-scale.patch"],
+                                           "standalone/vulkan/auto-scale.patch",
+                                           "standalone/vulkan/scanout-submit.patch",
+                                           "standalone/vulkan/stream-watches.patch",
+                                           "standalone/vulkan/kept-vertices.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
                                "fallback": "opengl"}
