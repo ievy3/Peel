@@ -1,0 +1,78 @@
+--- a/src/video_core/pica/vertex_loader.h
++++ b/src/video_core/pica/vertex_loader.h
+@@ -43,6 +43,7 @@
+     std::array<u32, 16> vertex_attribute_elements{};
+     std::array<bool, 16> vertex_attribute_is_default;
+     int num_total_attributes = 0;
++    u32 packed_bytes = 0;
+ };
+ 
+ } // namespace Pica
+--- a/src/video_core/pica/vertex_loader.cpp
++++ b/src/video_core/pica/vertex_loader.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <cstring>
+ #include "common/alignment.h"
+ #include "common/logging/log.h"
+ #include "video_core/pica/vertex_loader.h"
+@@ -57,12 +58,57 @@
+             }
+         }
+     }
++    // Recognize consecutive full vectors in input order. Check the final descriptors,
++    // since another loader may have overwritten one of the attributes.
++    if (num_total_attributes < 2 || num_total_attributes > 12) {
++        return;
++    }
++    using Format = PipelineRegs::VertexAttributeFormat;
++    u32 bytes = 0;
++    for (int i = 0; i < num_total_attributes; ++i) {
++        if (vertex_attribute_is_default[i] || vertex_attribute_elements[i] != 4 ||
++            vertex_attribute_strides[i] != vertex_attribute_strides[0] ||
++            vertex_attribute_sources[i] != vertex_attribute_sources[0] + bytes) {
++            return;
++        }
++        const Format format = vertex_attribute_formats[i];
++        if (format != Format::FLOAT && format != Format::UBYTE) {
++            return;
++        }
++        bytes += format == Format::FLOAT ? 16 : 4;
++    }
++    packed_bytes = bytes;
+ }
+ 
+ VertexLoader::~VertexLoader() = default;
+ 
+ void VertexLoader::LoadVertex(PAddr base_address, u32 index, u32 vertex, AttributeBuffer& input,
+                               AttributeBuffer& input_default_attributes) const {
++    if (packed_bytes != 0) {
++        const PAddr addr =
++            base_address + vertex_attribute_sources[0] + vertex_attribute_strides[0] * vertex;
++        // Stay on one page so all reads see the same snapshot and page tracking.
++        if ((addr & Memory::CITRA_PAGE_MASK) <= Memory::CITRA_PAGE_SIZE - packed_bytes) {
++            const u8* src = memory.GpuRead(addr, packed_bytes);
++            for (int i = 0; i < num_total_attributes; ++i) {
++                if (vertex_attribute_formats[i] == PipelineRegs::VertexAttributeFormat::FLOAT) {
++                    float values[4];
++                    std::memcpy(values, src, sizeof(values));
++                    for (u32 c = 0; c < 4; ++c) {
++                        input[i][c] = f24::FromFloat32(values[c]);
++                    }
++                    src += sizeof(values);
++                } else {
++                    for (u32 c = 0; c < 4; ++c) {
++                        input[i][c] = f24::FromFloat32(src[c]);
++                    }
++                    src += 4;
++                }
++            }
++            return;
++        }
++    }
++
+     for (s32 i = 0; i < num_total_attributes; ++i) {
+         // Load the default attribute if we're configured to do so
+         if (vertex_attribute_is_default[i]) {

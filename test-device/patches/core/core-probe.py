@@ -26,7 +26,10 @@ def extract(path, start, end, tree=root):
 # IPC file handle and GL job queue so the test can also run on the handheld.
 rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
+vertex = 'video_core/pica/vertex_loader.cpp'
 pieces = {
+    'vertex_span': extract(vertex, '    // Recognize consecutive full vectors', '\n}\n\nVertexLoader::~VertexLoader'),
+    'vertex_read': extract(vertex, '    if (packed_bytes != 0)', '    for (s32 i = 0; i < num_total_attributes;'),
     'uniform_rows': extract('video_core/work_rules.h', 'class UniformRows {',
                             '} // namespace VideoCore'),
     'plain_writes': extract(pica, '        // Consume consecutive plain writes',

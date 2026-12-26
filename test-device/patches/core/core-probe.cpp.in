@@ -742,7 +742,78 @@ void PlainWrites() {
 }
 } // namespace CommandProbe
 
+namespace VertexProbe {
+using PAddr = std::uint32_t;
+using u32 = std::uint32_t;
+struct PipelineRegs {
+    enum class VertexAttributeFormat { FLOAT, UBYTE, SHORT };
+};
+struct f24 {
+    static float FromFloat32(float value) { return value; }
+};
+namespace Memory {
+constexpr u32 CITRA_PAGE_SIZE = 4096, CITRA_PAGE_MASK = CITRA_PAGE_SIZE - 1;
+}
+struct Loader {
+    using Format = PipelineRegs::VertexAttributeFormat;
+    int num_total_attributes = 3;
+    std::array<bool, 3> vertex_attribute_is_default{};
+    std::array<u32, 3> vertex_attribute_sources{4, 20, 24};
+    std::array<u32, 3> vertex_attribute_strides{40, 40, 40};
+    std::array<u32, 3> vertex_attribute_elements{4, 4, 4};
+    std::array<Format, 3> vertex_attribute_formats{Format::FLOAT, Format::UBYTE, Format::FLOAT};
+    u32 packed_bytes = 0;
+    struct {
+        std::array<u8, 36> bytes{};
+        unsigned reads = 0;
+        const u8* GpuRead(PAddr addr, u32 size) {
+            assert(addr == 4060 && size == bytes.size());
+            ++reads;
+            return bytes.data();
+        }
+    } memory;
+    std::array<std::array<float, 4>, 3> input{};
+    void Prepare() {
+@vertex_span@
+    }
+    void Read(PAddr base_address, u32 vertex) {
+@vertex_read@
+    }
+};
+
+void Check() {
+    Loader loader;
+    loader.Prepare();
+    assert(loader.packed_bytes == 36);
+    const float values[] = {-0.0f, -1.5f, 2.5f, 4.0f};
+    const u8 bytes[] = {0, 127, 128, 255};
+    auto* data = loader.memory.bytes.data();
+    std::memcpy(data, values, 16);
+    std::memcpy(data + 16, bytes, 4);
+    std::memcpy(data + 20, values, 16);
+    loader.Read(4016, 1);
+    assert(loader.memory.reads == 1);
+    assert(!std::memcmp(loader.input[0].data(), values, 16));
+    assert(!std::memcmp(loader.input[2].data(), values, 16));
+    for (unsigned i = 0; i < 4; ++i) assert(loader.input[1][i] == bytes[i]);
+    loader.Read(4020, 1);
+    assert(loader.memory.reads == 1);
+    for (int i = 0; i < 5; ++i) {
+        Loader other;
+        if (i == 0) other.vertex_attribute_sources[2]++;
+        if (i == 1) other.vertex_attribute_strides[1]++;
+        if (i == 2) other.vertex_attribute_is_default[0] = true;
+        if (i == 3) other.vertex_attribute_elements[2] = 3;
+        if (i == 4) other.vertex_attribute_formats[1] = Loader::Format::SHORT;
+        other.Prepare();
+        assert(other.packed_bytes == 0);
+    }
+    std::cout << "PASS packed vertex reads and page boundaries\n";
+}
+} // namespace VertexProbe
+
 int main() {
+    VertexProbe::Check();
     CommandProbe::UniformMasks();
     CommandProbe::UniformQueue();
     CommandProbe::PlainWrites();
