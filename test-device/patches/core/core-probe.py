@@ -27,6 +27,13 @@ def extract(path, start, end, tree=root):
 rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
 pieces = {
+    'uniform_rows': extract('video_core/work_rules.h', 'class UniformRows {',
+                            '} // namespace VideoCore'),
+    'plain_writes': extract(pica, '        // Consume consecutive plain writes',
+                           '        // Read the header and the value to write.'),
+    'packed_words': extract('video_core/pica/shader_setup.cpp',
+                            '    const u32 stride = is_float32 ? 4 : 3;',
+                            '        const auto uniform = uniform_queue.Get(is_float32);'),
     'y2r_transfer': extract('core/hw/y2r.cpp', 'template <std::size_t N>\nstatic void ReceiveData',
                             'static const u8 linear_lut'),
     'depth': extract('video_core/renderer_opengl/gl_rasterizer.cpp',

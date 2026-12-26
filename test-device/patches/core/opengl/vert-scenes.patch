@@ -120,7 +120,7 @@ diff --git a/src/video_core/peel_vert.h b/src/video_core/peel_vert.h
 diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
-@@ -1676,8 +1676,8 @@
+@@ -1628,8 +1628,8 @@
  bool PicaCore::SmallTopOverlay(bool is_indexed) {
      DrawBox box;
      // Leave full-screen effects and backgrounds covering the panel.
@@ -131,7 +131,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
  }
  
  PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
-@@ -3342,11 +3342,11 @@
+@@ -3318,11 +3318,11 @@
      return (box.right - box.left) * (box.top - box.bottom) / 4.f;
  }
  
@@ -145,7 +145,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
          return false;
      }
  
-@@ -3386,6 +3386,8 @@
+@@ -3362,6 +3362,8 @@
          const f32 w = shaded.pos.w.ToFloat32();
          const f32 x = shaded.pos.x.ToFloat32() / w;
          const f32 y = shaded.pos.y.ToFloat32() / w;

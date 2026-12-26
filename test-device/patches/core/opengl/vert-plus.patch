@@ -64,7 +64,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
  #include "video_core/pica/used_of_light.h"
  #include "video_core/pica/vertex_loader.h"
  #include "video_core/rasterizer_interface.h"
-@@ -1610,7 +1611,8 @@
+@@ -1562,7 +1563,8 @@
  /// picture's horizontal; its row is the clip axis. (The top screen is turned by a quarter, so
  /// that is mostly y; a target a game draws upright has it on x.) Projections for shadows and
  /// the like are not 5:3 and are left alone by that.
@@ -74,7 +74,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
      for (std::size_t base = 0; base + 3 < uniforms.f.size(); base++) {
          const auto& last = uniforms.f[base + 3];
          if (last.x.ToFloat32() != 0.f || last.y.ToFloat32() != 0.f ||
-@@ -1629,6 +1631,13 @@
+@@ -1581,6 +1583,13 @@
          const f32 one = std::abs(turned ? first_y : first_x);
          const f32 other = std::abs(turned ? second_x : second_y);
          const f32 ratio = std::max(one, other) / std::min(one, other);
@@ -88,7 +88,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
          const bool known = std::ranges::any_of(ratios, [ratio](f32 wanted) {
              return wanted > 0.f && std::abs(ratio - wanted) <= 0.006f * wanted;
          });
-@@ -1655,6 +1664,21 @@
+@@ -1607,6 +1616,21 @@
  }
  
  } // Anonymous namespace
@@ -110,7 +110,7 @@ diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.c
  
  PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
      WideScales scales;
-@@ -1664,10 +1688,7 @@
+@@ -1616,10 +1640,7 @@
          return scales;
      }
  

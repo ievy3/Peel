@@ -1,0 +1,318 @@
+--- a/src/video_core/work_rules/draw_record.h
++++ b/src/video_core/work_rules/draw_record.h
+@@ -33,7 +33,10 @@
+         Set(facts, as_clear);
+     }
+     void Set(DrawFacts& facts, bool as_clear) {
+-        state = facts.StateHash(as_clear);
++        SetState(facts, as_clear, facts.StateHash(as_clear));
++    }
++    void SetState(DrawFacts& facts, bool as_clear, u64 draw_state) {
++        state = draw_state;
+         clear = as_clear;
+         has_output = false;
+         if (!as_clear) {
+@@ -67,9 +70,10 @@
+     }
+     const DrawFacts::UniformSet& read = facts.UniformsRead();
+     const DrawFacts::UniformSet& zero_sign = facts.UniformsZeroSign();
+-    for (u32 i = 0; i < now.size(); i++) {
+-        if ((read[i / 64] >> (i % 64) & 1) == 0 ||
+-            std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
++    UniformRows rows{read};
++    u32 i;
++    while (rows.Next(i)) {
++        if (std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
+             continue;
+         }
+         // Other bytes and the same numbers: a zero with the other sign (a game works out the
+--- a/src/video_core/work_rules/twin_pass_rule.cpp
++++ b/src/video_core/work_rules/twin_pass_rule.cpp
+@@ -92,9 +92,10 @@
+     run_draws = 0;
+ }
+ 
+-TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) : draw{facts, clears} {
++TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) {
++    // This rule compares light vectors separately. Compute only the state we keep.
++    draw.SetState(facts, clears, clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
+     if (!clears) {
+-        draw.state = facts.StateHashButLightVectors();
+         num_lights = LightsOf(facts, lights);
+     }
+ }
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -417,11 +417,6 @@
+     /// nothing, which is where the program's way depends on the vertex.
+     struct UniformsThatMatter;
+     const UniformsThatMatter* FloatUniformsThatMatter();
+-    /// What two draws with the same registers are compared by: the above, or all it reads.
+-    /// And of those the ones that have to hold the same bytes, not only the same numbers
+-    /// (see VideoCore::DrawFacts::UniformsZeroSign): all of them where nothing was found.
+-    const UniformSet& FloatUniformsCompared();
+-    const UniformSet& FloatUniformsZeroSign();
+     struct UniformsThatMatter {
+         u64 key;
+         /// The uniforms its branches and the tables it indexes depend on, and a hash of what
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -514,7 +514,6 @@
+     peel_list_gs = false;
+ 
+     bool stop_requested = false;
+-    bool skip_fast_path = false;
+     while (cmd_list.current_index < cmd_list.length) {
+         if (stop_requested) [[unlikely]] {
+             break;
+@@ -524,69 +523,41 @@
+         }
+         command_start = cmd_list.current_index;
+ 
+-        // Early path that processes commands in batches of 4. If any of the commands
+-        // needs special handling or has extra length it stops and falls back to the
+-        // slower path. This pattern allows the compiler to auto-vectorize the function
+-        // if the current ISA allows it (that's why we process in batches of 4
+-        // as most SIMD operations work with 128 bit registers). MSVC is not able to
+-        // auto-vectorize this part with SSE4.2, due to the LUT read, instead it just
+-        // unrolls the loop. Other ISAs and/or compilers may be able to do it,
+-        // that's why it was decided to keep the structure like this.
++        // Consume consecutive plain writes in order, without first copying their
++        // values, masks and register numbers into three temporary arrays.
+         if (!debug_context) [[likely]] {
+-            if (!skip_fast_path) {
+-                constexpr u32 batch_size = 4;
+-                u32 index = cmd_list.current_index;
+-                u32 ids[batch_size], values[batch_size], masks[batch_size];
+-                u32 run = 0;
+-
+-                while (run < batch_size && index + 1 < cmd_list.length) {
+-                    const u32 value = cmd_list.head[index];
+-                    const CommandHeader header{cmd_list.head[index + 1]};
+-
+-                    // If extra handling is needed stop and fallback to slower path.
+-                    if (header.extra_data_length != 0 || header.cmd_id >= RegsInternal::NUM_REGS ||
+-                        reg_impl_flags_lut[header.cmd_id].NeedsSpecialHandling()) {
+-                        skip_fast_path = true;
+-                        break;
+-                    }
+-
+-                    ids[run] = header.cmd_id;
+-                    values[run] = value;
+-                    masks[run] = header.parameter_mask;
+-                    ++run;
+-                    index += 2;
++            const u32 begin = cmd_list.current_index;
++            u32 index = begin;
++            while (index + 1 < cmd_list.length) {
++                const CommandHeader next{cmd_list.head[index + 1]};
++                const u32 id = next.cmd_id;
++                if (next.extra_data_length != 0 || id >= RegsInternal::NUM_REGS ||
++                    reg_impl_flags_lut[id].NeedsSpecialHandling()) {
++                    break;
+                 }
+-
+-                // Process the commands that we have read so far (up to 4).
+-                if (run > 0) {
+-                    delay_generator.AddCommands(run);
+-                    for (u32 i = 0; i < run; ++i) {
+-                        const u32 id = ids[i];
+-                        const u32 write_mask = ExpandBitsToBytes[masks[i]];
+-                        const u32 old_value = regs.internal.reg_array[id];
+-                        const u32 new_value = (old_value & ~write_mask) | (values[i] & write_mask);
+-                        // Games set their materials anew before every draw, mostly to what
+-                        // they are: that is not a change
+-                        if (new_value == old_value) {
+-                            continue;
+-                        }
+-                        if (sw_batch_open && id < FIRST_VERTEX_REG) [[unlikely]] {
+-                            SmallBreakReg(id);
+-                            FlushSoftwareBatch();
+-                        }
+-                        regs.internal.reg_array[id] = new_value;
+-                        dirty_regs.Set(id);
+-                    }
+-                    cmd_list.current_index = index;
+-
+-                    // Continue from the while loop in case we reached the end of the list.
++                const u32 mask = ExpandBitsToBytes[next.parameter_mask];
++                const u32 old_value = regs.internal.reg_array[id];
++                const u32 change = (cmd_list.head[index] ^ old_value) & mask;
++                index += 2;
++                if (change == 0) {
+                     continue;
+                 }
+-            }
+-        }
+-        // Slow path, command needs special handling.
+-
+-        skip_fast_path = false;
++                if (sw_batch_open && id < FIRST_VERTEX_REG) [[unlikely]] {
++                    SmallBreakReg(id);
++                    FlushSoftwareBatch();
++                }
++                regs.internal.reg_array[id] = old_value ^ change;
++                dirty_regs.Set(id);
++            }
++            if (index != begin) {
++                delay_generator.AddCommands((index - begin) / 2);
++                cmd_list.current_index = index;
++                if (index >= cmd_list.length) {
++                    break;
++                }
++                command_start = index;
++            }
++        }
+ 
+         // Read the header and the value to write.
+         const u32 value = cmd_list.head[cmd_list.current_index++];
+@@ -1040,11 +1011,11 @@
+         u64{regs.internal.reg_array[0x80]} | (u64{regs.internal.lighting.disable} << 32));
+     const auto values_of = [&](const UniformSet& set) {
+         u64 hash = 0;
+-        for (u32 i = 0; i < uniforms.f.size(); i++) {
+-            if ((set[i / 64] >> (i % 64) & 1) != 0) {
+-                hash = Common::HashCombine(
+-                    hash, Common::ComputeHash64(&uniforms.f[i], sizeof(uniforms.f[i])));
+-            }
++        VideoCore::UniformRows rows{set};
++        u32 i;
++        while (rows.Next(i)) {
++            hash = Common::HashCombine(
++                hash, Common::ComputeHash64(&uniforms.f[i], sizeof(uniforms.f[i])));
+         }
+         return hash;
+     };
+@@ -1582,25 +1553,6 @@
+     return known ? &entry : nullptr;
+ }
+ 
+-const PicaCore::UniformSet& PicaCore::FloatUniformsCompared() {
+-    if ((Common::TraceMarkers::Experiments3() & Common::TraceMarkers::AllUniformsRead) == 0) {
+-        if (const UniformsThatMatter* const found = FloatUniformsThatMatter()) {
+-            return found->matter;
+-        }
+-    }
+-    return FloatUniformsRead();
+-}
+-
+-const PicaCore::UniformSet& PicaCore::FloatUniformsZeroSign() {
+-    static constexpr UniformSet ALL{~u64{0}, ~u64{0}};
+-    if ((Common::TraceMarkers::Experiments3() & Common::TraceMarkers::AllUniformsRead) == 0) {
+-        if (const UniformsThatMatter* const found = FloatUniformsThatMatter()) {
+-            return found->zero_sign;
+-        }
+-    }
+-    return ALL;
+-}
+-
+ namespace {
+ 
+ /// The clip axis along which a perspective projection among the float uniforms squeezes the
+@@ -2704,10 +2656,12 @@
+         return pica.vs_setup.uniforms.f;
+     }
+     const UniformSet& UniformsRead() override {
+-        return pica.FloatUniformsCompared();
++        ResolveUniforms();
++        return read;
+     }
+     const UniformSet& UniformsZeroSign() override {
+-        return pica.FloatUniformsZeroSign();
++        ResolveUniforms();
++        return zero_sign;
+     }
+     bool OutputHash(u64& hash) override {
+         if (!output_known) {
+@@ -2720,6 +2674,28 @@
+     }
+ 
+ private:
++    // Both masks belong to the same draw. Keep copies here, never pointers into
++    // the shader analysis vector, which may grow or be cleared on another lookup.
++    void ResolveUniforms() {
++        if (resolved_uniforms) {
++            return;
++        }
++        resolved_uniforms = true;
++        if ((Common::TraceMarkers::Experiments3() & Common::TraceMarkers::AllUniformsRead) == 0) {
++            if (const auto* found = pica.FloatUniformsThatMatter()) {
++                read = found->matter;
++                zero_sign = found->zero_sign;
++                return;
++            }
++        }
++        read = pica.FloatUniformsRead();
++        zero_sign = {~u64{0}, ~u64{0}};
++    }
++
++    UniformSet read;
++    UniformSet zero_sign;
++    bool resolved_uniforms{};
++
+     const Overwrites& May() {
+         if (!may_known) {
+             // (Nothing is known of the triangles of an immediate draw)
+--- a/src/video_core/work_rules.h
++++ b/src/video_core/work_rules.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <bit>
+ #include <atomic>
+ #include <functional>
+ #include <memory>
+@@ -287,4 +288,30 @@
+     u64 clock_ns{};
+ };
+ 
++/// Walk the two words in register order. The upper half of the last word may be set
++/// when analysis falls back to all 96 registers.
++class UniformRows {
++public:
++    explicit UniformRows(const DrawFacts::UniformSet& mask)
++        : low{mask[0]}, high{static_cast<u32>(mask[1])} {}
++
++    bool Next(u32& row) {
++        if (low) {
++            row = std::countr_zero(low);
++            low &= low - 1;
++            return true;
++        }
++        if (high) {
++            row = 64 + std::countr_zero(high);
++            high &= high - 1;
++            return true;
++        }
++        return false;
++    }
++
++private:
++    u64 low;
++    u32 high;
++};
++
+ } // namespace VideoCore
+--- a/src/video_core/pica/shader_setup.cpp
++++ b/src/video_core/pica/shader_setup.cpp
+@@ -90,8 +90,17 @@
+     std::optional<u32> first_index;
+     u32 written = 0;
+ 
+-    for (u32 i = 0; i < count; ++i) {
+-        if (!uniform_queue.Push(values[i], is_float32)) {
++    const u32 stride = is_float32 ? 4 : 3;
++    for (u32 i = 0; i < count;) {
++        // A full vector can go straight into the packed buffer. Keep the contents
++        // and index identical to individual Push calls, including partial uploads.
++        if (uniform_queue.index == 0 && count - i >= stride) {
++            std::copy_n(values + i, 3, uniform_queue.buffer.begin());
++            if (is_float32) {
++                uniform_queue.buffer[3] = values[i + 3];
++            }
++            i += stride;
++        } else if (!uniform_queue.Push(values[i++], is_float32)) {
+             continue;
+         }
+ 
