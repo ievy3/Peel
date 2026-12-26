@@ -1613,16 +1613,22 @@ static void fps_draw(int v, double rate, double nominal) {
         k=PW/200;
         if(7*k>bar) k=bar/7;
     }
-    int p = nominal > 0 ? (int)(rate / nominal * 100 + 0.5) : 0;
+    int p = nominal > 0 && rate >= 0 ? (int)(rate / nominal * 100 + 0.5) : -1;
     static struct thermal_reader sensors;
     struct overlay_temps temp={-1,-1};
     if (fps_on>=2) temp=overlay_temperatures(&sensors,"/sys/class/thermal",now());
     // Read the core once per displayed frame, independently of the FPS averaging period.
     unsigned status=scale_status?scale_status():0;
     int graph=fps_on==3?34:0;
-    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>width;
-    struct overlay_text text=overlay_glyphs(v,p,temp,status,compact);
-    if(graph)hud_detail(&text,&hud);
+    struct overlay_text text;
+    // Shorten sensor labels before shrinking the font. Only abbreviate
+    // the two primary labels if the full row cannot fit at one pixel.
+    for (int compact=0;;++compact) {
+        text=overlay_glyphs(v,p,temp,status,compact);
+        if(graph)hud_detail(&text,&hud);
+        int pixels=4*text.count+graph+4;
+        if (pixels*k<=width || (compact && pixels<=width) || compact==2) break;
+    }
     int n=text.count;
     while(k>1 && (4*n+graph+4)*k>width)--k;
     int x0=(bar?0:cut)+2*k;
@@ -1637,6 +1643,7 @@ static void fps_draw(int v, double rate, double nominal) {
     ov_color(0,0,0,1); ov_clear();
     ov_color(1, 0.85f, 0.1f, 1);
     for (int d=0;d<n;d++) {
+        if (d==text.speed_at) ov_color(0.54f,1,0.84f,1);
         if (d==text.top_at || d==text.bottom_at) {
             if (status&(d==text.top_at?8u:4u)) ov_color(1,0.52f,0.16f,1);
             else ov_color(1,1,1,1);
@@ -2898,7 +2905,8 @@ int main(int argc, char **argv) {
     long repeat_at = -1;
     double t_prev = now(), debt = 0, seg_t0 = t_prev, seg_cpu0 = tcpu(), seg_run = 0, seg_max = 0, first_frame = 0;
     long seg_over = 0, resync = 0, seg_shown0 = 0, seg_drop0 = 0, seg_dupe0 = 0, seg_miss0 = 0, seg_flip0 = 0;
-    long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0; int fps_now = (int)(av.timing.fps + 0.5); double fps_rate = fps_now, fps_t0 = t_prev; long fps_f0 = 0;
+    long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0;
+    struct fps_meter fps={0};
     double seg_commit0 = 0;
     while (!quit_req) {
         if (stdin_on) stdin_poll();
@@ -2922,7 +2930,7 @@ int main(int argc, char **argv) {
             sampler.metrics.version=sampler.render.version=0;
             sampler.next=0;
             window.start=0;
-            t_prev=now();debt=0;fps_t0=t_prev;fps_f0=frame_no;
+            t_prev=now();debt=0;fps.frame=0;
             seg_t0=t_prev;seg_cpu0=tcpu();seg_run=seg_max=0;seg_over=0;
         }
         // Wait for a real frame: r24u needs an initialized renderer to restore.
@@ -3048,7 +3056,7 @@ int main(int argc, char **argv) {
             sampler.metrics.version=sampler.render.version=0;
             sampler.next=0;
             window.start=0;
-            t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
+            t_prev = now(); debt = 0; fps.frame=0;
         }
         if(after_save && (t_prev-after_save>6.0 || ff_active))after_save=0;
         if(after_save && t_prev-after_save>=5.0) {
@@ -3091,7 +3099,7 @@ int main(int argc, char **argv) {
                 speed_clock.deadline=0;
                 sampler.trial=0;
                 window.start=0;
-                t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+                t_prev=now(); debt=0; fps.frame=0;
                 if(diagnostic_enabled && !rc) {
                     after_save=t_prev;save_frame=frame_no;
                     save_under=a_under;save_drop=a_drop;save_stretch=a_stretch;
@@ -3112,7 +3120,7 @@ int main(int argc, char **argv) {
         if (ff_active!=!!ff_on) {
             ff_active=!!ff_on;
             speed_clock.deadline=0;
-            t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+            t_prev=now(); debt=0; fps.frame=0;
             if (ff_active) {
                 ff_start=t_prev; ff_first=frame_no;
                 ff_dupes=dupes; ff_audio=a_frames; ff_log=t_prev+5; ff_peak_ms=0;
@@ -3166,7 +3174,8 @@ int main(int argc, char **argv) {
             quit_req=1;
             break;
         }
-        if(panel_metrics) panel_poll(&sampler,&meter,&mx,t1);
+        const int sampled=panel_metrics && t1>=sampler.next;
+        if(sampled) panel_poll(&sampler,&meter,&mx,t1);
         diagnostic_sample(&window,t1,frame_no+1,av.timing.fps,ff_active,&sampler.sensors,0);
         if(fps_on==3) {
             int ms=dt>1?1000:(int)(dt*1000+0.5);
@@ -3198,7 +3207,14 @@ int main(int argc, char **argv) {
         }
         if (trf) fprintf(trf, "R %ld %.4f %.2f %d\n", frame_no, t0 - t_start, dt * 1000, got_frame);
         seg_run += dt; if (dt > seg_max) seg_max = dt; if (dt > period) seg_over++; if (dt > 2 * period) { seg_over33++; tot_over33++; }
-        if (t1 - fps_t0 >= 0.5) { fps_rate = (frame_no - fps_f0) / (t1 - fps_t0); fps_now = (int)(fps_rate + 0.5); fps_t0 = t1; fps_f0 = frame_no; }
+        if (!fps_on) fps.frame=0;
+        else if (!fps.frame || (sampled && t1-fps.time>=0.5) || (!panel_metrics && t1-fps.time>=1)) {
+            // Reuse the one-second panel sample, including on Vulkan repeats.
+            struct peel_metrics core_sample=sampled ? sampler.metrics : panel_read_core(&sampler);
+            fps_sample(&fps,t1,frame_no,core_sample.version!=0,core_sample.game_frames);
+            if (trf) fprintf(trf,"HUD %ld %d %.3f %llu\n",frame_no,fps.game,fps.rate,
+                             (unsigned long long)fps.swaps);
+        }
         unsigned hb = (unsigned)(dt * 20000); hist[hb > NH ? NH : hb]++;
         int waited = 0;
         double d = debt + (now() - t_prev) - period;
@@ -3254,7 +3270,7 @@ int main(int argc, char **argv) {
             bufs[cur].hud_rows=0;
             if (vk_direct && !fps_on) ov_off(0);
             if (vk_direct && !note.until) ov_off(1);
-            if (fps_on) fps_draw(fps_now, fps_rate, av.timing.fps);
+            if (fps_on) fps_draw(fps.game, fps.rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
             if (fixed_top || fixed_low) compose_top(cur);
             if (!vk_direct) { glFlush(); rec_flushed(); }

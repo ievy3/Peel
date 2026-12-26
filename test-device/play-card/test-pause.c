@@ -46,10 +46,10 @@ static void test_live_scale(void) {
         struct overlay_text t=overlay_glyphs(60,100,none,hud_status,0);
         assert(ov_layer[0].w==(4*t.count+1)*2);
         if (!(hud_status&1)) {
-            assert(t.count==7 && t.top_at<0 && t.bottom_at<0);
+            assert(t.count==13 && t.top_at<0 && t.bottom_at<0);
             continue;
         }
-        assert(t.count==21 && t.top_at==8 && t.bottom_at==15);
+        assert(t.count==27 && t.top_at==14 && t.bottom_at==21);
         for (int bottom=0;bottom<2;++bottom) {
             int pos=bottom?t.bottom_at:t.top_at;
             int reduced=hud_status&(bottom?4u:8u);
@@ -110,7 +110,41 @@ static void test_live_scale(void) {
     puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
 }
 
+static void test_fps_meter(void) {
+    struct fps_meter m={0};
+    fps_sample(&m,1,60,1,30);
+    assert(m.game<0 && m.rate<0);
+    fps_sample(&m,2,120,1,60);
+    assert(m.game==30 && m.rate==60);
+    struct overlay_temps none={-1,-1};
+    struct overlay_text t=overlay_glyphs(m.game,100,none,0,0);
+    const uint16_t expected[]={071717,075557,074744,075744,074717,0,
+                               074747,057755,055557,022222,075557,075557,051245};
+    assert(t.count==13 && t.speed_at==6 && !memcmp(t.glyph,expected,sizeof expected));
+    fps_sample(&m,3,180,1,120);
+    assert(m.game==60 && m.rate==60);
+    fps_sample(&m,5,240,1,150);
+    assert(m.game==15 && m.rate==30);
+    fps_sample(&m,6,300,1,150);
+    assert(m.game==0 && m.rate==60);
+    fps_sample(&m,7,360,1,2); // reset
+    assert(m.game<0 && m.rate==60);
+    fps_sample(&m,8,420,0,0); // unavailable
+    assert(m.game<0 && m.rate==60);
+    t=overlay_glyphs(m.game,100,none,0,0);
+    assert(t.glyph[0]==000700 && t.glyph[1]==000700);
+    fps_sample(&m,9,480,1,62);
+    assert(m.game<0 && m.rate==60);
+    m.frame=0; // paused or toggled
+    fps_sample(&m,99,540,1,92);
+    assert(m.game<0 && m.rate<0);
+    fps_sample(&m,100,660,1,152);
+    assert(m.game==60 && m.rate==120);
+    puts("PASS game FPS, emulation speed, unavailable counters, pause and fast-forward");
+}
+
 static void test_hud(void) {
+    test_fps_meter();
     unsetenv("PEEL_3GX");assert(!plugin_start_status());
     setenv("PEEL_3GX","/tmp/demo.3gx",1);
     assert(plugin_start_status()==14);
@@ -688,14 +722,14 @@ static void test_session(void) {
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
     struct overlay_text label=overlay_glyphs(120,200,both,0,0);
-    assert(label.count==28 && label.glyph[0]==022222);
-    for (int compact=0;compact<2;++compact) {
+    assert(label.count==34 && label.glyph[0]==022222);
+    for (int compact=0;compact<3;++compact) {
         struct overlay_text scaled=overlay_glyphs(999,999,both,15,compact);
-        assert(scaled.count==(compact?36:42));
+        assert(scaled.count==(compact==2?37:compact?42:48));
         assert(scaled.glyph[scaled.cpu_at]==074447 && scaled.glyph[scaled.gpu_at]==034557);
         hud_detail(&scaled,&(struct hud_stats){.ram=999,.last_peak=999,.hint=072222});
-        assert(scaled.count==(compact?49:55) && scaled.count<=OVERLAY_CAPACITY);
-        assert(!compact || (4*scaled.count+34+4)<=240);
+        assert(scaled.count==(compact==2?50:compact?55:61) && scaled.count<=OVERLAY_CAPACITY);
+        assert(compact!=2 || (4*scaled.count+34+4)<=240);
     }
     struct overlay_text detail=label;
     struct hud_stats sample={.ram=913,.last_peak=150,.hint=hud_hint(0,20000,0,0)};
@@ -703,14 +737,14 @@ static void test_session(void) {
     assert(detail.count>label.count && detail.count<=OVERLAY_CAPACITY && sample.hint==074717);
     assert(hud_hint(0,0,16000,0)==034557 && hud_hint(0,0,0,0.91)==074447);
     assert(hud_hint(0,0,0,0)==0 && hud_hint(1,0,0,0)==072222);
-    assert(label.cpu_at==9 && label.gpu_at==19);
+    assert(label.cpu_at==15 && label.gpu_at==25);
     assert(label.glyph[label.cpu_at]==074447 && label.glyph[label.gpu_at]==034557);
     label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1},0,0);
-    assert(label.count==7 && label.cpu_at<0 && label.gpu_at<0);
+    assert(label.count==13 && label.cpu_at<0 && label.gpu_at<0);
     label=overlay_glyphs(60,100,(struct overlay_temps){-1,47},0,0);
-    assert(label.count==16 && label.cpu_at<0 && label.gpu_at==8);
+    assert(label.count==22 && label.cpu_at<0 && label.gpu_at==14);
     label=overlay_glyphs(60,100,(struct overlay_temps){42,-1},0,0);
-    assert(label.count==16 && label.cpu_at==8 && label.gpu_at<0);
+    assert(label.count==22 && label.cpu_at==14 && label.gpu_at<0);
     struct thermal_reader reader={0};
     mkdir("thermal_zone0",0700); mkdir("thermal_zone1",0700);
     const char *sensor_paths[]={"thermal_zone0/type","thermal_zone1/type","thermal_zone0/temp","thermal_zone1/temp","thermal_zone0/temp"};

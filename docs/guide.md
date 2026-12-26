@@ -116,7 +116,9 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel** directly. Peel scan
 
 **Export & GitHub QR** adds a compact JSON summary to the issue draft. Check the draft before submitting it. The full report stays in `peel/diagnostics/`.
 
-Choose **General → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
+Press **F + Y** to toggle the counter. In 0.3.3, yellow **FPS** counts the game's top-screen buffer swaps per second. Mint **EMU** shows emulation speed. A game can run at full speed (100%) while updating its picture less often than the display refreshes. A dash means the counter is waiting for data or the core cannot provide it.
+
+Choose **General → FPS counter → FPS + °C** to add CPU temperature in blue and GPU temperature in green. Readings refresh once a second. Unavailable sensors are omitted.
 
 In 0.3.1, the Vulkan FPS counter uses the space above the picture when the display can show it there. The counter stays over the picture when there is no top margin or the display cannot provide a layer.
 
