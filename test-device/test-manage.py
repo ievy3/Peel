@@ -821,6 +821,10 @@ class LibraryTests(unittest.TestCase):
               "[launcher] exit=139 memory_guard=0\n")
         result=m.capture_metrics(text)
         self.assertIsNone(result["health"][0]["gpu_c"])
+        self.assertNotIn("game_fps",result["health"][0])
+        for count in (0,30,60):
+            current=text.replace("free=310",f"free=310 game={count}")
+            self.assertEqual(m.capture_metrics(current)["health"][0]["game_fps"],count)
         self.assertEqual(result["ff_comparison"],[{"before_pct":99.5,"during_pct":75.0}])
         self.assertEqual(result["stick_axes"]["left.left"]["mapped"],[-32767,0])
         self.assertEqual(result["stick_inputs"],{"left_sources":2,"builtin_calibrated":True})
@@ -843,6 +847,9 @@ class LibraryTests(unittest.TestCase):
             "Got title info, but it did not match title id filter\n")
         self.assertEqual(m.capture_metrics(text)["download_play"],
                          dict(child_truncated=2,child_not_found=1,discovery_filter_mismatch=1))
+        failures=host+"DLP child title mismatch\n"+host+"DLP launch information unavailable\n"
+        self.assertEqual(m.capture_metrics(failures)["download_play"],
+                         dict(child_title_mismatch=1,launch_unavailable=1))
         for log in (msg,host+"unknown /private/name",host+msg.strip()+" /private/path",
                     host.replace("Service.DLP","Service.FS")+msg):
             self.assertNotIn("download_play",m.capture_metrics(log))

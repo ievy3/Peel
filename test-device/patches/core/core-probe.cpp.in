@@ -21,6 +21,10 @@
 #include <utility>
 #include <vector>
 #include "common/static_lru_cache.h"
+#include "core/hle/romfs.h"
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include <zstd.h>
 #include <zstd_seekable.h>
 
@@ -437,7 +441,86 @@ void test() {
 } // namespace PresentProbe
 
 @vk_screen_probe@
+static void CheckRootFile() {
+    std::array<u8, 176> bytes{};
+    auto put = [&](unsigned pos, u32 value) {
+        for (int i = 0; i < 4; ++i) bytes[pos+i] = u8(value >> (8*i));
+    };
+    put(0,40); put(12,48); put(16,24); put(28,80); put(32,56); put(36,144);
+    put(84,~0u); put(88,16); put(96,16); put(108,10);
+    for (unsigned i=0; i<5; ++i) bytes[112+2*i] = "A.CiA"[i];
+    int fail=0;
+    auto read = [&](u64 pos, size_t count, u8* out) {
+        assert(pos<=bytes.size() && count<=bytes.size()-pos);
+        if (fail && !--fail) return false;
+        std::memcpy(out,bytes.data()+pos,count);
+        return true;
+    };
+    u64 offset=0,length=0;
+    using RomFS::Lookup;
+    auto find = [&]{ return RomFS::FindRootFile(bytes.size(),read,u"a.cia",offset,length); };
+    assert(find()==Lookup::Found && offset==160 && length==16);
+    for (int i=1; i<=4; ++i) { fail=i; assert(find()==Lookup::Invalid); }
+    put(96,17); assert(find()==Lookup::Invalid);
+    put(96,16); put(92,~0u); assert(find()==Lookup::Invalid);
+    put(92,0); put(108,9); assert(find()==Lookup::Invalid);
+    put(108,10); bytes[112]='B'; assert(find()==Lookup::Missing);
+    put(84,0); assert(find()==Lookup::Invalid);
+}
+
+namespace TransferTest {
+struct ConversionBuffer { u32 address, image_size; u16 transfer_unit, gap; };
+namespace Memory {
+struct MemorySystem {
+    std::array<u8,512> data;
+    u8* GetPointer(u32 pos) { return data.data()+pos; }
+};
+}
+enum class OutputFormat { RGBA8, RGB8, RGB5A1, RGB565 };
+namespace Common {
+template<class T> using Vec4 = std::array<T,4>;
+namespace Color {
+void EncodeRGBA8(Vec4<u8> c,u8* p) { for (int i=0;i<4;++i) p[i]=c[3-i]; }
+void EncodeRGB8(Vec4<u8> c,u8* p) { for (int i=0;i<3;++i) p[i]=c[2-i]; }
+void EncodeRGB5A1(Vec4<u8>,u8*) { assert(false); }
+void EncodeRGB565(Vec4<u8>,u8*) { assert(false); }
+}
+}
+#define ASSERT assert
+#define UNREACHABLE_MSG(...) assert(false)
+@y2r_transfer@
+#undef UNREACHABLE_MSG
+#undef ASSERT
+void check() {
+    std::array<u32,96> pixels{};
+    for (unsigned i=0;i<pixels.size();++i) pixels[i]=i*0x1234567u;
+    for (u16 gap : {0,3,16}) for (int width : {1,7,8,13,16,29}) for (int bpp : {3,4}) {
+        Memory::MemorySystem m;
+        m.data.fill(0x55);
+        auto expected=m.data;
+        const u16 unit=width*bpp;
+        ConversionBuffer b{1,3u*unit,unit,gap};
+        for (int j=0;j<3;++j) for (int x=0;x<width;++x) {
+            auto p=&expected[1+j*(unit+gap)+x*bpp];
+            if (bpp==4) *p++=0xac;
+            for (int k=0;k<3;++k) *p++=u8(pixels[j*width+x]>>(8+8*k));
+        }
+        if (bpp==4) SendData<OutputFormat::RGBA8>(m,pixels.data(),b,width*3,0xac);
+        else SendData<OutputFormat::RGB8>(m,pixels.data(),b,width*3,0xac);
+        assert(m.data==expected && b.image_size==0 && b.address==1+3u*(unit+gap));
+        b={1,3u*unit,unit,gap};
+        std::array<u8,384> out{};
+        ReceiveData<1>(m,out.data(),b,3u*unit);
+        for (int j=0;j<3;++j)
+            assert(!memcmp(out.data()+j*unit,expected.data()+1+j*(unit+gap),unit));
+        assert(b.image_size==0 && b.address==1+3u*(unit+gap));
+    }
+}
+}
+
 int main() {
+    CheckRootFile();
+    TransferTest::check();
     CheckDisplayTransfer();
     CheckDepthSampling();
     PresentProbe::test();

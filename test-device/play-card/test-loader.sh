@@ -67,7 +67,7 @@ for mode in 0 1 2; do
 done
 echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
 
-# Keep a small sample of the two high-volume notices. Do not suppress
+# Keep a small sample of the high-volume notices. Do not suppress
 # different arguments, errors, other warnings, or verbose sessions.
 cat >log.c <<'C'
 #include <assert.h>
@@ -81,12 +81,14 @@ C
 sed -n '/^static unsigned long apt_notices/,/^static void core_log(/p' front/peel.c >> log.c
 sed -n '/^static void core_log(/,/^}/p' front/peel.c | tail -n +2 >> log.c
 cat >>log.c <<'C'
+#define SRV(id,flags) "[   1.234567] Service.SRV <Warning> core/hle/service/sm/srv.cpp:PublishToSubscriber:255: (STUBBED) called, notification_id=" id ", flags=" flags "\n"
 #define APT "[   1.234567] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:99: (STUBBED) called command=0X000000"
 #define NOTICE(a,b) APT a ", input_size=0X0000000" b ", output_size=0X00000001\n"
 int main(void) {
     logf_=tmpfile();
     assert(logf_);
     for (int i=0; i<20; ++i) {
+        core_log(RETRO_LOG_WARN,SRV("0x216","0"));
         core_log(RETRO_LOG_WARN,NOTICE("04","1"));
         core_log(RETRO_LOG_WARN,NOTICE("07","4"));
     }
@@ -94,13 +96,24 @@ int main(void) {
     core_log(RETRO_LOG_WARN,NOTICE("04","2"));
     core_log(RETRO_LOG_WARN,"other %d\n",42);
     core_log(RETRO_LOG_ERROR,NOTICE("04","1"));
+    core_log(RETRO_LOG_WARN,SRV("0x215","0"));
+    core_log(RETRO_LOG_WARN,SRV("0x216","1"));
+    core_log(RETRO_LOG_ERROR,SRV("0x216","0"));
+    core_log(RETRO_LOG_ERROR,"[   1.234567] Test <Error> progress 100% done\n");
     log_min=RETRO_LOG_DEBUG;
+    core_log(RETRO_LOG_WARN,SRV("0x216","0"));
+    assert(srv_notices==20);
     core_log(RETRO_LOG_WARN,NOTICE("07","4"));
     rewind(logf_);
     int lines=0;
     char buf[512];
-    while (fgets(buf,sizeof buf,logf_)) ++lines;
-    assert(lines==12);
+    int literal=0,formatted=0;
+    while (fgets(buf,sizeof buf,logf_)) {
+        ++lines;
+        if (strstr(buf,"100% done")) ++literal;
+        if (strstr(buf,"other 42")) ++formatted;
+    }
+    assert(lines==21 && literal==1 && formatted==1);
     fclose(logf_);
 }
 C

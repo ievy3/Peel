@@ -1410,11 +1410,19 @@ static void opts_load(const char *path) {
     say("코어 설정 %d개 (%s)", n_opts, path);
 }
 static int log_min = RETRO_LOG_WARN;    // 코어는 DEBUG 까지 다 보낸다 (13분에 3천 줄): 기본은 WARN 부터만 적는다
-// The same AppletUtility stub notices can arrive in pairs on every game
+// The same service stub notices can arrive in pairs on every game
 // frame. Keep examples and a count without line-flushing each one to SD.
 // Match only these exact stub signatures, never errors or debug sessions.
 static unsigned long apt_notices[2];
-static int repeated_apt_notice(const char *message) {
+static unsigned long srv_notices;
+static int repeated_notice(const char *message) {
+    const char *srv = strstr(message, "] Service.SRV <Warning> core/hle/service/sm/srv.cpp:PublishToSubscriber:");
+    if (srv) {
+        const char *args = strrchr(srv, ':');
+        if (!strcmp(args, ": (STUBBED) called, notification_id=0x216, flags=0\n"))
+            return __atomic_add_fetch(&srv_notices, 1, __ATOMIC_RELAXED) > 4;
+        return 0;
+    }
     const char *p = strstr(message, "] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:");
     if (!p) return 0;
     p = strrchr(p, ':');
@@ -1428,7 +1436,14 @@ static int repeated_apt_notice(const char *message) {
 static void core_log(enum retro_log_level l, const char *f, ...) {
     static const char *lv[] = {"DEBUG", "INFO", "WARN", "ERROR"};
     if ((int)l < log_min) return;
-    if (l == RETRO_LOG_WARN && log_min == RETRO_LOG_WARN && repeated_apt_notice(f)) return;
+    if (l == RETRO_LOG_WARN && log_min == RETRO_LOG_WARN && repeated_notice(f)) return;
+    // Azahar passes a complete timestamped line as the format argument.
+    // Its contents (including literal percent signs) are already formatted.
+    const char *end = f[0] == '[' ? f + 1 + strspn(f + 1, " 0123456789.") : NULL;
+    if (end && end > f + 1 && end[0] == ']' && end[1] == ' ') {
+        fprintf(logf_, "[libretro %s] %s", lv[l & 3], f);
+        return;
+    }
     va_list a; va_start(a, f); fprintf(logf_, "[libretro %s] ", lv[l & 3]); vfprintf(logf_, f, a); va_end(a);
 }
 static int got_frame; static unsigned vid_w, vid_h; static long dupes;
@@ -3116,7 +3131,7 @@ int main(int argc, char **argv) {
         // Latch at a frame boundary. Input polling can toggle FF during retro_run.
         // The clock governor, audio callback and presenter must see the same mode.
         if(ff_active!=!!ff_on)
-            diagnostic_sample(&window,now(),frame_no,av.timing.fps,!!ff_on,&sampler.sensors,0);
+            diagnostic_sample(&window,now(),frame_no,av.timing.fps,!!ff_on,&sampler,0);
         if (ff_active!=!!ff_on) {
             ff_active=!!ff_on;
             speed_clock.deadline=0;
@@ -3176,7 +3191,7 @@ int main(int argc, char **argv) {
         }
         const int sampled=panel_metrics && t1>=sampler.next;
         if(sampled) panel_poll(&sampler,&meter,&mx,t1);
-        diagnostic_sample(&window,t1,frame_no+1,av.timing.fps,ff_active,&sampler.sensors,0);
+        diagnostic_sample(&window,t1,frame_no+1,av.timing.fps,ff_active,&sampler,0);
         if(fps_on==3) {
             int ms=dt>1?1000:(int)(dt*1000+0.5);
             hud.ms[hud.head]=ms;hud.head=(hud.head+1)%16;
@@ -3365,7 +3380,7 @@ int main(int argc, char **argv) {
     }
     // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
     double t_end = now();
-    diagnostic_sample(&window,t_end,frame_no,av.timing.fps,ff_active,&sampler.sensors,1);
+    diagnostic_sample(&window,t_end,frame_no,av.timing.fps,ff_active,&sampler,1);
     if (ff_active) say("FF exit cap=%s frame=%ld elapsed=%.2f frames=%ld peak_ms=%.1f",
                        ff_caps[ff_limit],frame_no,t_end-ff_start,frame_no-ff_first,ff_peak_ms);
     if (selected_plugin && (plugin_rc==13 || plugin_start_status()==13)) say("3GX checksum rejected");
@@ -3423,6 +3438,8 @@ int main(int argc, char **argv) {
         unsigned long n=__atomic_load_n(&apt_notices[i], __ATOMIC_RELAXED);
         if (n>4) say("AppletUtility %d repeated warnings suppressed=%lu", i?7:4, n-4);
     }
+    unsigned long notices=__atomic_load_n(&srv_notices, __ATOMIC_RELAXED);
+    if (notices>4) say("PublishToSubscriber 0x216 repeated warnings suppressed=%lu", notices-4);
     if (vk_direct) say("Vulkan frames %ld, with a fence %ld, stale %ld", vk_frames, vk_fenced, vk_stale);
     // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
     drmModeAtomicReq *r = drmModeAtomicAlloc();

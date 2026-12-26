@@ -1,0 +1,64 @@
+Coalesce save worker notifications and account for directory sync failures.
+
+diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
+--- a/src/common/peel_save_sync.h
++++ b/src/common/peel_save_sync.h
+@@ -82,8 +82,12 @@
+         return errno == ENOENT || errno == ENOTDIR;
+     }
+     struct stat st {};
+-    bool ok = true;
+-    if (::fstat(fd, &st) == 0 && (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode))) {
++    int status;
++    do {
++        status = ::fstat(fd, &st);
++    } while (status < 0 && errno == EINTR);
++    bool ok = status == 0;
++    if (ok && (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode))) {
+         int ret;
+         do {
+             ret = ::fsync(fd);
+@@ -172,7 +176,9 @@
+             }
+             // Deepest first, so a folder's entry is synced before the folder that holds it.
+             for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+-                FsyncPath(*it, true);
++                if (!FsyncPath(*it, true)) {
++                    ++bad;
++                }
+             }
+         } catch (...) {
+             ++bad; // out of memory: skip this pass, writeback still happens later
+@@ -199,8 +205,9 @@
+     State& s = Get();
+     std::lock_guard lk(s.m);
+     const auto now = Clock::now();
++    const auto before = s.pending.size();
+     try {
+-        if (s.pending.empty()) {
++        if (before == 0) {
+             s.first_note = now;
+         }
+         s.pending.insert(path);
+@@ -224,7 +231,11 @@
+             return;
+         }
+     }
+-    s.work_cv.notify_one();
++    // A later note can only extend the quiet period. The worker recalculates it
++    // on wake, with the original first-note deadline, so a burst needs one wake.
++    if (before == 0 || (before < kMaxPending && s.pending.size() >= kMaxPending)) {
++        s.work_cv.notify_one();
++    }
+ #else
+     (void)path;
+ #endif
+@@ -278,7 +289,7 @@
+         finished.join();
+     }
+     if (failed != 0) {
+-        LOG_WARNING(Service_FS, "Save sync: {} files synced, {} failed", synced, failed);
++        LOG_WARNING(Service_FS, "Save sync: {} files synced, {} path failures", synced, failed);
+     } else {
+         LOG_INFO(Service_FS, "Save sync: {} files synced", synced);
+     }

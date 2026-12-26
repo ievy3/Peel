@@ -614,7 +614,7 @@ static void test_pad_recovery(void) {
     struct axis_example ex=axes_seen[0][0];
     assert(ex.dirty && ex.raw[0]==-30000 && ex.cal[0]==ex.out[0] && ex.out[1]==0);
     struct run_window window={0};
-    struct thermal_reader sensors={0};
+    struct panel_sampler sensors={0};
     diagnostic_sample(&window,10,0,60,0,&sensors,0);
     diagnostic_sample(&window,13,180,60,0,&sensors,0);
     diagnostic_sample(&window,14,240,60,1,&sensors,0);
@@ -1115,6 +1115,14 @@ int main(int argc,char** argv) {
     card_close();
     assert(card_open(profile) && !card_gpu_mode(&inherited) && !inherited);
     assert(!card_graphics_change(GFX_GPU,0) && card_gpu_mode(&inherited) && inherited);
+    card_close();
+    setenv("PEEL_GAME_CPU_GS","1",1);
+    assert(card_open(profile) && !card_gpu_mode(&inherited) && inherited==2);
+    assert(!card_graphics_change(GFX_GPU,1) && card_gpu_mode(&inherited) && !inherited);
+    assert(!card_graphics_change(GFX_GPU,0) && !card_gpu_mode(&inherited) && inherited==2);
+    unsetenv("PEEL_GAME_CPU_GS");
+    card_close();
+    assert(card_open(profile) && card_gpu_mode(&inherited) && inherited==1);
     assert(card_graphics_change(GFX_HALF,1)==0 && card_half_override(profile)==1);
     setenv("PEEL_GAME_SETTINGS",profile,1);
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");

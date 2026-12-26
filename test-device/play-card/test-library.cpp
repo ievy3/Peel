@@ -1742,6 +1742,22 @@ for i in range(5):
                 assert(!pick.gameLookahead && !pick.index(DISPLAY_LOOKAHEAD,true));
                 pick.prepare({});
                 assert(!pick.gameLookahead);
+                target=0x0004000000153200ULL;
+                memcpy(image.data()+0x318,&target,sizeof target);
+                std::ofstream("Renamed.cci",std::ios::binary).write((char*)image.data(),image.size());
+                pick.prepare("Renamed.cci");
+                pick.local=true;
+                assert(pick.gameDefault(peel::gpuRow) && !pick.index(peel::gpuRow,true));
+                assert(pick.index(peel::gpuRow,false));
+                pick.system["peel_gpu_gs"]="on";
+                assert(!pick.gameDefault(peel::gpuRow) && pick.index(peel::gpuRow,true));
+                pick.global["peel_gpu_gs"]="off";
+                assert(!pick.index(peel::gpuRow,true));
+                pick.game["peel_gpu_gs"]="on";
+                assert(pick.index(peel::gpuRow,true));
+                pick.game.clear();pick.global.clear();pick.system.clear();
+                pick.prepare("Region.cci");
+                assert(!pick.gameCpuGeometry && pick.index(peel::gpuRow,true));
                 fs::remove("Renamed.cci");
             }
             // Space padding is trimmed like NUL padding.

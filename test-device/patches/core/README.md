@@ -30,6 +30,9 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [20-command-scan](20-command-scan.patch) | Skip unrelated registers and avoid repeated render target checks when scanning GPU command lists |
 | [21-gpu-pages](21-gpu-pages.patch) | Track GPU-written cells and collect pages for protection in one pass |
 | [22-startup-sync](22-startup-sync.patch) | Start syncing pending system files when the core finishes loading |
+| [23-download-play](23-download-play.patch) | Bounded root directory lookup, compact game card layouts and child title checks |
+| [24-video-transfer](24-video-transfer.patch) | Planar input copies, linear tiles and NEON output packing for Y2R |
+| [25-save-wakes](25-save-wakes.patch) | Coalesce save worker wakeups and include failed directory syncs |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
 | [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |

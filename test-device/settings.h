@@ -448,6 +448,7 @@ struct Preferences {
     }
     graphics::Shared shared;
     bool gameLookahead=false;
+    bool gameCpuGeometry=false;
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
@@ -455,6 +456,8 @@ struct Preferences {
         uint64_t title=0;
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
         gameLookahead=lookaheadByDefault(title);
+        // Prefer CPU geometry for this application unless a settings layer overrides it.
+        gameCpuGeometry=title==0x0004000000153200ULL;
         shared.load(dir,title);
         row=0;
         local=failed=false;
@@ -486,12 +489,12 @@ struct Preferences {
     }
     bool gameDefault(int i) const {
         if(i==halfRow) return gameHalf;
-        return i==DISPLAY_LOOKAHEAD && gameLookahead &&
+        return ((i==DISPLAY_LOOKAHEAD && gameLookahead) || (i==gpuRow && gameCpuGeometry)) &&
                graphicsOverride(global,i)<0 && graphicsOverride(system,i)<0;
     }
     std::string value(int i,Language lang) const {
         if (local && gameDefault(i) && graphicsOverride(game,i)<0)
-            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[1].title.get(lang);
+            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[index(i,true)].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
@@ -594,7 +597,7 @@ struct Preferences {
         path=profile(id);
         game=loadOptional(path,&gameReadable);
         row=0;
-        local=gameHalf=gameLookahead=false;
+        local=gameHalf=gameLookahead=gameCpuGeometry=false;
         failed=!gameReadable || !globalReadable;
     }
 
@@ -617,6 +620,7 @@ struct Preferences {
             // An unknown value falls through to the layer below, as in run-peel.
         }
         if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
+        if(i==gpuRow && includeGame && gameCpuGeometry) return 0;
         return o.initial;
     }
     // Preview the effective API without writing settings or clearing the failed-launch marker.

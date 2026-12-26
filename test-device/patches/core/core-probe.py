@@ -27,6 +27,8 @@ def extract(path, start, end, tree=root):
 rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
 pieces = {
+    'y2r_transfer': extract('core/hw/y2r.cpp', 'template <std::size_t N>\nstatic void ReceiveData',
+                            'static const u8 linear_lut'),
     'depth': extract('video_core/renderer_opengl/gl_rasterizer.cpp',
                      '        using Stage = Pica::TexturingRegs::TevStageConfig;',
                      '        if (!texture.enabled || unused_depth)'),
@@ -125,5 +127,5 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run([prefix+'gcc', *opts, '-c', seek/(stem+'.c'), '-o', obj], check=True)
         objects.append(obj)
     libs = ['-static', args.arm_zstd] if args.arm_zstd else ['-Wl,-Bstatic', '-lzstd', '-Wl,-Bdynamic']
-    subprocess.run([prefix+'g++', '-std=c++20', '-pthread', *opts, cpp, *objects,
+    subprocess.run([prefix+'g++', '-std=c++20', '-pthread', *opts, cpp, root/'src/core/hle/romfs.cpp', *objects,
                     *libs, '-o', args.output], check=True)

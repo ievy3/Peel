@@ -1064,6 +1064,8 @@ _GRAPHICS_VALUES = {
 # Only classify known service messages. Never retain paths, IDs, peers or
 # arbitrary log text. A client can ignore an unrelated broadcast normally.
 _DLP_EVENTS = {
+    "DLP launch information unavailable":"launch_unavailable",
+    "DLP child title mismatch":"child_title_mismatch",
     "Could not open DLP child archive":"archive_unavailable",
     "DLP child is missing from archive":"child_not_found",
     "DLP child is cut off":"child_truncated",
@@ -1149,12 +1151,14 @@ def runtime_samples(text):
             if summary:
                 totals={k:int(v) for k,v in summary.groupdict().items()}
             continue
-        h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})",line)
+        h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})(?: game=(-1|\d{1,3}))?",line)
         if h:
             fast=h[1]=="1"
             item=dict(fast=fast,fps=float(h[2]),speed_pct=float(h[3]))
             for name,value in zip(("cpu_c","gpu_c","rss_mb","available_mb"),h.groups()[3:]):
                 item[name]=int(value) if int(value)>=0 else None
+            if h[8] is not None and h[8]!="-1":
+                item["game_fps"]=int(h[8])
             health.append(item)
             if not fast:
                 normal=item["speed_pct"]

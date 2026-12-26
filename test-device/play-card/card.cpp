@@ -50,6 +50,8 @@ extern "C" int card_open(const char* profile) {
         p->game=peel::read(p->path);
         p->local=true;
         p->gameHalf=card_half_default();
+        const char* cpu=getenv("PEEL_GAME_CPU_GS");
+        p->gameCpuGeometry=cpu && !strcmp(cpu,"1");
         const char* ahead=getenv("PEEL_GAME_LOOKAHEAD");
         p->gameLookahead=ahead && !strcmp(ahead,"1");
         menu=std::move(p);
@@ -85,6 +87,7 @@ extern "C" int card_gpu_mode(int *inherited) {
         return !flag || strcmp(flag,"0")!=0;
     }
     *inherited=peel::graphicsOverride(menu->game,peel::gpuRow)<0;
+    if(*inherited && menu->gameDefault(peel::gpuRow))*inherited=2;
     return menu->index(peel::gpuRow,true);
 }
 

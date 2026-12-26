@@ -20,3 +20,6 @@
 20-command-scan.patch
 21-gpu-pages.patch
 22-startup-sync.patch
+23-download-play.patch
+24-video-transfer.patch
+25-save-wakes.patch

@@ -239,6 +239,10 @@ echo "PASS invalid per-game values fall back to the global ones"
 sh ./run-peel Demo.3dsx
 cp data/peel/settings.conf defaults.conf
 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
+PEEL_GAME_CPU_GS=1 expected_gpu=0 sh ./run-peel Demo.3dsx
+PEEL_GAME_CPU_GS=1 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
+echo "peel_gpu_gs = on" >> data/peel/settings.conf
+PEEL_GAME_CPU_GS=1 sh ./run-peel Demo.3dsx
 echo "peel_gpu_gs = off" >> data/peel/settings.conf
 expected_gpu=0 sh ./run-peel Demo.3dsx
 echo "peel_gpu_gs = on" >> "$PEEL_GAME_SETTINGS"
