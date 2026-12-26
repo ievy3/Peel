@@ -87,8 +87,8 @@ if os.environ.get('PEEL_PGO') == '1':
     profile.mkdir()
     # Each renderer has the counters of its own core (pgo/README.md).
     name, pinned = {
-        'OFF': ('opengl', '7f5d4f3ff39052a142dd655e30943eff83160c431785433df1799d542c6f11cf'),
-        'ON': ('vulkan', 'eac2ff6005b6dada49c0c4b36f3cc96a62a44f95c684415133b0b4302c43f6df'),
+        'OFF': ('opengl', '6652545e824e7fbdc1bf82e73ee0c59cb774096e24c2613e7f6ae42f1661ffb0'),
+        'ON': ('vulkan', 'cbe32ba3f6b767a253455646dc69380d65d19bdff11129042ee55e48efd5b602'),
     }[vulkan]
     archive = Path(sys.argv[1]).parents[1] / f'standalone/pgo/{name}.tar.gz'
     if hashlib.sha256(archive.read_bytes()).hexdigest() != pinned:

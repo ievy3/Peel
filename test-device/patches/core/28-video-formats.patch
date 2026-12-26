@@ -3,7 +3,7 @@ Convert interleaved YUYV input and pack 16-bit output with NEON as well.
 diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
 --- a/src/core/hw/y2r.cpp
 +++ b/src/core/hw/y2r.cpp
-@@ -45,6 +45,20 @@
+@@ -45,6 +45,20 @@ static uint8x8_t FinishChannel(int32x4_t lo, int32x4_t hi, s16 bias) {
                                    vqshrun_n_s32(vaddq_s32(hi, offset), 8)));
  }
  
@@ -24,7 +24,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
  template <bool HalfHeight>
  static void ConvertPlanarRows(const u8* luma, const u8* cb, const u8* cr, ImageTile output[],
                                unsigned width, unsigned height, const CoefficientSet& c) {
-@@ -54,18 +68,22 @@
+@@ -54,18 +68,22 @@ static void ConvertPlanarRows(const u8* luma, const u8* cb, const u8* cr, ImageT
              const auto Y = vreinterpretq_s16_u16(vmovl_u8(vld1_u8(luma + y * width + x)));
              const auto U = ExpandChroma(cb + row + x / 2);
              const auto V = ExpandChroma(cr + row + x / 2);
@@ -59,7 +59,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
          }
      }
  }
-@@ -86,6 +104,8 @@
+@@ -86,6 +104,8 @@ static void ConvertYUVToRGB(const u8* input_Y, const u8* input_U, const u8* inpu
              return ConvertPlanarRows<half>(input_Y, input_U, input_V, output, width, height,
                                             coefficients);
          }
@@ -68,7 +68,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
      }
  #endif
      for (unsigned int y = 0; y < height; ++y) {
-@@ -180,17 +200,29 @@
+@@ -180,17 +200,29 @@ static void SendData(Memory::MemorySystem& memory, const u32* input, ConversionB
          u8* unit_end = output + buf.transfer_unit;
  #if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__AARCH64EB__)
          // The intermediate pixels are zero/B/G/R in memory. Stay within one DMA unit

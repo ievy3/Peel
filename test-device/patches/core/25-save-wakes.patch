@@ -3,7 +3,7 @@ Coalesce save worker notifications and account for directory sync failures.
 diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
 --- a/src/common/peel_save_sync.h
 +++ b/src/common/peel_save_sync.h
-@@ -82,8 +82,12 @@
+@@ -82,8 +82,12 @@ inline bool FsyncPath(const std::string& path, bool directory) {
          return errno == ENOENT || errno == ENOTDIR;
      }
      struct stat st {};
@@ -18,7 +18,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
          int ret;
          do {
              ret = ::fsync(fd);
-@@ -172,7 +176,9 @@
+@@ -172,7 +176,9 @@ inline void WorkerLoop(State* s) {
              }
              // Deepest first, so a folder's entry is synced before the folder that holds it.
              for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
@@ -29,7 +29,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
              }
          } catch (...) {
              ++bad; // out of memory: skip this pass, writeback still happens later
-@@ -199,8 +205,9 @@
+@@ -199,8 +205,9 @@ inline void NoteDirty(const std::string& path) {
      State& s = Get();
      std::lock_guard lk(s.m);
      const auto now = Clock::now();
@@ -40,7 +40,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
              s.first_note = now;
          }
          s.pending.insert(path);
-@@ -224,7 +231,11 @@
+@@ -224,7 +231,11 @@ inline void NoteDirty(const std::string& path) {
              return;
          }
      }
@@ -53,7 +53,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
  #else
      (void)path;
  #endif
-@@ -278,7 +289,7 @@
+@@ -278,7 +289,7 @@ inline bool FinalSync(std::chrono::milliseconds max_wait) {
          finished.join();
      }
      if (failed != 0) {

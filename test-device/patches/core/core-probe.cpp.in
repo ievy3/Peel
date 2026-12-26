@@ -738,7 +738,7 @@ void PlainWrites() {
                 u32 current_index = 0, length = 12;
                 std::array<u32, 12> head;
             } cmd_list{0, 12, {0, 3, 9, 0x10005, 12, 0x10005, ~0u, 2, ~0u, 2, 1, stop}};
-            Tracker delay_generator, dirty_regs;
+            Tracker delay_generator, dirty_regs, followed_regs;
             bool sw_batch_open = true;
             auto SmallBreakReg = [](u32 id) { assert(id == 2); };
             auto FlushSoftwareBatch = [&] { sw_batch_open = false; };
@@ -752,6 +752,7 @@ void PlainWrites() {
                 assert(command_start == 2 * n);
             assert(sw_batch_open == debug_context);
             assert(dirty_regs.dirty == (n ? 0x24u : 0u));
+            assert(followed_regs.dirty == dirty_regs.dirty);
             assert(regs.internal.reg_array[5] == (n ? 12u : 0u));
             assert(regs.internal.reg_array[2] == (n ? 0xff00ff00u : 0u));
         }

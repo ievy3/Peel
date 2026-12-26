@@ -1,63 +1,10 @@
---- a/src/video_core/work_rules/draw_record.h
-+++ b/src/video_core/work_rules/draw_record.h
-@@ -33,7 +33,10 @@
-         Set(facts, as_clear);
-     }
-     void Set(DrawFacts& facts, bool as_clear) {
--        state = facts.StateHash(as_clear);
-+        SetState(facts, as_clear, facts.StateHash(as_clear));
-+    }
-+    void SetState(DrawFacts& facts, bool as_clear, u64 draw_state) {
-+        state = draw_state;
-         clear = as_clear;
-         has_output = false;
-         if (!as_clear) {
-@@ -67,9 +70,10 @@
-     }
-     const DrawFacts::UniformSet& read = facts.UniformsRead();
-     const DrawFacts::UniformSet& zero_sign = facts.UniformsZeroSign();
--    for (u32 i = 0; i < now.size(); i++) {
--        if ((read[i / 64] >> (i % 64) & 1) == 0 ||
--            std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
-+    UniformRows rows{read};
-+    u32 i;
-+    while (rows.Next(i)) {
-+        if (std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
-             continue;
-         }
-         // Other bytes and the same numbers: a zero with the other sign (a game works out the
---- a/src/video_core/work_rules/twin_pass_rule.cpp
-+++ b/src/video_core/work_rules/twin_pass_rule.cpp
-@@ -92,9 +92,10 @@
-     run_draws = 0;
- }
- 
--TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) : draw{facts, clears} {
-+TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) {
-+    // This rule compares light vectors separately. Compute only the state we keep.
-+    draw.SetState(facts, clears, clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
-     if (!clears) {
--        draw.state = facts.StateHashButLightVectors();
-         num_lights = LightsOf(facts, lights);
-     }
- }
---- a/src/video_core/pica/pica_core.h
-+++ b/src/video_core/pica/pica_core.h
-@@ -417,11 +417,6 @@
-     /// nothing, which is where the program's way depends on the vertex.
-     struct UniformsThatMatter;
-     const UniformsThatMatter* FloatUniformsThatMatter();
--    /// What two draws with the same registers are compared by: the above, or all it reads.
--    /// And of those the ones that have to hold the same bytes, not only the same numbers
--    /// (see VideoCore::DrawFacts::UniformsZeroSign): all of them where nothing was found.
--    const UniformSet& FloatUniformsCompared();
--    const UniformSet& FloatUniformsZeroSign();
-     struct UniformsThatMatter {
-         u64 key;
-         /// The uniforms its branches and the tables it indexes depend on, and a hash of what
+Reuse shader analysis within a draw, compare active uniform rows and consume
+consecutive PICA register writes directly.
+
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
-@@ -514,7 +514,6 @@
+@@ -514,7 +514,6 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
      peel_list_gs = false;
  
      bool stop_requested = false;
@@ -65,7 +12,7 @@
      while (cmd_list.current_index < cmd_list.length) {
          if (stop_requested) [[unlikely]] {
              break;
-@@ -524,69 +523,41 @@
+@@ -524,69 +523,41 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
          }
          command_start = cmd_list.current_index;
  
@@ -142,11 +89,6 @@
 +                if (change == 0) {
                      continue;
                  }
--            }
--        }
--        // Slow path, command needs special handling.
--
--        skip_fast_path = false;
 +                if (sw_batch_open && id < FIRST_VERTEX_REG) [[unlikely]] {
 +                    SmallBreakReg(id);
 +                    FlushSoftwareBatch();
@@ -161,12 +103,15 @@
 +                    break;
 +                }
 +                command_start = index;
-+            }
-+        }
+             }
+         }
+-        // Slow path, command needs special handling.
+-
+-        skip_fast_path = false;
  
          // Read the header and the value to write.
          const u32 value = cmd_list.head[cmd_list.current_index++];
-@@ -1040,11 +1011,11 @@
+@@ -1040,11 +1011,11 @@ const PicaCore::UniformsThatMatter* PicaCore::FloatUniformsThatMatter() {
          u64{regs.internal.reg_array[0x80]} | (u64{regs.internal.lighting.disable} << 32));
      const auto values_of = [&](const UniformSet& set) {
          u64 hash = 0;
@@ -183,7 +128,7 @@
          }
          return hash;
      };
-@@ -1582,25 +1553,6 @@
+@@ -1582,25 +1553,6 @@ const PicaCore::UniformsThatMatter* PicaCore::FloatUniformsThatMatter() {
      return known ? &entry : nullptr;
  }
  
@@ -209,7 +154,7 @@
  namespace {
  
  /// The clip axis along which a perspective projection among the float uniforms squeezes the
-@@ -2704,10 +2656,12 @@
+@@ -2704,10 +2656,12 @@ public:
          return pica.vs_setup.uniforms.f;
      }
      const UniformSet& UniformsRead() override {
@@ -224,7 +169,7 @@
      }
      bool OutputHash(u64& hash) override {
          if (!output_known) {
-@@ -2720,6 +2674,28 @@
+@@ -2720,6 +2674,28 @@ public:
      }
  
  private:
@@ -253,6 +198,45 @@
      const Overwrites& May() {
          if (!may_known) {
              // (Nothing is known of the triangles of an immediate draw)
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -417,11 +417,6 @@ private:
+     /// nothing, which is where the program's way depends on the vertex.
+     struct UniformsThatMatter;
+     const UniformsThatMatter* FloatUniformsThatMatter();
+-    /// What two draws with the same registers are compared by: the above, or all it reads.
+-    /// And of those the ones that have to hold the same bytes, not only the same numbers
+-    /// (see VideoCore::DrawFacts::UniformsZeroSign): all of them where nothing was found.
+-    const UniformSet& FloatUniformsCompared();
+-    const UniformSet& FloatUniformsZeroSign();
+     struct UniformsThatMatter {
+         u64 key;
+         /// The uniforms its branches and the tables it indexes depend on, and a hash of what
+diff --git a/src/video_core/pica/shader_setup.cpp b/src/video_core/pica/shader_setup.cpp
+--- a/src/video_core/pica/shader_setup.cpp
++++ b/src/video_core/pica/shader_setup.cpp
+@@ -90,8 +90,17 @@ std::optional<ShaderSetup::UniformWriteRange> ShaderSetup::WriteUniformFloatRegR
+     std::optional<u32> first_index;
+     u32 written = 0;
+ 
+-    for (u32 i = 0; i < count; ++i) {
+-        if (!uniform_queue.Push(values[i], is_float32)) {
++    const u32 stride = is_float32 ? 4 : 3;
++    for (u32 i = 0; i < count;) {
++        // A full vector can go straight into the packed buffer. Keep the contents
++        // and index identical to individual Push calls, including partial uploads.
++        if (uniform_queue.index == 0 && count - i >= stride) {
++            std::copy_n(values + i, 3, uniform_queue.buffer.begin());
++            if (is_float32) {
++                uniform_queue.buffer[3] = values[i + 3];
++            }
++            i += stride;
++        } else if (!uniform_queue.Push(values[i++], is_float32)) {
+             continue;
+         }
+ 
+diff --git a/src/video_core/work_rules.h b/src/video_core/work_rules.h
 --- a/src/video_core/work_rules.h
 +++ b/src/video_core/work_rules.h
 @@ -5,6 +5,7 @@
@@ -263,7 +247,7 @@
  #include <atomic>
  #include <functional>
  #include <memory>
-@@ -287,4 +288,30 @@
+@@ -287,4 +288,30 @@ private:
      u64 clock_ns{};
  };
  
@@ -294,25 +278,48 @@
 +};
 +
  } // namespace VideoCore
---- a/src/video_core/pica/shader_setup.cpp
-+++ b/src/video_core/pica/shader_setup.cpp
-@@ -90,8 +90,17 @@
-     std::optional<u32> first_index;
-     u32 written = 0;
- 
--    for (u32 i = 0; i < count; ++i) {
--        if (!uniform_queue.Push(values[i], is_float32)) {
-+    const u32 stride = is_float32 ? 4 : 3;
-+    for (u32 i = 0; i < count;) {
-+        // A full vector can go straight into the packed buffer. Keep the contents
-+        // and index identical to individual Push calls, including partial uploads.
-+        if (uniform_queue.index == 0 && count - i >= stride) {
-+            std::copy_n(values + i, 3, uniform_queue.buffer.begin());
-+            if (is_float32) {
-+                uniform_queue.buffer[3] = values[i + 3];
-+            }
-+            i += stride;
-+        } else if (!uniform_queue.Push(values[i++], is_float32)) {
+diff --git a/src/video_core/work_rules/draw_record.h b/src/video_core/work_rules/draw_record.h
+--- a/src/video_core/work_rules/draw_record.h
++++ b/src/video_core/work_rules/draw_record.h
+@@ -33,7 +33,10 @@ struct DrawRecord {
+         Set(facts, as_clear);
+     }
+     void Set(DrawFacts& facts, bool as_clear) {
+-        state = facts.StateHash(as_clear);
++        SetState(facts, as_clear, facts.StateHash(as_clear));
++    }
++    void SetState(DrawFacts& facts, bool as_clear, u64 draw_state) {
++        state = draw_state;
+         clear = as_clear;
+         has_output = false;
+         if (!as_clear) {
+@@ -67,9 +70,10 @@ inline UniformDifference CompareUniforms(const DrawRecord& record, DrawFacts& fa
+     }
+     const DrawFacts::UniformSet& read = facts.UniformsRead();
+     const DrawFacts::UniformSet& zero_sign = facts.UniformsZeroSign();
+-    for (u32 i = 0; i < now.size(); i++) {
+-        if ((read[i / 64] >> (i % 64) & 1) == 0 ||
+-            std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
++    UniformRows rows{read};
++    u32 i;
++    while (rows.Next(i)) {
++        if (std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
              continue;
          }
+         // Other bytes and the same numbers: a zero with the other sign (a game works out the
+diff --git a/src/video_core/work_rules/twin_pass_rule.cpp b/src/video_core/work_rules/twin_pass_rule.cpp
+--- a/src/video_core/work_rules/twin_pass_rule.cpp
++++ b/src/video_core/work_rules/twin_pass_rule.cpp
+@@ -92,9 +92,10 @@ void TwinPassRule::EndRuns() {
+     run_draws = 0;
+ }
  
+-TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) : draw{facts, clears} {
++TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) {
++    // This rule compares light vectors separately. Compute only the state we keep.
++    draw.SetState(facts, clears, clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
+     if (!clears) {
+-        draw.state = facts.StateHashButLightVectors();
+         num_lights = LightsOf(facts, lights);
+     }
+ }

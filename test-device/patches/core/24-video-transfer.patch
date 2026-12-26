@@ -15,7 +15,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
  #endif
  #include "common/assert.h"
  #include "common/color.h"
-@@ -145,6 +145,15 @@
+@@ -145,6 +145,15 @@ static void ReceiveData(Memory::MemorySystem& memory, u8* output, ConversionBuff
      std::size_t output_unit = buf.transfer_unit / N;
      ASSERT(amount_of_data % output_unit == 0);
  
@@ -31,7 +31,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
      while (amount_of_data > 0) {
          for (std::size_t i = 0; i < output_unit; ++i) {
              output[i] = input[i * N];
-@@ -169,6 +178,26 @@
+@@ -169,6 +178,26 @@ static void SendData(Memory::MemorySystem& memory, const u32* input, ConversionB
  
      while (amount_of_data > 0) {
          u8* unit_end = output + buf.transfer_unit;
@@ -58,7 +58,7 @@ diff --git a/src/core/hw/y2r.cpp b/src/core/hw/y2r.cpp
          while (output < unit_end) {
              u32 color = *input++;
              Common::Vec4<u8> col_vec{(u8)(color >> 24), (u8)(color >> 16), (u8)(color >> 8), alpha};
-@@ -405,6 +434,12 @@
+@@ -405,6 +434,12 @@ void PerformConversion(Memory::MemorySystem& memory, ConversionConfiguration cvt
          u32* output_buffer = reinterpret_cast<u32*>(data_buffer.get());
  
          for (std::size_t i = 0; i < num_tiles; ++i) {

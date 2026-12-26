@@ -36,6 +36,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [26-draw-commands](26-draw-commands.patch) | Reuse shader analysis within a draw, compare active uniform rows and consume consecutive PICA register writes directly |
 | [27-vertex-stream](27-vertex-stream.patch) | Fetch adjacent four-component attributes together when all reads share a memory page |
 | [28-video-formats](28-video-formats.patch) | NEON conversion of interleaved YUYV input and packing of RGB565 and RGB5A1 output for Y2R |
+| [29-second-pass](29-second-pass.patch) | Compare a second scene pass by the registers and float uniforms that changed since the draw before, instead of a hash and a copy of all of them for each draw |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
 | [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |

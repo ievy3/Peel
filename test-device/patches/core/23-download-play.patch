@@ -1,27 +1,5 @@
 Read bounded Download Play content and handle compact card layouts.
 
-diff --git a/src/core/hle/romfs.h b/src/core/hle/romfs.h
---- a/src/core/hle/romfs.h
-+++ b/src/core/hle/romfs.h
-@@ -4,11 +4,18 @@
- 
- #pragma once
- 
-+#include <functional>
- #include <string>
- #include <vector>
- #include "common/common_types.h"
- 
- namespace RomFS {
-+
-+// Bounded lookup for a small root directory on a streaming RomFS backend.
-+enum class Lookup { Missing, Invalid, Found };
-+using ReadExact = std::function<bool(u64, std::size_t, u8*)>;
-+Lookup FindRootFile(u64 size, const ReadExact& read, const std::u16string& lowercase_name,
-+                    u64& offset, u64& length);
- 
- class RomFSFile {
- public:
 diff --git a/src/core/hle/romfs.cpp b/src/core/hle/romfs.cpp
 --- a/src/core/hle/romfs.cpp
 +++ b/src/core/hle/romfs.cpp
@@ -33,11 +11,10 @@ diff --git a/src/core/hle/romfs.cpp b/src/core/hle/romfs.cpp
  #include <cstring>
  #include "common/swap.h"
  #include "core/hle/romfs.h"
-@@ -46,6 +47,58 @@
- };
+@@ -47,6 +48,58 @@ struct FileMetadata {
  
  static_assert(sizeof(FileMetadata) == 0x20, "FileMetadata has incorrect size");
-+
+ 
 +Lookup FindRootFile(u64 size, const ReadExact& read, const std::u16string& lowercase_name,
 +                    u64& offset, u64& length) {
 +    auto fits = [](u64 limit, u64 pos, u64 bytes) {
@@ -89,9 +66,33 @@ diff --git a/src/core/hle/romfs.cpp b/src/core/hle/romfs.cpp
 +    }
 +    return Lookup::Missing;
 +}
- 
++
  static bool MatchName(const u8* buffer, u32 name_length, const std::u16string& name) {
      std::vector<char16_t> name_buffer(name_length / sizeof(char16_t));
+     std::memcpy(name_buffer.data(), buffer, name_length);
+diff --git a/src/core/hle/romfs.h b/src/core/hle/romfs.h
+--- a/src/core/hle/romfs.h
++++ b/src/core/hle/romfs.h
+@@ -4,12 +4,19 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <string>
+ #include <vector>
+ #include "common/common_types.h"
+ 
+ namespace RomFS {
+ 
++// Bounded lookup for a small root directory on a streaming RomFS backend.
++enum class Lookup { Missing, Invalid, Found };
++using ReadExact = std::function<bool(u64, std::size_t, u8*)>;
++Lookup FindRootFile(u64 size, const ReadExact& read, const std::u16string& lowercase_name,
++                    u64& offset, u64& length);
++
+ class RomFSFile {
+ public:
+     RomFSFile() = default;
 diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dlp_srvr.cpp
 --- a/src/core/hle/service/dlp/dlp_srvr.cpp
 +++ b/src/core/hle/service/dlp/dlp_srvr.cpp
@@ -103,7 +104,7 @@ diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dl
  #include "core/hle/ipc_helpers.h"
  #include "core/hle/kernel/event.h"
  #include "core/hle/kernel/shared_memory.h"
-@@ -74,6 +75,11 @@
+@@ -74,6 +75,11 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
  
      auto title_info = fs->GetProgramLaunchInfo(process_id);
  
@@ -115,7 +116,7 @@ diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dl
      // get special content index. could have made a new
      // HLE func in FS, but this is so small that it
      // doesn't matter
-@@ -95,53 +101,76 @@
+@@ -95,55 +101,78 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
      // read as ncch to find the content
      FileSys::NCCHArchive container(title_info->program_id, title_info->media_type);
  
@@ -208,8 +209,7 @@ diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dl
 -    romfs_buffer.resize(child_offset + child_length);
 -    romfs_buffer.erase(romfs_buffer.begin(), romfs_buffer.begin() + child_offset);
 -    distribution_content = std::move(romfs_buffer);
--
-+
+ 
 +    const u64 child_length = child.size();
      FileSys::CIAContainer cia_container;
 -    if (cia_container.Load(distribution_content) != Loader::ResultStatus::Success) {
@@ -221,14 +221,16 @@ diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dl
 +        cia_container.GetMetadataSize() > child_length - cia_container.GetMetadataOffset() ||
 +        cia_container.Load(child) != Loader::ResultStatus::Success) {
          LOG_ERROR(Service_DLP, "Could not load DLP child header");
-+        return false;
-+    }
-+    if (cia_container.GetTitleMetadata().GetTitleID() != dlp_child_tid) {
-+        LOG_ERROR(Service_DLP, "DLP child title mismatch");
          return false;
      }
++    if (cia_container.GetTitleMetadata().GetTitleID() != dlp_child_tid) {
++        LOG_ERROR(Service_DLP, "DLP child title mismatch");
++        return false;
++    }
  
-@@ -152,6 +181,7 @@
+     const auto& smdh = cia_container.GetSMDH();
+ 
+@@ -152,6 +181,7 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
          return false;
      }
  
