@@ -157,7 +157,7 @@ inline const array<Setting,DISPLAY_END> options{{
       "Vulkan은 호환 드라이버가 필요합니다. 자동 배율은 지정한 내부 해상도까지만 올라갑니다. 재실행 시 적용됩니다.",
       "Vulkan 需要兼容驱动。自动倍率以内部分辨率为上限。重启游戏后生效。",
       "Vulkan 需要相容驅動程式。自動倍率以內部解析度為上限。重新啟動遊戲後生效。"},
-     {Choice("opengl","OpenGL"),{"vulkan",{"Vulkan (test)","Vulkan (실험)","Vulkan (实验)","Vulkan (實驗)"}}},0},
+     {Choice("opengl","OpenGL"),Choice("vulkan","Vulkan")},0},
     {"peel_screen_filter", {"Screen filter","화면 필터","画面滤镜","畫面濾鏡"},
      {"Soft adds fine lines, Classic a grid, RGB colored stripes. Relaunch to apply.",
       "Soft는 부드러운 선, Classic은 격자, RGB는 색 줄무늬를 더합니다. 다음 실행 시 적용됩니다.",
