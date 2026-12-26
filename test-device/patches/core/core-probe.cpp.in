@@ -442,6 +442,62 @@ void test() {
 } // namespace PresentProbe
 
 @vk_screen_probe@
+
+namespace ScanoutProbe {
+struct MasterSemaphoreLibRetro {
+    std::mutex wait_mutex;
+    std::condition_variable copy_cv;
+    u64 copy_submitted{}, waited{};
+    bool submit_failed{};
+    bool WaitForCopySubmit(u64 tick);
+    void Wait(u64 tick) { waited = tick; }
+};
+@vk_copy_wait@
+#ifdef CHECK_SCANOUT_SUBMIT
+namespace LibRetro::VkBridge {
+bool success = true;
+int exports{}, failures{};
+bool ExportCopyDone() { ++exports; return success; }
+void ReportFailure(const char*) { ++failures; }
+}
+struct PresentWindow {
+    struct {
+        MasterSemaphoreLibRetro master;
+        auto* GetMasterSemaphore() { return &master; }
+    } scheduler;
+    u64 pending_copy{};
+    void FinishPendingCopy();
+};
+@vk_copy_finish@
+void Check() {
+    using namespace LibRetro::VkBridge;
+    PresentWindow window;
+    auto& master = window.scheduler.master;
+    window.pending_copy = 7;
+    master.copy_submitted = 6;
+    std::thread worker([&] {
+        std::lock_guard lock{master.wait_mutex};
+        master.copy_submitted = 7;
+        master.copy_cv.notify_one();
+    });
+    window.FinishPendingCopy();
+    worker.join();
+    window.FinishPendingCopy(); // A repeated image must not export twice.
+    assert(exports == 1 && failures == 0 && !window.pending_copy && !master.waited);
+    success = false;
+    window.pending_copy = master.copy_submitted = 9;
+    window.FinishPendingCopy();
+    assert(exports == 2 && master.waited == 9 && !window.pending_copy);
+    master.submit_failed = true;
+    window.pending_copy = 10;
+    window.FinishPendingCopy();
+    assert(failures == 1 && exports == 2 && master.waited == 9 && !window.pending_copy);
+    std::cout << "PASS Vulkan submission, repeat and sync fd fallback\n";
+}
+#else
+void Check() {}
+#endif
+} // namespace ScanoutProbe
 static void CheckRootFile() {
     std::array<u8, 176> bytes{};
     auto put = [&](unsigned pos, u32 value) {
@@ -633,6 +689,7 @@ int main() {
     CheckRootFile();
     TransferTest::check();
     CheckDisplayTransfer();
+    ScanoutProbe::Check();
     CheckDepthSampling();
     PresentProbe::test();
     test_shadow();

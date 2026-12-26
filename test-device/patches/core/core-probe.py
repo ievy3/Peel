@@ -69,7 +69,16 @@ pieces = {
 }
 pieces['vk_depth_check'] = ''
 pieces['vk_screen_probe'] = 'static void CheckDisplayTransfer() {}'
+pieces['vk_copy_wait'] = ''
+pieces['vk_copy_finish'] = ''
 if args.vulkan_tree:
+    vk = 'citra_libretro/libretro_vk.cpp'
+    pieces['vk_copy_wait'] = '#define CHECK_SCANOUT_SUBMIT 1\n' + extract(
+        vk, 'bool MasterSemaphoreLibRetro::WaitForCopySubmit(',
+        'void MasterSemaphoreLibRetro::Wait(', args.vulkan_tree)
+    pieces['vk_copy_finish'] = extract(vk, 'void PresentWindow::FinishPendingCopy()',
+                                       'Frame* PresentWindow::GetRenderFrame()', args.vulkan_tree)
+
     # Exercise the renderer entry point too. Testing BottomTargets alone
     # cannot tell if fixed mode ever supplies its screen addresses.
     vk_transfer = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
