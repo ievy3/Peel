@@ -33,7 +33,7 @@ changed_profile() {
     local copy=$work/changed log=$work/changed.log
     mkdir "$copy"
     cp -a "$src/." "$copy"
-    printf x >>"$copy/standalone/r25.2/pgo-profile.tar.gz"
+    printf x >>"$copy/standalone/pgo/opengl.tar.gz"
     if PEEL_PGO=1 PEEL_CONFIGURE_ONLY=1 bash "$copy/standalone/state/build-core.sh" "$copy" "$work/changed-core" >"$log" 2>&1; then
         echo "a changed profile was accepted"
         return 1

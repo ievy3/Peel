@@ -6,8 +6,14 @@ Both renderer cores include LCD filters and select fixed or automatic scaling at
 `core-0300-vulkan.patch` applies to the [core patch series](../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
-The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch` and `stream-watches.patch` follow in that order.
+The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` follow in that order.
 The stream buffer keeps one range per submission until it wraps. A new range waits for the previous use only when its submission is still pending.
+
+Where the driver does not take the emulated memory as a buffer, `kept-vertices.patch` keeps copies of vertex and index data in a 4 MB buffer from draw to draw.
+A copy holds while the page stamps of its data stand still (`MemorySystem::VertexCacheStamp`, counted with PEEL_GL_VERTEX_CACHE=1, which run-peel sets for both renderers).
+The lowest and highest index are kept as well, so the indices are not read again. A full buffer is replaced, and freed when the GPU is done with it.
+Data the game keeps rewriting, streams under 192 bytes and streams over 256 KB are copied for each draw as before.
+PEEL_VK_KEPT_CHECK=1 compares every use with the emulated memory. The log line "Vertex and index data kept" gives the number of wrong ones.
 `state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.
 
