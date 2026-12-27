@@ -1,6 +1,10 @@
 #!/bin/sh
 # Keep launch-only options, Mesa and traps out of the replacement picker.
 set -u
+# Begin platform defaults
+state=/data/peel
+legacy=/data/3ds-dev
+# End platform defaults
 tmp=
 cleanup() {
     if [ -n "$tmp" ]; then
@@ -69,7 +73,7 @@ SAFE
     # directory in a private mount namespace, even if the child crashes.
     dir=${PEEL_MOD_DIR:-}
     case "$dir" in
-        /data/peel/save/Azahar/load/mods/*/peel|/data/3ds-dev/save/Azahar/load/mods/*/peel) ;;
+        "$state"/save/Azahar/load/mods/*/peel|"$legacy"/save/Azahar/load/mods/*/peel) ;;
         *) return 76 ;;
     esac
     id=${dir%/peel}; id=${id##*/}
@@ -109,7 +113,7 @@ done
 unset PEEL_AUTO_RESUME
 if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}" ] && [ -f ./manage.py ]; then
     title=$(printf '%s' "$PEEL_BACKUP_TITLE" | tr 'A-F' 'a-f')
-    if [ -f "/data/peel/vault/$title/auto.enabled" ] && grep -q 'clean exit$' /data/peel/last.log; then
+    if [ -f "$state/vault/$title/auto.enabled" ] && grep -q 'clean exit$' "$state/last.log"; then
         python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
     fi
 fi
@@ -120,10 +124,10 @@ if [ -z "${PEEL_RETRY:-}" ]; then
         *) export PEEL_TRACK_FAILURE=1 ;;
     esac
 fi
-if [ "$status" = 0 ] && [ -r /data/peel/last.log ] &&
-   grep -q 'clean exit$' /data/peel/last.log &&
-   grep -qF '[session] played' /data/peel/last.log &&
-   ! grep -Eq '3GX launch result=[1-9]|3GX checksum rejected' /data/peel/last.log; then
+if [ "$status" = 0 ] && [ -r "$state/last.log" ] &&
+   grep -q 'clean exit$' "$state/last.log" &&
+   grep -qF '[session] played' "$state/last.log" &&
+   ! grep -Eq '3GX launch result=[1-9]|3GX checksum rejected' "$state/last.log"; then
     case "${PEEL_RETRY:-}" in
         last) export PEEL_TRIAL_OK=1 ;;
         '') export PEEL_KEEP_GOOD=1 ;;

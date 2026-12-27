@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
-#define PEEL_STICK_PATH "/data/peel/stick.conf"
-#define PEEL_STICK_PAD "retrogame_joypad"
+#define PEEL_STICK_PATH PEEL_DATA_ROOT "/stick.conf"
 
 // Unknown boards retain their existing layout and input behavior.
-enum { STICK_UNKNOWN, STICK_RGDS, STICK_PLUS };
-static inline int stick_board(void) {
-    char id[32]={0};
-    FILE *fp=fopen("/etc/banana/board","r");
-    if (!fp) return STICK_UNKNOWN;
-    int ok=fscanf(fp,"%31s",id)==1;
-    fclose(fp);
-    if (ok && !strcmp(id,"rgds-plus")) return STICK_PLUS;
-    if (ok && !strcmp(id,"rgds")) return STICK_RGDS;
-    return STICK_UNKNOWN;
-}
+enum { STICK_UNKNOWN, STICK_DUAL, STICK_SINGLE };
+#include PEEL_STICK_HEADER
 
 struct stick_axis {
     int min, max, center, low, high;

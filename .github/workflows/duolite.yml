@@ -1,0 +1,36 @@
+name: Duo Lite
+on:
+  pull_request:
+    paths:
+      - 'platforms/duolite/**'
+      - 'platforms/common/**'
+      - 'test-device/**'
+      - 'tools/ci/inputs.lock'
+      - 'build.sh'
+      - '.github/workflows/duolite.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duolite-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cross-build and headless test dependencies
+        run: bash tools/setup-ubuntu.sh qemu-user libgles2:arm64 libegl1 libgles2 libgl1-mesa-dri
+      - name: Build both cores and run ARM64 homebrew checks
+        env:
+          PEEL_PROBE: '1'
+          JOBS: '3'
+        run: bash build.sh --target duolite --fast "$RUNNER_TEMP/peel-duolite"
+      - name: Verify local ZIP
+        run: cd "$RUNNER_TEMP/peel-duolite" && sha256sum -c SHA256SUMS

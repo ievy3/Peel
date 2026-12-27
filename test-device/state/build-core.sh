@@ -2,6 +2,12 @@
 # Build both renderer cores from the verified r24u base in a disposable tree.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+overlay_script=
+if (( $# > 2 )); then
+    [[ $# == 3 && $3 =~ ^--[a-z0-9_-]+$ ]] || exit 2
+    overlay_script="$here/../../platforms/${3#--}/core-overlay.sh"
+    [[ -f $overlay_script ]] || { echo "Unknown core target: $3" >&2; exit 2; }
+fi
 base=$(realpath "$1")
 mkdir "$2"
 out=$(realpath "$2")
@@ -56,6 +62,8 @@ apply_series "$patches/opengl"
 (cd "$out/vulkan/core-src" && apply_vulkan)
 python3 -B "$patches/tree.py" check opengl .
 python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
+# Apply the target's overlays only after all three base trees match their locks.
+if [[ -n $overlay_script ]]; then bash "$overlay_script" "$out"; fi
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667

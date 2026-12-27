@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "include/peel_paths.h"
 #include <spawn.h>
 #include <sys/wait.h>
 #include <sstream>
@@ -98,7 +99,7 @@ struct Updates {
     }
     // Read both together: the first frame can bring a backup back after this was first read.
     void loadBackup() {
-        const fs::path dir="/data/peel/updates/previous";
+        const fs::path dir=PEEL_DATA_ROOT "/updates/previous";
         previous=release(dir);
         previousVerifies=verifies(dir);
     }
@@ -141,14 +142,18 @@ struct Updates {
         ::unlink(pendingStable().c_str());
         return true;
     }
-    explicit Updates(fs::path file="/data/peel/updates.conf") : config(std::move(file)) {
+    explicit Updates(fs::path file=PEEL_DATA_ROOT "/updates.conf") : config(std::move(file)) {
         current=release(".");
         localNotes=ReleaseNotes::installed(current);
         loadBackup();
         peel::Values cfg;
         try { cfg=peel::read(config); }
         catch (...) { startup=false; readable=false; return; }
+#if !PEEL_UPDATES
+        startup=false;
+#else
         startup=cfg["check_on_start"]!="off";
+#endif
         auto pre=cfg.find("prereleases"), channel=cfg.find("channel");
         std::error_code ec;
         if (pre!=cfg.end()) previews=pre->second!="off";
@@ -172,6 +177,10 @@ struct Updates {
     bool busy() const { return state>=Download && state<=Restart; }
     void fail(string why) { state=Error; error=why; confirm=false; }
     void start(const string& action) {
+#if !PEEL_UPDATES
+        fail("unavailable");
+        return;
+#endif
         if (worker>0) return;
         bool preview=action=="notes";
         auto startFailed=[&]() { if (!preview) fail("storage"); };

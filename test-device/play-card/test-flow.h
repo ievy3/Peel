@@ -227,16 +227,18 @@ static int make_panel(int w,int h) {
 #define m_make() make_panel(FW,FH)
 #define m_free() do { free(m_px); m_px=NULL; } while (0)
 #define audio_pause(on) do { if (on) pauses++; else resumes++; } while (0)
-#define commit_menu_hires(f) 0
+#define platform_menu_present(hires,shown,cursor) 0
 #define layout_apply(b) ((void)0)
 #define commit_game(b) ((void)0)
-#define commit_fb(b) ((void)0)
+#define platform_resume(src,hires,shown) ((void)0)
 #define input_poll() simulate_press()
 #define stdin_poll() ((void)0)
 #define poll(...) ((void)0)
 #define menu_run simulate_menu
 #include "menu-loop.inc"
 #undef menu_run
+#undef platform_menu_present
+#undef platform_resume
 
 static int key_step,key_restore,key_cancel_case;
 static void simulated_keyboard_press(void) {

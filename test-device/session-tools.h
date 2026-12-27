@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "include/peel_paths.h"
 #include "play-card/lab.h"
 // Only the three GLES cache locations owned by this core. Never walk Mesa or saves.
 struct TitleCache {
@@ -42,7 +43,7 @@ struct TitleCache {
         id=game; files.clear(); valid=false;
         if(!title(id))return;
         std::error_code ec;
-        fs::path dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+        fs::path dir=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         for(string sub:{"transferable","precompiled/conventional","precompiled/separable"}) {
             auto root=dir/"Azahar/shaders/opengl"/sub;
             if(!safeDir(root))continue;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include <algorithm>
 #include <array>
 #include <codecvt>
@@ -83,13 +84,18 @@ inline List readList(const char* file) {
     return list;
 }
 inline List saved() {
-    const std::string root=access("/data/3ds-dev/save",F_OK)==0?"/data/3ds-dev/save":"/data/peel/save";
+    const std::string root=access(PEEL_LEGACY_ROOT "/save",F_OK)==0?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
     return readList((root+"/Azahar/nand/data/00000000000000000000000000000000"
                      "/extdata/00048000/F000000B/user/CFL_DB.dat").c_str());
 }
 inline List profiles() {
     auto list=saved();
-    for(auto file:{"/data/peel/mii/CFL_DB.dat","/run/sd2/peel/mii/CFL_DB.dat"}) {
+    const char* sources[]={PEEL_DATA_ROOT "/mii/CFL_DB.dat",
+#if PEEL_MII_SD2
+        "/run/sd2/peel/mii/CFL_DB.dat",
+#endif
+    };
+    for(auto file:sources) {
         for(auto& extra:readList(file)) {
             if(std::none_of(list.begin(),list.end(),[&](auto& p){return p.id==extra.id;}))
                 list.push_back(std::move(extra));

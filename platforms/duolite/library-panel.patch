@@ -1,0 +1,12 @@
+--- a/kms.cpp
++++ b/kms.cpp
+@@ -228,5 +227,0 @@
+-			if (!bottom.empty()) {
+-				int tw = rotation == 90 || rotation == 270 ? found[0].mode.vdisplay : found[0].mode.hdisplay;
+-				int th = rotation == 90 || rotation == 270 ? found[0].mode.hdisplay : found[0].mode.vdisplay;
+-				canvasW[0] = (int)std::lround((double)H * tw / th);
+-			}
+--- a/kms.h
++++ b/kms.h
+@@ -49,0 +50 @@
++		void restartPanels() { blank(); restore(); }

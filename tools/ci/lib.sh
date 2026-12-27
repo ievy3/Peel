@@ -51,4 +51,6 @@ unpack_source() {
     tar --warning=no-timestamp -xzf "$1" -C "$2"
     rm -rf -- "$2/standalone"
     cp -a -- "$ci_td" "$2/standalone"
+    mkdir -p "$2/platforms"
+    cp -a -- "$ci_repo/platforms/rgds" "$2/platforms/"
 }

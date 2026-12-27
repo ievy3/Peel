@@ -1,5 +1,8 @@
 # Build the package
 
+The default target is RG DS and RG DS Plus. Explicit `--target rgds` uses the same path.
+For experimental Duo Lite instructions, see [Duo Lite](#duo-lite).
+
 Two commands on Ubuntu 24.04 (64-bit x86, WSL works too) turn a checkout into an installable ZIP.
 
 ```sh
@@ -64,3 +67,35 @@ Ubuntu updates its packages. With another compiler version the files can differ.
 The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.
 
 For older build notes, checksums and development plans, see the [development archive](archive/README.md).
+
+## Duo Lite
+
+Build from a Linux filesystem. Use a fresh output directory.
+
+```sh
+bash tools/setup-ubuntu.sh qemu-user libgles2:arm64 libegl1 libgles2 libgl1-mesa-dri
+JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite /path/to/duolite-output
+```
+
+The output contains `Peel-DuoLite-local.zip` and `SHA256SUMS`. It uses the installed OS's
+Mesa stack. Do not set `MESA_DRIVER` or `GPU_DRIVER` for this target. Both cores use the
+shared patch series, ARMv8-A and no PGO or LTO. The tile checks the board marker. The build sets the paths
+in the launcher and Python tools. Saves stay under `/data/peel-duolite`. The Duo Lite app cannot install RG DS updates.
+
+The tile launches Peel’s own library. The library, pause menu, settings and game frontend
+ship together. Firmware maintainers can provide their own menu integration separately.
+The app does not require a particular firmware fork or call a system Peel launcher.
+A firmware copy that also uses `/data/peel-duolite` will share the same profile.
+Use a private data mount for comparisons.
+
+The [platform guide](../platforms/README.md) explains the build entry points, display
+and input hooks, runtime paths and checks for each target. The Duo Lite staging step
+patches the pinned external BananaOS UI and writes the target settings into the staged
+launchers. The checkout keeps the RG DS defaults.
+
+For local iteration only, `--reuse-cores RUN` accepts a trusted Duo Lite work directory
+containing `base/` and `cores/`. Rebuild after changes to the core sources, patches or
+compiler configuration. The default build and CI always compile the cores.
+[Device checks and optional ARM64 Mesa tests](../platforms/duolite/README.ko.md)
+cover the remaining steps. Software tests cannot confirm electrical panel routing,
+physical controls or Adreno scanout.

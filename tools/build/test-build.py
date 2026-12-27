@@ -27,6 +27,8 @@ echo "${PEEL_PGO:-none} ${CFLAGS:-none} ${PEEL_CHECK_ONLY:-none} $TZ" >"$1/build
 [ ! -e "$(dirname "$0")/log" ] || { env; echo "git: $(git config --global user.name)"; type python3; } >"$(cat "$(dirname "$0")/log")"
 for f in azahar_vulkan_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
 [ ! -e "$1/cheats/old.txt" ]
+test -f "$1/platforms/rgds/platform.h"
+test ! -e "$1/platforms/duolite"
 '''
 
 
@@ -37,7 +39,9 @@ class BuildTests(unittest.TestCase):
         self.place = Path(temp.name)
         self.repo = self.place / "repo"
         for name in ("build.sh", "tools/build/toolchain.py", "tools/build/toolchain.lock", "tools/ci/lib.sh",
-                     "tools/ci/fetch-inputs.sh"):
+                     "tools/ci/fetch-inputs.sh", "platforms/rgds/target.sh", "platforms/rgds/platform.h",
+                     "platforms/duolite/target.sh", "platforms/common/runtime.py", "test-device/run-peel",
+                     "test-device/play.sh", "test-device/manage.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         (self.repo / "test-device/state").mkdir(parents=True)
@@ -238,6 +242,33 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.build("--fast", "--source", self.archive, self.out, PEEL_PGO="1").returncode, 0)
         self.assertTrue((self.out / "azahar_libretro.so").read_text().startswith("none "))
         self.assertEqual(json.loads((self.out / "build.json").read_text())["cores"], "no PGO, no LTO")
+
+    def test_explicit_rgds_target(self):
+        result = self.build("--target", "rgds", "--fast", "--source", self.archive, self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.out / "Peel-3DS-local.zip").is_file())
+
+    def test_reject_stale_paths(self):
+        script = self.repo / "test-device/play.sh"
+        script.write_text(script.read_text().replace("state=/data/peel", "state=/data/wrong"))
+        self.refuse("out of sync", "--fast", "--source", self.archive, self.out)
+
+    def test_target_guards(self):
+        for args in (("--target", "unknown"), ("--target", "rgds", "--target", "duolite"),
+                     ("--target", "rgds", "--reuse-cores", self.place)):
+            with self.subTest(args=args):
+                self.refuse("Usage", *args, self.out)
+        for name in ("MESA_DRIVER", "GPU_DRIVER"):
+            self.refuse("system Mesa", "--target", "duolite", self.out, **{name: str(self.place)})
+
+    def test_duolite_dispatch(self):
+        target = self.repo / "platforms/duolite/target.sh"
+        target.write_text('set -eu\nprintf "%s\\n" "$out" "$source" "$reuse"\n')
+        done = self.build("--target", "duolite", "--source", self.archive,
+                          "--reuse-cores", self.place, self.out, GPU_DRIVER="", MESA_DRIVER="")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), list(map(str, (self.out, self.archive, self.place))))
+        self.clean()
 
     def test_usage(self):
         for args in ((), ("--source",), ("--other", self.out), (self.out, self.out), ("",)):

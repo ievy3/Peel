@@ -1,4 +1,5 @@
 #pragma once
+#include "include/peel_paths.h"
 #include <array>
 #include <fcntl.h>
 #include <map>
@@ -35,7 +36,11 @@ inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","�
 inline const array<Setting,DISPLAY_END> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
-     {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
+     {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")
+#if PEEL_MAX_SCALE >= 3
+      ,Choice("3","3×")
+#endif
+     }, 1},
     {"peel_screen_fit", {"Top screen fit","상단 화면 맞춤","上屏显示","上螢幕顯示"},
      {"Changes the shape of the top image. F + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 F + L3로 바꿉니다.","仅调整上屏画面。游戏中按 F + L3 切换。","只調整上螢幕畫面。遊戲中按 F + L3 切換。"},
      {{"aspect",{"Keep aspect","비율 유지","保持比例","保持比例"}}, {"stretch",{"Stretch","늘리기","拉伸","拉伸"}},
@@ -226,7 +231,7 @@ inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
 // Rows without a per-game value of their own in settings.conf style
 inline bool sharedGraphics(int i) { return i>=graphicsRow && i<=modRow && !gameGraphics(i); }
 // Written by run-peel when Vulkan showed no picture. Choosing Vulkan again tries again.
-inline const fs::path rendererMark="/data/peel/vulkan-failed";
+inline const fs::path rendererMark=PEEL_DATA_ROOT "/vulkan-failed";
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
@@ -299,7 +304,7 @@ inline bool save(const fs::path& file, const Values& values) {
 inline fs::path profile(const string& id) {
     uint64_t hash=14695981039346656037ULL;
     for (unsigned char c:id) hash=(hash^c)*1099511628211ULL;
-    return fs::path("/data/peel/games")/(to_string(hash)+".conf");
+    return fs::path(PEEL_DATA_ROOT "/games")/(to_string(hash)+".conf");
 }
 
 // -1 inherits the global GLES flag. Explicit values survive a change of default.
@@ -318,7 +323,7 @@ inline bool halfByDefault(const string& code) {
 inline bool lookaheadByDefault(uint64_t title) {
     return title==0x000400000011C500ULL;
 }
-inline const fs::path namesPath="/data/peel/names.conf";
+inline const fs::path namesPath=PEEL_DATA_ROOT "/names.conf";
 inline string displayName(const Values& names,const string& id) {
     auto i=names.find(id);
     if(i==names.end())return {};
@@ -363,10 +368,10 @@ inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Rece
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
 enum class LibraryOrder { Name, Recent, Time };
 struct Preferences {
-    const fs::path defaults="/data/peel/settings.conf";
+    const fs::path defaults=PEEL_DATA_ROOT "/settings.conf";
     // run-peel reads these options before applying BananaOS, global and game settings.
     static Values baseLocale() {
-        for (auto file:{"/data/peel/core-options.cfg","/data/3ds-dev/core-options.cfg"}) {
+        for (auto file:{PEEL_DATA_ROOT "/core-options.cfg",PEEL_LEGACY_ROOT "/core-options.cfg"}) {
             error_code ec;
             if (!fs::is_regular_file(file,ec) || access(file,R_OK)) continue;
             auto cfg=loadOptional(file);
@@ -452,12 +457,17 @@ struct Preferences {
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
-        auto dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+        auto dir=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         uint64_t title=0;
+#if !PEEL_TITLE_DEFAULTS
+        // Keep explicit profiles, but skip renderer defaults tuned for other hardware.
+        if(!file.empty())banana::readProductCode(file,&title);
+        gameHalf=gameLookahead=gameCpuGeometry=false;
+#else
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
         gameLookahead=lookaheadByDefault(title);
-        // Prefer CPU geometry for this application unless a settings layer overrides it.
         gameCpuGeometry=title==0x0004000000153200ULL;
+#endif
         shared.load(dir,title);
         row=0;
         local=failed=false;

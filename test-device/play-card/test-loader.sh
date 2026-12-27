@@ -207,7 +207,7 @@ int main(void) {
     assert(budget(2,1,0.75,0,0,0,0,1)==64);
 }
 C
-cc -Wall -Werror pace.c -o pace
+cc -Wall -Werror -include "$here/../include/peel_paths.h" pace.c -o pace
 ./pace
 echo 'PASS input polling phase, presentation wait budgets, late frames, fast-forward and overrides'
 
@@ -386,7 +386,7 @@ static void panel_box(int s,int *box){ for(int i=0;i<8;++i)box[i]=8*s+i; }
 static void nearest_rects(void *r,int b,int s){nearest[s]=1;}
 static void game_rects(void *r,int s,int rows){nearest[s]=0;}
 C
-sed -n '/^static void scanout_rects(/,/^}/p; /^static int fence_ready(/,/^}/p' front/peel.c >> scanout.c
+sed -n '/^static void scanout_rects(/,/^}/p; /^static int fence_ready(/,/^}/p' "$here/../../platforms/rgds/rgds-present.h" >> scanout.c
 cat >>scanout.c <<'C'
 int main(void) {
     int p[2];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include "advice.h"
 #include <fcntl.h>
 #include <sys/file.h>
@@ -9,7 +10,7 @@
 namespace peel::learning {
 using namespace std;
 inline constexpr size_t perGame=32, maxBytes=10000000/4096*4096;
-inline constexpr char storePath[]="/data/peel/learning-v1.bin";
+inline constexpr char storePath[]=PEEL_DATA_ROOT "/learning-v1.bin";
 inline uint64_t digest(const void* bytes,size_t size) {
     auto p=static_cast<const unsigned char*>(bytes);
     uint64_t x=14695981039346656037ULL;

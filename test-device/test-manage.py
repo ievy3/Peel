@@ -51,6 +51,26 @@ class LibraryTests(unittest.TestCase):
             b[dest:dest+32] = hashlib.sha256(b[src:src+512]).digest()
         return b
 
+    def test_local_only_mii_sources(self):
+        from zipfile import ZipFile
+        other = m.ROOT/"sd2"/"peel"/"mii"
+        other.mkdir(parents=True)
+        (other/"face.app").write_bytes(b"other")
+        with ZipFile(other/"system.zip", "w") as z:
+            z.writestr("face.app", b"other")
+        with patch.object(m, "USE_MII_SD2", False), patch.object(m, "MII_SD2", other):
+            for direct in (True, False):
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    list(m.mii_inputs(direct))
+            local = m.ROOT/"mii"
+            local.mkdir()
+            data = self.mii_fixture()
+            (local/"face.app").write_bytes(data)
+            with ZipFile(local/"system.zip", "w") as z:
+                z.writestr("face.app", data)
+            for direct in (True, False):
+                self.assertEqual(list(m.mii_inputs(direct)), [data])
+
     def test_mii_direct(self):
         card = m.ROOT/"sd2"/"peel"/"mii"
         card.mkdir(parents=True)
