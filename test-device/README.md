@@ -101,12 +101,13 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 | [src/frontend](../src/frontend/) | Game execution, input, audio and display |
 | [src/library](../src/library/) | Game picker, settings and shared UI headers |
 | [src/menu](../src/menu/) | Play Card, pause menu, on-screen keyboard and shared widgets |
-| [platforms](../platforms/) | Device configuration, display and controls |
+| [src/runtime](../src/runtime/) | Game launchers, library tools, core options and runtime headers |
+| [platforms](../platforms/) | Device configuration, tile launchers, display and controls |
 | [tests](../tests/) | Host tests for the updater and library tools |
-| [play-card](play-card/) | Runtime headers, patches, build scripts and integration tests |
+| [play-card](play-card/) | Core interface, patches, build scripts and integration tests |
 
 Keep the release preview at [test-device/whats-new.tsv](whats-new.tsv) for installed
-updaters. The launchers, packaging scripts, core patches and driver inputs still live
+updaters. The updater, packaging scripts, core patches and driver inputs still live
 in this directory. [sources.sh](sources.sh) stages the shared sources for both targets.
 
 ## Build from pinned inputs
@@ -121,7 +122,8 @@ The [build guide](../docs/build.md) lists the options and outputs. The command d
 
 For a manual RG DS build, start in the checkout. Use a fresh extraction of the
 pinned archive. [unpack_source](../tools/ci/lib.sh) assembles `standalone/` from
-this directory, `src/frontend/`, `src/library/` and `src/menu/` and copies the RG DS platform headers.
+this directory and [src/](../src/). It also copies the RG DS platform headers
+and tile launcher.
 Use the same checkout’s `cheats/` in place of the archive’s copy.
 
 ```sh

@@ -72,9 +72,14 @@ For older build notes, checksums and development plans, see the [development arc
 
 Edit the [game frontend](../src/frontend/README.md) in `src/frontend/`, the picker in
 `src/library/` and [Play Card and pause menu sources](../src/menu/) in `src/menu/`.
-Both builds use [sources.sh](../test-device/sources.sh) to assemble
-a temporary `standalone/` tree with the paths expected by the pinned build scripts.
-Device headers and build options stay in [platforms/](../platforms/README.md).
+Both builds use [sources.sh](../test-device/sources.sh) to assemble a temporary
+`standalone/` tree with the paths expected by the pinned build scripts.
+
+The [shared runtime](../src/runtime/) supplies `play.sh`, `run-peel` and `manage.py`
+at the app root, `core-options.cfg` in `runtime/` and headers in the build tree’s
+`standalone/play-card/` directory. Each target supplies its own tile launcher in
+[platforms/](../platforms/README.md). The RG DS package still installs
+`store/tiles/Peel 3DS.sh`.
 
 Keep `test-device/whats-new.tsv` in each release tag. Installed updaters request that
 exact path before downloading the package. The installed file remains

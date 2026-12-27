@@ -2,6 +2,8 @@
 # pinned hashes. Keep LF in every text file. The rules below and in subdirectories come first.
 * text=auto eol=lf
 *.sh text eol=lf
+src/runtime/run-peel text eol=lf
+src/runtime/core-options.cfg text eol=lf
 tools/ci/inputs.lock text eol=lf
 cheats/upstream/** -text
 cheats/LICENSE -text

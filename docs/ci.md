@@ -52,7 +52,7 @@ The core, the BananaOS UI sources and the Mesa headers for the frontend are not 
 - the Mesa commit, tree and patches in `test-device/mesa/sources.lock` and Meson in `test-device/mesa/requirements.txt`
 - `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
 
-The build assembles `standalone/` from this checkout’s `test-device/`, `src/frontend/`, `src/library/` and `src/menu/`, so the tests and patches under review are the ones that run. The archive's top-level `r22/` (source hash lists, `build.py`, the CMake build command and toolchain file) still comes from the archive, not from `test-device/r22`.
+The build assembles `standalone/` from this checkout’s `test-device/`, `src/frontend/`, `src/library/`, `src/menu/` and `src/runtime/`, so the tests and patches under review are the ones that run. The archive's top-level `r22/` (source hash lists, `build.py`, the CMake build command and toolchain file) still comes from the archive, not from `test-device/r22`.
 
 ## What CI does not cover
 

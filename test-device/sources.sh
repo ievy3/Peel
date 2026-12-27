@@ -19,7 +19,11 @@ stage_app() {
     if [[ $app_library == "$app_dir" ]]; then return 0; fi
     cp -a -- "$app_frontend" "$dest/front"
     cp -a -- "$app_library/library.cpp" "$app_library"/*.h "$dest/"
-    cp -a -- "$app_dir"/../src/menu/*.{cpp,h} "$dest/play-card/"
+    local runtime=$app_dir/../src/runtime
+    cp -a -- "$app_dir"/../src/menu/*.{cpp,h} "$runtime"/*.h "$dest/play-card/"
+    cp -a -- "$runtime"/{play.sh,run-peel,manage.py} "$dest/"
+    mkdir -p "$dest/runtime"
+    cp -a -- "$runtime/core-options.cfg" "$dest/runtime/"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then

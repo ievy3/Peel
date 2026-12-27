@@ -155,10 +155,11 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 ## Build and check
 
 Edit the Play Card, pause menu, on-screen keyboard and room browser in
-[src/menu](../../src/menu/). The build scripts, tests, runtime headers and patches
-stay here. [sources.sh](../sources.sh) combines both directories under
-`standalone/play-card/` for RG DS and Duo Lite builds. Run the tests below from the
-checkout so they use the same menu sources.
+[src/menu](../../src/menu/). Edit the session, display, input and recording headers
+in [src/runtime](../../src/runtime/). The build scripts, tests, patches and
+`peel_dynamic.h` core interface stay here. [sources.sh](../sources.sh) assembles
+`standalone/play-card/` for RG DS and Duo Lite builds. Run the tests below from
+the checkout to use the same sources.
 
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 

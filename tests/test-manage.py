@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -11,9 +12,17 @@ import time
 import unittest
 from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
-APP_DIR = ROOT / "test-device"
+# Preserve the installed layout for manage.py's relative vendor imports.
+app = tempfile.TemporaryDirectory()
+unittest.addModuleCleanup(app.cleanup)
+APP_DIR = Path(app.name)
+shutil.copy(ROOT / "src/runtime/manage.py", APP_DIR)
+(APP_DIR / "vendor").mkdir()
+for asset in ("qrcodegen.py", "opendsp.cdc"):
+    shutil.copy(ROOT / "test-device/vendor" / asset, APP_DIR / "vendor")
 sys.path.insert(0, str(APP_DIR))
 import manage as m
+sys.path.pop(0)
 
 
 class LibraryTests(unittest.TestCase):

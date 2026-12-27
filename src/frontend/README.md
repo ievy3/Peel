@@ -1,6 +1,6 @@
 # Game frontend
 
-`peel` runs a game and draws the pause menu. `test-device/play-card/build.sh` copies these files and compiles `peel.c`, which includes the others and the menu headers in [src/menu](../menu/) and the runtime headers in [test-device/play-card](../../test-device/play-card/).
+`peel` runs a game and draws the pause menu. `test-device/play-card/build.sh` copies these files and compiles `peel.c`, which includes the others and the menu headers in [src/menu](../menu/) and the runtime headers in [src/runtime](../runtime/).
 
 | File | Content |
 | --- | --- |

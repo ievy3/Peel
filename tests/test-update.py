@@ -548,7 +548,7 @@ class Tests(unittest.TestCase):
         u.switch(self.app, self.work, self.new)
         self.assertEqual(u.version(self.app), "v0.1.5")
         self.assertEqual(u.version(self.previous), "v0.1.4")
-        tile = (APP_DIR / "Peel 3DS.sh").read_text()
+        tile = (ROOT / "platforms/rgds/Peel 3DS.sh").read_text()
         tile = tile.replace("/data/store/apps/peel3ds", str(self.app))
         tile = tile.replace("/data/peel/updates", str(self.work)).replace("/data/peel", str(self.root))
         self.assertNotIn("/data/", tile)

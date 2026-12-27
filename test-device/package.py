@@ -313,7 +313,7 @@ def package(src, dest, rebuilt=False):
         files[APP + name] = path.read_bytes()
     if not rebuilt and not RELEASE.endswith("-dev"):
         release_keys(files[APP + "update.py"])
-    files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
+    files["store/tiles/Peel 3DS.sh"] = (HERE.parent / "platforms/rgds/Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
     if files[RUNTIME + "whats-new.tsv"].decode("utf-8").splitlines()[:1] != [manifest["release"].removesuffix("-dev")]:
         raise SystemExit("Release notes must match this build")
     opengl = files[RUNTIME + "azahar_libretro.so"]

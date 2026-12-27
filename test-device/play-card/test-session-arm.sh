@@ -13,7 +13,7 @@ ln -s "$td/../platforms" platforms
 mkdir runtime
 cp "$runtime/pinyin.bin" runtime/
 mv standalone/front front
-python3 -IB - "$td" <<'PY'
+python3 -IB - "$tmp/standalone" <<'PY'
 import sys, contextlib, io, hashlib
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])

@@ -9,17 +9,15 @@ trap 'rm -rf -- "$work"' EXIT
 
 launcher() {
     # r22/test-launcher.sh reads standalone/... relative to the working directory.
-    mkdir -p "$work/launcher"
-    ln -sfn "$td" "$work/launcher/standalone"
-    cd "$work/launcher"
+    cd "$work"
     bash "$td/r22/test-launcher.sh"
 }
 shell_syntax() {
-    sh -n "$td/run-peel"
-    sh -n "$td/play.sh"
-    sh -n "$td/Peel 3DS.sh"
+    sh -n "$work/standalone/run-peel"
+    sh -n "$work/standalone/play.sh"
+    sh -n "$work/platforms/rgds/Peel 3DS.sh"
 }
-stage_menu() {
+stage_sources() {
     bash "$td/sources.sh" "$work/standalone"
     ln -s "$ci_repo/platforms" "$work/platforms"
 }
@@ -29,12 +27,12 @@ renderer() {
     ./test-renderer
 }
 rec_avi() {
-    cc -O2 -std=gnu11 -Wall -Wextra -I"$td/play-card" "$td/play-card/test-rec-avi.c" -o "$work/test-rec-avi"
+    cc -O2 -std=gnu11 -Wall -Wextra "$work/standalone/play-card/test-rec-avi.c" -o "$work/test-rec-avi"
     mkdir -p "$work/avi"
     "$work/test-rec-avi" "$work/avi"
 }
 rec() {
-    cc -O2 -std=gnu11 -DREC_FAKE_ENCODER -DREC_AVI_LIMIT=1500000 -I"$td/play-card" "$td/play-card/test-rec.c" \
+    cc -O2 -std=gnu11 -DREC_FAKE_ENCODER -DREC_AVI_LIMIT=1500000 "$work/standalone/play-card/test-rec.c" \
         -lm -lpthread -o "$work/test-rec"
     printf R >"$work/r.jpg"
     printf G >"$work/g.jpg"
@@ -48,7 +46,7 @@ menu() {
 clean_tree() {
     # The tests above must not write into the checkout.
     local dirty
-    dirty=$(git -C "$ci_repo" status --porcelain --untracked-files=all -- test-device src tests)
+    dirty=$(git -C "$ci_repo" status --porcelain --untracked-files=all -- test-device src tests platforms)
     if [[ -n $dirty ]]; then
         echo "$dirty"
         return 1
@@ -62,11 +60,11 @@ check "assets/test-bundle.py" python3 -B "$td/assets/test-bundle.py"
 check "RG DS runtime defaults" python3 -B "$ci_repo/platforms/common/runtime.py" --check
 check "tools/build/test-build.py" python3 -B "$ci_repo/tools/build/test-build.py"
 check "tools/build/test-apt.py (made-up apt settings)" python3 -B "$ci_repo/tools/build/test-apt.py"
-check "play-card/test-launch.sh" bash "$td/play-card/test-launch.sh"
+check "stage shared app sources" stage_sources
+check "play-card/test-launch.sh" bash "$work/standalone/play-card/test-launch.sh"
 check "play-card/test-recovery.sh" bash "$td/play-card/test-recovery.sh"
 check "r22/test-launcher.sh" launcher
 check "launcher scripts parse (sh -n)" shell_syntax
-check "stage shared menu sources" stage_menu
 check "play-card/test-renderer.c" renderer
 check "play-card/test-rec-avi.c" rec_avi
 check "play-card/test-rec.c" rec

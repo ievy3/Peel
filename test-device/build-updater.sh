@@ -16,7 +16,7 @@ echo "fd5f917b63bfa8dad53f7eb89d869967ed8ca6ae35575358e1621bce72d054f3  $src/pee
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-ln -s "$td" standalone
+bash "$td/sources.sh" "$tmp/standalone"
 ln -s "$src/r24u" r24u
 ln -s "$src/licenses" licenses
 mkdir -p build/bin/Release build/runtime

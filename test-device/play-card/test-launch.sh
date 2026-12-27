@@ -5,6 +5,10 @@ td=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
+if [[ $td != */standalone ]]; then
+    bash "$td/sources.sh" "$tmp/standalone"
+    td=$tmp/standalone
+fi
 mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
 sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel

@@ -34,6 +34,11 @@ grep -qx 'checkout header' "$1/standalone/settings.h"
 grep -qx 'checkout card' "$1/standalone/play-card/card.cpp"
 grep -qx 'checkout menu' "$1/standalone/play-card/card.h"
 grep -qx 'checkout session' "$1/standalone/play-card/session.h"
+grep -qx 'checkout core' "$1/standalone/play-card/peel_dynamic.h"
+grep -qx 'checkout options' "$1/standalone/runtime/core-options.cfg"
+for f in run-peel play.sh; do grep -qx 'state=/data/peel' "$1/standalone/$f"; done
+grep -q '^ROOT = ' "$1/standalone/manage.py"
+test -f "$1/platforms/rgds/Peel 3DS.sh"
 test ! -e "$1/platforms/duolite"
 '''
 
@@ -46,17 +51,18 @@ class BuildTests(unittest.TestCase):
         self.repo = self.place / "repo"
         for name in ("build.sh", "tools/build/toolchain.py", "tools/build/toolchain.lock", "tools/ci/lib.sh",
                      "tools/ci/fetch-inputs.sh", "platforms/rgds/target.sh", "platforms/rgds/platform.h",
-                     "platforms/duolite/target.sh", "platforms/common/runtime.py", "test-device/run-peel",
-                     "test-device/play.sh", "test-device/manage.py", "test-device/sources.sh"):
+                     "platforms/duolite/target.sh", "platforms/common/runtime.py", "platforms/rgds/Peel 3DS.sh",
+                     "src/runtime/run-peel", "src/runtime/play.sh", "src/runtime/manage.py", "test-device/sources.sh"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         for name, kind in (("frontend/peel.c", "frontend"), ("library/library.cpp", "library"),
-                           ("library/settings.h", "header"), ("menu/card.cpp", "card"), ("menu/card.h", "menu")):
+                           ("library/settings.h", "header"), ("menu/card.cpp", "card"), ("menu/card.h", "menu"),
+                           ("runtime/session.h", "session"), ("runtime/core-options.cfg", "options")):
             path = self.repo / "src" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"checkout {kind}\n")
         (self.repo / "test-device/play-card").mkdir()
-        (self.repo / "test-device/play-card/session.h").write_text("checkout session\n")
+        (self.repo / "test-device/play-card/peel_dynamic.h").write_text("checkout core\n")
         (self.repo / "test-device/state").mkdir(parents=True)
         shutil.copy(ROOT / "test-device/state/release-path.sh", self.repo / "test-device/state")
         (self.repo / "cheats").mkdir()
@@ -66,7 +72,8 @@ class BuildTests(unittest.TestCase):
         with tarfile.open(self.archive, "w:gz") as tar:
             for name in ("core.txt", "cheats/old.txt", "standalone/build.sh", "standalone/front/peel.c",
                          "standalone/library.cpp", "standalone/settings.h", "standalone/play-card/card.cpp",
-                         "standalone/play-card/card.h", "standalone/play-card/session.h"):
+                         "standalone/play-card/card.h", "standalone/play-card/session.h", "standalone/play-card/peel_dynamic.h",
+                         "standalone/runtime/core-options.cfg", "standalone/play.sh", "standalone/run-peel", "standalone/manage.py"):
                 data = name.encode() + b"\n"
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
@@ -264,7 +271,7 @@ class BuildTests(unittest.TestCase):
         self.assertTrue((self.out / "Peel-3DS-local.zip").is_file())
 
     def test_reject_stale_paths(self):
-        script = self.repo / "test-device/play.sh"
+        script = self.repo / "src/runtime/play.sh"
         script.write_text(script.read_text().replace("state=/data/peel", "state=/data/wrong"))
         self.refuse("out of sync", "--fast", "--source", self.archive, self.out)
 

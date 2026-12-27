@@ -20,7 +20,7 @@ mkdir -p data/peel/games data/peel/states/r24u data/banana
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
 cp "$td/vendor/NotoSansKR-600.ttf" .
-sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
+sed "s|/data/|$tmp/data/|g" td/manage.py > manage.py
 mkdir vendor runtime
 cp "$td/vendor/pinyin.bin" "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
 cp "$td/vendor/qrcodegen.py" vendor/
@@ -78,7 +78,7 @@ export PEEL_LIGHT_RESTORE="$tmp/levels"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"
 # An external brightness change on the bottom screen must win on exit.
 echo 400 > lights/backlight0/brightness
-sed -n '/^# Only undo the last Peel/,/^fi$/p' "$td/run-peel" | sed 's|/sys/class/backlight|lights|g' | sh -eu
+sed -n '/^# Only undo the last Peel/,/^fi$/p' td/run-peel | sed 's|/sys/class/backlight|lights|g' | sh -eu
 test "$(cat lights/backlight1/brightness)" = 1000
 test "$(cat lights/backlight0/brightness)" = 400
 test ! -e "$PEEL_LIGHT_RESTORE"
