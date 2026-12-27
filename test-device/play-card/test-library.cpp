@@ -931,7 +931,7 @@ int main() {
         m.tap(50,75); assert(p.pageStart(m.appRow)==7);
         m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==6);
         m.key(Key::DOWN); assert(p.pageStart(m.appRow)==7 && m.appRow==peel::AppVolume);
-        m.tap(180,peel::SettingsLayout::list+p.pitch()*5+14); assert(m.appRow==peel::AppMii);
+        m.tap(180,peel::SettingsLayout::list+p.pitch()*6+14); assert(m.appRow==peel::AppMii);
         m.key(Key::DOWN); assert(!m.appRow && p.row==peel::interfaceRow);
         m.tap(180,peel::SettingsLayout::top-3); assert(p.row==peel::interfaceRow);
         m.key(Key::UP); assert(m.appRow==peel::AppMii);

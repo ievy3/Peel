@@ -770,7 +770,9 @@ static void test_session(void) {
     puts("PASS fast-forward latch, 60 simulated seconds per limit, bounded catch-up, temperature and FPS glyphs");
 }
 
+static int quick_captures;
 static void capture_stub(int x,int y,int w,int h,unsigned format,unsigned type,void* data) {
+    ++quick_captures;
     memset(data,0x55,(size_t)w*h*4);
 }
 static int state_stub(const char* dir,const char* rom,int load) {
@@ -779,14 +781,76 @@ static int state_stub(const char* dir,const char* rom,int load) {
     assert(!strcmp(dir,q.dir));mkdir(dir,0755);
     FILE *f=fopen(q.path,"wb");assert(f);fputs("state",f);fclose(f);return 0;
 }
+static int failed_state_stub(const char* dir,const char* rom,int load) {
+    return 4;
+}
+static void test_memory_sample(void) {
+    FILE *previous=logf_;
+    int diagnostics=diagnostic_enabled, vk=vk_direct;
+    logf_=tmpfile();assert(logf_);
+    unsetenv("PEEL_MEMORY_TRACE");
+    diagnostic_enabled=1;
+    memory_sample("off");
+    setenv("PEEL_MEMORY_TRACE","1",1);
+    diagnostic_enabled=0;
+    memory_sample("disabled");
+    assert(ftell(logf_)==0);
+    diagnostic_enabled=1;
+    vk_direct=0;memory_sample("loaded");
+    vk_direct=1;memory_sample("play");
+    rewind(logf_);
+    char line[256];
+    for(int i=0;i<2;i++) {
+        assert(fgets(line,sizeof line,logf_));
+        assert(strstr(line,i?"phase=play renderer=vulkan":"phase=loaded renderer=opengl"));
+        long rss,peak,available;
+        char *fields=strstr(line,"rss_kib=");
+        assert(fields && sscanf(fields,"rss_kib=%ld peak_kib=%ld available_kib=%ld",&rss,&peak,&available)==3);
+        assert(rss>=0 && peak>=0 && available>=0);
+    }
+    assert(!fgets(line,sizeof line,logf_));
+    fclose(logf_);logf_=previous;
+    unsetenv("PEEL_MEMORY_TRACE");
+    diagnostic_enabled=diagnostics;vk_direct=vk;
+    puts("PASS memory trace opt-in, diagnostic override and renderer labels");
+}
+static void test_sleep_save(void) {
+    struct sleep_save_status s={.enabled=1,.ready=1};
+    assert(!strcmp(sleep_save_skip(0,s),"memory-unknown"));
+    assert(!strcmp(sleep_save_skip(70*1024-1,s),"low-memory"));
+    for (int mib=70;mib<=88;++mib) assert(!sleep_save_skip(mib*1024,s));
+    assert(!sleep_save_skip(192*1024,s));
+    s.preserve=1;
+    assert(!strcmp(sleep_save_skip(76*1024,s),"preserve-previous"));
+    s.preserve=0;
+    s.keyboard=1;
+    assert(!strcmp(sleep_save_skip(76*1024,s),"keyboard"));
+    s.keyboard=0;
+    s.restoring=1;
+    assert(!strcmp(sleep_save_skip(76*1024,s),"restore-pending"));
+    s.restoring=0;
+    s.ready=0;
+    assert(!strcmp(sleep_save_skip(76*1024,s),"not-ready"));
+    s.enabled=0;
+    assert(!strcmp(sleep_save_skip(76*1024,s),"disabled"));
+    puts("PASS sleep shutdown memory bounds and protected sessions");
+}
 static void test_quick_save(void) {
     game_path="Quick.3dsx";FILE *f=fopen(game_path,"wb");assert(f);fputs("sample",f);fclose(f);
-    glReadPixels=capture_stub;b_front=0;
-    assert(quick_save(NULL)==6);
+    FW=400;FH=480;glBindFramebuffer=fake_bind;glReadPixels=capture_stub;b_front=0;
+    assert(quick_save(NULL,RESCUE_MIN)==6);
     for(unsigned i=0;i<3;i++) {
-        meter.scale_mode=i;assert(!quick_save(state_stub));
+        meter.scale_mode=i;assert(!quick_save(state_stub,RESCUE_MIN));
         struct slot_info q;assert(slot_quick_info(&q,&slots,i));
         assert(q.bytes==5 && slot_picture_read(&q,&saved_picture) && saved_picture.mode==i);
+        int captures=quick_captures;
+        assert(quick_save(failed_state_stub,SLEEP_SAVE_MIN)==4);
+        assert(slot_picture_read(&q,&saved_picture) && saved_picture.mode==i);
+        assert(!quick_save(state_stub,RESCUE_MIN-1));
+        assert(quick_captures==captures && slot_quick_info(&q,&slots,i) && q.bytes==5);
+        char thumb[320];snprintf(thumb,sizeof thumb,"%s.thumb",q.path);
+        assert(access(thumb,F_OK)==-1 && errno==ENOENT);
+        assert(!quick_save(state_stub,RESCUE_MIN) && quick_captures==captures+1);
         assert(slots.latest==-1 && !undo_info.bytes);
     }
     // Quick resume without a readable preview: the same check as the
@@ -808,51 +872,180 @@ static void test_quick_save(void) {
     }
     #undef QUICK_REJECTED
     b_front=-1;meter.scale_mode=0;game_path=NULL;
-    puts("PASS quit-time thumbnail and isolated state writes for all three scale modes with stubbed core");
+    puts("PASS quick save with and without readback, failed overwrite and all three scale modes");
+}
+static void test_save_status(void) {
+    game_path="Status.3dsx";FILE *f=fopen(game_path,"wb");assert(f);fputs("status",f);fclose(f);
+    refresh_slots();assert(slots_ready);
+    struct save_status s;
+    assert(!save_status_take(&s));
+    // Completed saves leave nothing to report.
+    save_status_begin();save_status_end(0);assert(!save_status_take(&s));
+    // Cut short by a watchdog, the memory guard or a power cut.
+    save_status_begin();
+    assert(save_status_take(&s) && s.state=='b' && !save_status_take(&s));
+    save_status_begin();save_status_end(4);
+    assert(save_status_take(&s) && s.state=='f' && s.code==4);
+    char path[320];assert(save_status_path(path,sizeof path,0));
+    f=fopen(path,"w");assert(f);fputs("2 x",f);fclose(f);
+    assert(!save_status_take(&s) && access(path,F_OK));
+    const struct save_status all[]={{'b',0},{'f',4},{'f',6},{'f',SAVE_SKIP_MEMORY},{'f',SAVE_SKIP_OTHER}};
+    for(int i=0;i<5;i++)for(int lang=0;lang<4;lang++) {
+        const char *text=save_status_text(all[i],lang);
+        assert(*text && strlen(text)<127);
+        for(int other=0;other<lang;other++)assert(strcmp(text,save_status_text(all[i],other)));
+    }
+    char text[96];
+    save_status_latest(text,sizeof text,0);assert(!strcmp(text,"No auto-save to load"));
+    struct slot_info older,newer;
+    assert(slot_rescue_info(&older,&slots,1) && slot_quick_info(&newer,&slots,2));
+    mkdir(older.dir,0755);mkdir(newer.dir,0755);
+    f=fopen(older.path,"w");assert(f);fputs("a",f);fclose(f);
+    f=fopen(newer.path,"w");assert(f);fputs("b",f);fclose(f);
+    struct timespec t1[2]={{1000000000,0},{1000000000,0}},t2[2]={{1700000000,0},{1700000000,0}};
+    assert(!utimensat(AT_FDCWD,older.path,t1,0) && !utimensat(AT_FDCWD,newer.path,t2,0));
+    assert(slot_quick_info(&newer,&slots,2));
+    save_status_latest(text,sizeof text,1);
+    assert(strstr(text,"가장 최근 자동 저장") && strstr(text,newer.date));
+    unlink(older.path);unlink(newer.path);unlink(game_path);
+    slots_ready=0;game_path=NULL;
+    puts("PASS automatic save record, interruption, four languages and newest state");
+}
+static int begin_calls;
+static int begin_stub(const char *dir,const char *rom) { ++begin_calls; return strcmp(rom,game_path)?6:0; }
+static void test_rescue_begin(void) {
+    struct slot_info target={0};
+    game_path="Begin.3dsx";
+    snprintf(target.dir,sizeof target.dir,"begin-test");
+    int rc=rescue_write(failed_state_stub,begin_stub,&target);
+    // The host can be short of memory or space. Neither may reach the core.
+    assert(rc==0 ? begin_calls==1 : begin_calls==0 && (rc==4 || rc==SLOT_BUSY));
+    if(!rc)assert(rescue_write(failed_state_stub,NULL,&target)==4 && begin_calls==1);
+    rmdir(target.dir);game_path=NULL;
+    puts("PASS emergency state capture with a background commit and the synchronous fallback");
+}
+static void sustained_pressure(struct rescue_watch *w,double start) {
+    for(int i=0;i<6;++i)assert(!rescue_pressure(w,RESCUE_LOW,0,start+0.5*i,60+i*0.5));
+    assert(rescue_pressure(w,RESCUE_MIN,0,start+3,63));
 }
 static void test_rescue_pressure(void) {
     struct rescue_watch w={0};
-    assert(!rescue_pressure(&w,RESCUE_LOW,0));
-    assert(!rescue_pressure(&w,RESCUE_LOW,0.5));
-    assert(!rescue_pressure(&w,RESCUE_LOW,20));
+    // A long startup or pause does not advance the first minute of play.
+    for(int i=0;i<120;++i)assert(!rescue_pressure(&w,100*1024,0,500+i*0.5,i*0.5));
+    sustained_pressure(&w,560);
+    long invalid[]={0,RESCUE_MIN-1,RESCUE_LOW+1,192*1024};
+    for(unsigned i=0;i<sizeof invalid/sizeof invalid[0];++i) {
+        w=(struct rescue_watch){0};
+        for(int j=0;j<6;++j)assert(!rescue_pressure(&w,RESCUE_LOW,0,60+0.5*j,60+0.5*j));
+        assert(!rescue_pressure(&w,invalid[i],0,63,63));
+        sustained_pressure(&w,63.5);
+    }
     w=(struct rescue_watch){0};
-    assert(!rescue_pressure(&w,0,0));
-    assert(!rescue_pressure(&w,RESCUE_LOW,1));
-    assert(!rescue_pressure(&w,RESCUE_LOW+1,1.5));
-    assert(!rescue_pressure(&w,RESCUE_LOW,2));
-    assert(!rescue_pressure(&w,RESCUE_LOW,2.5));
-    assert(!rescue_pressure(&w,RESCUE_LOW,3));
-    assert(!rescue_pressure(&w,RESCUE_LOW,3.5));
-    assert(!rescue_pressure(&w,RESCUE_LOW,4));
-    assert(rescue_pressure(&w,RESCUE_LOW,4.5));
+    assert(!rescue_pressure(&w,RESCUE_MIN,0,60,60));
+    sustained_pressure(&w,80); // missed samples
+    for(int i=0;i<2;++i) {
+        rescue_result(&w,SLOT_BUSY,84+i*4);
+        assert(w.retries==i+1);
+        sustained_pressure(&w,84.5+i*4);
+    }
+    rescue_result(&w,SLOT_BUSY,92);
+    assert(!w.retries && w.next==992);
+    assert(!rescue_pressure(&w,RESCUE_LOW,0,991.5,991.5));
+    sustained_pressure(&w,992);
+    rescue_result(&w,4,1000);
+    assert(w.next==1900);
+
+    // Two hours under constant pressure. Check the rolling cap across
+    // hour boundaries, with four seconds spent on each write.
     w=(struct rescue_watch){0};
-    assert(!rescue_pressure(&w,RESCUE_LOW,2));
-    assert(!rescue_pressure(&w,RESCUE_FAST+1,2.5));
-    assert(rescue_pressure(&w,RESCUE_FAST,3));
-    rescue_result(&w,SLOT_BUSY,3);
-    assert(!w.disarmed && w.next==3.5);
-    assert(rescue_pressure(&w,RESCUE_URGENT,3.5));
-    rescue_result(&w,SLOT_BUSY,3.5);
-    assert(rescue_pressure(&w,RESCUE_MIN,4));
-    rescue_result(&w,SLOT_BUSY,4);
-    assert(w.disarmed);
-    for(int i=0;i<250;i++)assert(!rescue_pressure(&w,100*1024,4.5+i*.5));
-    for(int i=0;i<30;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,130+i*.5));
-    assert(!w.disarmed && !w.retries);
-    assert(!rescue_pressure(&w,RESCUE_MIN-1,145));
-    assert(!rescue_pressure(&w,55000,145.5));
-    assert(rescue_pressure(&w,110*1024,146));
-    rescue_result(&w,0,150);
-    for(int i=0;i<60;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,151+i*.5));
-    assert(w.disarmed && !rescue_pressure(&w,RESCUE_LOW,182));
-    for(int i=0;i<120;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,183+i*.5));
-    assert(w.disarmed);
-    assert(!rescue_pressure(&w,RESCUE_RECOVERED-1,243));
-    for(int i=0;i<119;i++)assert(!rescue_pressure(&w,RESCUE_RECOVERED,400+i*.5));
-    assert(w.disarmed);
-    assert(!rescue_pressure(&w,RESCUE_RECOVERED,459.5));
-    assert(!w.disarmed && rescue_pressure(&w,RESCUE_URGENT,460));
-    puts("PASS low-memory debounce, urgent checkpoint, floor, busy bound and rearm");
+    const int expected[]={63,970,1877,3670,4577,5484};
+    unsigned count=0;
+    for(int half=0;half<2*7200;++half) {
+        double t=half*0.5;
+        if(!rescue_pressure(&w,100*1024,0,t,t))continue;
+        assert(count<sizeof expected/sizeof expected[0] && t==expected[count]);
+        count++;
+        rescue_result(&w,0,t+4);
+    }
+    assert(count==6);
+    // A free graphics reserve does not count, and never lowers the minimum for a save.
+    w=(struct rescue_watch){0};
+    for(int i=0;i<6;++i)assert(!rescue_pressure(&w,182*1024,70*1024,60+0.5*i,60+0.5*i));
+    assert(rescue_pressure(&w,182*1024,70*1024,63,63));
+    w=(struct rescue_watch){0};
+    for(int i=0;i<20;++i) {
+        assert(!rescue_pressure(&w,183*1024,70*1024,60+0.5*i,60+0.5*i));
+    }
+    for(int i=20;i<40;++i)assert(!rescue_pressure(&w,RESCUE_MIN-1,70*1024,60+0.5*i,60+0.5*i));
+    const char *info[]={"MemTotal: 9 kB\nMemAvailable:  187392 kB\nCmaTotal: 262144 kB\nCmaFree:  71680 kB\n",
+                        "MemAvailable:  187392 kB\nDirty: 3 kB\n"};
+    for(int i=0;i<2;++i) {
+        FILE *f=fmemopen((void*)info[i],strlen(info[i]),"r");
+        long reserve=-1;
+        assert(f && rescue_meminfo(f,&reserve)==187392 && reserve==(i?0:71680));
+        fclose(f);
+    }
+    puts("PASS emergency warmup, sustained pressure, bounded retries and rolling hourly limit");
+}
+static long long storm_text(const char *text) {
+    FILE *f=fmemopen((void*)text,strlen(text),"r");
+    assert(f);
+    long long n=storm_count(f);
+    fclose(f);
+    return n;
+}
+static int fence_late,fence_pipe[2];
+static void fence_note(int step) {
+    fence_late=step;
+    if(step==2) assert(write(fence_pipe[1],"x",1)==1);
+}
+static void test_fence(void) {
+    struct fence_wait w;
+    assert(!pipe(fence_pipe));
+    assert(!fence_wait(fence_pipe[0],1,1,fence_note,&w) && fence_late==1 && w.result==0 && w.steps==1);
+    assert(fence_wait(fence_pipe[0],1,4,fence_note,&w) && fence_late==2 && w.steps==2);
+    fence_late=0;
+    assert(fence_wait(fence_pipe[0],1,4,fence_note,&w) && !fence_late && !w.steps);
+    close(fence_pipe[1]);
+    assert(!fence_wait(fence_pipe[0],1,4,fence_note,&w) && !fence_late && w.result==1);   // hung up
+    close(fence_pipe[0]);
+    assert(!fence_wait(fence_pipe[0],1,4,fence_note,&w) && (w.revents&POLLNVAL));
+    puts("PASS a late GPU fence is reported and waited for, a broken one fails at once");
+}
+static void test_storm(void) {
+    const char *head="            CPU0       CPU1       CPU2       CPU3\n"
+                     " 27:        900          0          0          0  GICv3 1 Level     ttyS2\n";
+    char text[512];
+    snprintf(text,sizeof text,"%s 30:  599054097          1          2          0  GICv3              180 Level     fe043e00.iommu, fe040000.vop\n",head);
+    assert(storm_text(text)==599054100);
+    assert(storm_text(head)==-1);
+
+    struct storm_watch w={0};
+    long long n=1000;
+    double t=10;
+    // Two panels at 60 Hz, then one short burst.
+    for(int i=0;i<100;i++,t+=5,n+=600)assert(!storm_sample(&w,n,t,STORM_RATE));
+    assert(w.next==t);
+    n+=157330*5; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=5;
+    n+=600; assert(!storm_sample(&w,n,t,STORM_RATE) && !w.high); t+=5;
+    // A pause during a storm needs a fresh measurement.
+    n+=157330*5; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=60;
+    n+=157330*60; assert(!storm_sample(&w,n,t,STORM_RATE) && !w.high);
+    // The restarts are bounded even when the storm never stops.
+    int restarts=0;
+    for(int i=0;i<200;i++) {
+        t+=5; n+=157330*5;
+        long long rate=storm_sample(&w,n,t,STORM_RATE);
+        if(rate) { assert(rate==157330); restarts++; storm_done(&w); }
+    }
+    assert(restarts==STORM_LIMIT);
+    // No display line on this kernel, and a counter that went backwards.
+    w=(struct storm_watch){0};
+    for(int i=0;i<5;i++)assert(!storm_sample(&w,-1,10+5*i,STORM_RATE));
+    w=(struct storm_watch){0};
+    assert(!storm_sample(&w,1000000000,10,STORM_RATE));
+    assert(!storm_sample(&w,5,15,STORM_RATE) && !w.high);
+    puts("PASS display interrupt storm rate, pauses and bounded restarts");
 }
 static void test_timing(void) {
     // Drive the same KMS callback used by the presenter, including both CRTCs.
@@ -1078,8 +1271,14 @@ int main(int argc,char** argv) {
     puts("PASS recording opt-in, menu action, disable and missing device API");
     assert(argc==3);
     test_fit_notice(argv[2]);
+    test_memory_sample();
+    test_sleep_save();
     test_quick_save();
     test_rescue_pressure();
+    test_save_status();
+    test_rescue_begin();
+    test_fence();
+    test_storm();
     test_session();
     test_timing();
     logf_=stderr;

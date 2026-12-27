@@ -347,14 +347,16 @@ struct View {
             if(fontSettings)return peel::GameFonts::label.get(words.lang);
             if(n==peel::AppDiagnostics)return peel::diagnosticsLabel.get(words.lang);
             if(n==peel::AppIndicator)return peel::indicatorLabel.get(words.lang);
+            if(n==peel::AppScreenOff)return peel::screenOffLabel.get(words.lang);
             return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
         };
-        auto appMark=[&](int n){return prefs.isMii(n)?MARK_LIBRARY:fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
+        auto appMark=[&](int n){return prefs.isMii(n)?MARK_LIBRARY:fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppScreenOff?MARK_AUTO:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
             if(prefs.isMii(n))return prefs.miiLabel(words.lang);
             if(fontSettings)return peel::GameFonts::title(prefs,words.lang);
             if(n==peel::AppDiagnostics)return (prefs.diagnostics()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppIndicator)return (prefs.indicator()?peel::on:peel::off).title.get(words.lang);
+            if(n==peel::AppScreenOff)return prefs.screenOffValue(words.lang);
             if(n==peel::AppAnimations)return (prefs.animations()?peel::on:peel::off).title.get(words.lang);
             return n==1?std::to_string(prefs.menuVolume())+"%":peel::sortModes[int(prefs.order())].get(words.lang);
         };
@@ -397,13 +399,14 @@ struct View {
             auto help=prefs.isMii(appRow)?tr({"Left/right to select. A opens Mii settings.","좌우로 선택하고 A로 Mii 설정을 여세요.","左右选择，按 A 打开 Mii 设置。","左右選擇，按 A 開啟 Mii 設定。" }):
                 appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
                 appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
+                appRow==peel::AppScreenOff?peel::screenOffHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
                 tr({"Sort All and Favorites. Recent keeps its order.","전체와 즐겨찾기 탭에 적용됩니다. 최근 실행 순서는 유지됩니다.","仅更改全部和收藏的顺序。","僅變更全部和收藏的順序。"});
             textAt(0,help,24,325,17,paper,592,1);
             textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 audio && peel::lab::field(prefs.system,"sounds")=="off"?
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
-                (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
+                (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppScreenOff || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
                 tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
         }
         else if(action) {

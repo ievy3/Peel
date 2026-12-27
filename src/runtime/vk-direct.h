@@ -2,6 +2,7 @@
 // Vulkan output: Peel makes the KMS buffers, the core imports them and copies the finished frame in.
 // The core's counterpart is vk_gl_bridge.cpp (peel_vk_scanout_*_v2). Same slot rules as the GL buffers.
 #pragma once
+#include "fence-wait.h"
 struct vk_scanout { int32_t fd; uint32_t width,height,pitch,generation; uint64_t size; };
 static int vk_fence[NBUF]={-1,-1,-1,-1,-1};
 _Static_assert(NBUF==5,"four to go round and the one kept aside");
@@ -37,13 +38,18 @@ static void vk_buf_make(int i,int w,int h) {
     b->stride=c.pitch; b->length=c.size;
     vk_handle[i]=c.handle; vk_fence[i]=-1; vk_generation[i]=++generation;
 }
+static void vk_late(int step) {
+    long left=-1; char line[96];
+    FILE *f=fopen("/proc/meminfo","re");
+    if(f) { while(fgets(line,sizeof line,f) && sscanf(line,"MemAvailable: %ld",&left)!=1){} fclose(f); }
+    say("Vulkan scanout fence late: %d s, available_kib=%ld",step*5,left);
+    fflush(logf_);
+}
 static void vk_wait(int i) {
+    struct fence_wait w;
     if(vk_fence[i]<0) return;
-    struct pollfd p={vk_fence[i],POLLIN,0};
-    int r;
-    do r=poll(&p,1,5000); while(r<0 && errno==EINTR);
-    if(r<=0 || !(p.revents&POLLIN) || (p.revents&(POLLERR|POLLNVAL|POLLHUP)))
-        die("Vulkan scanout fence failed (slot %d, poll %d, events %x)",i,r,p.revents);
+    if(!fence_wait(vk_fence[i],5000,4,vk_late,&w))
+        die("Vulkan scanout fence failed (slot %d, poll %d, events %x, late %d)",i,w.result,w.revents,w.steps);
 }
 static void vk_buf_free(int i) {
     struct buf *b=&bufs[i];

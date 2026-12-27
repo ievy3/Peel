@@ -21,6 +21,7 @@ cat >check.c <<'C'
 #include <string.h>
 // The copied block also starts local wireless, which is not under test here.
 static void rooms_startup(void) {}
+static void memory_sample(const char *phase) { (void)phase; }
 static void say(const char *msg) {}
 static const char *envs(const char *key, const char *fallback) {
     const char *value = getenv(key);

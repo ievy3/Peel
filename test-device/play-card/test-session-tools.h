@@ -269,6 +269,31 @@ static void test_session_tools() {
     recovery.key(Key::DOWN);capture("recovery",recovery);
     recovery.key(Key::A);assert(recovery.launch && recovery.session.retry==2);
     assert(peel::read(p.path)==before);
+    {
+        Catalog other(games);
+        other.welcome=false;
+        auto& s=other.session;
+        fs::remove(peel::rendererMark);
+        s.show(S::Recovery,2);capture("recovery-api",other);
+        other.key(Key::A);
+        assert(other.launch && s.retry==4 && peel::read(p.path)==before);
+        const int next=S::otherRenderer(other.prefs);
+        assert(next!=other.prefs.index(peel::rendererRow,true));
+        // Refuse after the other API failed too, and when Vulkan is known not to show a picture.
+        other.launch=false;s.retry=0;s.rendererTried=true;s.show(S::Recovery,2);
+        other.key(Key::A);assert(!other.launch && !s.retry && s.notice==-6);
+        s.rendererTried=false;
+        std::ofstream(peel::rendererMark)<<"mark";
+        s.show(S::Recovery,2);other.key(Key::A);
+        assert(other.launch==(next==0));
+        fs::remove(peel::rendererMark);
+        for(int reason:{2,72,77,139}) {
+            s.reason=reason;s.rendererTried=false;
+            assert(s.suggestsOther(other.prefs)==(next==0 && (reason==2 || reason==72)));
+            s.rendererTried=true;assert(!s.suggestsOther(other.prefs));
+        }
+        puts("PASS recovery offers the other graphics API once and keeps the profile");
+    }
     assert(LibraryTools::profile(p) && LibraryTools::preset(p));
     assert(LibraryTools::profile(p) && p.game==before);
     auto old=before;
@@ -313,6 +338,13 @@ static void test_updates021() {
     c.key(Key::LEFT);assert(!Preferences().diagnostics());
     take("diagnostics");
     c.key(Key::X);assert(p.diagnostics() && original==p.global);
+    c.key(Key::UP);assert(c.appRow==AppScreenOff && p.screenOff()==5);
+    c.key(Key::RIGHT);assert(Preferences().screenOff()==10);
+    c.key(Key::LEFT);c.key(Key::LEFT);assert(Preferences().screenOff()==3);
+    c.key(Key::LEFT);c.key(Key::LEFT);assert(Preferences().screenOff()==0 && Preferences().global["peel_screen_off"]=="off");
+    c.key(Key::LEFT);assert(Preferences().screenOff()==30);
+    take("screen-off");
+    c.key(Key::X);assert(p.screenOff()==5 && original==p.global);
     c.key(Key::UP);assert(c.appRow==AppIndicator && p.indicator());
     Feedback indicatorBefore(c);c.key(Key::A);
     assert(indicatorBefore.after(c)==Cue::Move && !Preferences().indicator());

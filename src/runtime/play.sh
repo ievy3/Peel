@@ -16,7 +16,7 @@ trap 'cleanup; exit 143' HUP INT TERM
 export PEEL_SUPERVISED=1
 launch() {
     case "${PEEL_RETRY:-}" in
-        safe|mods|advice|last) tmp=$(mktemp -d /run/peel-retry.XXXXXX) || return 76 ;;
+        safe|mods|advice|last|renderer) tmp=$(mktemp -d /run/peel-retry.XXXXXX) || return 76 ;;
         '') sh ./run-peel "$1"; return $? ;;
         *) return 76 ;;
     esac
@@ -47,6 +47,12 @@ launch() {
         [ -n "${PEEL_LAB_CONTEXT:-}" ] && [ "$profile" != /dev/null ] || return 76
         export PEEL_ADVICE_ORIGINAL="$profile"
         printf '\n%s = %s\n' "${PEEL_ADVICE%=*}" "${PEEL_ADVICE#*=}" >> "$PEEL_GAME_SETTINGS" || return 76
+        sh ./run-peel "$1"
+        return $?
+    fi
+    if [ "$PEEL_RETRY" = renderer ]; then
+        case "${PEEL_RETRY_RENDERER:-}" in opengl|vulkan) ;; *) return 76 ;; esac
+        printf '\npeel_renderer = %s\n' "$PEEL_RETRY_RENDERER" >> "$PEEL_GAME_SETTINGS" || return 76
         sh ./run-peel "$1"
         return $?
     fi
@@ -117,7 +123,9 @@ if [ "$status" = 0 ] && [ -z "${PEEL_RETRY:-}" ] && [ -n "${PEEL_BACKUP_TITLE:-}
         python3 -IB ./manage.py auto-save "$title" - 0 - - || echo "Automatic backup failed"
     fi
 fi
-unset PEEL_KEEP_GOOD PEEL_TRIAL_OK PEEL_INPUT_PROBE PEEL_TRACK_FAILURE
+unset PEEL_KEEP_GOOD PEEL_TRIAL_OK PEEL_INPUT_PROBE PEEL_TRACK_FAILURE PEEL_RENDERER_TRIED
+# The library does not offer the other graphics API again right after it failed as well.
+if [ "${PEEL_RETRY:-}" = renderer ] && [ "$status" != 0 ]; then export PEEL_RENDERER_TRIED=1; fi
 if [ -z "${PEEL_RETRY:-}" ]; then
     case "$status" in
         0|74|75|76|79|80|81|82|83|84) ;;
@@ -135,7 +143,7 @@ if [ "$status" = 0 ] && [ -r "$state/last.log" ] &&
 fi
 unset PEEL_BACKUP_TITLE PEEL_3GX PEEL_PLUGIN_PATH PEEL_PLUGIN_MISSING
 if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_ADVICE=1; fi
-unset PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
+unset PEEL_RETRY_RENDERER PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
 unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_RESTORE_MODE PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
 if [ "$status" -ne 0 ]; then export PEEL_FAILURE="$status"; fi
 echo 'Returning to Peel library'

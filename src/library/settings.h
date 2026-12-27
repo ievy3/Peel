@@ -358,11 +358,16 @@ inline constexpr Text indicatorLabel{"Volume indicator","게임 중 음량 표�
 inline constexpr Text indicatorHelp{"Show system volume when using the side buttons in game.",
     "게임 중 옆면 음량 버튼을 누르면 시스템 음량을 표시합니다.",
     "游戏中按侧边音量键时显示系统音量。","遊戲中按側邊音量鍵時顯示系統音量。"};
+inline constexpr Text screenOffLabel{"Screen off when idle","화면 자동 끄기","闲置时关闭屏幕","閒置時關閉螢幕"};
+inline constexpr Text screenOffHelp{"Only the screens go off. The game keeps running.",
+    "누르지 않으면 화면만 꺼집니다. 절전이 아니며 게임은 계속됩니다.",
+    "仅关闭屏幕，并非休眠，游戏继续运行。","僅關閉螢幕，並非休眠，遊戲繼續執行。"};
+inline constexpr int screenOffMinutes[]={0,1,3,5,10,15,30};
 inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록","运行诊断","執行診斷"};
 inline constexpr Text diagnosticsHelp{"Keep local measurements and show automatic diagnoses.",
     "측정값을 기기에 기록하고 추천 화면에 자동 진단을 표시합니다.",
     "在本机记录测量值并显示自动诊断。","在本機記錄測量值並顯示自動診斷。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppMii, AppRows=AppMii };
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppScreenOff, AppDiagnostics, AppMii, AppRows=AppMii };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -412,6 +417,19 @@ struct Preferences {
         auto it=global.find("peel_volume_indicator");
         return it==global.end() || it->second!="off";
     }
+    // Minutes without a press until the panels go off. Absent or unknown = 5, 0 = never.
+    int screenOff() const {
+        auto it=global.find("peel_screen_off");
+        if(it!=global.end()){
+            if(it->second=="off")return 0;
+            for(int n:screenOffMinutes)if(n && it->second==to_string(n))return n;
+        }
+        return 5;
+    }
+    string screenOffValue(Language lang) const {
+        int n=screenOff();
+        return n?to_string(n)+Text{" min","분"," 分钟"," 分鐘"}.get(lang):string(peel::off.title.get(lang));
+    }
     bool animations() const {
         auto it=global.find("peel_menu_animations");
         return it==global.end() || it->second!="off";
@@ -437,11 +455,18 @@ struct Preferences {
         if(appRow<1 || appRow>AppRows)return false;
         auto next=global;
         const char* key=appRow==AppDiagnostics?"peel_run_diagnostics":
+                        appRow==AppScreenOff?"peel_screen_off":
                         appRow==AppIndicator?"peel_volume_indicator":appRow==AppAnimations?"peel_menu_animations":
                         appRow==AppOrder?"peel_library_order":"peel_menu_volume";
         if(!step)next.erase(key);
         else if(appRow==AppDiagnostics)next[key]=diagnostics()?"off":"on";
         else if(appRow==AppIndicator)next[key]=indicator()?"off":"on";
+        else if(appRow==AppScreenOff){
+            constexpr int count=sizeof(screenOffMinutes)/sizeof(*screenOffMinutes);
+            int i=0;while(screenOffMinutes[i]!=screenOff())i++;
+            int n=screenOffMinutes[(i+count+(step>0?1:-1))%count];
+            next[key]=n?to_string(n):"off";
+        }
         else if(appRow==AppAnimations)next[key]=animations()?"off":"on";
         else if(appRow==AppOrder){
             static const char* modes[]={"name","recent","time"};
