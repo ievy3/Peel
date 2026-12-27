@@ -407,7 +407,7 @@ class Tests(unittest.TestCase):
     def first_frame(self, updated=True):
         helper = self.root / "first-frame"
         if not helper.exists():
-            subprocess.run(["c++", "-std=c++17", "-I", str(APP_DIR),
+            subprocess.run(["c++", "-std=c++17", "-I", str(ROOT / "src/library"),
                             "-x", "c++", "-", "-o", str(helper)], input=(
                 '#include "update-backup.h"\n'
                 "int main(int argc, char** argv) { peel::finishUpdate(argv[1], argc==3); }"

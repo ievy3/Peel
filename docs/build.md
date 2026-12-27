@@ -60,13 +60,25 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.3+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.3. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
+The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [src/frontend](../src/frontend/README.md), not from the archive. A local package reports `v0.3.3+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.3. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
 The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.
 
 For older build notes, checksums and development plans, see the [development archive](archive/README.md).
+
+## Shared app sources
+
+Edit [the game frontend](../src/frontend/README.md) in `src/frontend/` and the picker in
+`src/library/`. Both builds use [sources.sh](../test-device/sources.sh) to assemble
+a temporary `standalone/` tree with the paths expected by the pinned build scripts.
+Device headers and build options stay in [platforms/](../platforms/README.md).
+
+Keep `test-device/whats-new.tsv` in each release tag. Installed updaters request that
+exact path before downloading the package. The installed file remains
+`runtime/whats-new.tsv`. Run `python3 -B tests/test-update.py` to check the preview
+and updater compatibility on Linux.
 
 ## Duo Lite
 

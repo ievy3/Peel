@@ -3,6 +3,7 @@
 set -euo pipefail
 unset PEEL_KEYBOARD_PREF
 td=$(cd "$(dirname "$0")/.." && pwd)
+. "$td/sources.sh"
 base=$(realpath "$1")
 # The state slot header is shared by the C frontend and C++ library.
 export CPATH="$base/core/externals/xxHash${CPATH:+:$CPATH}"
@@ -13,13 +14,13 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front platforms
 cp -R "$td/../platforms/rgds" platforms/
-cp "$td"/front/*.{c,h} front
+cp "$app_frontend"/*.{c,h} front
 mkdir -p td/include td/r29
 cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
 cp "$td/include/peel_api.h" "$td/include/peel_paths.h" td/include/
 mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
-cp "$td"/*.h "$td"/library.cpp td/
+cp "$app_library"/*.h "$app_library/library.cpp" td/
 cp "$td"/play-card/*.{h,cpp,c} td/play-card/
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer

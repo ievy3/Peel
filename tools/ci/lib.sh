@@ -43,14 +43,14 @@ finish() {
     return "$ci_failed"
 }
 
-# unpack_source <source.tar.gz> <dir>: extract the release source and put this
-# checkout's test-device where the archive keeps its own copy (standalone/).
+# unpack_source <source.tar.gz> <dir>: replace the archive's standalone/
+# with the app and build inputs from this checkout.
 unpack_source() {
     mkdir -p "$2"
     # The archive stores fixed timestamps that can be a few hours ahead of the runner clock.
     tar --warning=no-timestamp -xzf "$1" -C "$2"
     rm -rf -- "$2/standalone"
-    cp -a -- "$ci_td" "$2/standalone"
+    bash "$ci_td/sources.sh" "$2/standalone"
     mkdir -p "$2/platforms"
     cp -a -- "$ci_repo/platforms/rgds" "$2/platforms/"
 }

@@ -7,6 +7,7 @@ on:
     paths:
       - 'platforms/common/**'
       - 'platforms/rgds/**'
+      - 'src/**'
       - 'test-device/**'
       - 'tools/**'
       - 'build.sh'

@@ -1,4 +1,4 @@
-# Peel · v0.3.1 · BananaOS
+# Peel · BananaOS
 
 After the first successful launch, BananaOS lists the app as **Peel** unless you set a custom name. Restart the launcher if the old name is cached. The launcher script, update filenames and save directories keep their existing paths.
 
@@ -94,6 +94,20 @@ The library and pause menu synthesize five 48 kHz cues for navigation, selection
 
 Other defaults are stored in `peel/settings.conf`, outside the app installation. Per-game overrides in `peel/games/` are keyed by SD slot and relative file path. Renaming a file or changing slots gives it a new profile. An asterisk marks an override. Resetting a game row restores inheritance from the defaults. Resetting a global row removes the override and lets the original system or runtime setting apply. The app never edits BananaOS settings.
 
+## Source layout
+
+| Location | Purpose |
+| --- | --- |
+| [src/frontend](../src/frontend/) | Game execution, input, audio and display |
+| [src/library](../src/library/) | Game picker, settings and shared UI headers |
+| [platforms](../platforms/) | Device configuration, display and controls |
+| [tests](../tests/) | Host tests for the updater and library tools |
+| [play-card](play-card/) | Pause menu, shared widgets and integration tests |
+
+Keep the release preview at [test-device/whats-new.tsv](whats-new.tsv) for installed
+updaters. The launchers, packaging scripts, core patches and driver inputs still live
+in this directory. [sources.sh](sources.sh) stages the shared sources for both targets.
+
 ## Build from pinned inputs
 
 From the repository root on Ubuntu 24.04, run `bash tools/setup-ubuntu.sh` once and then
@@ -102,12 +116,20 @@ From the repository root on Ubuntu 24.04, run `bash tools/setup-ubuntu.sh` once 
 bash build.sh /path/to/new-output
 ```
 
-The [build guide](../docs/build.md) lists the options and outputs. The command downloads the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz), replaces its standalone and cheats directories with this checkout, and runs [test-device/build.sh](build.sh) on it. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The game frontend is in [front](front/README.md). The archive contains the patched core, vendored dependencies, Zest, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain. See the [Mesa guide](mesa/README.md) for the driver, [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source.
+The [build guide](../docs/build.md) lists the options and outputs. The command downloads the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz), replaces its standalone and cheats directories with this checkout, and runs [test-device/build.sh](build.sh) on it. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The game frontend is in [src/frontend](../src/frontend/README.md). The archive contains the patched core, vendored dependencies, Zest, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain. See the [Mesa guide](mesa/README.md) for the driver, [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source.
 
-To build from an extracted source tree by hand, put test-device there as `standalone` and cheats next to it, and run
+For a manual RG DS build, start in the checkout. Use a fresh extraction of the
+pinned archive. [unpack_source](../tools/ci/lib.sh) assembles `standalone/` from
+this directory, `src/frontend/` and `src/library/` and copies the RG DS platform headers.
+Use the same checkout’s `cheats/` in place of the archive’s copy.
 
 ```sh
-PEEL_PGO=1 bash standalone/build.sh /path/to/extracted-source ../Peel-3DS-local.zip
+source tools/ci/lib.sh
+unpack_source /path/to/source.tar.gz /path/to/fresh-source
+mv /path/to/fresh-source/cheats /path/to/fresh-source/cheats-original
+cp -a cheats /path/to/fresh-source/
+cd /path/to/fresh-source
+PEEL_PGO=1 bash standalone/build.sh "$PWD" ../Peel-3DS-local.zip
 ```
 
 The script builds the binaries, runs the launcher checks and writes a new ZIP. The package must have exactly the files in [package-files.txt](package-files.txt). Choose an unused output path. From the extracted tree, use `python3 r22/build.py --check-only` to verify sources. The historical renderer tests are described in `r22/README.md`. To check the menu and sound synthesis on Linux with host ALSA development headers, run

@@ -38,7 +38,7 @@ rec() {
     "$work/test-rec" "$work/r.jpg" "$work/g.jpg" "$work/b.jpg" "$work/recout"
 }
 menu() {
-    g++ -std=c++17 -I"$td" "$td/r22/menu-test.cpp" -l:libasound.so.2 -pthread -o "$work/menu-test"
+    g++ -std=c++17 -I"$ci_repo/src/library" -I"$td" "$td/r22/menu-test.cpp" -l:libasound.so.2 -pthread -o "$work/menu-test"
     "$work/menu-test" "$work/menu-new"
 }
 clean_tree() {

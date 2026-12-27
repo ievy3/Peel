@@ -28,6 +28,9 @@ echo "${PEEL_PGO:-none} ${CFLAGS:-none} ${PEEL_CHECK_ONLY:-none} $TZ" >"$1/build
 for f in azahar_vulkan_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
 [ ! -e "$1/cheats/old.txt" ]
 test -f "$1/platforms/rgds/platform.h"
+grep -qx 'checkout frontend' "$1/standalone/front/peel.c"
+grep -qx 'checkout library' "$1/standalone/library.cpp"
+grep -qx 'checkout header' "$1/standalone/settings.h"
 test ! -e "$1/platforms/duolite"
 '''
 
@@ -41,9 +44,14 @@ class BuildTests(unittest.TestCase):
         for name in ("build.sh", "tools/build/toolchain.py", "tools/build/toolchain.lock", "tools/ci/lib.sh",
                      "tools/ci/fetch-inputs.sh", "platforms/rgds/target.sh", "platforms/rgds/platform.h",
                      "platforms/duolite/target.sh", "platforms/common/runtime.py", "test-device/run-peel",
-                     "test-device/play.sh", "test-device/manage.py"):
+                     "test-device/play.sh", "test-device/manage.py", "test-device/sources.sh"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
+        for name, kind in (("frontend/peel.c", "frontend"), ("library/library.cpp", "library"),
+                           ("library/settings.h", "header")):
+            path = self.repo / "src" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"checkout {kind}\n")
         (self.repo / "test-device/state").mkdir(parents=True)
         shutil.copy(ROOT / "test-device/state/release-path.sh", self.repo / "test-device/state")
         (self.repo / "cheats").mkdir()
@@ -51,7 +59,8 @@ class BuildTests(unittest.TestCase):
         (self.repo / "cheats/new.txt").write_text("cheats\n")
         self.archive = self.place / "source.tar.gz"
         with tarfile.open(self.archive, "w:gz") as tar:
-            for name in ("core.txt", "cheats/old.txt", "standalone/build.sh"):
+            for name in ("core.txt", "cheats/old.txt", "standalone/build.sh", "standalone/front/peel.c",
+                         "standalone/library.cpp", "standalone/settings.h"):
                 data = name.encode() + b"\n"
                 info = tarfile.TarInfo(name)
                 info.size = len(data)

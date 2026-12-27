@@ -2,6 +2,7 @@
 # Exercise the shipped ARM64 parsers and the libretro callback without opening a game.
 set -euo pipefail
 td=$(cd "$(dirname "$0")/.." && pwd)
+. "$td/sources.sh"
 src=$(realpath "${1:?extracted v0.1.4 source tree}")
 runtime=$(realpath "${2:?extracted runtime directory}")
 tmp=$(mktemp -d)
@@ -9,7 +10,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir front runtime
 cp "$runtime/pinyin.bin" runtime/
-cp "$td"/front/*.{c,h} front
+cp "$app_frontend"/*.{c,h} front
 python3 -IB - "$td" <<'PY'
 import sys, contextlib, io, hashlib
 from pathlib import Path

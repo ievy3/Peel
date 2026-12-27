@@ -1,6 +1,6 @@
 # Game frontend
 
-`peel`, the program that runs a game and draws the pause menu. `play-card/build.sh` copies these files and compiles `peel.c`, which includes the others and the headers in [play-card](../play-card).
+`peel` runs a game and draws the pause menu. `test-device/play-card/build.sh` copies these files and compiles `peel.c`, which includes the others and the headers in [play-card](../../test-device/play-card).
 
 | File | Content |
 | --- | --- |
@@ -9,7 +9,7 @@
 | `peel_options.h` | game mods and OpenGL options |
 | `font.h` | small built-in font |
 
-Edit the files directly. `play-card/test.sh`, `play-card/test-loader.sh` and `play-card/test-session-arm.sh` use them too. Some of these tests cut a part out of `peel.c` by its text and fail when it is missing.
+Edit these files directly. The tests in [test-device/play-card](../../test-device/play-card/) read this directory too (`test.sh`, `test-loader.sh` and `test-session-arm.sh`). Some of these tests cut a part out of `peel.c` by its text and fail when it is missing.
 
 ## History
 
@@ -23,8 +23,8 @@ Apply the patch of that branch to the archive's `front/` and take the result:
 git show <branch>:test-device/play-card/front.patch > /tmp/front.patch
 cp -R <extracted v0.2.10 archive>/front /tmp/front
 patch --fuzz=0 -p1 -d /tmp/front < /tmp/front.patch
-cp /tmp/front/*.[ch] test-device/front/
+cp /tmp/front/*.[ch] src/frontend/
 git rm --ignore-unmatch test-device/play-card/front.patch
 ```
 
-This gives the files of that branch only. If main has changed `test-device/front/` since, merge the two first.
+This gives the files of that branch only. If main has changed `src/frontend/` since, merge the two first.

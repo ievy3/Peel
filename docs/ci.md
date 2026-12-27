@@ -1,6 +1,6 @@
 # Continuous integration
 
-GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.04 runners. CI changes no program behavior and edits no test. The scripts in `tools/ci/` call each test the way its README documents it.
+GitHub Actions runs the tests in `tests/`, `test-device/` and `tools/` on GitHub's Ubuntu 24.04 runners. The scripts in `tools/ci/` call each test the way its README documents it.
 
 ## Workflows
 
@@ -8,7 +8,7 @@ GitHub Actions runs the existing tests in `test-device/` on GitHub's Ubuntu 24.0
 |---|---|---|
 | `ci.yml` | every pull request, every push to `main` that changes more than `assets/`, by hand | the four jobs below |
 | `duolite.yml` | pull requests changing the Duo Lite port, shared platform tools, shared app, build entry point, pinned inputs or workflow, by hand | cross-build both ARM64 cores and app, test homebrew under QEMU, check the local ZIP |
-| `cross-build.yml` | pull requests that change `platforms/rgds/`, `platforms/common/`, `test-device/`, `tools/`, `build.sh` or the workflow itself, by hand | AArch64 cross build, including Mesa |
+| `cross-build.yml` | pull requests that change `platforms/rgds/`, `platforms/common/`, `src/`, `test-device/`, `tools/`, `build.sh` or the workflow itself, by hand | AArch64 cross build, including Mesa |
 | `reproduce.yml` | changes to this workflow, by hand | two release-mode builds must be identical |
 | `core-sources.yml` | changes to this workflow or its script, by hand | two commits must give the compiler the same core sources |
 | `cheats-check.yml` | cheat data changes (unchanged) | cheat database tests and checks |
@@ -52,7 +52,7 @@ The core, the BananaOS UI sources and the Mesa headers for the frontend are not 
 - the Mesa commit, tree and patches in `test-device/mesa/sources.lock` and Meson in `test-device/mesa/requirements.txt`
 - `Inter-Medium.ttf`, `Inter-SemiBold.ttf` and `fusion-pixel-12px-proportional-zh_hans.ttf` from fixed BananaLinux commits (SIL Open Font License 1.1)
 
-The archive's own `standalone/` directory is replaced by this checkout's `test-device/`, so the tests and patches under review are the ones that run. The archive's top-level `r22/` (source hash lists, `build.py`, the CMake build command and toolchain file) still comes from the archive, not from `test-device/r22`.
+The build assembles `standalone/` from this checkout’s `test-device/`, `src/frontend/` and `src/library/`, so the tests and patches under review are the ones that run. The archive's top-level `r22/` (source hash lists, `build.py`, the CMake build command and toolchain file) still comes from the archive, not from `test-device/r22`.
 
 ## What CI does not cover
 
