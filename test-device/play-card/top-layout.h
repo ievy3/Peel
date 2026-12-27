@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../include/peel_paths.h"
 #include <png.h>
 #include <sys/stat.h>
 #ifndef PEEL_LAYOUT_ROOT
-#define PEEL_LAYOUT_ROOT "/data/peel"
+#define PEEL_LAYOUT_ROOT PEEL_DATA_ROOT
 #endif
 #define PANEL_PNG PEEL_LAYOUT_ROOT "/background.png"
 #define PANEL_CONF PEEL_LAYOUT_ROOT "/display.conf"

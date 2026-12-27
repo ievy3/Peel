@@ -401,7 +401,7 @@ static void test_stick_pairs(void) {
     // A Plus can report a full RX/RY range and even nonzero samples.
     // Simulate initial values, later events, and the state-load snapshot.
     n_pad=1;
-    board_type=STICK_PLUS;
+    board_type=STICK_SINGLE;
     set_pad_layout(0,PEEL_STICK_PAD);
     map_controls.right_disabled=disable_right_binding();
     assert(map_controls.right_disabled);
@@ -534,7 +534,7 @@ static void test_stick_pairs(void) {
     inject_axis(fds[0][1],ABS_RX,1800);inject_axis(fds[1][1],ABS_RY,900);
     game_input_poll();
     assert(!mapped.rx && mapped.ry==16383);
-    board_type=STICK_RGDS;
+    board_type=STICK_DUAL;
     set_pad_layout(1,PEEL_STICK_PAD);
     assert(!block_right[1] && !disable_right_binding());
     right_off=1;set_pad_layout(1,"External");

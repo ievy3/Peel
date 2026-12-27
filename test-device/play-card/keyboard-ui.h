@@ -87,16 +87,6 @@ static void keyboard_paint(uint32_t* pixels,int width,int height,int lang) {
     card_center(320,450,sz,1,PM_DIM,line);
 }
 
-static int keyboard_plane(void) {
-    drmModeAtomicReq* r=drmModeAtomicAlloc();
-    if(!r)return -1;
-    int fb=drmModeAtomicAddProperty(r,scr[1^screens_swapped].plane,scr[1^screens_swapped].p_fb,m_fb);
-    native_panel_at(r,1^screens_swapped,0);
-    int err=fb<0?fb:drmModeAtomicCommit(drm_fd,r,0,NULL);
-    drmModeAtomicFree(r);
-    return err;
-}
-
 // The selector runs synchronously during retro_run, sharing keyboard display and input ownership.
 static struct {
     const char* const* names;

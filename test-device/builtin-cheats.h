@@ -2,6 +2,7 @@
 #pragma once
 // Built-in cheat database (#51): UI strings and the launch hook. manage.py owns
 // runtime/cheats.db, the state files and the managed block in each cheat file.
+#include "include/peel_paths.h"
 #include <chrono>
 #include <ctime>
 #include <fcntl.h>
@@ -88,11 +89,11 @@ inline string fill(const string& pattern,std::initializer_list<string> values) {
 
 // Launch hook (6.5). Sync only when Peel keeps state for the title or the cheat
 // file carries a managed block, e.g. a save folder copied from another device.
-inline const fs::path stateDir="/data/peel/cheats";
+inline const fs::path stateDir=PEEL_DATA_ROOT "/cheats";
 inline bool needsSync(const string& tid) {
     std::error_code ec;
     if(fs::exists(stateDir/(tid+".state"),ec)) return true;
-    auto root=fs::is_directory("/data/3ds-dev/save",ec)?fs::path("/data/3ds-dev/save"):fs::path("/data/peel/save");
+    auto root=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?fs::path(PEEL_LEGACY_ROOT "/save"):fs::path(PEEL_DATA_ROOT "/save");
     std::ifstream in(root/"Azahar/cheats"/(tid+".txt"),std::ios::binary);
     if(!in) return false;
     constexpr size_t limit=1024*1024;  // the same limit as manage.py

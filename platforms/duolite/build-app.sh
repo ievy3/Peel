@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Usage: bash build-app.sh CACHE OUTPUT.zip [--reuse-cores RUN]
+# RUN must be a trusted local build containing base/ and cores/.
+set -euo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(realpath "$here/../..")
+td=$root/test-device
+cache=$(realpath -m "$1")
+zip=$(realpath -m "$2")
+[[ ! -e $zip ]] || { echo "$zip already exists" >&2; exit 1; }
+bash "$here/build.sh" "$cache" "$zip" --inputs-only
+if [[ $# == 2 ]]; then
+    run=$(mktemp -d "$cache/app-XXXXXXXX")
+    echo "Building in $run"
+    mkdir "$run/base"
+    tar --warning=no-timestamp -xzf "$cache/peel-source-v0.2.10" -C "$run/base"
+    sed -i 's/-mcpu=cortex-a55/-march=armv8-a -mtune=cortex-a73 -mno-outline-atomics/g' \
+        "$run"/base/r22/{aarch64.cmake,rt11-build-command.json}
+    export PEEL_PGO=0 PEEL_CONFIGURE_ONLY=0 PEEL_CHECK_ONLY=0
+    JOBS=${JOBS:-4} bash "$td/state/build-core.sh" "$run/base" "$run/cores" --duolite
+elif [[ $# == 4 && $3 == --reuse-cores ]]; then
+    run=$(realpath "$4")
+else
+    exit 2
+fi
+cd "$run"
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$here/gles-vs-block.patch"; then
+    echo "Rebuild the Duo Lite OpenGL core with the matching vs_data layout." >&2
+    exit 1
+fi
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$here/duo-graphics.patch" ||
+   ! grep -aFq 'PEEL_DUO_ASYNC_GS' cores/azahar_libretro.so; then
+    echo "Rebuild the Duo Lite OpenGL core for the current worker and geometry checks." >&2
+    exit 1
+fi
+# Older Lite builds clamp 3x to 2x even when the frontend requests 3x.
+for tree in cores/core-src cores/vulkan/core-src; do
+    patch --reverse --force --dry-run --fuzz=0 -s -p1 -d "$tree" < "$here/duo-resolution.patch" ||
+        { echo "Rebuild both Duo Lite cores for 3x support." >&2; exit 1; }
+done
+# Both 0.3.3 cores use the frontend's profile chooser. Alpha 04 also
+# passes the GLES overlay checks, so reject that older pair explicitly.
+for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
+    if ! aarch64-linux-gnu-readelf --dyn-syms -W "$lib" | grep -w peel_pick_mii_v1 >/dev/null; then
+        echo "Rebuild the Duo Lite cores for 0.3.3 (missing profile hook in $lib)." >&2
+        exit 1
+    fi
+done
+ui=$(mktemp -d "$cache/ui-XXXXXXXX")
+python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
+(cd "$ui/app" && bash "$here/frontend.sh")
+bash "$here/verify.sh" "$ui/app" base cores
+python3 "$here/app-package.py" "$ui/app" base "$cache" cores/azahar_libretro.so \
+    cores/azahar_vulkan_libretro.so "$zip"

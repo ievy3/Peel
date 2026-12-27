@@ -5,6 +5,8 @@ name: Cross build
 on:
   pull_request:
     paths:
+      - 'platforms/common/**'
+      - 'platforms/rgds/**'
       - 'test-device/**'
       - 'tools/**'
       - 'build.sh'

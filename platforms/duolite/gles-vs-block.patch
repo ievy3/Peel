@@ -1,0 +1,30 @@
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -91,13 +91,11 @@
+ )";
+ // clang-format on
+
+-/// The block of VSUniformData and what goes by it. A shader that is not made for a top screen of
+-/// another shape is as if there were none, and those kept from before stay good.
++// A normal vertex shader can link with a fixed geometry shader that uses wide.
++// Match the full VSUniformData layout in both stages. Only the transform is optional.
+ static std::string VSUniformBlockDef(bool wide) {
+     std::string out{VSUniformBlockHead};
+-    if (wide) {
+-        out += "    vec4 wide;\n";
+-    }
++    out += "    vec4 wide;\n";
+     out += VSUniformBlockTail;
+     if (wide) {
+         if (PeelGL::VertMode()) {
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -234,7 +234,7 @@
+                        StraightJumps() ? "-straight" : "") +
+            (PeelGL::Reachable() ? "-reach1" : "") + (PeelGL::VertexW() ? "-vertexw1" : "") +
+            (PeelGL::GeneralFs() ? "-unitfold1" : "") +
+-           (PeelGL::VertMode() ? "-vert2" : "");
++           (PeelGL::VertMode() ? "-vert2" : "") + "-vsblock1";
+ }
+
+ static u64 GetUniqueIdentifier(const Pica::RegsInternal& regs, const ProgramCode& code) {

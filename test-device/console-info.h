@@ -2,6 +2,7 @@
 // Console name and Play Coins (#55). The emulator keeps both in its NAND folder and reads them when
 // a game starts. The library only runs between games, so it edits the files directly.
 #pragma once
+#include "include/peel_paths.h"
 #include "settings.h"
 namespace peel {
 struct ConsoleInfo {
@@ -12,7 +13,7 @@ struct ConsoleInfo {
     int coins=-1;
     static fs::path nand() {
         error_code ec;
-        fs::path dir=fs::is_directory("/data/3ds-dev/save",ec)?"/data/3ds-dev/save":"/data/peel/save";
+        fs::path dir=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         return dir/"Azahar/nand/data/00000000000000000000000000000000";
     }
     static fs::path config() {return nand()/"sysdata/00010017/00000000/config";}

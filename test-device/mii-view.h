@@ -49,7 +49,8 @@ void miiView(const Labels& words,const Catalog& c){
     titleBlock(label(m.row),213,576,30);
     string detail=value(m.row),hint;
     if(importing || (m.page==M::Main && m.actions[m.row]==M::Resources)){
-        detail=importing && !m.row?"SD2 / peel / mii / *.app":importing?"SD2 / peel / mii / system.zip":"SD2 / peel / mii /";
+        detail=PEEL_MII_HINT;
+        if(importing)detail+=m.row?" system.zip":" *.app";
         if(importing && !m.row)hint=tr({"One .app file · Title ID 0004009B00010202",".app 파일 1개 · 타이틀 ID 0004009B00010202","单个 .app 文件 · 标题 ID 0004009B00010202","單一 .app 檔案 · 標題 ID 0004009B00010202"});
         else hint=tr({"Use your own dumps. Existing files stay intact.","본인 덤프만 사용하세요. 기존 파일은 유지됩니다.","请使用自己的转储。保留已有文件。","請使用自己的傾印。保留已有檔案。"});
     }else if(loc || (m.page==M::Main && m.actions[m.row]==M::Place)){

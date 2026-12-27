@@ -1,3 +1,4 @@
+#include "include/peel_paths.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included in View. The top panel stays informational, actions are on the bottom.
 static string ciaEncryptionHint(const Labels& words,const string& reason) {
@@ -271,7 +272,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             textAt(1,tr({"Submitting on GitHub makes the issue public.","GitHub에서 제출하면 공개됩니다.","提交后内容将公开。","提交後內容將公開。"}),35,222,17,gold,570,1);
             textAt(1,tr({"Draft includes a short summary · No files sent","초안에는 진단 요약만 포함 · 파일 자동 전송 없음","草稿仅含诊断摘要，不会自动上传文件","草稿僅含診斷摘要，不會自動上傳檔案"}),22,298,16,muted,596,1);
         }
-        textAt(1,"/data/peel/diagnostics/",22,339,16,muted,596,1);
+        textAt(1,PEEL_DATA_ROOT "/diagnostics/",22,339,16,muted,596,1);
         textAt(1,t.exported,22,366,16,paper,596,1);
         cardButton(22,416,596,56,"B",tr({"Close","닫기","关闭","關閉"}));
         return;
@@ -536,12 +537,12 @@ void toolsView(const Labels& words,const Catalog& m) {
         std::ifstream ram("/proc/meminfo");string token,line;long kb=-1;
         while(ram>>token) {if(token=="MemAvailable:"){ram>>kb;break;}std::getline(ram,line);}
         info(2,tr({"Available RAM","가용 메모리","可用内存","可用記憶體"}),kb<0?"—":size(kb*1024));
-        std::error_code ec;auto space=fs::space("/data/peel",ec);
+        std::error_code ec;auto space=fs::space(PEEL_DATA_ROOT,ec);
         info(3,tr({"Free space","남은 공간","剩余空间","剩餘空間"}),ec?"—":size(space.available));
         auto battery=num("/sys/class/power_supply/battery/capacity");
         info(4,tr({"Battery","배터리","电量","電量"}),battery<0?"—":std::to_string(battery)+"%");
         struct stat guard{};char when[48]="—";
-        if(!stat("/data/peel/guard.log",&guard) && guard.st_size)
+        if(!stat(PEEL_DATA_ROOT "/guard.log",&guard) && guard.st_size)
             strftime(when,sizeof when,"%Y-%m-%d %H:%M",localtime(&guard.st_mtime));
         info(5,tr({"Last memory guard","최근 메모리 보호 종료","上次内存保护","上次記憶體保護"}),when);
         option(0,MARK_EXPORT,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
@@ -553,7 +554,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             t.row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
             t.row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
             tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
-        if(!t.row) sub="/data/peel/diagnostics/"+t.exported;
+        if(!t.row) sub=PEEL_DATA_ROOT "/diagnostics/"+t.exported;
         if(!t.row && t.interrupted && t.exported.empty() && t.notice.empty())
             hint=tr({"Last run interrupted. A saves a local report. B skips.",
                      "이전 실행이 중단됐습니다. A 기록 저장 · B 건너뛰기",
@@ -596,7 +597,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         else if(!t.row) hint=tr({"Left / Right to select a save","좌우로 저장 데이터 선택","左右选择存档","左右選擇存檔"});
         else if(t.row==2) hint=tr({"Replaces this save. Current data is archived first.","현재 데이터를 별도 보관한 뒤 덮어씁니다.","覆盖前会保留现有存档。","覆蓋前會保留目前存檔。"});
         else if(t.row==3) hint=tr({"A verified copy is saved before deletion.","복구용 사본을 검증한 후 삭제합니다.","备份验证后才删除。","備份驗證後才刪除。"});
-        else hint="/data/peel/vault/";
+        else hint=PEEL_DATA_ROOT "/vault/";
         sub=t.slot?slot+std::to_string(t.slot):regular;
     } else {
         if(t.stats && !t.package) {

@@ -11,11 +11,12 @@ out=$(realpath -m "$3")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-mkdir front
+mkdir front platforms
+cp -R "$td/../platforms/rgds" platforms/
 cp "$td"/front/*.{c,h} front
 mkdir -p td/include td/r29
 cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
-cp "$td/include/peel_api.h" td/include/
+cp "$td/include/peel_api.h" "$td/include/peel_paths.h" td/include/
 mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
 cp "$td/state/slots.h" td/state/
 cp "$td"/*.h "$td"/library.cpp td/
@@ -43,7 +44,7 @@ PY
 echo 0.1.5-dev > VERSION
 printf '%s\n' 'State load result=0 1.59s RSS=124000 -> 141000 KiB' 'maxrss 498 MB' 'clean exit' >data/peel/last.log
 # Keep the displayed license directory literal in Credits screenshots.
-sed -i -e "/runtime\/licenses/!s|\"/data/|\"$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h td/play-card/mii-profiles.h
+sed -i -e "/runtime\/licenses/!s|\"/data/|\"$tmp/data/|g" -e "s|/usr/share/banana/|$fonts/|g" td/*.h platforms/rgds/platform.h td/state/slots.h td/play-card/lab.h td/play-card/learning.h td/play-card/stick-calibration.h td/play-card/mii-profiles.h
 sed -i "s|/run/sd2/|$tmp/mock-sd/|g" td/play-card/mii-profiles.h manage.py
 sed -i "s|/data/peel/states|$tmp/data/peel/states|g" front/peel.c
 sed -n '/^static void menu_run(void) {/,/^}/p' front/peel.c > front/menu-loop.inc
@@ -52,7 +53,7 @@ mkdir -p ui/src
 cp "$base"/banana/ui/src/{kms.h,kms.cpp,colors.h} ui/src/
 sed -i 's/\r$//' ui/src/kms.{h,cpp}
 patch --fuzz=0 -s -d ui/src -p1 < "$td/play-card/panel-reset.patch"
-flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
+flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -Iplatforms/rgds -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
 g++ -std=c++17 "${flags[@]}" -I"$base/core/externals" -Wall -Wextra -c td/play-card/rooms.cpp -o rooms.o
 g++ -std=c++17 "${flags[@]}" -Wall -Wextra -c td/play-card/card.cpp -o card.o

@@ -1,0 +1,572 @@
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -751,7 +751,7 @@
+     /// `urgent`: before all that are not
+     /// `lazy`: after all others, one at a time
+     void Queue(u64 unique_identifier, Source vs, Source fs, bool accurate_mul,
+-               bool urgent = false, bool lazy = false) {
++               bool urgent = false, bool lazy = false, Source gs = {}) {
+         {
+             std::scoped_lock lock{mutex};
+             auto at = lazy ? jobs.end()
+@@ -762,7 +762,8 @@
+                 at = std::find_if(jobs.begin(), jobs.end(),
+                                   [](const Job& job) { return !job.urgent; });
+             }
+-            jobs.insert(at, {unique_identifier, std::move(vs), std::move(fs), accurate_mul, urgent, lazy});
++            jobs.insert(at, {unique_identifier, std::move(vs), std::move(fs), std::move(gs),
++                             accurate_mul, urgent, lazy});
+             // (A thread more while there are more jobs than threads at work or waiting)
+             if (threads.size() < max_workers && (!lazy || threads.empty()) &&
+                 (threads.empty() || jobs.size() + busy > threads.size()) &&
+@@ -954,6 +955,7 @@
+         u64 unique_identifier{};
+         Source vs;
+         Source fs;
++        Source gs;
+         bool accurate_mul{};
+         bool urgent{};
+         bool lazy{};   // (these are the last in the queue)
+@@ -1138,8 +1140,9 @@
+                               ? KeptVertexShader(job.vs, vs_kept)
+                               : LoadShader(job.vs->Text(), GL_VERTEX_SHADER, "");
+         const GLuint fs = job.fs ? LoadShader(job.fs->Text(), GL_FRAGMENT_SHADER, "") : 0;
+-        result.stage = vs == 0 || fs == 0;
+-        const GLuint program = LoadProgram(result.stage, std::array{vs, GLuint{0}, fs}, "");
++        const GLuint gs = job.gs ? LoadShader(job.gs->Text(), GL_GEOMETRY_SHADER, "") : 0;
++        result.stage = !job.vs || !job.fs;
++        const GLuint program = LoadProgram(result.stage, std::array{vs, gs, fs}, "");
+         GLint linked = GL_FALSE;
+         glGetProgramiv(program, GL_LINK_STATUS, &linked);
+         if (linked == GL_TRUE) {
+@@ -1152,6 +1155,9 @@
+             result.binary.resize(static_cast<std::size_t>(std::max(written, 0)));
+         }
+         glDeleteProgram(program);
++        if (gs != 0) {
++            glDeleteShader(gs);
++        }
+         if (vs != 0 && !vs_kept) {
+             glDeleteShader(vs);
+         }
+@@ -1214,7 +1220,12 @@
+             FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + DIR_SEP "opengl" DIR_SEP
+             "precompiled" DIR_SEP "conventional" DIR_SEP +
+             fmt::format("{:016X}{}.use", title_id, DiskCacheFileSuffix(driver)));
+-        if (AsyncShadersWanted() != 0 && !separable && !driver.HasGeometryShader() &&
++        // The GLES 3.2 worker owns all three sources. Keep a switch for driver comparisons.
++        GLint formats = 0;
++        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
++        if (AsyncShadersWanted() != 0 && !separable && formats > 0 &&
++            (!driver.HasGeometryShader() ||
++             (driver.IsOpenGLES() && PeelGL::Flag("PEEL_DUO_ASYNC_GS", true))) &&
+             VideoCore::GlRenderThread::Active()) {
+             async_mode = AsyncShadersWanted();
+             async_trivial_vs = ShaderText::Make(
+@@ -1243,6 +1254,8 @@
+                                          : "; draws without one are left out");
+             }
+         }
++        LOG_INFO(Render_OpenGL, "DuoGL requested={} active={} fixed_gs={} binary_formats={}",
++                 AsyncShadersWanted(), async_mode, driver.HasGeometryShader(), formats);
+         const bool gl_half_combiners = half_combiners && driver.IsOpenGLES();
+         profile = Pica::Shader::Profile{
+             .has_separable_shaders = separable,
+@@ -1732,7 +1745,20 @@
+     }
+
+     u64 skipped_total{}, new_vs_keys{}, new_vs_sources{}, wait_count{}, blocked_us{}, worst_us{}, long_waits{};
++    u64 geometry_jobs{}, binary_ok{}, binary_rejected{}, retries{}, compile_jobs{};
++    std::unordered_set<u64> disk_entries;
++    u64 disk_loaded{}, disk_used{};
+     ~Impl() {
++        if (GLES) {
++            LOG_INFO(Render_OpenGL, "DuoGL active={} compiled={} gs_jobs={} binary_ok={} "
++                     "disk_loaded={} disk_used={} binary_rejected={} sync_retry={} "
++                     "waits={} blocked_us={} skipped={} "
++                     "ahead={} general={} shared={}",
++                     async_mode, compile_jobs, geometry_jobs, binary_ok, disk_loaded,
++                     disk_used, binary_rejected,
++                     retries, wait_count, blocked_us, skipped_total, ahead_queued,
++                     general_draws, shared_draws);
++        }
+         if (PeelGL::Metrics()) {
+             std::fprintf(stderr, "peel-gl mode=%d reach=%d w=%d vs_keys=%llu vs_sources=%llu "
+                          "waits=%llu blocked_us=%llu max_us=%llu over16ms=%llu skipped_draws=%llu "
+@@ -1786,10 +1812,14 @@
+             LOG_INFO(Render_OpenGL, "Program binary {:016x} rejected by the driver",
+                      unique_identifier);
+             glDeleteProgram(handle);
++            ++binary_rejected;
++            disk_entries.erase(unique_identifier);
+             program_binaries.erase(found);
+             unpacked_binaries.erase(unique_identifier);
+             return 0;
+         }
++        ++binary_ok;
++        disk_used += disk_entries.erase(unique_identifier);
+         return handle;
+     }
+
+@@ -2159,6 +2189,8 @@
+     AsyncCompiler::Source async_trivial_vs;
+     AsyncCompiler::Source async_current_vs;
+     AsyncCompiler::Source async_current_fs;
++    AsyncCompiler::Source async_current_gs;
++    std::unordered_map<u64, AsyncCompiler::Source> async_gs_by_key;
+     std::unordered_map<u64, AsyncCompiler::Source> async_vs_by_key;
+     std::unordered_map<u64, AsyncCompiler::Source> async_vs_by_source;
+     std::unordered_map<u64, AsyncCompiler::Source> async_fs_by_key;
+@@ -2458,7 +2490,8 @@
+     }
+
+     const GeneralFs* GeneralOfCurrent() const {
+-        if (!PeelGL::GeneralFs()) {
++        // Separate VS/FS stand-ins cannot carry the fixed GS quaternion correction.
++        if (async_current_gs || !PeelGL::GeneralFs()) {
+             return nullptr;
+         }
+         const auto found = general_by_key.find(current.fs_hash);
+@@ -2605,7 +2638,7 @@
+     ProgramIdentity& SharedProgram(const AsyncCompiler::Source& fs, bool accurate_mul) {
+         return ProgramOfShaders(
+             ShaderNames{.vs = reinterpret_cast<std::uintptr_t>(async_current_vs.get()),
+-                        .gs = 0,
++                        .gs = reinterpret_cast<std::uintptr_t>(async_current_gs.get()),
+                         .fs = reinterpret_cast<std::uintptr_t>(fs.get())},
+             Common::HashCombine(current.GetConfigHash(), u64{0x7368617265645F31}), accurate_mul);
+     }
+@@ -2613,6 +2646,13 @@
+     void QueuePair(u64 id, const AsyncCompiler::Source& fs, bool accurate_mul, bool lazy = false) {
+         // (Without a stand-in the draw waits for it)
+         const bool urgent = !lazy && GeneralOfCurrent() == nullptr;
++        if (async_current_gs) {
++            // Link the original interfaces together. StageSource assigns separate locations.
++            ++geometry_jobs;
++            async_compiler->Queue(id, async_current_vs, fs, accurate_mul, urgent, lazy,
++                                  async_current_gs);
++            return;
++        }
+         if (PeelGL::GeneralFs() && async_mode == 2) {
+             async_compiler->Queue(id, StageSource(async_current_vs, true),
+                                   StageSource(fs, false, false), accurate_mul, urgent, lazy);
+@@ -2836,8 +2876,7 @@
+             async_load_ms += loading;
+             frame_load_ms += loading;
+             if (program.handle == 0) {
+-                LOG_ERROR(Render_OpenGL, "Program {:016x} could not be made: its draws are "
+-                                         "left out",
++                LOG_WARNING(Render_OpenGL, "Worker program {:016x} unavailable, using draw fallback",
+                           unique_identifier);
+                 async_failed.insert(unique_identifier);
+                 continue;
+@@ -2850,6 +2889,7 @@
+                 PeelMetrics::Add(PeelMetrics::ProgramsMade);
+                 continue;
+             }
++            ++compile_jobs;
+             disk_cache.SaveDumpBinaryToFile(unique_identifier, result.binary_format, result.binary,
+                                             result.accurate_mul);
+             KeepProgram(unique_identifier, std::move(program), result.binary_format,
+@@ -2940,7 +2980,7 @@
+         }
+         auto& identity = ProgramOfShaders(
+             ShaderNames{.vs = reinterpret_cast<std::uintptr_t>(async_current_vs.get()),
+-                        .gs = 0,
++                        .gs = reinterpret_cast<std::uintptr_t>(async_current_gs.get()),
+                         .fs = reinterpret_cast<std::uintptr_t>(async_current_fs.get())},
+             current.GetConfigHash(), accurate_mul);
+         if (HasProgram(identity.owner) || HasProgram(identity.source)) {
+@@ -2972,6 +3012,38 @@
+         PeelMetrics::Add(PeelMetrics::ShaderAheadQueued);
+         QueuePair(wanted, shared != nullptr ? *shared : async_current_fs, accurate_mul);
+     }
++
++    // Some EGL implementations refuse cross-context program binaries. Retry the exact
++    // shaders on the draw context, never a stand-in, and keep a successful program live.
++    bool RetryExact(OpenGLState& state, ProgramIdentity& identity) {
++        const u64 id = identity.source;
++        if (!retry_failed.insert(id).second) {
++            return false;
++        }
++        ++retries;
++        const GLuint vs = LoadShader(async_current_vs->Text(), GL_VERTEX_SHADER, "");
++        const GLuint gs = async_current_gs
++                              ? LoadShader(async_current_gs->Text(), GL_GEOMETRY_SHADER, "")
++                              : 0;
++        const GLuint fs = LoadShader(async_current_fs->Text(), GL_FRAGMENT_SHADER, "");
++        OGLProgram program;
++        program.handle = LoadProgram(false, std::array{vs, gs, fs}, "");
++        glDeleteShader(vs);
++        if (gs) glDeleteShader(gs);
++        glDeleteShader(fs);
++        GLint linked = GL_FALSE;
++        glGetProgramiv(program.handle, GL_LINK_STATUS, &linked);
++        if (!linked) {
++            return false;
++        }
++        identity.owner = id;
++        state.draw.shader_program = program.handle;
++        state.draw.program_pipeline = 0;
++        KeepProgram(id, std::move(program), 0, {});
++        retry_failed.erase(id);
++        return true;
++    }
++    std::unordered_set<u64> retry_failed;
+
+     /// The program of the current sources, if it is there
+     bool draw_accurate_mul = false;
+@@ -3012,7 +3084,8 @@
+                             (reinterpret_cast<std::uintptr_t>(fs_ptr) * 0xBF58476D1CE4E5B9ull) ^
+                             own_identifier ^ (accurate_mul ? 1u : 0u);
+             memo = &prog_memo[(key ^ (key >> 32) ^ (key >> 47)) % prog_memo.size()];
+-            const bool same = memo->live != nullptr && memo->vs == vs_ptr && memo->fs == fs_ptr &&
++            const bool same = memo->live != nullptr && memo->vs == vs_ptr &&
++                              memo->gs == async_current_gs.get() && memo->fs == fs_ptr &&
+                               memo->own == own_identifier && memo->accurate_mul == accurate_mul;
+             if (same && memo->epoch == program_erase_epoch && memo->live->program.handle != 0) {
+                 counts.hits++;
+@@ -3031,7 +3104,7 @@
+         }
+         auto& identity = ProgramOfShaders(
+             ShaderNames{.vs = reinterpret_cast<std::uintptr_t>(async_current_vs.get()),
+-                        .gs = 0,
++                        .gs = reinterpret_cast<std::uintptr_t>(async_current_gs.get()),
+                         .fs = reinterpret_cast<std::uintptr_t>(async_current_fs.get())},
+             own_identifier, accurate_mul);
+         GLuint handle = FindProgram(identity.owner);
+@@ -3068,7 +3141,7 @@
+             const u64 unique_identifier =
+                 shared != nullptr ? SharedProgram(*shared, accurate_mul).source : identity.source;
+             if (async_failed.contains(unique_identifier)) {
+-                return false;
++                return RetryExact(state, identity);
+             }
+             const bool unforeseen = async_pending.insert(unique_identifier).second;
+             if (unforeseen) {
+@@ -3132,6 +3205,9 @@
+                 last_general = std::chrono::steady_clock::now();
+                 return true;
+             }
++            if (handle == 0 && async_failed.contains(unique_identifier)) {
++                return RetryExact(state, identity);
++            }
+             if (handle == 0) {
+                 async_draws_left_out++;
+                 if (PeelGL::dynamicScale.mode) PeelGL::dynamicScale.blocked = true;
+@@ -3156,6 +3232,7 @@
+             if (live != program_cache.end() && live->second.program.handle == handle) {
+                 *memo = ProgMemo{
+                     .vs = async_current_vs.get(),
++                    .gs = async_current_gs.get(),
+                     .fs = async_current_fs.get(),
+                     .own = own_identifier,
+                     .epoch = program_erase_epoch,
+@@ -3173,6 +3250,7 @@
+     /// last found it
+     struct ProgMemo {
+         const void* vs{};
++        const void* gs{};
+         const void* fs{};
+         u64 own{};
+         u64 epoch{};
+@@ -3356,6 +3434,17 @@
+         .separable_shader = impl->separable,
+     };
+
++    if (impl->async_mode != 0) {
++        const u64 key = gs_config.Hash();
++        auto [it, fresh] = impl->async_gs_by_key.try_emplace(key);
++        if (fresh) {
++            it->second = ShaderText::Make(GLSL::GenerateFixedGeometryShader(gs_config, extra));
++        }
++        impl->async_current_gs = it->second;
++        impl->current.gs_hash = key;
++        impl->current.gs = 0;
++        return;
++    }
+     auto [hash, handle, source] = impl->fixed_geometry_shaders.Get(gs_config, extra);
+     if (source) {
+         impl->stage_sources[handle] = Common::ComputeHash64(source->data(), source->size());
+@@ -3365,6 +3454,7 @@
+ }
+
+ void ShaderProgramManager::UseTrivialGeometryShader() {
++    impl->async_current_gs.reset();
+     impl->current.gs = 0;
+     impl->current.gs_hash = 0;
+ }
+@@ -3507,6 +3597,11 @@
+
+ void ShaderProgramManager::UseFixedGeometryShaderMemo(const Pica::RegsInternal& regs, u64 site,
+                                                       int mode) {
++    // A GL handle memo cannot restore a worker-owned source.
++    if (impl->async_mode != 0) {
++        UseFixedGeometryShader(regs);
++        return;
++    }
+     auto& counts = DrawMemo::Counts().step[DrawMemo::GS];
+     counts.calls++;
+     u32 reason = 0;
+@@ -3613,6 +3708,7 @@
+     if (impl->async_mode == 3 && impl->async_pending.size() >= 16) {
+         return;
+     }
++    const auto gs = impl->async_current_gs;
+     const auto vs = impl->async_current_vs;
+     const auto fs = impl->async_current_fs;
+     const auto current = impl->current;
+@@ -3621,10 +3717,15 @@
+     const bool read_key_known = impl->fs_read_key_known;
+     if (!host_vertices || !UseProgrammableVertexShader(regs, setup, accurate_mul)) {
+         UseTrivialVertexShader();
+-    }
+-    UseTrivialGeometryShader();
++        UseTrivialGeometryShader();
++    } else if (driver.HasGeometryShader() && !regs.lighting.disable) {
++        UseFixedGeometryShader(regs);
++    } else {
++        UseTrivialGeometryShader();
++    }
+     UseFragmentShader(regs, user);
+     impl->QueueCurrent(accurate_mul);
++    impl->async_current_gs = gs;
+     impl->async_current_vs = vs;
+     impl->async_current_fs = fs;
+     impl->current = current;
+@@ -4470,6 +4571,8 @@
+                 impl->identical_binaries.emplace(unique_identifier, owner->second);
+             } else {
+                 impl->program_binaries.emplace(unique_identifier, std::move(image));
++                impl->disk_entries.insert(unique_identifier);
++                ++impl->disk_loaded;
+             }
+             if (callback) {
+                 callback(VideoCore::LoadCallbackStage::Decompile, ++i, dump_map.size(), "");
+--- a/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
++++ b/src/video_core/renderer_opengl/gl_peel_gpu_gs.cpp
+@@ -265,6 +265,9 @@
+     };
+     /// A configuration (with its bools) of the draw's programs
+     struct Entry {
++        // Sample a new parallel kernel once. An empty batch gets one further trial.
++        u8 samples = 0;
++        bool cpu_only = false;
+         bool ok = false;
+         bool serial = false;
+         bool two_banks = false;
+@@ -310,6 +313,9 @@
+
+     // Check mode: the dispatch of the draw at hand
+     bool check_pending = false;
++    Entry* sample = nullptr; // node in programs, consumed after the CPU batch
++    u64 sample_errors = 0;
++    bool sample_enabled = EnvInt("PEEL_DUO_GS_CHECK", 1) != 0;
+     u32 check_ninv = 0;
+     u32 check_room = 0;
+     bool check_serial = false;
+@@ -1002,6 +1008,10 @@
+ }
+
+ bool RasterizerOpenGL::PeelGpuGs(bool is_indexed, int phase) {
++    // A sampled draw follows the existing CPU comparison path (phase 2).
++    if (phase == 4) {
++        return peel_gpu_gs && peel_gpu_gs->check_pending && peel_gpu_gs->sample;
++    }
+     if (phase == 3) {
+         // PARALLEL-20261212: after a phase 0 draw: true once if it was a parallel program's
+         // (no unit state on the GPU): PicaCore runs its last invocation on the CPU
+@@ -1078,6 +1088,9 @@
+     }
+     d.tried++;
+     const bool ok = PeelGpuGsRun(is_indexed, phase);
++    if (phase == 0 && ok && d.check_pending) {
++        return false; // draw the reference on the CPU
++    }
+     if (!ok) {
+         d.MaybeLog(mode);
+     }
+@@ -1350,6 +1363,15 @@
+         d.Refuse(entry.why);
+         return false;
+     }
++    if (phase == 0 && entry.cpu_only) {
++        d.Refuse("Duo Lite geometry mismatch");
++        return false;
++    }
++    const bool sample = phase == 0 && d.sample_enabled && !entry.serial &&
++                        entry.samples < 2 && !d.state_on_gpu;
++    if (sample) {
++        phase = 1;
++    }
+     u32 counts_key = 0;
+     for (u32 i = 0; i < 4; ++i) {
+         counts_key |= static_cast<u32>(pica.gs_setup.uniforms.i[i].x) << (i * 8);
+@@ -1678,6 +1700,8 @@
+     d.triangles_room += u64{ninv} * tris;
+
+     if (phase == 1) {
++        d.sample = sample ? &entry : nullptr;
++        d.sample_errors = d.cmp_gl_errors;
+         if (glGetError() != GL_NO_ERROR) {
+             d.cmp_gl_errors++;
+         }
+@@ -1808,7 +1832,7 @@
+         const double scale = std::max({1.0, std::fabs(static_cast<double>(a)), std::fabs(static_cast<double>(b))});
+         // f24 keeps 16 bits of mantissa: a few of its steps per operation, over a shader's
+         // operations, is what the CPU's f24 and the GPU's f32 may part by
+-        if (diff <= scale * (1.0 / 1024.0)) {
++        if (std::isfinite(diff) && diff <= scale * (1.0 / 1024.0)) {
+             d.cmp_tol++;
+             d.cmp_max_rel = std::max(d.cmp_max_rel, diff / scale);
+         } else {
+@@ -1817,6 +1841,17 @@
+             d.cmp_max_beyond = std::max(d.cmp_max_beyond, diff);
+             first_beyond = std::min(first_beyond, i);
+         }
++    }
++    if (d.sample) {
++        const bool mismatch = structure || overflow || beyond != 0 ||
++                              d.cmp_gl_errors != d.sample_errors;
++        d.sample->cpu_only = mismatch;
++        d.sample->samples = (cpu_vertices || mismatch) ? 2 : d.sample->samples + 1;
++        if (mismatch || d.cmp_draws <= 4) {
++            LOG_INFO(Render_OpenGL, "DuoGL geometry_sample={} cpu_only={} read_error={}",
++                     d.cmp_draws, mismatch, d.cmp_gl_errors != d.sample_errors);
++        }
++        d.sample = nullptr;
+     }
+     if ((structure || overflow || beyond != 0) && d.detail_lines < 20) {
+         d.detail_lines++;
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -4653,6 +4653,8 @@
+         }
+         return true;
+     }
++    // A sampled program already dispatched, but its first result must be drawn by the CPU.
++    peel_gpu_gs_check = possible && rasterizer->PeelGpuGs(is_indexed, 4);
+     // The CPU runs this geometry shader: the unit's state first, where the GPU holds it
+     rasterizer->PeelGpuGsSyncState();
+     return false;
+--- a/src/video_core/frame_liveness.h
++++ b/src/video_core/frame_liveness.h
+@@ -440,6 +440,9 @@
+     /// Frames to render everything for after a wrong guess, and how many of those there were
+     u32 distrust = 0;
+     u32 wrong_guesses = 0;
++    // Protect recent mispredicted destinations even after the global cooldown.
++    std::array<MemoryRange, 4> needed_again{};
++    u32 next_needed = 0;
+     /// How often the time after a wrong guess was doubled, the time the last one was given,
+     /// and the frames since it
+     u32 distrust_doublings = 0;
+--- a/src/video_core/frame_liveness.cpp
++++ b/src/video_core/frame_liveness.cpp
+@@ -231,6 +231,8 @@
+     leaving_out = false;
+     leaving_out_changing = 0;
+     distrust = 0;
++    needed_again = {};
++    next_needed = 0;
+ }
+
+ bool FrameLiveness::IsShown(const MemoryRange& range) const {
+@@ -1154,6 +1156,16 @@
+         const auto it = verdicts.find(step.key);
+         if (it != verdicts.end()) {
+             leave_out = distrust == 0 && it->second.unneeded_streak >= REQUIRED_UNNEEDED;
++            if (leave_out && next_needed) {
++                for (const auto& protected_range : needed_again) {
++                    if (!protected_range.Empty() &&
++                        (protected_range.Overlaps(step.writes[0]) ||
++                         protected_range.Overlaps(step.writes[1]))) {
++                        leave_out = false;
++                        break;
++                    }
++                }
++            }
+             if (it->second.kept_for_later) {
+                 kept_for_later[kind]++;
+             }
+@@ -1401,6 +1413,9 @@
+     last_distrust = distrust;
+     frames_since_wrong_guess = 0;
+     wrong_guesses++;
++    if (!range.Empty()) {
++        needed_again[next_needed++ % needed_again.size()] = range;
++    }
+     LOG_WARNING(HW_GPU,
+                 "Work that was left out turned out to be needed: {} reads {:08X}-{:08X}. "
+                 "Rendering everything for {} frames",
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -562,11 +562,6 @@
+     /// is drawn at half scale, and the VBlanks without a draw that end such a row
+     static constexpr u32 HALF_SCALE_AFTER = 4;
+     static constexpr u32 HALF_SCALE_PAUSE = 12;
+-    /// Each image that was drawn at half scale and then used at full size makes it eight times as
+-    /// many, up to this (about a minute); this many images that were only shrunk, pauses or not,
+-    /// without another take one such step back
+-    static constexpr u32 HALF_SCALE_AFTER_MOST = 1 << 11;
+-    static constexpr u32 HALF_SCALE_FORGET = 3600;
+
+     /// A render target that the guest has shrunk to half size with a display transfer
+     struct DownscaledTarget {
+@@ -591,8 +586,8 @@
+         // scene may use the same memory in another way)
+         u32 only_shrunk;
+         u32 needed;
+-        u32 since_defect{}; ///< images only shrunk since the last defect or step back
+         u64 last_drawn; // late_frame
++        bool require_full_size = false;
+         bool half_lost; // what was drawn at half scale has been used at full size already
+     };
+     /// Contents of the target are about to be used at full size
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -1463,8 +1463,7 @@
+         return;
+     }
+     // The last image was drawn at half scale and is shown or sampled at full size all the same:
+-    // every second line of it is missing. It cannot be had back, but it takes ever more images
+-    // that are only shrunk until this target is drawn at half scale again.
++    // every second line of it is missing. Keep this target at full resolution thereafter.
+     target.half_lost = true;
+     // (Unless something else has been written there since: that is not at half scale)
+     bool held = false;
+@@ -1479,15 +1478,12 @@
+     if (!held) {
+         return;
+     }
+-    target.since_defect = 0;
+-    target.needed = std::min(target.needed * 8, HALF_SCALE_AFTER_MOST);
++    // A target demonstrably reused at full size must not lose samples again.
++    target.require_full_size = true;
+     Common::PeelMetrics::Add(Common::PeelMetrics::HalfDefects);
+     static u32 logged = 0;
+     if (++logged <= 16 || logged % 256 == 0) {
+-        LOG_INFO(HW_GPU,
+-                 "Half scale target {:08X} {}x{} used at full size after all ({} times): full "
+-                 "scale for the next {} images",
+-                 target.addr, target.width, target.height, logged, target.needed);
++        LOG_INFO(HW_GPU, "DuoGL full_size_guard={} size={}x{}", logged, target.width, target.height);
+     }
+ }
+
+@@ -1523,13 +1519,8 @@
+         } else if (!target->used_at_full_size) {
+             ++target->only_shrunk;
+         }
+-        if (!target->used_at_full_size && target->needed > HALF_SCALE_AFTER &&
+-            ++target->since_defect >= HALF_SCALE_FORGET) {
+-            // Minutes of images that were only shrunk: what went wrong was an exception
+-            target->needed = std::max(target->needed / 8, HALF_SCALE_AFTER);
+-            target->since_defect = 0;
+-        }
+-        const bool half = !target->used_at_full_size && target->only_shrunk >= target->needed;
++        const bool half = !target->require_full_size && !target->used_at_full_size &&
++                          target->only_shrunk >= target->needed;
+         target->half_x = half;
+         target->half_y = half && !target->shrunk_x;
+         target->shrunk_x = target->shrunk_xy = target->used_at_full_size = false;

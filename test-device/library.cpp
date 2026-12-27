@@ -1,5 +1,6 @@
 // The picker owns both panels only until a selection is made. Launching Peel
 // replaces this process so the library, fonts and panel buffers leave RAM.
+#include "include/peel_paths.h"
 #include "src/input.h"
 #include "src/kms.h"
 #include "rnds/RndsRaster.h"
@@ -116,7 +117,7 @@ static void installedGames(vector<Item>& items, const fs::path& root) {
         }
         if(best<0) continue;
         string title;
-        auto label=fs::path("/data/peel/installed")/(low+".name");
+        auto label=fs::path(PEEL_DATA_ROOT "/installed")/(low+".name");
         if(fs::is_regular_file(fs::symlink_status(label,err))) {
             std::ifstream readLabel(label);std::getline(readLabel,title);
         }
@@ -250,7 +251,7 @@ struct Feedback {
 };
 
 static Launch choose(int argc, char** argv) {
-    setenv("PEEL_KEYBOARD_PREF","/data/peel/keyboard-language.cfg",0);
+    setenv("PEEL_KEYBOARD_PREF",PEEL_DATA_ROOT "/keyboard-language.cfg",0);
     peel::Preferences settings;
     auto locale=settings.interfaceLanguage();
     auto words=language(locale);
@@ -295,7 +296,9 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_SHOW_ADVICE");unsetenv("PEEL_FAILURE");
     model.welcome=argc==1 && !model.history.count("welcome.015");
     const bool updated=argc==2 && string(argv[1])=="--updated";
+#if PEEL_UPDATES
     if (argc==1 || updated) model.showNewVersion();
+#endif
     if (argc==1) model.interruptedRun();
     auto& updates=model.updates;
     if (updates.startup && argc==1 && updates.state==Updates::Idle) updates.start("check");
@@ -362,7 +365,7 @@ static Launch choose(int argc, char** argv) {
             if (!display.present(screens, damage)) throw std::runtime_error("Display update failed");
             if (firstFrame) {
                 if (updated || argc==1) {
-                    peel::finishUpdate("/data/peel/updates",updated);
+                    peel::finishUpdate(PEEL_DATA_ROOT "/updates",updated);
                     if (updates.previous.empty())
                         updates.loadBackup();
                 }
@@ -550,7 +553,13 @@ static Launch choose(int argc, char** argv) {
     return {chosen.file,std::to_string(model.tab),model.keys[model.index()],model.query};
 }
 
+#ifdef PEEL_LIBRARY_TEST_HEADER
+#include PEEL_LIBRARY_TEST_HEADER
+#endif
 int main(int argc, char** argv) try {
+#ifdef PEEL_LIBRARY_TEST_HEADER
+    if (int result=platform_library_test(argc,argv); result>=0) return result;
+#endif
     // The 0.1.4 updater only restores execute bits for files it already knows.
     // This also runs in the candidate directory before the first switch.
     const char* helper="runtime/peel-cia";
@@ -572,7 +581,7 @@ int main(int argc, char** argv) try {
         throw std::runtime_error("Could not restart the library");
     }
     if (tab=="restart") {
-        if (chdir("/data/store/apps/peel3ds")==0)
+        if (chdir(PEEL_APP_ROOT)==0)
             execl("./library","./library","--updated",(char*)nullptr);
         perror("Update restart");
         return 1;

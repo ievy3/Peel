@@ -16,8 +16,12 @@ import select
 import time
 import zlib
 
-ROOT = Path("/data/peel")
-LEGACY = Path("/data/3ds-dev/save")
+# Begin platform defaults
+ROOT = Path('/data/peel')
+LEGACY = Path('/data/3ds-dev/save')
+USE_MII_SD2 = True
+BOARD_PATTERN = 'rgds(?:-plus)?'
+# End platform defaults
 INSTALLER = Path("runtime/peel-cia")
 ZERO = "0" * 32
 INSTALL_STALL = 300  # seconds without any installer output
@@ -142,7 +146,8 @@ def mii_status():
 def mii_inputs(direct):
     if direct:
         # SD2 first for loose files. Never pick an arbitrary file by directory order.
-        for folder in (MII_SD2, ROOT/"mii"):
+        folders = (ROOT/"mii",) if not USE_MII_SD2 else (MII_SD2, ROOT/"mii")
+        for folder in folders:
             if not checked(folder).is_dir():
                 continue
             source = None
@@ -157,7 +162,7 @@ def mii_inputs(direct):
 
     import zipfile
     source = checked(ROOT/"mii/system.zip")
-    if not source.exists():
+    if USE_MII_SD2 and not source.exists():
         source = checked(MII_SD2/"system.zip")
     require(source.is_file() and source.stat().st_size <= 64*1024*1024, "missing")
     try:
@@ -920,7 +925,7 @@ def issue_link(version, report):
         except OSError:
             return "?"
         return value if re.fullmatch(pattern, value) else "?"
-    board = platform("board", "rgds(?:-plus)?")
+    board = platform("board", BOARD_PATTERN)
     os_version = platform("version", r"\d+(?:\.\d+){1,4}")
     exit_state = ("clean" if runtime.get("clean_exit") else "incomplete") if runtime else "unknown"
     exit_state = runtime.get("termination",exit_state)
