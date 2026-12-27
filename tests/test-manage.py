@@ -19,7 +19,7 @@ APP_DIR = Path(app.name)
 shutil.copy(ROOT / "src/runtime/manage.py", APP_DIR)
 (APP_DIR / "vendor").mkdir()
 for asset in ("qrcodegen.py", "opendsp.cdc"):
-    shutil.copy(ROOT / "test-device/vendor" / asset, APP_DIR / "vendor")
+    shutil.copy(ROOT / "vendor" / asset, APP_DIR / "vendor")
 sys.path.insert(0, str(APP_DIR))
 import manage as m
 sys.path.pop(0)

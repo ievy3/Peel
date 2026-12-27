@@ -38,7 +38,7 @@ cheats/
 
 `build/` is scratch output and is ignored by git. Nothing here refers to the rest of the repository:
 `check` and `release` take the shipped DB and licence paths as required arguments. The shipped DB
-lives in the app sources at `test-device/vendor/cheats.db`.
+lives in the app sources at `vendor/cheats.db`.
 
 All hand-edited files are UTF-8 without BOM, LF line ends, no trailing whitespace. TSV files have one
 header line starting with `#`, fields separated by single TABs, rows sorted as stated, and free-text
@@ -252,8 +252,8 @@ python3 cheats/tools/test_cheatdb.py
    release that comes back keeps its ID. A same-name row whose old code is not available is reported
    as `WARN ... old code unavailable` before a new ID is minted.
 3. `validate`; add reviewed `--suggest-disabled` rows; `rebase` or remove stale rows (V1/V2).
-4. `release --date ... --device-db test-device/vendor/cheats.db --shipped-license
-   test-device/vendor/Sharkive-GPL-3.0.txt --notices test-device/vendor/THIRD-PARTY-NOTICES.txt
+4. `release --date ... --device-db vendor/cheats.db --shipped-license
+   vendor/Sharkive-GPL-3.0.txt --notices vendor/THIRD-PARTY-NOTICES.txt
    --notices THIRD_PARTY.md` is the only command that writes the shipped DB. It bumps `db_version`,
    replaces `pending`, appends the CHANGELOG, refreshes the Peel contributors in CREDITS.md, builds
    the DB, records its hashes in db.json and updates the notice date in both notice files. Then set

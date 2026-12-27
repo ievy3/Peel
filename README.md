@@ -114,4 +114,4 @@ See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)

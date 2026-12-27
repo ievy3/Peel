@@ -114,4 +114,4 @@ Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的�
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
-[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
+[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)

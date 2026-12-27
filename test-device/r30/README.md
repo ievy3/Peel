@@ -1,6 +1,6 @@
 # Peel 3DS 0.2.4 development build
 
-The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../patches/core/README.md).
 
 The initial r30 handoff used the earlier r29 base, which lacked the 0.2.3 font changes. The two core binaries were linked again after rebuilding the APT font module with the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). This gives them new SHA-256 hashes. The packager verifies both the font and 3GX interfaces.
 
@@ -12,7 +12,7 @@ Apply [shadow-image.patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-d
 
 The launcher passes a single absolute path in PEEL_3GX only when a plugin has been selected for that title. It reads the status after the first core call and checks for delayed checksum rejection every 15 frames. A saved state may restore a different plugin, so restart the game to use the current selection. No plugins are bundled.
 
-For a pinned build of v0.2.4, use these three runtime files and build-updater.sh from the v0.2.4 checkout. Current packages follow the [r29 packaging layout](../r29/README.md#package-the-pinned-binaries) with the driver from [mesa/build.sh](../mesa/README.md), which has [another build ID](../mesa/README.md#build-id-and-shader-cache). For a source build, follow the [build guide](../README.md#build-from-pinned-inputs). Test the package on a separate save root before switching the installed app.
+For a pinned build of v0.2.4, use these three runtime files and build-updater.sh from the v0.2.4 checkout. Current packages follow the [r29 packaging layout](../r29/README.md#package-the-pinned-binaries) with the driver from [mesa/build.sh](../../drivers/mesa/README.md), which has [another build ID](../../drivers/mesa/README.md#build-id-and-shader-cache). For a source build, follow the [build guide](../README.md#build-from-pinned-inputs). Test the package on a separate save root before switching the installed app.
 
 ## Device checks on 2026-12-17
 

@@ -2,7 +2,7 @@
 
 After the first successful launch, BananaOS lists the app as **Peel** unless you set a custom name. Restart the launcher if the old name is cached. The launcher script, update filenames and save directories keep their existing paths.
 
-The [core patches](patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
+The [core patches](../patches/core/README.md) are sorted by feature. Both [r35net cores](r35net/BUILD.md) include the [shared font patch](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r29/shared-font.patch). The [user guide](../docs/guide.md#per-game-shared-fonts) covers selecting a font for one game.
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
@@ -40,7 +40,7 @@ The development package includes both r35net cores and the matching CIA helper. 
 
 ## Try it on a handheld
 
-1. Back up any existing `peel` and `3ds-dev` data on the system card. The launcher reuses existing saves and settings. The driver in the releases up to v0.2.10 keeps existing shader caches. A driver built from source with [mesa/build.sh](mesa/README.md#build-id-and-shader-cache) has its own build ID. After an update to it, the driver cache and the stored GL programs are made again, so scenes can stutter for a moment the first time you visit them, including places you have been before. Saves and settings are not affected.
+1. Back up any existing `peel` and `3ds-dev` data on the system card. The launcher reuses existing saves and settings. The driver in the releases up to v0.2.10 keeps existing shader caches. A driver built from source with [mesa/build.sh](../drivers/mesa/README.md#build-id-and-shader-cache) has its own build ID. After an update to it, the driver cache and the stored GL programs are made again, so scenes can stutter for a moment the first time you visit them, including places you have been before. Saves and settings are not affected.
 2. With the device off, extract the ZIP into the root of the **data partition** on the first card. Merge the `store` folder with the existing one. Keep all other apps. The tile should be at `store/tiles/Peel 3DS.sh`.
 3. Optionally place your own decrypted games or homebrew in `roms/3ds` on either card. The picker scans that folder and up to seven levels of subfolders when it opens. It ignores hidden files, symlinks and Pocket Native scripts.
 4. Open **Apps → Peel** (initially **Peel 3DS**). Use the D-pad to move through the grid, L/R to change tabs, Y to mark a favorite, X to open settings, A to launch normally, Start to choose a saved slot when available and B to exit. The **Homebrew** tab includes **Display & input test** even when no games are on the card. User-added homebrew also appears in **All**. The top screen counts A presses and the lower screen reports touch coordinates. Use **Quit game** or F + Start to return to the picker after a normal game exit. B in the unfiltered game list closes Peel.
@@ -103,12 +103,16 @@ Other defaults are stored in `peel/settings.conf`, outside the app installation.
 | [src/menu](../src/menu/) | Play Card, pause menu, on-screen keyboard and shared widgets |
 | [src/runtime](../src/runtime/) | Game launchers, library tools, core options and runtime headers |
 | [platforms](../platforms/) | Device configuration, tile launchers, display and controls |
+| [drivers](../drivers/) | Mesa build inputs and Vulkan driver files |
+| [patches](../patches/) | Shared core series, Vulkan changes and BananaOS UI patches |
+| [vendor](../vendor/) | Bundled libraries, fonts, data and license notices |
 | [tests](../tests/) | Host tests for the updater and library tools |
-| [play-card](play-card/) | Core interface, patches, build scripts and integration tests |
+| [play-card](play-card/) | Core interface, build scripts and integration tests |
 
 Keep the release preview at [test-device/whats-new.tsv](whats-new.tsv) for installed
-updaters. The updater, packaging scripts, core patches and driver inputs still live
-in this directory. [sources.sh](sources.sh) stages the shared sources for both targets.
+updaters. The updater, packaging scripts and versioned build inputs stay here.
+[sources.sh](sources.sh) assembles the shared sources and dependencies for both
+targets using the paths recorded in the release manifests.
 
 ## Build from pinned inputs
 
@@ -118,11 +122,11 @@ From the repository root on Ubuntu 24.04, run `bash tools/setup-ubuntu.sh` once 
 bash build.sh /path/to/new-output
 ```
 
-The [build guide](../docs/build.md) lists the options and outputs. The command downloads the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz), replaces its standalone and cheats directories with this checkout, and runs [test-device/build.sh](build.sh) on it. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The game frontend is in [src/frontend](../src/frontend/README.md). The archive contains the patched core, vendored dependencies, Zest, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain. See the [Mesa guide](mesa/README.md) for the driver, [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source.
+The [build guide](../docs/build.md) lists the options and outputs. The command downloads the [v0.2.10 source archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz), replaces its standalone and cheats directories with this checkout, and runs [test-device/build.sh](build.sh) on it. No installation ZIP is needed. The font, artwork, input test and license notices come from the [asset list](assets/README.md), which pins every SHA-256. The game frontend is in [src/frontend](../src/frontend/README.md). The archive contains the patched core, vendored dependencies, Zest, standalone library, selected BananaLinux files and packaging scripts. The [source guide](../THIRD_PARTY.md) links the Mesa source chain. See the [Mesa guide](../drivers/mesa/README.md) for the driver, [r35net](r35net/BUILD.md) for the core changes and pinned binaries and [r29](r29/README.md) for Mesa source patches. Both core variants are rebuilt from source.
 
 For a manual RG DS build, start in the checkout. Use a fresh extraction of the
 pinned archive. [unpack_source](../tools/ci/lib.sh) assembles `standalone/` from
-this directory and [src/](../src/). It also copies the RG DS platform headers
+this directory, `src/`, `drivers/`, `patches/` and `vendor/`. It also copies the RG DS platform headers
 and tile launcher.
 Use the same checkout’s `cheats/` in place of the archive’s copy.
 

@@ -56,7 +56,7 @@ flags=(-DPEEL_PLATFORM_CONFIG='"platform.h"' -I"$here" -std=c++17 -Os -march=arm
 aarch64-linux-gnu-g++ "${flags[@]}" "$here/check.cpp" "$here/gpu.cpp" banana/ui/src/{kms,colors}.cpp \
     banana/ui/rnds/RndsRaster.cpp -L/usr/lib/aarch64-linux-gnu -s -Wl,--gc-sections \
     -ldrm -lfreetype -lpng16 -ldl -lpthread -o check
-cp "$td/vendor/NotoSansKR-600.ttf" "$td"/assets/files/{logo,icon}.png .
+cp "$app/vendor/NotoSansKR-600.ttf" "$td"/assets/files/{logo,icon}.png .
 "${QEMU:-qemu-aarch64}" -cpu cortex-a53 -L /usr/aarch64-linux-gnu -E LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu ./check --self-test
 sh -n "$here/Peel Duo Lite Check.sh"
 python3 "$here/package.py" "$zip" "$work/donor-license"

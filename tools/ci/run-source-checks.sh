@@ -18,16 +18,16 @@ source_hashes() {
     (cd front && sha256sum -c --quiet ../r22/front-after.sha256)
 }
 core_patches() {
-    # Applies test-device/patches/core with --fuzz=0, compares peel_api.h and checks the hash of
+    # Applies patches/core with --fuzz=0, compares peel_api.h and checks the hash of
     # the whole tree. PEEL_CHECK_ONLY stops before any compiler runs.
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
 core_probes() {
-    python3 -B "$td/patches/core/core-probe.py" "$work/core/core-src" "$work/core-probe" \
+    python3 -B "$ci_repo/patches/core/core-probe.py" "$work/core/core-src" "$work/core-probe" \
         --vulkan-tree "$work/core/vulkan/core-src"
     timeout 30 "$work/core-probe"
 }
-patch_rules() { python3 -B "$td/patches/core/test-tree.py" "$src"; }
+patch_rules() { python3 -B "$ci_repo/patches/core/test-tree.py" "$src"; }
 changed_profile() {
     # A PGO build must stop before it configures anything when the profile is not the pinned one.
     local copy=$work/changed log=$work/changed.log
@@ -51,7 +51,7 @@ scale() {
 vulkan_scale() {
     local core=$work/core/vulkan/core-src mode
     g++ -std=c++20 -O1 -g -no-pie -fsanitize=undefined,address -fno-omit-frame-pointer \
-        -I"$core/src" -I"$core/externals/fmt/include" "$td/vulkan/test-scale.cpp" -o "$work/test-vk-scale"
+        -I"$core/src" -I"$core/externals/fmt/include" "$ci_repo/patches/vulkan/test-scale.cpp" -o "$work/test-vk-scale"
     for mode in 0 1 2; do
         PEEL_DYNAMIC_SCALE=$mode UBSAN_OPTIONS=halt_on_error=1 "$work/test-vk-scale"
     done

@@ -51,7 +51,7 @@ On an RG DS Plus with the packaged Mesa 26.3.1 driver and OpenGL ES 3.1, the bun
 
 ## Rebuild and test
 
-The [full build](../README.md#build-from-pinned-inputs) applies the [core patch series](../patches/core/README.md) to a copy of the verified r24u sources. OpenGL ES and Vulkan each get the automatic scale controller before compilation. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
+The [full build](../README.md#build-from-pinned-inputs) applies the [core patch series](../../patches/core/README.md) to a copy of the verified r24u sources. OpenGL ES and Vulkan each get the automatic scale controller before compilation. Set SRC to the extracted source directory, CORE to its core directory and WORK to a scratch directory. Run the following from this directory. Set PROBE to the absolute path of the bundled probe.3dsx. Use only a disposable profile. The probe checks for a changed frame after an A press and the original pixels after each load.
 
 ```bash
 bash build-core.sh "$SRC" "$WORK/cores"

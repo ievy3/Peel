@@ -15,7 +15,17 @@ tree=$(pin tree)
 patched=$(pin patched)
 
 # Check every patch before downloading anything.
-awk '$1 == "patch" { print $2 "  " $3 }' "$lock" | (cd "$td" && sha256sum --strict --quiet -c -)
+# Older rXX inputs retain their original names in the lock and in build.json.
+patch_file() {
+    if [[ $td == */drivers && $1 == r*/* ]]; then
+        printf '%s\n' "$td/../test-device/$1"
+    else
+        printf '%s\n' "$td/$1"
+    fi
+}
+while read -r _ digest name; do
+    printf '%s  %s\n' "$digest" "$(patch_file "$name")"
+done < <(grep '^patch ' "$lock") | sha256sum --strict --quiet -c -
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -28,7 +38,7 @@ mkdir "$tmp/mesa"
 git -C "$tmp/git" -c core.autocrlf=false archive "$commit" | tar -x -C "$tmp/mesa"
 
 while read -r _ _ name; do
-    if ! LC_ALL=C patch -d "$tmp/mesa" --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 <"$td/$name" >"$tmp/log" 2>&1 ||
+    if ! LC_ALL=C patch -d "$tmp/mesa" --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 <"$(patch_file "$name")" >"$tmp/log" 2>&1 ||
         grep -qv '^patching file ' "$tmp/log"; then
         # Also stops on an offset. The patches fit these sources exactly.
         cat "$tmp/log" >&2

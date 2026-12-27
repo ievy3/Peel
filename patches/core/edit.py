@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+APP = HERE.parents[1]
+if APP.name != "standalone":
+    APP = APP / "test-device"
 NAME = re.compile(r"[0-9]{2}-[a-z0-9-]+\.patch")
 # Settings of this PC, such as another diff format, must not change the patches.
 ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1", LC_ALL="C")
@@ -30,10 +33,10 @@ def open_tree(source, tree):
     if tree.exists():
         raise SystemExit(f"{tree} already exists")
     shutil.copytree(source / "core", tree, symlinks=True)
-    shutil.copy(HERE.parents[1] / "r29/shared-font.h", tree / "src/core/hle/service/apt")
+    shutil.copy(APP / "r29/shared-font.h", tree / "src/core/hle/service/apt")
     for name in ("peel_state_core.inc", "peel_state_stream.h"):
-        shutil.copy(HERE.parents[1] / "state" / name, tree / "src/citra_libretro")
-    shutil.copy(HERE.parents[1] / "lcd/peel_lcd.h", tree / "src/video_core")
+        shutil.copy(APP / "state" / name, tree / "src/citra_libretro")
+    shutil.copy(APP / "lcd/peel_lcd.h", tree / "src/video_core")
     git(tree, "init", "-q")
     git(tree, "add", "-Af")
     git(tree, "commit", "-qm", "base")

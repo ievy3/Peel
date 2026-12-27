@@ -1,12 +1,12 @@
 # Peel 3DS v0.1.10 · r28
 
-The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../patches/core/README.md).
 
 The two cores and Mesa form one runtime. Use all three files in [SHA256SUMS](SHA256SUMS). The cores write shader cache records on a background thread. The Panfrost driver can reuse fragment shader variants after a program binary is loaded by matching the vertex layout at draw time. The cache format, save format and [r27 API](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r27/peel_api.h) are unchanged.
 
 ## Package the pinned binaries
 
-These steps belong to the v0.1.10 checkout. Current packages use the driver from [mesa/build.sh](../mesa/README.md), which keeps its own build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).
+These steps belong to the v0.1.10 checkout. Current packages use the driver from [mesa/build.sh](../../drivers/mesa/README.md), which keeps its own build ID, so caches are [filled again once](../../drivers/mesa/README.md#build-id-and-shader-cache).
 
 Use a fresh input directory with these paths. The driver belongs under Mesa in the app.
 

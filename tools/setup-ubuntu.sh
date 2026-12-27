@@ -20,6 +20,6 @@ mapfile -t packages < <(awk -F'\t' '$0 !~ /^#/ && NF == 2 { print $1 }' "$here/b
     ca-certificates curl g++ git python3 python3-venv "$@"
 meson=${PEEL_MESON:-$HOME/.local/share/peel-3ds/meson}
 python3 -m venv --system-site-packages "$meson"
-"$meson/bin/pip" install -q --ignore-installed --no-deps --require-hashes -r "$here/../test-device/mesa/requirements.txt"
+"$meson/bin/pip" install -q --ignore-installed --no-deps --require-hashes -r "$here/../drivers/mesa/requirements.txt"
 "$meson/bin/meson" --version
 python3 "$here/build/toolchain.py" check

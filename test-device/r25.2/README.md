@@ -1,6 +1,6 @@
 # Peel 3DS v0.1.8 · r25.2 distribution build
 
-The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../patches/core/README.md).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../patches/core/README.md).
 
 The input is the r24u source tree in the release source archive. The fixed core uses the streaming save-state changes in `standalone/state`, then `peel-core-r25.patch` and `distribution.patch`. The dynamic build also uses `dynamic-core-r25.patch`. The two cores share the r24u state folder. Use regular in-game saves when changing games, updates or builds.
 
@@ -29,7 +29,7 @@ The installer tests use synthetic packages and disposable save directories. They
 
 ## Driver sources
 
-The v0.1.8 app build took the r26 driver from the v0.1.8 installation ZIP. Current builds use [mesa/build.sh](../mesa/README.md). To rebuild the r26 driver separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.8 source archive run
+The v0.1.8 app build took the r26 driver from the v0.1.8 installation ZIP. Current builds use [mesa/build.sh](../../drivers/mesa/README.md). To rebuild the r26 driver separately, use Python 3.12 and the [v0.1.4 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). From the root of the v0.1.8 source archive run
 
 ```sh
 python3 standalone/r25.2/mesa-source.py /path/to/Peel-3DS-v0.1.4-source.tar.gz

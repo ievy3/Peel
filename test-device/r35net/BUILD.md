@@ -3,10 +3,10 @@
 Run [build.sh](../../build.sh) to build OpenGL ES and Vulkan together.
 Each core supports fixed and automatic scaling. The [build guide](../../docs/build.md)
 describes the tools and inputs. [SHA256SUMS](SHA256SUMS) pins both release cores and Mesa for v0.3.1.
-See the [Vulkan notes](../vulkan/BUILD.md) for the driver and renderer patches.
+See the [Vulkan notes](../../drivers/vulkan/BUILD.md) for the driver and renderer patches.
 
 Through v0.2.11 these changes were eight patches in this folder. The same
-code is now in the [core patches sorted by feature](../patches/core/README.md),
+code is now in the [core patches sorted by feature](../../patches/core/README.md),
 which also lists where each old patch went. The list below keeps the old
 names and describes what each one changed. All cores share these
 changes. Both renderer cores apply the shared scaling patch.

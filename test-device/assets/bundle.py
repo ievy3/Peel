@@ -44,6 +44,14 @@ def lock(here=HERE):
     return entries, sha(("\n".join(lines) + "\n").encode("utf-8"))
 
 
+def source_file(here, source):
+    # The lock records the standalone layout, including the vendor/ prefix.
+    root = here.parent
+    if root.name == "test-device" and source.startswith("vendor/"):
+        root = root.parent
+    return root / source
+
+
 def load(pin=None, here=HERE):
     """Return {path in the app: content}. Refuse missing, changed and unexpected files."""
     entries, digest = lock(here)
@@ -52,7 +60,7 @@ def load(pin=None, here=HERE):
     root = here.parent
     files = {}
     for name, source, size, expected in entries:
-        file = root / source
+        file = source_file(here, source)
         if any(p.is_symlink() for p in (file, *list(file.parents)[:len(PurePosixPath(source).parts) - 1])):
             raise ValueError(source + " is a link")
         if not file.is_file():

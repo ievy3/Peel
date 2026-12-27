@@ -3,7 +3,7 @@
 The Vulkan renderer is a core of its own, `runtime/azahar_vulkan_libretro.so`.
 Both renderer cores include LCD filters and select fixed or automatic scaling at startup.
 
-`core-0300-vulkan.patch` applies to the [core patch series](../patches/core/README.md) including LCD filters.
+The [Vulkan patches](../../patches/vulkan/) start with `core-0300-vulkan.patch`, which applies to the [core patch series](../../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
 The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` follow in that order.

@@ -15,13 +15,6 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 ln -s "$base/core" core
 ln -s "$base/zest" zest
-# Mark synthesized stick presses separately from physical D-pad events.
-mkdir banana
-cp -R "$base/banana/ui" banana/
-sed -i 's/\r$//' banana/ui/src/input.cpp
-patch -s -d banana/ui/src -p1 < "$td/play-card/stick-input.patch"
-sed -i 's/\r$//' banana/ui/src/kms.{h,cpp}
-patch --fuzz=0 -s -d banana/ui/src -p1 < "$td/play-card/panel-reset.patch"
 if [[ $td == "$app_library" ]]; then
     ln -s "$td" standalone
 else
@@ -29,6 +22,13 @@ else
     ln -s "$td/../platforms" platforms
     td=$tmp/standalone
 fi
+# Mark synthesized stick presses separately from physical D-pad events.
+mkdir banana
+cp -R "$base/banana/ui" banana/
+sed -i 's/\r$//' banana/ui/src/input.cpp
+patch -s -d banana/ui/src -p1 < "$td/play-card/stick-input.patch"
+sed -i 's/\r$//' banana/ui/src/kms.{h,cpp}
+patch --fuzz=0 -s -d banana/ui/src -p1 < "$td/play-card/panel-reset.patch"
 mkdir front
 cp standalone/front/*.{c,h} front
 mkdir -p build/zest

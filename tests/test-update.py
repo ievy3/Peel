@@ -735,7 +735,7 @@ class Tests(unittest.TestCase):
         alone = self.root / "source/standalone"
         (alone / "vendor").mkdir(parents=True)
         for name in ("cheats.db", "Sharkive-GPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"):
-            (alone / "vendor" / name).write_bytes((here / "vendor" / name).read_bytes())
+            (alone / "vendor" / name).write_bytes((ROOT / "vendor" / name).read_bytes())
         with self.assertRaisesRegex(SystemExit, "cheats/"):
             p.cheat_db(alone)
         (self.root / "source/cheats/tools").mkdir(parents=True)

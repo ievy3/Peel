@@ -6,6 +6,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 td=$(dirname "$here")
+if [[ $td == */drivers ]]; then td=$td/../test-device; fi
 out=$(realpath -m "${1:?new output directory}")
 [[ ! -e $out ]] || { echo "$out already exists" >&2; exit 1; }
 meson=$(meson --version) || { echo "Install Meson first: see $here/README.md" >&2; exit 1; }

@@ -8,6 +8,9 @@ on:
       - 'platforms/common/**'
       - 'platforms/rgds/**'
       - 'src/**'
+      - 'drivers/**'
+      - 'patches/**'
+      - 'vendor/**'
       - 'test-device/**'
       - 'tools/**'
       - 'build.sh'
@@ -50,12 +53,12 @@ jobs:
         run: |
           bash tools/ci/fetch-inputs.sh "$RUNNER_TEMP/reference" peel-app-v0.2.10
           unzip -q "$RUNNER_TEMP/reference/peel-app-v0.2.10" 'store/apps/peel3ds/runtime/mesa/*' -d "$RUNNER_TEMP/reference/app"
-          python3 test-device/mesa/driver.py compare "$RUNNER_TEMP/reference/app/store/apps/peel3ds/runtime/mesa" \
+          python3 drivers/mesa/driver.py compare "$RUNNER_TEMP/reference/app/store/apps/peel3ds/runtime/mesa" \
             "$RUNNER_TEMP/out/mesa"
-          if (cd "$RUNNER_TEMP/out/mesa" && sha256sum -c "$GITHUB_WORKSPACE/test-device/mesa/SHA256SUMS"); then
-            echo "This build matches test-device/mesa/SHA256SUMS."
+          if (cd "$RUNNER_TEMP/out/mesa" && sha256sum -c "$GITHUB_WORKSPACE/drivers/mesa/SHA256SUMS"); then
+            echo "This build matches drivers/mesa/SHA256SUMS."
           else
-            echo "::warning title=Mesa hashes::This build differs from test-device/mesa/SHA256SUMS. Compare the tool versions in build.json."
+            echo "::warning title=Mesa hashes::This build differs from drivers/mesa/SHA256SUMS. Compare the tool versions in build.json."
             cat "$RUNNER_TEMP/out/mesa/build.json"
           fi
       # The library's self-test loads the UI fonts from where BananaOS keeps them.

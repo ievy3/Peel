@@ -27,7 +27,7 @@ hook detects the built-in stick layout at runtime. The RG DS build still honors
    JSON string or integer literals. After changing RG DS defaults, run
    `python3 platforms/common/runtime.py` to refresh the scripts in [src/runtime](../src/runtime/).
    Use `--check` to detect drift. Keep the tile launcher in the target directory.
-4. Keep shared application code in `src/` and core patches in `test-device/patches/core/`.
+4. Keep shared application code in `src/` and core patches in `patches/core/`.
    If the target needs extra core patches, implement `core-overlay.sh` and pass `--<target>` as the third argument
    to `state/build-core.sh`. It runs once after verification of the shared core and both
    renderer trees. Its argument contains `core-src/` and `vulkan/core-src/`.

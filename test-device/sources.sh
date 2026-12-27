@@ -19,7 +19,13 @@ stage_app() {
     if [[ $app_library == "$app_dir" ]]; then return 0; fi
     cp -a -- "$app_frontend" "$dest/front"
     cp -a -- "$app_library/library.cpp" "$app_library"/*.h "$dest/"
-    local runtime=$app_dir/../src/runtime
+    # Preserve the paths recorded in the source locks and installed manifests.
+    local root=$app_dir/.. runtime=$app_dir/../src/runtime
+    cp -a -- "$root"/drivers/{mesa,vulkan} "$root/vendor" "$dest/"
+    mkdir -p "$dest/patches"
+    cp -a -- "$root/patches/core" "$dest/patches/"
+    cp -a -- "$root/patches/vulkan/." "$dest/vulkan/"
+    cp -a -- "$root/patches/ui/"*.patch "$dest/play-card/"
     cp -a -- "$app_dir"/../src/menu/*.{cpp,h} "$runtime"/*.h "$dest/play-card/"
     cp -a -- "$runtime"/{play.sh,run-peel,manage.py} "$dest/"
     mkdir -p "$dest/runtime"

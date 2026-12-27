@@ -39,6 +39,9 @@ grep -qx 'checkout options' "$1/standalone/runtime/core-options.cfg"
 for f in run-peel play.sh; do grep -qx 'state=/data/peel' "$1/standalone/$f"; done
 grep -q '^ROOT = ' "$1/standalone/manage.py"
 test -f "$1/platforms/rgds/Peel 3DS.sh"
+for f in mesa/sources.lock vulkan/vulkan.sh vulkan/auto-scale.patch patches/core/series play-card/stick-input.patch vendor/cheats.db; do
+    grep -qx "checkout $f" "$1/standalone/$f"
+done
 test ! -e "$1/platforms/duolite"
 '''
 
@@ -61,6 +64,18 @@ class BuildTests(unittest.TestCase):
             path = self.repo / "src" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"checkout {kind}\n")
+        inputs = {
+            "drivers/mesa/sources.lock": "mesa/sources.lock",
+            "drivers/vulkan/vulkan.sh": "vulkan/vulkan.sh",
+            "patches/vulkan/auto-scale.patch": "vulkan/auto-scale.patch",
+            "patches/core/series": "patches/core/series",
+            "patches/ui/stick-input.patch": "play-card/stick-input.patch",
+            "vendor/cheats.db": "vendor/cheats.db",
+        }
+        for source, staged in inputs.items():
+            path = self.repo / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"checkout {staged}\n")
         (self.repo / "test-device/play-card").mkdir()
         (self.repo / "test-device/play-card/peel_dynamic.h").write_text("checkout core\n")
         (self.repo / "test-device/state").mkdir(parents=True)
@@ -73,7 +88,8 @@ class BuildTests(unittest.TestCase):
             for name in ("core.txt", "cheats/old.txt", "standalone/build.sh", "standalone/front/peel.c",
                          "standalone/library.cpp", "standalone/settings.h", "standalone/play-card/card.cpp",
                          "standalone/play-card/card.h", "standalone/play-card/session.h", "standalone/play-card/peel_dynamic.h",
-                         "standalone/runtime/core-options.cfg", "standalone/play.sh", "standalone/run-peel", "standalone/manage.py"):
+                         "standalone/runtime/core-options.cfg", "standalone/play.sh", "standalone/run-peel", "standalone/manage.py",
+                         *("standalone/" + f for f in inputs.values())):
                 data = name.encode() + b"\n"
                 info = tarfile.TarInfo(name)
                 info.size = len(data)

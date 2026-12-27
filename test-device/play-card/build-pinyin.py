@@ -76,7 +76,8 @@ for key, scripts in sorted(tables.items()):
         for cp in sorted(table,key=table.get):
             data+=struct.pack("<H",cp)
 blob=index+data
-output=Path(__file__).resolve().parents[1]/"vendor"/"pinyin.bin"
+app = Path(__file__).resolve().parents[1]
+output = (app if app.name == "standalone" else app.parent) / "vendor/pinyin.bin"
 output.write_bytes(blob)
 print(len(tables),"syllables",len(blob),"bytes",sha256(blob).hexdigest())
 for n in (0,1):
