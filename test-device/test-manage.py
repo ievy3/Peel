@@ -655,7 +655,8 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.text.getvalue().split()[-1],"audio")  # five short hitches, no 100 ms holds
         self.assertEqual([x["end_frame"] for x in run["playback_segments"]],list(range(180,721,60)))
         self.assertEqual(run["playback_segments"][-1],dict(end_frame=720,frames=60,fps=41.2,
-            shown=59,dropped=1,dupes=0,max_run_ms=240.8,slow_frames=6,hitches=3,
+            shown=59,dropped=1,dupes=0,flips=58,vblank_gaps=15,submitted_fps=40.5,
+            max_run_ms=240.8,slow_frames=6,hitches=3,
             audio_recoveries_total=3,audio_dropped_ms_total=7,audio_stretched_ms=56))
         self.assertEqual(run["playback_totals"],dict(frames=780,shown=767,dropped=13,dupes=0,
             hitches=5,slow_frames=9,audio_recoveries=4,audio_stretched_ms=264,audio_dropped_ms=7))
@@ -820,6 +821,10 @@ class LibraryTests(unittest.TestCase):
               "[launcher] exit=139 memory_guard=0\n")
         result=m.capture_metrics(text)
         self.assertIsNone(result["health"][0]["gpu_c"])
+        self.assertNotIn("game_fps",result["health"][0])
+        for count in (0,30,60):
+            current=text.replace("free=310",f"free=310 game={count}")
+            self.assertEqual(m.capture_metrics(current)["health"][0]["game_fps"],count)
         self.assertEqual(result["ff_comparison"],[{"before_pct":99.5,"during_pct":75.0}])
         self.assertEqual(result["stick_axes"]["left.left"]["mapped"],[-32767,0])
         self.assertEqual(result["stick_inputs"],{"left_sources":2,"builtin_calibrated":True})
@@ -831,6 +836,36 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(m.capture_metrics(text*20)["health"]),10)
         self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")
         self.assertNotIn("native_fault",result)
+
+    def test_download_play_events(self):
+        host=("[libretro ERROR] [  12.012345] Service.DLP <Error> "
+              "core/hle/service/dlp/dlp_srvr.cpp:CacheContentFileInMemory:135: ")
+        peer=("[libretro WARN] [   1.020304] Service.DLP <Warning> "
+              "core/hle/service/dlp/dlp_clt_base.cpp:Scan:573: ")
+        msg="DLP child is cut off\n"
+        text=(host+msg)*2+host+"DLP child is missing from archive\n"+peer+(
+            "Got title info, but it did not match title id filter\n")
+        self.assertEqual(m.capture_metrics(text)["download_play"],
+                         dict(child_truncated=2,child_not_found=1,discovery_filter_mismatch=1))
+        failures=host+"DLP child title mismatch\n"+host+"DLP launch information unavailable\n"
+        self.assertEqual(m.capture_metrics(failures)["download_play"],
+                         dict(child_title_mismatch=1,launch_unavailable=1))
+        for log in (msg,host+"unknown /private/name",host+msg.strip()+" /private/path",
+                    host.replace("Service.DLP","Service.FS")+msg):
+            self.assertNotIn("download_play",m.capture_metrics(log))
+
+    def test_platform_diagnostics(self):
+        text=("[platform] os=0.8.2-rc2 kernel=7.2.7-banana selected=bundled renderer=vulkan\n"
+              "[menu-trim] status=requested\n[menu-rss] before_kib=121000 after_kib=119000\n")
+        diag=m.runtime_samples(text)
+        self.assertEqual(diag["platform"],{"os":"0.8.2-rc2","kernel":"7.2.7-banana",
+                         "selected_driver":"bundled","renderer":"vulkan"})
+        self.assertEqual(diag["menu_rss_kib"],{"before":121000,"after":119000})
+        self.assertNotIn("menu_rss_kib",m.runtime_samples(text.replace("requested","off")))
+        self.assertNotIn("platform",m.runtime_samples(text.replace("bundled","/private/path")))
+        self.assertNotIn("private",str(m.runtime_samples(text.replace("-banana","-private"))))
+        report=m.runtime_samples("[renderer] requested=vulkan used=opengl reason=incomplete_driver\n")
+        self.assertEqual(report["renderer"]["reason"],"incomplete_driver")
 
     def test_menu_memory_report(self):
         record=("[menu-trim] status=unsupported_os\n[menu-trim] status=requested /private\n"

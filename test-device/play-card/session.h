@@ -83,24 +83,58 @@ static struct overlay_temps overlay_temperatures(struct thermal_reader *reader, 
     return reader->cached;
 }
 
-// FPS and speed (8), two scale readings (14), two temperatures (20), details (14).
-enum { OVERLAY_CAPACITY=8+14+20+14 };
+// A game frame is a guest top-screen swap. A retro_run advances emulation
+// even if the renderer holds the previous buffer. Neither is a KMS flip.
+struct fps_meter {
+    double time, rate;
+    long frame;
+    uint64_t swaps;
+    int valid, game;
+};
+static inline void fps_sample(struct fps_meter* m, double t, long frame, int valid, uint64_t swaps) {
+    double seconds=t-m->time;
+    m->game=-1;
+    m->rate=-1;
+    if (m->frame && seconds>0 && frame>m->frame) {
+        m->rate=(frame-m->frame)/seconds;
+        if (valid && m->valid && swaps>=m->swaps) {
+            double fps=(swaps-m->swaps)/seconds;
+            m->game=fps>=999 ? 999 : (int)(fps+0.5);
+        }
+    }
+    m->time=t; m->frame=frame; m->valid=valid; m->swaps=swaps;
+}
+
+// 999FPS EMU999%, two scales (14), two temperatures (20), details (14).
+enum { OVERLAY_CAPACITY=14+14+20+14 };
 struct overlay_text {
     uint16_t glyph[OVERLAY_CAPACITY];
-    int count, cpu_at, gpu_at, top_at, bottom_at;
+    int count, speed_at, cpu_at, gpu_at, top_at, bottom_at;
 };
 static struct overlay_text overlay_glyphs(int v,int pct,struct overlay_temps temp,unsigned status,int compact) {
     static const uint16_t dg[]={075557,022222,071747,071717,055711,074717,074757,071111,075757,075717};
     struct overlay_text text={.cpu_at=-1,.gpu_at=-1,.top_at=-1,.bottom_at=-1};
     uint16_t *gs=text.glyph;
     int n=0;
-    v=v>999?999:v<0?0:v;
-    pct=pct>999?999:pct<0?0:pct;
-    if (v>=100) gs[n++]=dg[v/100];
-    gs[n++]=dg[v/10%10]; gs[n++]=dg[v%10]; gs[n++]=0;
-    if (pct>=100) gs[n++]=dg[pct/100];
-    if (pct>=10) gs[n++]=dg[pct/10%10];
-    gs[n++]=dg[pct%10]; gs[n++]=051245;
+    if (v>999) v=999;
+    if (pct>999) pct=999;
+    if (v<0) { gs[n++]=000700; gs[n++]=000700; }
+    else {
+        if (v>=100) gs[n++]=dg[v/100];
+        gs[n++]=dg[v/10%10]; gs[n++]=dg[v%10];
+    }
+    gs[n++]=074744; // F
+    if (compact<2) { gs[n++]=075744; gs[n++]=074717; } // PS
+    gs[n++]=0;
+    text.speed_at=n;
+    if (compact<2) { gs[n++]=074747; gs[n++]=057755; gs[n++]=055557; } // EMU
+    if (pct<0) { gs[n++]=000700; gs[n++]=000700; }
+    else {
+        if (pct>=100) gs[n++]=dg[pct/100];
+        if (pct>=10) gs[n++]=dg[pct/10%10];
+        gs[n++]=dg[pct%10];
+    }
+    gs[n++]=051245;
     // Only the live bits describe this frame. Peak and change counts survive recovery.
     // Keep both readings the same width so switching levels never moves the sensors.
     if ((status&1) && !(status&16)) {

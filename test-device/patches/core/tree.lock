@@ -1,4 +1,4 @@
 # Common patch series, then the two complete renderer trees compiled by build-core.sh.
-common  41548429189b96afb15cc08b357494a9d3f946dfa0e7bf1f7a71a4e3eead2fc2
-opengl  600c287487ba4c6d2cd831cf8b7caa9032b481b1fd0059c439ab0e814435d8dd
-vulkan  b5555e0fa43232b4304201069239e190e41b3ae20765f32a7cc3e3c0d024016b
+common  2511a12b651995ed60aa959e4fb1642143cb57753ace8e6d345b0f29a3a848fb
+opengl  9ea6fb9e45c24767554cbdd00cd6dbc26f22cef2f9dfc7c22e900ea80a23b904
+vulkan  1aced8e1b9bf9605cd1e34d52807b2d838fd1ada4f156f86ce9e9c013d6d98af

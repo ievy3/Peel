@@ -12,13 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.2
+### Getting started with 0.3.3
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.2 notes and credits](releases/v0.3.2.md) · [Read notes on the device](#whats-new)
+[Full 0.3.3 notes and credits](releases/v0.3.3.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.2, use Left and Right to browse eleven items across three pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.3, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -116,7 +116,9 @@ If BananaOS asks for `.sh` launchers, open **Apps → Peel** directly. Peel scan
 
 **Export & GitHub QR** adds a compact JSON summary to the issue draft. Check the draft before submitting it. The full report stays in `peel/diagnostics/`.
 
-Choose **General → FPS counter → FPS + °C** for a single line in the upper left of the top screen. FPS and speed are yellow, CPU temperature is blue and GPU temperature is green. Sensor readings refresh once a second. Unavailable readings are omitted.
+Press **F + Y** to toggle the counter. In 0.3.3, yellow **FPS** counts the game's top-screen buffer swaps per second. Mint **EMU** shows emulation speed. A game can run at full speed (100%) while updating its picture less often than the display refreshes. A dash means the counter is waiting for data or the core cannot provide it.
+
+Choose **General → FPS counter → FPS + °C** to add CPU temperature in blue and GPU temperature in green. Readings refresh once a second. Unavailable sensors are omitted.
 
 In 0.3.1, the Vulkan FPS counter uses the space above the picture when the display can show it there. The counter stays over the picture when there is no top margin or the display cannot provide a layer.
 
@@ -308,7 +310,7 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
-- **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a warning in the library or pause menu. Confirm and relaunch to try it. Some games may run slower or show glitches. Recording and Vert+ require OpenGL.
+- **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a short notice in the library or pause menu. Confirm and relaunch. It may be faster or slower depending on the game. If you have a problem, switch back to OpenGL. Recording and Vert+ require OpenGL.
 - **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
 - **Vulkan borders** use a spare hardware layer for a color or PNG. The border follows screen swaps. If there are too few layers, the bars stay black.
 - **Screen filter** works on both renderers. Choose LCD Soft for fine lines, LCD Classic for a grid or LCD RGB for colored stripes. Set **Filter strength** to 25%, 50%, 75% or 100%. **Color correction** works even with the filter off. Use **Apply to** to select the top, bottom or both. Both effects follow the selected game screen when swapped. Relaunch after changes.

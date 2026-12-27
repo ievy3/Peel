@@ -1,0 +1,197 @@
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -217,12 +217,9 @@
+ }
+ 
+ void RasterizerVulkan::TickFrame() {
+-    // The cache frees what the GPU is done with, going by how far its submissions got. That
+-    // is past anything the render thread still has to pass on, so there is nothing to wait
+-    // for here. With LibRetro the frontend owns the device and that progress is not known.
+-#ifdef HAVE_LIBRETRO
+-    scheduler.WaitWorker();
+-#else
++    // LibRetro decides whether to drain the worker in Compose, where the
++    // window knows whether this particular image has a pending copy.
++#ifndef HAVE_LIBRETRO
+     if (Common::TraceMarkers::Experiments() & Common::TraceMarkers::LegacyFrameHandoff) {
+         scheduler.WaitWorker();
+     }
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -1570,6 +1570,13 @@
+     system.frame_limiter.SetPacingScale(main_present_window.SpeedScale());
+ 
+     system.perf_stats->EndSwap();
++#ifdef HAVE_LIBRETRO
++    // Direct scanout has a completion tick for each submission. The texture
++    // cache retires resources by completed GPU tick, not worker progress.
++    if (!main_present_window.HasPendingCopy() || secondaryWindowEnabled) {
++        scheduler.WaitWorker();
++    }
++#endif
+     rasterizer.TickFrame();
+     ReportGpuTime();
+ }
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -65,6 +65,7 @@
+ 
+     void Refresh() override;
+     void Wait(u64 tick) override;
++    bool WaitForCopySubmit(u64 tick);
+     void SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore wait, vk::Semaphore signal,
+                     u64 signal_value) override;
+ 
+@@ -78,6 +79,9 @@
+     std::mutex free_mutex;
+     std::mutex wait_mutex;
+     std::condition_variable free_cv;
++    std::condition_variable copy_cv;
++    u64 copy_submitted{};
++    bool submit_failed{};
+     std::condition_variable_any wait_cv;
+     std::jthread wait_thread;
+ };
+@@ -108,6 +112,10 @@
+                            Scheduler& scheduler, bool low_refresh_rate);
+     ~PresentWindow();
+ 
++    bool HasPendingCopy() const noexcept {
++        return pending_copy != 0;
++    }
++
+     /// Waits for all queued frames to finish presenting.
+     void WaitPresent();
+ 
+@@ -163,6 +171,11 @@
+     }
+ 
+ private:
++    // Owned by the decoder until it publishes show_image. The emulation
++    // thread consumes it before it queues any more presentation work.
++    u64 pending_copy{};
++    void FinishPendingCopy();
++
+     /// Creates the render pass for LibRetro output
+     vk::RenderPass CreateRenderpass();
+ 
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -12,6 +12,9 @@
+ #include <fmt/format.h>
+ 
+ #include "video_core/deferred_present.h"
++#include "video_core/gl_timeline.h"
++#include "video_core/peel_dynamic.h"
++#include "video_core/peel_frameskip.h"
+ #include "citra_libretro/environment.h"
+ #include "citra_libretro/libretro_vk.h"
+ #include "citra_libretro/vk_gl_bridge.h"
+@@ -676,7 +679,26 @@
+     current_frame_index = 0;
+ }
+ 
++void PresentWindow::FinishPendingCopy() {
++    if (!pending_copy) {
++        return;
++    }
++    const u64 tick = pending_copy;
++    pending_copy = 0;
++    // This scheduler is constructed with CreateLibRetroMasterSemaphore.
++    auto& master = static_cast<MasterSemaphoreLibRetro&>(*scheduler.GetMasterSemaphore());
++    if (!master.WaitForCopySubmit(tick)) {
++        LibRetro::VkBridge::ReportFailure("Vulkan scanout submission failed");
++        return;
++    }
++    if (!LibRetro::VkBridge::ExportCopyDone()) {
++        master.Wait(tick);
++    }
++}
++
+ Frame* PresentWindow::GetRenderFrame() {
++    // Drain a cancelled handoff before the binary semaphore can be reused.
++    FinishPendingCopy();
+     if (frame_pool.empty()) {
+         LOG_ERROR(Render_Vulkan, "No frames available in LibRetro PresentWindow");
+         return nullptr;
+@@ -1023,19 +1045,29 @@
+                 reinterpret_cast<VkSemaphore>(LibRetro::VkBridge::CopyDoneSemaphore())};
+             const u64 tick = scheduler.CurrentTick();
+             scheduler.Flush(done);
+-            bool handed_over = false;
+-            if (done) {
+-                scheduler.WaitWorker(); // the signal operation must be queued before export
+-                handed_over = LibRetro::VkBridge::ExportCopyDone();
+-            }
+-            if (!handed_over) {
+-                scheduler.Wait(tick);
++            // This single slot needs the strict one-image handoff. Keep synchronous
++            // export for paths that can run ahead, switch scale or use a second window.
++            if (done && scanout && VideoCore::DeferredPresent::Defers() &&
++                VideoCore::PeelSkip::Mode() == 0 && !VideoCore::Timeline::WfpSlack() &&
++                !PeelGL::RequestedScaleMode() &&
++                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows) {
++                // Let the decoder work on the next list while the worker submits
++                // the copy. The consumer still needs its fence before scanout.
++                pending_copy = tick;
++            } else {
++                if (done) {
++                    scheduler.WaitWorker();
++                }
++                if (!done || !LibRetro::VkBridge::ExportCopyDone()) {
++                    scheduler.Wait(tick);
++                }
+             }
+         }
+     }
+ 
+     if (VideoCore::DeferredPresent::Defers()) {
+         VideoCore::DeferredPresent::show_image = [this] {
++            FinishPendingCopy();
+             vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
+                                    instance.GetGraphicsQueueFamilyIndex());
+             emu_window.SwapBuffers();
+@@ -1057,6 +1089,7 @@
+ }
+ 
+ void PresentWindow::WaitPresent() {
++    FinishPendingCopy();
+     if (frame_pool.empty()) {
+         return;
+     }
+@@ -1111,6 +1144,12 @@
+ 
+ void MasterSemaphoreLibRetro::Refresh() {}
+ 
++bool MasterSemaphoreLibRetro::WaitForCopySubmit(u64 tick) {
++    std::unique_lock lock{wait_mutex};
++    copy_cv.wait(lock, [this, tick] { return copy_submitted >= tick || submit_failed; });
++    return copy_submitted >= tick;
++}
++
+ void MasterSemaphoreLibRetro::Wait(u64 tick) {
+     std::unique_lock lock{free_mutex};
+     free_cv.wait(lock, [this, tick] { return gpu_tick.load(std::memory_order_relaxed) >= tick; });
+@@ -1119,6 +1158,9 @@
+ void MasterSemaphoreLibRetro::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore wait,
+                                          vk::Semaphore signal, u64 signal_value) {
+     if (!vulkan_intf) {
++        std::scoped_lock lock{wait_mutex};
++        submit_failed = true;
++        copy_cv.notify_all();
+         LOG_ERROR(Render_Vulkan, "LibRetro Vulkan interface not available for command submission");
+         return;
+     }
+@@ -1172,6 +1214,12 @@
+     {
+         std::scoped_lock lock{wait_mutex};
+         wait_queue.emplace(fence, signal_value);
++        // Queue submission is sufficient for sync_fd export. Completion of
++        // the copy itself is signalled to the display by that fd.
++        if (bridge_signal) {
++            copy_submitted = signal_value;
++            copy_cv.notify_one();
++        }
+         wait_cv.notify_one();
+     }
+ }

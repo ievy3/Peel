@@ -125,6 +125,7 @@ int card_scale_ready(void);
 int card_half_override(const char* profile);
 int card_half_default(void);
 int card_graphics_change(int row,int step);
+// Source: 0 explicit, 1 global, 2 title default.
 int card_gpu_mode(int *inherited);
 struct card_text card_graphics_text(int i,int lang);
 int card_get(int i,int lang,struct card_row* row);

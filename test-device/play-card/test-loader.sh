@@ -67,6 +67,60 @@ for mode in 0 1 2; do
 done
 echo 'PASS OpenGL and Vulkan fixed, bottom, dual and legacy fixed-only fallback'
 
+# Keep a small sample of the high-volume notices. Do not suppress
+# different arguments, errors, other warnings, or verbose sessions.
+cat >log.c <<'C'
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+enum retro_log_level { RETRO_LOG_DEBUG, RETRO_LOG_INFO, RETRO_LOG_WARN, RETRO_LOG_ERROR };
+static FILE *logf_;
+static int log_min=RETRO_LOG_WARN;
+C
+sed -n '/^static unsigned long apt_notices/,/^static void core_log(/p' front/peel.c >> log.c
+sed -n '/^static void core_log(/,/^}/p' front/peel.c | tail -n +2 >> log.c
+cat >>log.c <<'C'
+#define SRV(id,flags) "[   1.234567] Service.SRV <Warning> core/hle/service/sm/srv.cpp:PublishToSubscriber:255: (STUBBED) called, notification_id=" id ", flags=" flags "\n"
+#define APT "[   1.234567] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:99: (STUBBED) called command=0X000000"
+#define NOTICE(a,b) APT a ", input_size=0X0000000" b ", output_size=0X00000001\n"
+int main(void) {
+    logf_=tmpfile();
+    assert(logf_);
+    for (int i=0; i<20; ++i) {
+        core_log(RETRO_LOG_WARN,SRV("0x216","0"));
+        core_log(RETRO_LOG_WARN,NOTICE("04","1"));
+        core_log(RETRO_LOG_WARN,NOTICE("07","4"));
+    }
+    assert(apt_notices[0]==20 && apt_notices[1]==20);
+    core_log(RETRO_LOG_WARN,NOTICE("04","2"));
+    core_log(RETRO_LOG_WARN,"other %d\n",42);
+    core_log(RETRO_LOG_ERROR,NOTICE("04","1"));
+    core_log(RETRO_LOG_WARN,SRV("0x215","0"));
+    core_log(RETRO_LOG_WARN,SRV("0x216","1"));
+    core_log(RETRO_LOG_ERROR,SRV("0x216","0"));
+    core_log(RETRO_LOG_ERROR,"[   1.234567] Test <Error> progress 100% done\n");
+    log_min=RETRO_LOG_DEBUG;
+    core_log(RETRO_LOG_WARN,SRV("0x216","0"));
+    assert(srv_notices==20);
+    core_log(RETRO_LOG_WARN,NOTICE("07","4"));
+    rewind(logf_);
+    int lines=0;
+    char buf[512];
+    int literal=0,formatted=0;
+    while (fgets(buf,sizeof buf,logf_)) {
+        ++lines;
+        if (strstr(buf,"100% done")) ++literal;
+        if (strstr(buf,"other 42")) ++formatted;
+    }
+    assert(lines==21 && literal==1 && formatted==1);
+    fclose(logf_);
+}
+C
+cc -Wall -Werror log.c -o log
+./log
+echo 'PASS repeated notice counts, distinct messages and verbose logging'
+
 # Exercise the actual wait gate and budget without a display or a real clock.
 cat >pace.c <<'C'
 #include <assert.h>
@@ -91,9 +145,13 @@ cat >>pace.c <<'C'
 }
 C
 sed -n '/^static double audio_drift(/,/^}/p' front/peel.c >> pace.c
-sed -n '/^static double poll_phase(/,/^}/p' front/peel.c >> pace.c
+sed -n '/^static double poll_phase(/,/^}/p; /^static double repeat_slack(/,/^}/p' front/peel.c >> pace.c
 cat >>pace.c <<'C'
 int main(void) {
+    assert(repeat_slack(16,15,12)==2);
+    assert(repeat_slack(16,12,1)==0); // no spare time
+    assert(repeat_slack(16,17,4)==0); // already passed
+    assert(repeat_slack(16,2,20)==0); // too early to wait
     vk_direct=1;
     assert(budget(2,0.75,0,0,0,0,0,0)==0.5);
     vk_direct=0;

@@ -9,6 +9,80 @@ mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
 sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
 cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
+# A working marker and directory must not flush other mounted cards.
+# A missing marker must still use the compatibility fallback.
+(
+    vulkan_mark="$tmp/data/peel/vulkan-failed"
+    sync() { echo fallback >> sync.calls; }
+    sed -n '/^ *python3 -ISB - "\$vulkan_mark"/,/^PY$/p' run-peel > marker.sh
+    test -s marker.sh
+    echo key > "$vulkan_mark"
+    source marker.sh
+    test ! -e sync.calls
+    grep -Fxq key "$vulkan_mark"
+    rm "$vulkan_mark"
+    source marker.sh
+    grep -Fxq fallback sync.calls
+)
+echo 'PASS Vulkan marker sync and fallback'
+
+# A cold cache should not allocate all the default database parts on SD.
+# A sparse older cache can still contain entries beyond the new limit.
+(
+    MESA_SHADER_CACHE_DIR="$tmp/cache"
+    unset MESA_DISK_CACHE_DATABASE MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    sed -n '/^export MESA_DISK_CACHE_DATABASE=/,/^fi$/p' run-peel > parts.sh
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 16
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    mkdir -p "$db/part0" "$db/part15"
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 16
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    mkdir "$db/part49"
+    source parts.sh
+    test -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}"
+    MESA_DISK_CACHE_DATABASE_NUM_PARTS=8
+    source parts.sh
+    test "$MESA_DISK_CACHE_DATABASE_NUM_PARTS" = 8
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS
+    MESA_DISK_CACHE_DATABASE=0
+    MESA_SHADER_CACHE_DIR="$tmp/other"
+    source parts.sh
+    test -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}"
+)
+echo 'PASS cold Mesa layout, existing sparse cache and environment overrides'
+
+# Check the early read hint against a fake clock and fake memory samples.
+sed -n '/python3 -ISB - "\$hint_core"/,/^PY$/p' run-peel | sed '1d;$d' > hint.py
+test -s hint.py
+python3 -ISB - <<'PY'
+import io, os, sys, tempfile, time
+from unittest.mock import patch
+code = compile(open("hint.py").read(), "hint.py", "exec")
+with tempfile.NamedTemporaryFile() as f:
+    sys.argv = ["hint.py", f.name]
+    def simulate(kib, length, tick):
+        f.truncate(length)
+        calls = []
+        def advise(fd, offset, size, why):
+            assert why == os.POSIX_FADV_WILLNEED and size <= 256*1024
+            assert offset == sum(calls) and offset+size <= length
+            calls.append(size)
+        with patch("os.posix_fadvise", advise), patch("time.monotonic", side_effect=tick):
+            try:
+                exec(code, {"open":lambda p, *a: io.StringIO("MemAvailable: %d kB\n" % kib)
+                            if p == "/proc/meminfo" else open(p, *a)})
+            except SystemExit as e:
+                assert e.code == 0
+        return sum(calls)
+    assert simulate(120000, 500000, [0]) == 0
+    assert simulate(400000, 500000, [0,0,0]) == 500000
+    assert simulate(400000, 20000000, [0]*41) == 10*1024*1024
+    assert simulate(400000, 500000, [0,0,1]) == 256*1024
+PY
+echo 'PASS low memory, short core, early read budget and timeout'
+
 touch runtime/azahar_libretro.so Demo.3dsx
 export PEEL_LAB_CONTEXT=18645 PEEL_GAME_SETTINGS="$tmp/data/peel/games/123.conf"
 export BANANA_DATA="$tmp/data/banana"
@@ -165,6 +239,10 @@ echo "PASS invalid per-game values fall back to the global ones"
 sh ./run-peel Demo.3dsx
 cp data/peel/settings.conf defaults.conf
 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
+PEEL_GAME_CPU_GS=1 expected_gpu=0 sh ./run-peel Demo.3dsx
+PEEL_GAME_CPU_GS=1 PEEL_GL_GPU_GS=2 expected_gpu=2 sh ./run-peel Demo.3dsx
+echo "peel_gpu_gs = on" >> data/peel/settings.conf
+PEEL_GAME_CPU_GS=1 sh ./run-peel Demo.3dsx
 echo "peel_gpu_gs = off" >> data/peel/settings.conf
 expected_gpu=0 sh ./run-peel Demo.3dsx
 echo "peel_gpu_gs = on" >> "$PEEL_GAME_SETTINGS"
@@ -244,6 +322,10 @@ echo 0.8.1 > platform/version
 sh ./run-peel Demo.3dsx
 grep -Fxq '[menu-trim] status=requested' data/peel/last.log
 test "$(wc -l < attempts)" = 5
+echo 0.8.2-rc2 > platform/version
+sh ./run-peel Demo.3dsx
+grep -Fq '[platform] os=0.8.2-rc2 ' data/peel/last.log
+grep -Fxq '[menu-trim] status=unsupported_os' data/peel/last.log
 echo 0.8.2 > platform/version
 sh ./run-peel Demo.3dsx
 test "$(wc -l < attempts)" = 5
@@ -388,9 +470,39 @@ game; used opengl no_core; grep -Fq 'azahar_libretro.so 0:0  no_core panfrost' r
 if grep -Fq ' lab' runs; then exit 1; fi
 touch runtime/azahar_vulkan_libretro.so
 game; used opengl no_driver
+# A different launcher has the GPU, or took it after pick.
+echo 123 > "$g/owner"
+if sh runtime/vulkan.sh load "$g/arm" 456 2>/dev/null; then exit 1; fi
+if sh runtime/vulkan.sh restore 456; then exit 1; fi
+grep -Fxq 123 "$g/owner"
+rm "$g/owner"
+mkdir "$g/modules/mali_kbase"
+if reason=$(sh runtime/vulkan.sh pick); then exit 1; fi
+test "$reason" = unexpected_gpu
+if sh runtime/vulkan.sh load "$g/arm" 456; then exit 1; fi
+rmdir "$g/modules/mali_kbase"
+restored
 for v in 4 9; do echo '{}' > "$g/arm/0.0.$v/lib/mali.json"; echo "x vermagic=7.2.$v-test SMP y" > "$g/arm/0.0.$v/mali_kbase.ko"; done
 game; used opengl other_kernel
 echo "x vermagic=7.2.7-test SMP y" > "$g/arm/0.0.4/mali_kbase.ko"
+game; used opengl incomplete_driver
+fake_elf() {
+    # A minimal ELF64 header with a caller-supplied e_type and EM_AARCH64.
+    printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000%b\000\267\000' "$2" > "$1"
+    truncate -s 64 "$1"
+}
+fake_driver() {
+    fake_elf "$1/mali_kbase.ko" '\001'
+    echo "vermagic=7.2.7-test SMP" >> "$1/mali_kbase.ko"
+    fake_elf "$1/lib/libvulkan.so.1" '\003'
+    fake_elf "$1/lib/libmali.so.1" '\003'
+    printf '{"ICD":{"library_path":"./%s"}}\n' "$2" > "$1/lib/mali.json"
+}
+fake_driver "$g/arm/0.0.4" libMaliVulkan.so.1
+game; used opengl incomplete_driver
+echo truncated > "$g/arm/0.0.4/lib/libMaliVulkan.so.1"
+game; used opengl incomplete_driver
+fake_elf "$g/arm/0.0.4/lib/libMaliVulkan.so.1" '\003'
 touch "$g/busy"; game; used opengl gpu_busy; rm "$g/busy"
 game; used vulkan ok; test "$(wc -l < runs)" = 1
 grep -Fxq "runtime/azahar_vulkan_libretro.so 1:1 gpu/arm/0.0.4/lib/mali.json  mali_kbase performance lab always_on" runs
@@ -398,7 +510,14 @@ grep -Fq "always_on" runs; test ! -e data/peel/vulkan-failed
 mkdir -p "runtime/vulkan/a/lib"; echo '{}' > "runtime/vulkan/a/lib/mali.json"; echo "x vermagic=7.2.8-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
 game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
 echo "x vermagic=7.2.7-test SMP y" > "runtime/vulkan/a/mali_kbase.ko"
+# An incomplete bundled driver must not mask the working alternative.
+game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
+fake_driver runtime/vulkan/a libmali.so.1
+echo '{"ICD":{"library_path":"./wrong.so"}}' > runtime/vulkan/a/lib/mali.json
+game; used vulkan ok; grep -Fq ' gpu/arm/0.0.4/lib/mali.json ' runs
+fake_driver runtime/vulkan/a libmali.so.1
 game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
+grep -Fq 'selected=bundled renderer=vulkan' data/peel/last.log
 mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
 printf 'peel_resolution = 1.75\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"

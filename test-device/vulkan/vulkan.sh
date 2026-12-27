@@ -5,7 +5,7 @@
 # has one GPU driver at a time, so panfrost, which everything else uses, is put back when the game ends.
 #   vulkan.sh pick          prints the driver folder, or the reason on stdout with exit code 1. Changes nothing.
 #   vulkan.sh load DIR PID  swaps panfrost for DIR's driver on behalf of the launcher PID
-#   vulkan.sh restore       puts panfrost back
+#   vulkan.sh restore PID   puts panfrost back for this launcher
 #   vulkan.sh watch PID     waits until the launcher PID is gone, however it ended, and restores for it if needed
 own=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/vulkan
 drivers=/data/banana/easypsp/runtime
@@ -30,26 +30,72 @@ restore() {
 }
 # Start time of a process, so a reused PID is not taken for the launcher
 born() { sed 's/.*) //' /proc/"$1"/stat 2>/dev/null | cut -d' ' -f20; }
-mine() { [ "$(cat $owner 2>/dev/null)" = "$1" ]; }
+mine() { [ -n "$1" ] && [ "$(cat "$owner" 2>/dev/null)" = "$1" ]; }
+
+# Never take over a driver another launcher (or BananaOS) has activated.
+switchable() {
+    [ -d "$modules/panfrost" ] && [ ! -d "$modules/mali_kbase" ] && [ -e "$gpu/governor" ]
+}
+
+# Check the selected bundle before taking Panfrost down. Both known ICDs
+# refer to a sibling library; the EasyPSP shim also needs libmali.
+usable() {
+    python3 -ISB - "$1" 2>/dev/null <<'PY'
+import json, os, sys
+
+# Inspect files without loading them or running any code from the bundle.
+def check(path, kind):
+    with open(path, "rb") as f:
+        header = f.read(64)
+    # Little-endian ELF64, ET_REL (module) or ET_DYN (library), AArch64.
+    if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01"
+            or header[16:20] != bytes((kind, 0, 183, 0))):
+        sys.exit(1)
+
+os.chdir(sys.argv[1])
+check("mali_kbase.ko", 1)
+os.chdir("lib")
+if os.stat("mali.json").st_size > 16384:
+    sys.exit(1)
+with open("mali.json", encoding="utf-8") as f:
+    library = json.load(f)["ICD"]["library_path"]
+if library not in ("./libmali.so.1", "./libMaliVulkan.so.1"):
+    sys.exit(1)
+check("libvulkan.so.1", 3)
+check("libmali.so.1", 3)
+if library == "./libMaliVulkan.so.1":
+    check(library, 3)
+PY
+}
 
 case "${1:-}" in
 pick)
-    [ -d $modules/panfrost ] && [ -e $gpu/governor ] || { echo unexpected_gpu; exit 1; }
-    kernel=$(uname -r); found='' seen=''
+    switchable || { echo unexpected_gpu; exit 1; }
+    [ ! -e "$owner" ] || { echo gpu_busy; exit 1; }
+    kernel=$(uname -r); found='' seen='' incomplete=''
     for dir in $drivers/*/ $own/*/; do   # the last match wins
         dir=${dir%/}
-        [ -r "$dir/mali_kbase.ko" ] && [ -r "$dir/lib/mali.json" ] || continue
+        [ -r "$dir/mali_kbase.ko" ] || continue
         seen=1
-        grep -aqF "vermagic=$kernel " "$dir/mali_kbase.ko" && found=$dir
+        grep -aqF "vermagic=$kernel " "$dir/mali_kbase.ko" || continue
+        if [ -r "$dir/lib/mali.json" ] && usable "$dir"; then
+            found=$dir
+        else
+            incomplete=1
+        fi
     done
     if [ -z "$found" ]; then
-        [ -n "$seen" ] && echo other_kernel || echo no_driver
+        if [ -n "$incomplete" ]; then echo incomplete_driver
+        elif [ -n "$seen" ]; then echo other_kernel
+        else echo no_driver; fi
         exit 1
     fi
     [ -z "$(fuser /dev/dri/renderD* 2>/dev/null)" ] || { echo gpu_busy; exit 1; }
     echo "$found" ;;
 load)
-    echo "$3" > $owner
+    case "$3" in ''|*[!0-9]*) exit 1 ;; esac
+    switchable || exit 1
+    (set -C; echo "$3" > "$owner") || exit 1
     cat $gpu/governor > $kept
     if ! rmmod panfrost || ! insmod "$2/mali_kbase.ko"; then restore; exit 1; fi
     # Arm's driver sleeps between frames otherwise, and waking it costs more than a frame can spare.
@@ -58,7 +104,7 @@ load)
     i=0; while [ $i -lt 50 ] && [ ! -e $policy ]; do sleep 0.1; i=$((i+1)); done
     if [ ! -e $policy ] || ! echo always_on > $policy; then restore; exit 1; fi ;;
 restore)
-    restore ;;
+    mine "$2" && restore ;;
 watch)
     start=$(born "$2")
     while [ -n "$start" ] && [ "$(born "$2")" = "$start" ]; do sleep 0.5; done

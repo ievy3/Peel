@@ -1,0 +1,796 @@
+Compare a second scene pass by the registers and float uniforms that changed since
+the draw before. The rule copied all float uniforms and hashed all registers in use
+for each draw of both passes.
+
+PEEL_TWIN_ROWS_CHECK=1 compares with the full copies and hashes as well and logs
+how often the two disagree.
+
+diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -1861,6 +1861,10 @@ void GPU::WriteReg(VAddr addr, u32 data) {
+         ASSERT(addr % sizeof(u32) == 0);
+         ASSERT(index < Pica::PicaCore::Regs::NUM_REGS);
+         impl->pica.regs.reg_array[index] = data;
++        if (index >= GPU_REG_INDEX(internal) && index - GPU_REG_INDEX(internal) < 0x300) {
++            // (Past WriteInternalReg, which is what else notes them)
++            impl->pica.followed_regs.Set(index - GPU_REG_INDEX(internal));
++        }
+ 
+         // Handle registers that trigger GPU actions
+         switch (index) {
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -312,6 +312,7 @@ PicaCore::PicaCore(Memory::MemorySystem& memory_, std::shared_ptr<DebugContext>
+       few_vertices_engine{CreateEngine(false)} {
+     InitializeRegs();
+     dirty_regs.SetAllDirty();
++    followed_regs.SetAllDirty();
+ 
+     const auto submit_vertex = [this](const AttributeBuffer& buffer) {
+         const auto add_triangle = [this](const OutputVertex& v0, const OutputVertex& v1,
+@@ -548,6 +549,7 @@ void PicaCore::ProcessCmdList(PAddr list, u32 size, bool ignore_list) [[hot]] {
+                 }
+                 regs.internal.reg_array[id] = old_value ^ change;
+                 dirty_regs.Set(id);
++                followed_regs.Set(id);
+             }
+             if (index != begin) {
+                 delay_generator.AddCommands((index - begin) / 2);
+@@ -716,6 +718,25 @@ u64 PicaCore::TwinState(bool clears, bool light_vectors) {
+     return state;
+ }
+ 
++u64 PicaCore::TwinStateBesidesRegisters(bool clears) {
++    u64 state = clears ? 1 : 3;
++    if (regs.internal.texturing.fog_mode != TexturingRegs::FogMode::None) {
++        if (fog_lut_hashed != fog_lut_changes) {
++            fog_lut_hashed = fog_lut_changes;
++            fog_lut_hash = Common::ComputeHash64(fog.lut.data(), sizeof(fog.lut));
++        }
++        state = Common::HashCombine(state, fog_lut_hash);
++    }
++    if (clears) {
++        return state;
++    }
++    state = Common::HashCombine(state, RunnableHash(vs_setup, regs.internal.vs.main_offset));
++    if (regs.internal.pipeline.use_gs != PipelineRegs::UseGS::No) {
++        state = Common::HashCombine(state, RunnableHash(gs_setup, regs.internal.gs.main_offset));
++    }
++    return state;
++}
++
+ u64 PicaCore::RunnableHash(ShaderSetup& setup, u32 main) {
+     const u64 key =
+         Common::HashCombine(setup.GetProgramCodeHash(), setup.GetSwizzleDataHash(), u64{main});
+@@ -1897,6 +1918,7 @@ void PicaCore::HandleSpecialRegBatch(u32 id, const u32* values, u32 count) {
+             const u32 prev = std::exchange(
+                 fog.lut[(regs.internal.texturing.fog_lut_offset + i) % 128].raw, values[i]);
+             fog.lut_dirty |= prev != values[i];
++            fog_lut_changes += prev != values[i];
+         }
+         regs.internal.texturing.fog_lut_offset.Assign(regs.internal.texturing.fog_lut_offset +
+                                                       count);
+@@ -2209,6 +2231,7 @@ void PicaCore::HandleSpecialReg(u32 id, u32 value, bool& stop_requested) {
+         const u32 prev =
+             std::exchange(fog.lut[regs.internal.texturing.fog_lut_offset % 128].raw, value);
+         fog.lut_dirty |= prev != value;
++        fog_lut_changes += prev != value;
+         regs.internal.texturing.fog_lut_offset.Assign(regs.internal.texturing.fog_lut_offset + 1);
+         break;
+     }
+@@ -2277,6 +2300,7 @@ void PicaCore::WriteInternalRegBatch(u32 id, const u32* values, u32 count, u32 m
+     regs.internal.reg_array[id] =
+         (regs.internal.reg_array[id] & ~write_mask) | (values[count - 1] & write_mask);
+     dirty_regs.Set(id);
++    followed_regs.Set(id);
+ 
+     if (reg_impl_flags_lut[id].SupportsBatch()) {
+         // If the register supports batch then call the handler.
+@@ -2342,6 +2366,7 @@ void PicaCore::WriteInternalRegSequential(u32 id, const u32* __restrict values,
+                     batch_dst[i] = (batch_dst[i] & ~write_mask) | (batch_src[i] & write_mask);
+                 }
+                 dirty_regs.SetRange(reg, batch_count);
++                followed_regs.SetRange(reg, batch_count);
+             }
+             offset += batch_count;
+         }
+@@ -2394,6 +2419,7 @@ void PicaCore::WriteInternalReg(u32 id, u32 value, u32 mask, bool& stop_requeste
+     }
+ 
+     dirty_regs.Set(id);
++    followed_regs.Set(id);
+ 
+     if (debug_context) [[unlikely]] {
+         debug_context->OnEvent(DebugContext::Event::PicaCommandProcessed, &id);
+@@ -2659,6 +2685,23 @@ public:
+         ResolveUniforms();
+         return read;
+     }
++    RegisterSet TakeRegistersChanged() override {
++        const RegisterSet taken = pica.followed_regs.qwords;
++        pica.followed_regs.Reset();
++        return taken;
++    }
++    RegisterSet StateRegisters(bool as_clear) const override {
++        DirtyRegs set{};
++        pica.ForTwinRegisters(
++            as_clear, [&set](u32 from, u32 to) { set.SetRange(from, to - from); }, false);
++        return set.qwords;
++    }
++    u64 StateBesidesRegisters(bool as_clear) override {
++        return pica.TwinStateBesidesRegisters(as_clear);
++    }
++    UniformSet TakeUniformRowsChanged() override {
++        return std::exchange(pica.vs_setup.uniform_rows_changed, UniformSet{});
++    }
+     const UniformSet& UniformsZeroSign() override {
+         ResolveUniforms();
+         return zero_sign;
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -392,6 +392,8 @@ private:
+     /// and its vertex shader; for a clear done by drawing only over what the fragments go by
+     /// `light_vectors`: with where the lights are and where they point
+     u64 TwinState(bool clears, bool light_vectors = true);
++    /// What TwinState goes by that is no register: the fog table and the vertex shader
++    u64 TwinStateBesidesRegisters(bool clears);
+     /// A hash over what a shader can run from its entry point: the instructions that can be
+     /// reached, where they are, and their operand patterns. Not over the whole of the program
+     /// memory, as the hash of a program is: what a game uploads is written over what was
+@@ -727,6 +729,13 @@ public:
+     RegsLcd regs_lcd{};
+     Regs regs{};
+     DirtyRegs dirty_regs{};
++    /// The same since VideoCore::DrawFacts::TakeRegistersChanged was last called, whatever the
++    /// rasterizer has taken in since
++    DirtyRegs followed_regs{};
++    /// Counts the changes of the fog table, and the hash over it as of one of them
++    u32 fog_lut_changes = 1;
++    u32 fog_lut_hashed{};
++    u64 fog_lut_hash{};
+     GeometryShaderUnit gs_unit;
+     ShaderSetup vs_setup;
+     ShaderSetup gs_setup;
+@@ -758,6 +767,8 @@ private:
+         ar & cmd_list;
+         if (Archive::is_loading::value) {
+             dirty_regs.SetAllDirty();
++            followed_regs.SetAllDirty();
++            fog_lut_changes++;
+         }
+     }
+ 
+diff --git a/src/video_core/pica/shader_setup.cpp b/src/video_core/pica/shader_setup.cpp
+--- a/src/video_core/pica/shader_setup.cpp
++++ b/src/video_core/pica/shader_setup.cpp
+@@ -70,6 +70,7 @@ std::optional<u32> ShaderSetup::WriteUniformFloatReg(ShaderRegs& config, u32 val
+ 
+     const u32 index = uniform_setup.index.Value();
+     const auto prev = std::exchange(uniforms.f[index], uniform);
++    NoteUniformRow(index, prev, uniform);
+     const bool changed = prev != uniform;
+     uniforms_dirty |= changed;
+     uniforms_epoch += changed;
+@@ -113,6 +114,7 @@ std::optional<ShaderSetup::UniformWriteRange> ShaderSetup::WriteUniformFloatRegR
+ 
+         const u32 index = uniform_setup.index.Value();
+         const auto prev = std::exchange(uniforms.f[index], uniform);
++        NoteUniformRow(index, prev, uniform);
+         const bool changed = prev != uniform;
+         uniforms_dirty |= changed;
+         uniforms_epoch += changed;
+diff --git a/src/video_core/pica/shader_setup.h b/src/video_core/pica/shader_setup.h
+--- a/src/video_core/pica/shader_setup.h
++++ b/src/video_core/pica/shader_setup.h
+@@ -4,6 +4,7 @@
+ 
+ #pragma once
+ 
++#include <cstring>
+ #include <memory>
+ #include <optional>
+ #include <unordered_map>
+@@ -224,6 +225,17 @@ public:
+     bool uniforms_dirty = true;
+     /// Counts the changes of float uniforms, for what is worked out from their values
+     u32 uniforms_epoch = 1;
++    /// The float uniforms whose bytes changed since this was last taken, a bit for each
++    /// (VideoCore::DrawFacts::TakeUniformRowsChanged). All of them after a state is loaded.
++    std::array<u64, 2> uniform_rows_changed{~u64{0}, ~u64{0}};
++
++    void NoteUniformRow(u32 index, const Common::Vec4<f24>& before,
++                        const Common::Vec4<f24>& now) {
++        // (By the bytes: a zero that only changes its sign counts)
++        if (std::memcmp(&before, &now, sizeof(now)) != 0) {
++            uniform_rows_changed[index / 64] |= u64{1} << (index % 64);
++        }
++    }
+ 
+     // bool requires_fixup = false;
+     // bool has_fixup = false;
+@@ -278,6 +290,7 @@ private:
+         if (Archive::is_loading::value) {
+             uniforms_dirty = true;
+             uniforms_epoch++;
++            uniform_rows_changed = {~u64{0}, ~u64{0}};
+         }
+     }
+ };
+diff --git a/src/video_core/work_rules.h b/src/video_core/work_rules.h
+--- a/src/video_core/work_rules.h
++++ b/src/video_core/work_rules.h
+@@ -98,6 +98,8 @@ class DrawFacts {
+ public:
+     using FloatUniforms = std::array<Common::Vec4<Pica::f24>, 96>;
+     using UniformSet = std::array<u64, 2>;
++    /// A bit for each register
++    using RegisterSet = std::array<u64, 12>;
+ 
+     virtual const Pica::RegsInternal& Regs() const = 0;
+     /// A triangle given vertex by vertex, which is with the rasterizer already: it is drawn
+@@ -137,10 +139,20 @@ public:
+     /// The stretches of registers [from, to) that hash goes over
+     virtual void ForStateRegisters(bool as_clear,
+                                    const std::function<void(u32, u32)>& stretch) const = 0;
++    /// The same taken apart, for a rule that follows the registers from draw to draw instead of
++    /// going over all of them at each: the registers written to since this was last asked, by
++    /// whatever draw (for one rule: TwinPassRule); those the hash goes over (without the light
++    /// vectors); and a hash over the rest of what it goes by.
++    virtual RegisterSet TakeRegistersChanged() = 0;
++    virtual RegisterSet StateRegisters(bool as_clear) const = 0;
++    virtual u64 StateBesidesRegisters(bool as_clear) = 0;
+     /// The float uniforms of the vertex shader as they are now, and a bit for each of them
+     /// that its program can read
+     virtual const FloatUniforms& Uniforms() const = 0;
+     virtual const UniformSet& UniformsRead() = 0;
++    /// The float uniforms whose bytes changed since this was last asked, by whatever draw: for
++    /// the one rule that follows them from draw to draw (TwinPassRule)
++    virtual UniformSet TakeUniformRowsChanged() = 0;
+     /// Of those, the ones in which plus zero and minus zero are not the same thing to the
+     /// shader: it takes a reciprocal of something they went into. In the others the two are
+     /// different bytes and the same number, and make no pixel differ.
+diff --git a/src/video_core/work_rules/draw_record.h b/src/video_core/work_rules/draw_record.h
+--- a/src/video_core/work_rules/draw_record.h
++++ b/src/video_core/work_rules/draw_record.h
+@@ -61,49 +61,52 @@ struct UniformDifference {
+ /// Compares only the uniforms the program reads: the others hold what earlier draws left
+ /// there. Gives up, with what it found so far, once more than give_up_after differ or one
+ /// differs by more than give_up_above.
+-inline UniformDifference CompareUniforms(const DrawRecord& record, DrawFacts& facts,
+-                                         u32 give_up_after, float give_up_above) {
++/// `among`: the uniforms that may have other bytes than those on record.
++inline UniformDifference CompareUniformRows(const DrawFacts::FloatUniforms& before,
++                                            const DrawFacts::UniformSet& among, DrawFacts& facts,
++                                            u32 give_up_after, float give_up_above) {
+     UniformDifference difference;
+-    const DrawFacts::FloatUniforms& now = facts.Uniforms();
+-    if (std::memcmp(now.data(), record.uniforms.data(), sizeof(record.uniforms)) == 0) {
++    if ((among[0] | among[1]) == 0) {
+         return difference;
+     }
+-    const DrawFacts::UniformSet& read = facts.UniformsRead();
++    const DrawFacts::FloatUniforms& now = facts.Uniforms();
++    const DrawFacts::UniformSet& all_read = facts.UniformsRead();
++    const DrawFacts::UniformSet read{all_read[0] & among[0], all_read[1] & among[1]};
+     const DrawFacts::UniformSet& zero_sign = facts.UniformsZeroSign();
+     UniformRows rows{read};
+     u32 i;
+     while (rows.Next(i)) {
+-        if (std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
++        if (std::memcmp(&now[i], &before[i], sizeof(now[i])) == 0) {
+             continue;
+         }
+         // Other bytes and the same numbers: a zero with the other sign (a game works out the
+         // same matrix twice, for each eye, and a product that comes to nothing has the sign
+         // of what it was multiplied by). No difference unless the shader takes a reciprocal.
+         if ((zero_sign[i / 64] >> (i % 64) & 1) == 0 &&
+-            now[i].x.ToFloat32() == record.uniforms[i].x.ToFloat32() &&
+-            now[i].y.ToFloat32() == record.uniforms[i].y.ToFloat32() &&
+-            now[i].z.ToFloat32() == record.uniforms[i].z.ToFloat32() &&
+-            now[i].w.ToFloat32() == record.uniforms[i].w.ToFloat32()) {
++            now[i].x.ToFloat32() == before[i].x.ToFloat32() &&
++            now[i].y.ToFloat32() == before[i].y.ToFloat32() &&
++            now[i].z.ToFloat32() == before[i].z.ToFloat32() &&
++            now[i].w.ToFloat32() == before[i].w.ToFloat32()) {
+             continue;
+         }
+         if (difference.differing++ == 0) {
+             difference.first = i;
+-            difference.was = {record.uniforms[i].x.ToFloat32(), record.uniforms[i].y.ToFloat32(),
+-                              record.uniforms[i].z.ToFloat32(), record.uniforms[i].w.ToFloat32()};
++            difference.was = {before[i].x.ToFloat32(), before[i].y.ToFloat32(),
++                              before[i].z.ToFloat32(), before[i].w.ToFloat32()};
+             difference.is = {now[i].x.ToFloat32(), now[i].y.ToFloat32(), now[i].z.ToFloat32(),
+                              now[i].w.ToFloat32()};
+         }
+         float scale = 1e-4f;
+         for (u32 j = i >= 3 ? i - 3 : 0; j < std::min<u32>(i + 4, 96); j++) {
+-            const auto& row = record.uniforms[j];
++            const auto& row = before[j];
+             scale = std::max({scale, std::abs(row.x.ToFloat32()), std::abs(row.y.ToFloat32()),
+                               std::abs(row.z.ToFloat32()), std::abs(row.w.ToFloat32())});
+         }
+         const float shift =
+-            std::max({std::abs(now[i].x.ToFloat32() - record.uniforms[i].x.ToFloat32()),
+-                      std::abs(now[i].y.ToFloat32() - record.uniforms[i].y.ToFloat32()),
+-                      std::abs(now[i].z.ToFloat32() - record.uniforms[i].z.ToFloat32()),
+-                      std::abs(now[i].w.ToFloat32() - record.uniforms[i].w.ToFloat32())}) /
++            std::max({std::abs(now[i].x.ToFloat32() - before[i].x.ToFloat32()),
++                      std::abs(now[i].y.ToFloat32() - before[i].y.ToFloat32()),
++                      std::abs(now[i].z.ToFloat32() - before[i].z.ToFloat32()),
++                      std::abs(now[i].w.ToFloat32() - before[i].w.ToFloat32())}) /
+             scale;
+         // (Also taken as too large: a value that is not a number)
+         if (!(shift <= difference.largest_shift)) {
+@@ -118,6 +121,16 @@ inline UniformDifference CompareUniforms(const DrawRecord& record, DrawFacts& fa
+     return difference;
+ }
+ 
++inline UniformDifference CompareUniforms(const DrawRecord& record, DrawFacts& facts,
++                                         u32 give_up_after, float give_up_above) {
++    if (std::memcmp(facts.Uniforms().data(), record.uniforms.data(), sizeof(record.uniforms)) ==
++        0) {
++        return {};
++    }
++    return CompareUniformRows(record.uniforms, {~u64{0}, ~u64{0}}, facts, give_up_after,
++                              give_up_above);
++}
++
+ /// For the log: the registers a draw goes by, and which of them another draw has differently
+ inline void KeepStateRegisters(DrawFacts& facts, std::vector<u32>& kept) {
+     kept.clear();
+diff --git a/src/video_core/work_rules/twin_pass_rule.cpp b/src/video_core/work_rules/twin_pass_rule.cpp
+--- a/src/video_core/work_rules/twin_pass_rule.cpp
++++ b/src/video_core/work_rules/twin_pass_rule.cpp
+@@ -2,8 +2,10 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <array>
+ #include <bit>
+ #include <chrono>
++#include <cstdlib>
+ #include <string>
+ #include <fmt/format.h>
+ #include "common/logging/log.h"
+@@ -61,7 +63,7 @@ u64 TwinPassRule::DormantStateWith(u32 draws_in_run) const {
+     h = DormantMix(h, watched_target);
+     h = DormantMix(h, (compared ? 1u : 0u) | (twins ? 2u : 0u) | (leaving_out ? 4u : 0u));
+     h = DormantMix(h, (static_cast<u64>(left_out_now) << 32) | frames_alike);
+-    h = DormantMix(h, (static_cast<u64>(first.size()) << 32) | first_regs.size());
++    h = DormantMix(h, first.size());
+     h = DormantMix(h, explained);
+     return h;
+ }
+@@ -92,15 +94,163 @@ void TwinPassRule::EndRuns() {
+     run_draws = 0;
+ }
+ 
+-TwinPassRule::FirstDraw::FirstDraw(DrawFacts& facts, bool clears) {
++namespace {
++bool ChecksRows() {
++    static const bool on = [] {
++        const char* const value = std::getenv("PEEL_TWIN_ROWS_CHECK");
++        return value != nullptr && value[0] == '1';
++    }();
++    return on;
++}
++} // namespace
++
++namespace {
++/// The registers a draw may go by (all that PicaCore::ForTwinRegisters can name; were one
++/// missing, no draw that goes by it would be a twin: see RegistersApart)
++constexpr DrawFacts::RegisterSet FOLLOWED = [] {
++    DrawFacts::RegisterSet set{};
++    const auto add = [&set](u32 from, u32 to) {
++        for (u32 i = from; i < to; i++) {
++            set[i / 64] |= u64{1} << (i % 64);
++        }
++    };
++    add(0x040, 0x120);
++    add(0x140, 0x1C8);
++    add(0x1D0, 0x1DA);
++    add(0x200, 0x22B);
++    add(0x242, 0x25F);
++    add(0x280, 0x2BE);
++    return set;
++}();
++
++template <typename Func>
++void ForRegisters(const DrawFacts::RegisterSet& set, Func&& func) {
++    for (u32 word = 0; word < set.size(); word++) {
++        for (u64 bits = set[word] & FOLLOWED[word]; bits != 0; bits &= bits - 1) {
++            func(word, static_cast<u32>(std::countr_zero(bits)));
++        }
++    }
++}
++
++constexpr DrawFacts::RegisterSet ALL_REGISTERS = [] {
++    DrawFacts::RegisterSet set{};
++    set.fill(~u64{0});
++    return set;
++}();
++} // namespace
++
++void TwinPassRule::FollowRegisters(const FirstDraw& first_draw, DrawFacts& facts) {
++    DrawFacts::RegisterSet changed = facts.TakeRegistersChanged();
++    if (second_writes == 0) {
++        changed = ALL_REGISTERS;
++    }
++    for (; second_writes < first_draw.writes_end; second_writes++) {
++        const RegisterWrite& write = first_writes[second_writes];
++        second_regs[write.index] = write.value;
++        changed[write.index / 64] |= u64{1} << (write.index % 64);
++    }
++    const auto& now = facts.Regs().reg_array;
++    ForRegisters(changed, [&](u32 word, u32 bit) {
++        const u32 index = word * 64 + bit;
++        const u64 apart = now[index] != second_regs[index] ? 1 : 0;
++        second_regs_apart[word] = (second_regs_apart[word] & ~(u64{1} << bit)) | (apart << bit);
++    });
++}
++
++bool TwinPassRule::RegistersApart(bool clears, DrawFacts& facts) const {
++    const DrawFacts::RegisterSet used = facts.StateRegisters(clears);
++    u64 apart = 0;
++    for (u32 word = 0; word < used.size(); word++) {
++        apart |= used[word] & (second_regs_apart[word] | ~FOLLOWED[word]);
++    }
++    return apart != 0;
++}
++
++void TwinPassRule::Record(DrawFacts& facts, bool clears) {
++    if (first.empty()) {
++        first_lights.clear();
++        first_rows.clear();
++        first_writes.clear();
++        check_first.clear();
++        check_states.clear();
++    }
++    FirstDraw draw;
+     // This rule compares light vectors separately. Compute only the state we keep.
+-    draw.SetState(facts, clears, clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
++    draw.clear = clears;
++    draw.state = facts.StateBesidesRegisters(clears);
++    const DrawFacts::RegisterSet written = facts.TakeRegistersChanged();
++    const auto& regs = facts.Regs().reg_array;
++    ForRegisters(first.empty() ? ALL_REGISTERS : written, [&](u32 word, u32 bit) {
++        const u32 index = word * 64 + bit;
++        first_writes.push_back({index, regs[index]});
++    });
++    draw.writes_end = static_cast<u32>(first_writes.size());
++    draw.lights = static_cast<u32>(first_lights.size());
+     if (!clears) {
+-        num_lights = LightsOf(facts, lights);
++        std::array<Light, 8> lights;
++        draw.num_lights = static_cast<u8>(LightsOf(facts, lights));
++        first_lights.insert(first_lights.end(), lights.begin(), lights.begin() + draw.num_lights);
++        // (The changes a clear came with are left for the next draw that is none)
++        const DrawFacts::UniformSet changed = facts.TakeUniformRowsChanged();
++        UniformRows rows{first_rows.empty() ? DrawFacts::UniformSet{~u64{0}, 0xFFFFFFFF} : changed};
++        const DrawFacts::FloatUniforms& now = facts.Uniforms();
++        u32 index;
++        while (rows.Next(index)) {
++            first_rows.push_back({index, now[index]});
++        }
++    }
++    draw.rows_end = static_cast<u32>(first_rows.size());
++    first.push_back(draw);
++    if (ChecksRows()) [[unlikely]] {
++        check_first.push_back(facts.Uniforms());
++        check_states.push_back(clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
+     }
+ }
+ 
+-u32 TwinPassRule::LightsOf(DrawFacts& facts, std::array<std::array<float, 6>, 8>& lights) {
++void TwinPassRule::FollowUniforms(const FirstDraw& first_draw, DrawFacts& facts) {
++    DrawFacts::UniformSet changed = facts.TakeUniformRowsChanged();
++    if (second_rows == 0) {
++        changed = {~u64{0}, 0xFFFFFFFF};
++    }
++    for (; second_rows < first_draw.rows_end; second_rows++) {
++        const UniformRow& row = first_rows[second_rows];
++        second_uniforms[row.index] = row.value;
++        changed[row.index / 64] |= u64{1} << (row.index % 64);
++    }
++    const DrawFacts::FloatUniforms& now = facts.Uniforms();
++    UniformRows rows{changed};
++    u32 index;
++    while (rows.Next(index)) {
++        const u64 bit = u64{1} << (index % 64);
++        u64& apart = second_apart[index / 64];
++        if (std::memcmp(&now[index], &second_uniforms[index], sizeof(now[index])) == 0) {
++            apart &= ~bit;
++        } else {
++            apart |= bit;
++        }
++    }
++    if (ChecksRows()) [[unlikely]] {
++        CheckUniforms(facts);
++    }
++}
++
++void TwinPassRule::CheckUniforms(DrawFacts& facts) {
++    const DrawFacts::FloatUniforms& before = check_first[at];
++    const DrawFacts::FloatUniforms& now = facts.Uniforms();
++    bool right = true;
++    for (u32 i = 0; i < now.size(); i++) {
++        const bool apart = std::memcmp(&now[i], &before[i], sizeof(now[i])) != 0;
++        right &= std::memcmp(&second_uniforms[i], &before[i], sizeof(now[i])) == 0 &&
++                 apart == ((second_apart[i / 64] >> (i % 64) & 1) != 0);
++    }
++    check_wrong += right ? 0 : 1;
++    if (++checked % 20000 == 0 || (!right && check_wrong < 10)) {
++        LOG_INFO(HW_GPU, "PEEL_TWIN_ROWS_CHECK: {} draws compared, {} wrong; {} rows for {} draws",
++                 checked, check_wrong, first_rows.size(), first.size());
++    }
++}
++
++u32 TwinPassRule::LightsOf(DrawFacts& facts, std::array<Light, 8>& lights) {
+     const auto& lighting = facts.Regs().lighting;
+     if (lighting.disable) {
+         return 0;
+@@ -124,12 +274,13 @@ u32 TwinPassRule::LightsOf(DrawFacts& facts, std::array<std::array<float, 6>, 8>
+     return count;
+ }
+ 
+-float TwinPassRule::LightShift(const FirstDraw& record, DrawFacts& facts) {
+-    std::array<std::array<float, 6>, 8> lights;
++float TwinPassRule::LightShift(const FirstDraw& record, DrawFacts& facts) const {
++    std::array<Light, 8> lights;
+     const u32 count = LightsOf(facts, lights);
+     if (count != record.num_lights) {
+         return std::numeric_limits<float>::infinity();
+     }
++    const Light* const before = first_lights.data() + record.lights;
+     float largest = 0.f;
+     for (u32 index = 0; index < count; index++) {
+         // Where it is, and where it points
+@@ -137,10 +288,10 @@ float TwinPassRule::LightShift(const FirstDraw& record, DrawFacts& facts) {
+             float scale = 1e-4f;
+             float apart = 0.f;
+             for (u32 i = part; i < part + 3; i++) {
+-                scale = std::max(scale, std::abs(record.lights[index][i]));
+-                apart = std::max(apart, std::abs(lights[index][i] - record.lights[index][i]));
++                scale = std::max(scale, std::abs(before[index][i]));
++                apart = std::max(apart, std::abs(lights[index][i] - before[index][i]));
+                 if (!(lights[index][i] == lights[index][i]) ||
+-                    !(record.lights[index][i] == record.lights[index][i])) {
++                    !(before[index][i] == before[index][i])) {
+                     return std::numeric_limits<float>::infinity();
+                 }
+             }
+@@ -151,18 +302,34 @@ float TwinPassRule::LightShift(const FirstDraw& record, DrawFacts& facts) {
+ }
+ 
+ bool TwinPassRule::IsTwinOf(const FirstDraw& first_draw, bool clears, DrawFacts& facts) {
+-    const DrawRecord& record = first_draw.draw;
++    const FirstDraw& record = first_draw;
++    FollowRegisters(record, facts);
+     if (record.clear != clears) {
+         return false;
+     }
+-    if (clears) {
+-        return record.state == facts.StateHash(true);
++    const bool same_state =
++        record.state == facts.StateBesidesRegisters(clears) && !RegistersApart(clears, facts);
++    if (ChecksRows()) [[unlikely]] {
++        const bool same_hash =
++            check_states[at] ==
++            (clears ? facts.StateHash(true) : facts.StateHashButLightVectors());
++        states_wrong += same_hash != same_state ? 1 : 0;
++        if (++states_checked % 20000 == 0 || (same_hash != same_state && states_wrong < 10)) {
++            LOG_INFO(HW_GPU,
++                     "PEEL_TWIN_ROWS_CHECK: registers of {} draws compared, {} wrong; {} writes "
++                     "for {} draws",
++                     states_checked, states_wrong, first_writes.size(), first.size());
++        }
+     }
+-    if (record.state != facts.StateHashButLightVectors() ||
+-        !(LightShift(first_draw, facts) <= MAX_SHIFT)) {
++    if (clears || !same_state) {
++        return same_state;
++    }
++    if (!(LightShift(first_draw, facts) <= MAX_SHIFT)) {
+         return false;
+     }
+-    const UniformDifference difference = CompareUniforms(record, facts, MAX_DIFFERING, MAX_SHIFT);
++    FollowUniforms(record, facts);
++    const UniformDifference difference =
++        CompareUniformRows(second_uniforms, second_apart, facts, MAX_DIFFERING, MAX_SHIFT);
+     if (difference.differing > MAX_DIFFERING || !(difference.largest_shift <= MAX_SHIFT)) {
+         return false;
+     }
+@@ -184,27 +351,24 @@ void TwinPassRule::ExplainNoTwin(bool clears, DrawFacts& facts) {
+     if (at >= first.size()) {
+         why = fmt::format("the first pass has only {} draws on record", first.size());
+     } else {
+-        const DrawRecord& record = first[at].draw;
+-        const u64 state = clears ? facts.StateHash(true) : facts.StateHashButLightVectors();
++        const FirstDraw& record = first[at];
+         if (record.clear != clears) {
+             why = fmt::format("it {} all of its viewport, its counterpart {}",
+                               clears ? "overwrites" : "does not overwrite",
+                               record.clear ? "does" : "does not");
+-        } else if (record.state != state) {
++        } else if (record.state != facts.StateBesidesRegisters(clears) ||
++                   RegistersApart(clears, facts)) {
+             why = "registers differ:";
+             u32 listed = 0;
+-            if (at < first_regs.size()) {
+-                const std::vector<u32>& before = first_regs[at];
+-                const auto& now = regs.reg_array;
+-                facts.ForStateRegisters(clears, [&](u32 from, u32 to) {
+-                    for (u32 i = from; i < to && i < before.size() && listed < 24; i++) {
+-                        if (before[i] != now[i]) {
+-                            why += fmt::format(" {:03X}: {:08X}->{:08X}", i, before[i], now[i]);
+-                            listed++;
+-                        }
++            facts.ForStateRegisters(clears, [&](u32 from, u32 to) {
++                for (u32 i = from; i < to && listed < 24; i++) {
++                    if ((second_regs_apart[i / 64] >> (i % 64) & 1) != 0) {
++                        why += fmt::format(" {:03X}: {:08X}->{:08X}", i, second_regs[i],
++                                           regs.reg_array[i]);
++                        listed++;
+                     }
+-                });
+-            }
++                }
++            });
+             if (listed == 0) {
+                 why += " none of those that are compared now, so the vertex shader's program, the "
+                        "fog table or which registers are in use";
+@@ -217,10 +381,10 @@ void TwinPassRule::ExplainNoTwin(bool clears, DrawFacts& facts) {
+             why += fmt::format(" (configuration {:08X} {:08X}, inputs {:08X}, {} lights, {} before)",
+                                regs.reg_array[0x1C3], lighting.config1.raw,
+                                regs.reg_array[0x1D1], count, first[at].num_lights);
+-            for (u32 i = 0; i < std::min(count, first[at].num_lights); i++) {
++            for (u32 i = 0; i < std::min<u32>(count, first[at].num_lights); i++) {
+                 const u32 num = lighting.light_enable.GetNum(i);
+                 const auto& light = lighting.light[num];
+-                const auto& was = first[at].lights[i];
++                const auto& was = first_lights[first[at].lights + i];
+                 const auto& is = now_lights[i];
+                 why += fmt::format(
+                     "; light {} {}{} colours {:08X} {:08X} {:08X} {:08X}: ({:.4f} {:.4f} {:.4f}) "
+@@ -235,22 +399,23 @@ void TwinPassRule::ExplainNoTwin(bool clears, DrawFacts& facts) {
+             }
+         } else {
+             const UniformDifference difference =
+-                CompareUniforms(record, facts, 96, std::numeric_limits<float>::infinity());
++                CompareUniformRows(second_uniforms, second_apart, facts, 96,
++                                   std::numeric_limits<float>::infinity());
+             const DrawFacts::UniformSet& read = facts.UniformsRead();
+             const DrawFacts::FloatUniforms& now = facts.Uniforms();
+             std::string which;
+             u32 listed = 0;
+             for (u32 i = 0; i < now.size() && listed < 6; i++) {
+                 if ((read[i / 64] >> (i % 64) & 1) == 0 ||
+-                    std::memcmp(&now[i], &record.uniforms[i], sizeof(now[i])) == 0) {
++                    std::memcmp(&now[i], &second_uniforms[i], sizeof(now[i])) == 0) {
+                     continue;
+                 }
+                 listed++;
+                 which +=
+                     fmt::format(" c{} ({:.4f} {:.4f} {:.4f} {:.4f} -> {:.4f} {:.4f} {:.4f} {:.4f})",
+-                                i, record.uniforms[i].x.ToFloat32(),
+-                                record.uniforms[i].y.ToFloat32(), record.uniforms[i].z.ToFloat32(),
+-                                record.uniforms[i].w.ToFloat32(), now[i].x.ToFloat32(),
++                                i, second_uniforms[i].x.ToFloat32(),
++                                second_uniforms[i].y.ToFloat32(), second_uniforms[i].z.ToFloat32(),
++                                second_uniforms[i].w.ToFloat32(), now[i].x.ToFloat32(),
+                                 now[i].y.ToFloat32(), now[i].z.ToFloat32(), now[i].w.ToFloat32());
+             }
+             why = fmt::format("of the {} float uniforms its shader reads {} differ, by {:.4f} "
+@@ -286,6 +451,8 @@ bool TwinPassRule::LeavesOut(DrawFacts& facts) {
+         if (color == target) {
+             phase = Phase::Second;
+             at = 0;
++            second_rows = 0;
++            second_writes = 0;
+             left_out_now = 0;
+             twins = compared;
+             leaving_out = compared && frames_alike >= FRAMES_ALIKE &&
+@@ -391,16 +558,10 @@ bool TwinPassRule::LeavesOut(DrawFacts& facts) {
+         run_target = color;
+         run_draws = 0;
+         first.clear();
+-        first_regs.clear();
+     }
+     if (phase == Phase::First) {
+         if (color == watched_target && first.size() == run_draws && run_draws < MAX_DRAWS) {
+-            first.emplace_back(facts, clears());
+-            if (first_regs.size() < KEPT_REGISTERS ||
+-                (Common::TraceMarkers::Experiments3() & Common::TraceMarkers::ExplainScenePasses) !=
+-                    0) {
+-                first_regs.emplace_back(regs.reg_array.begin(), regs.reg_array.end());
+-            }
++            Record(facts, clears());
+         }
+         run_draws++;
+     }
+diff --git a/src/video_core/work_rules/twin_pass_rule.h b/src/video_core/work_rules/twin_pass_rule.h
+--- a/src/video_core/work_rules/twin_pass_rule.h
++++ b/src/video_core/work_rules/twin_pass_rule.h
+@@ -70,16 +70,42 @@ private:
+     /// A draw of the first pass, with where the lights that are on are and where they point, as
+     /// far as its fragments go by that (nothing else of the draw's is in the camera's space, which
+     /// is not quite the same)
++    ///
++    /// Small on purpose: a scene has hundreds of draws, and all 96 float uniforms of each, half
++    /// a megabyte a frame, would push everything else out of the processor's cache. Kept are
++    /// those the first draw found, and of each later one those that changed (first_rows); the
++    /// registers in the same way (first_writes).
++    using Light = std::array<float, 6>;
+     struct FirstDraw {
+-        DrawRecord draw;
+-        u32 num_lights{};
+-        std::array<std::array<float, 6>, 8> lights{};
+-
+-        FirstDraw(DrawFacts& facts, bool clears);
++        u64 state{};
++        bool clear{};
++        u8 num_lights{};
++        /// Where its lights begin in first_lights, and where its changes end in first_rows and
++        /// first_writes
++        u32 lights{};
++        u32 rows_end{};
++        u32 writes_end{};
++    };
++    struct UniformRow {
++        u32 index;
++        Common::Vec4<Pica::f24> value;
++    };
++    struct RegisterWrite {
++        u32 index;
++        u32 value;
+     };
+-    static u32 LightsOf(DrawFacts& facts, std::array<std::array<float, 6>, 8>& lights);
++    void Record(DrawFacts& facts, bool clears);
++    /// The same for the registers (second_regs, second_regs_apart)
++    void FollowRegisters(const FirstDraw& first_draw, DrawFacts& facts);
++    /// Whether one of those the draw goes by is another
++    bool RegistersApart(bool clears, DrawFacts& facts) const;
++    /// Brings second_uniforms to what the uniforms were at a draw of the first pass, and works
++    /// out which of those now are other bytes (second_apart)
++    void FollowUniforms(const FirstDraw& first_draw, DrawFacts& facts);
++    void CheckUniforms(DrawFacts& facts);
++    static u32 LightsOf(DrawFacts& facts, std::array<Light, 8>& lights);
+     /// How far the lights are off, as CompareUniforms tells it of the uniforms
+-    static float LightShift(const FirstDraw& first, DrawFacts& facts);
++    float LightShift(const FirstDraw& first, DrawFacts& facts) const;
+     bool IsTwinOf(const FirstDraw& first, bool clears, DrawFacts& facts);
+     void ExplainNoTwin(bool clears, DrawFacts& facts);
+     /// A fill, a transfer or a copy is carried out: what runs of draws were under way are over
+@@ -106,10 +132,24 @@ private:
+     /// Frames in a row in which the whole second pass was twins
+     u32 frames_alike{};
+     std::vector<FirstDraw> first;
+-    /// The registers of the first few of them (of all with ExplainScenePasses), and how often and
+-    /// when last it was said why a draw was no twin
+-    static constexpr std::size_t KEPT_REGISTERS = 4;
+-    std::vector<std::vector<u32>> first_regs;
++    std::vector<Light> first_lights;
++    std::vector<UniformRow> first_rows;
++    std::vector<RegisterWrite> first_writes;
++    /// Of the second pass: how much of first_rows is in second_uniforms
++    DrawFacts::FloatUniforms second_uniforms;
++    DrawFacts::UniformSet second_apart{};
++    u32 second_rows{};
++    std::array<u32, 0x300> second_regs;
++    DrawFacts::RegisterSet second_regs_apart{};
++    u32 second_writes{};
++    /// PEEL_TWIN_ROWS_CHECK=1: the uniforms of each draw in full as well, to compare with
++    std::vector<DrawFacts::FloatUniforms> check_first;
++    std::vector<u64> check_states;
++    u64 states_checked{};
++    u64 states_wrong{};
++    u64 checked{};
++    u64 check_wrong{};
++    /// How often and when last it was said why a draw was no twin
+     u32 explained{};
+     std::chrono::steady_clock::time_point last_explained{};
+     /// For the log: the most float uniforms that differed, and by how much

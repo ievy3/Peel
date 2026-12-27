@@ -46,7 +46,7 @@ inline const array<Setting,DISPLAY_END> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"F + Y toggles FPS. Auto scale shows top and bottom scales. Detailed adds RAM and frame times.","F + Y로 켜고 끕니다. 자동 배율은 상단과 하단 배율을, 상세는 메모리와 프레임 시간도 표시합니다.","F + Y 开关。自动倍率显示上下屏倍率。详细模式还显示内存和帧耗时。","F + Y 開關。自動倍率顯示上下螢幕倍率。詳細模式還會顯示記憶體和畫格耗時。"},
+     {"Game FPS and emulation speed (EMU). 100% is normal speed. Toggle with F + Y.","게임 FPS와 에뮬레이션 속도(EMU)를 표시합니다. 100%가 정상 속도입니다. F + Y로 켜고 끕니다.","显示游戏帧率和模拟速度 (EMU)。100% 为正常速度。按 F + Y 开关。","顯示遊戲幀率和模擬速度 (EMU)。100% 為正常速度。按 F + Y 開關。"},
      {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
@@ -157,7 +157,7 @@ inline const array<Setting,DISPLAY_END> options{{
       "Vulkan은 호환 드라이버가 필요합니다. 자동 배율은 지정한 내부 해상도까지만 올라갑니다. 재실행 시 적용됩니다.",
       "Vulkan 需要兼容驱动。自动倍率以内部分辨率为上限。重启游戏后生效。",
       "Vulkan 需要相容驅動程式。自動倍率以內部解析度為上限。重新啟動遊戲後生效。"},
-     {Choice("opengl","OpenGL"),{"vulkan",{"Vulkan (test)","Vulkan (실험)","Vulkan (实验)","Vulkan (實驗)"}}},0},
+     {Choice("opengl","OpenGL"),Choice("vulkan","Vulkan")},0},
     {"peel_screen_filter", {"Screen filter","화면 필터","画面滤镜","畫面濾鏡"},
      {"Soft adds fine lines, Classic a grid, RGB colored stripes. Relaunch to apply.",
       "Soft는 부드러운 선, Classic은 격자, RGB는 색 줄무늬를 더합니다. 다음 실행 시 적용됩니다.",
@@ -448,6 +448,7 @@ struct Preferences {
     }
     graphics::Shared shared;
     bool gameLookahead=false;
+    bool gameCpuGeometry=false;
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
@@ -455,6 +456,8 @@ struct Preferences {
         uint64_t title=0;
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
         gameLookahead=lookaheadByDefault(title);
+        // Prefer CPU geometry for this application unless a settings layer overrides it.
+        gameCpuGeometry=title==0x0004000000153200ULL;
         shared.load(dir,title);
         row=0;
         local=failed=false;
@@ -486,12 +489,12 @@ struct Preferences {
     }
     bool gameDefault(int i) const {
         if(i==halfRow) return gameHalf;
-        return i==DISPLAY_LOOKAHEAD && gameLookahead &&
+        return ((i==DISPLAY_LOOKAHEAD && gameLookahead) || (i==gpuRow && gameCpuGeometry)) &&
                graphicsOverride(global,i)<0 && graphicsOverride(system,i)<0;
     }
     std::string value(int i,Language lang) const {
         if (local && gameDefault(i) && graphicsOverride(game,i)<0)
-            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[1].title.get(lang);
+            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[index(i,true)].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
@@ -594,7 +597,7 @@ struct Preferences {
         path=profile(id);
         game=loadOptional(path,&gameReadable);
         row=0;
-        local=gameHalf=gameLookahead=false;
+        local=gameHalf=gameLookahead=gameCpuGeometry=false;
         failed=!gameReadable || !globalReadable;
     }
 
@@ -617,6 +620,7 @@ struct Preferences {
             // An unknown value falls through to the layer below, as in run-peel.
         }
         if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
+        if(i==gpuRow && includeGame && gameCpuGeometry) return 0;
         return o.initial;
     }
     // Preview the effective API without writing settings or clearing the failed-launch marker.

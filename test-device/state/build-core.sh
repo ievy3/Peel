@@ -42,6 +42,9 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
     apply_dynamic
     patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/scanout-submit.patch"
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/stream-watches.patch"
+    patch --batch --fuzz=0 -p1 < "$here/../vulkan/kept-vertices.patch"
     cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.
@@ -82,9 +85,14 @@ if os.environ.get('PEEL_PGO') == '1':
     # GCC finds a counter file by the absolute object path in its name, the one of the release build.
     profile = Path(out) / 'profile'
     profile.mkdir()
-    archive = Path(sys.argv[1]).parents[1] / 'standalone/r25.2/pgo-profile.tar.gz'
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != '2ff9401854b2c002c268e8a6b929958249c742d808bfb8401833a0eb4b6ce75e':
-        raise SystemExit('pgo-profile.tar.gz differs from the pinned profile')
+    # Each renderer has the counters of its own core (pgo/README.md).
+    name, pinned = {
+        'OFF': ('opengl', '6652545e824e7fbdc1bf82e73ee0c59cb774096e24c2613e7f6ae42f1661ffb0'),
+        'ON': ('vulkan', 'cbe32ba3f6b767a253455646dc69380d65d19bdff11129042ee55e48efd5b602'),
+    }[vulkan]
+    archive = Path(sys.argv[1]).parents[1] / f'standalone/pgo/{name}.tar.gz'
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != pinned:
+        raise SystemExit(f'pgo/{name}.tar.gz differs from the pinned profile')
     with tarfile.open(archive) as tar:
         prefix = '#root#build#peel-r22-9467905#build#'
         for item in tar:

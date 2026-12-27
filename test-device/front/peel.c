@@ -158,6 +158,7 @@ static int hud_capacity, hud_shown, hud_refused;
 static double period = 1.0 / 60, flip_ts;       // 주사 주기, 마지막 플립 시각
 static FILE *trf;                               // 시험용 (PEEL_TRACE): 프레임·플립마다 한 줄
 static int trace_images;
+static long top_flip_frame;                    // Last completed top flip, protected by mx.
 static long shown_frame;                        // 화면에 올라가려고 대기 중인 그림의 프레임 번호
 static long flips, missed_vbl, hitches;         // hitches: 새 그림 사이가 3 주사(50 ms) 이상 벌어진 횟수
 static unsigned gap_max;                        // 구간 안에서 가장 길게 벌어진 간격 (주사 수)
@@ -429,7 +430,10 @@ static void trace_scanout(const struct buf *b, long frame) {
     uint64_t hash = UINT64_C(14695981039346656037);
     // Reading every word of uncached scanout memory can cost a VBlank.
     // Use a fixed 4x4 sampling grid. Mode 1 is the full-image reference.
-    for (int row = fixed_top ? 0 : FH-y-height; row < (fixed_top ? PH : FH-y); row += 4) {
+    // Sample the same source rows as the top KMS plane. Vulkan scanout is
+    // top-down; using the GL reflection here sampled the lower screen.
+    const int first = fixed_top ? 0 : (vk_direct ? y : FH - y - height);
+    for (int row = first; row < first + height; row += 4) {
         const uint32_t *pixels = (const uint32_t *)(b->map + row * b->stride) + x;
         for (int i = 0; i < width; i += 4) {
             hash ^= pixels[i] & 0xffffff;
@@ -461,7 +465,7 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned 
             if (displayed >= 0) trace_scanout(fixed_top ? &top_panel[displayed] : &bufs[displayed], shown_frame);
         }
         if (s == 0 && trf) fprintf(trf, "F %u %.4f %ld\n", seq, sec + usec * 1e-6 - t_start, shown_frame);
-        if (s == 0) { flip_ts = sec + usec * 1e-6; flips++; if (queued_t0) { lat_sum += flip_ts - queued_t0; lat_n++; queued_t0 = 0; } }
+        if (s == 0) { top_flip_frame = shown_frame; flip_ts = sec + usec * 1e-6; flips++; if (queued_t0) { lat_sum += flip_ts - queued_t0; lat_n++; queued_t0 = 0; } }
     }
 }
 // The plane rectangles that show the game frame on panel s (screen fit applied). Also used to come back from the menu.
@@ -711,6 +715,16 @@ static double poll_phase(double period, double lag, double last, double run) {
     double target = 0.92 * period - (last > run ? last : run);
     return target < 0.42 * period ? 0.42 * period :
            target > 0.72 * period ? 0.72 * period : target;
+}
+
+// After a core repeat, publishing the next Vulkan image just before the
+// next vblank can shorten a two-refresh hold to one. Only use spare time
+// when the last top flip is known, never delay late frames or catch-up.
+static double repeat_slack(double refresh, double age, double spare) {
+    // Aim just beyond the repeated refresh. Include the next input poll
+    // in the newer frame without giving up its remaining render budget.
+    const double wait = refresh * 1.0625 - age;
+    return wait > 0 && wait < refresh * 0.75 && wait + refresh * 0.25 < spare ? wait : 0;
 }
 
 static void align_next_poll(double lag, double last, double run) {
@@ -1396,9 +1410,40 @@ static void opts_load(const char *path) {
     say("코어 설정 %d개 (%s)", n_opts, path);
 }
 static int log_min = RETRO_LOG_WARN;    // 코어는 DEBUG 까지 다 보낸다 (13분에 3천 줄): 기본은 WARN 부터만 적는다
+// The same service stub notices can arrive in pairs on every game
+// frame. Keep examples and a count without line-flushing each one to SD.
+// Match only these exact stub signatures, never errors or debug sessions.
+static unsigned long apt_notices[2];
+static unsigned long srv_notices;
+static int repeated_notice(const char *message) {
+    const char *srv = strstr(message, "] Service.SRV <Warning> core/hle/service/sm/srv.cpp:PublishToSubscriber:");
+    if (srv) {
+        const char *args = strrchr(srv, ':');
+        if (!strcmp(args, ": (STUBBED) called, notification_id=0x216, flags=0\n"))
+            return __atomic_add_fetch(&srv_notices, 1, __ATOMIC_RELAXED) > 4;
+        return 0;
+    }
+    const char *p = strstr(message, "] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:");
+    if (!p) return 0;
+    p = strrchr(p, ':');
+    if (!p) return 0;
+    int kind;
+    if (!strcmp(p, ": (STUBBED) called command=0X00000004, input_size=0X00000001, output_size=0X00000001\n")) kind=0;
+    else if (!strcmp(p, ": (STUBBED) called command=0X00000007, input_size=0X00000004, output_size=0X00000001\n")) kind=1;
+    else return 0;
+    return __atomic_add_fetch(&apt_notices[kind], 1, __ATOMIC_RELAXED) > 4;
+}
 static void core_log(enum retro_log_level l, const char *f, ...) {
     static const char *lv[] = {"DEBUG", "INFO", "WARN", "ERROR"};
     if ((int)l < log_min) return;
+    if (l == RETRO_LOG_WARN && log_min == RETRO_LOG_WARN && repeated_notice(f)) return;
+    // Azahar passes a complete timestamped line as the format argument.
+    // Its contents (including literal percent signs) are already formatted.
+    const char *end = f[0] == '[' ? f + 1 + strspn(f + 1, " 0123456789.") : NULL;
+    if (end && end > f + 1 && end[0] == ']' && end[1] == ' ') {
+        fprintf(logf_, "[libretro %s] %s", lv[l & 3], f);
+        return;
+    }
     va_list a; va_start(a, f); fprintf(logf_, "[libretro %s] ", lv[l & 3]); vfprintf(logf_, f, a); va_end(a);
 }
 static int got_frame; static unsigned vid_w, vid_h; static long dupes;
@@ -1583,16 +1628,22 @@ static void fps_draw(int v, double rate, double nominal) {
         k=PW/200;
         if(7*k>bar) k=bar/7;
     }
-    int p = nominal > 0 ? (int)(rate / nominal * 100 + 0.5) : 0;
+    int p = nominal > 0 && rate >= 0 ? (int)(rate / nominal * 100 + 0.5) : -1;
     static struct thermal_reader sensors;
     struct overlay_temps temp={-1,-1};
     if (fps_on>=2) temp=overlay_temperatures(&sensors,"/sys/class/thermal",now());
     // Read the core once per displayed frame, independently of the FPS averaging period.
     unsigned status=scale_status?scale_status():0;
     int graph=fps_on==3?34:0;
-    int compact=(status&1) && !(status&16) && graph && (4*OVERLAY_CAPACITY+graph+4)*k>width;
-    struct overlay_text text=overlay_glyphs(v,p,temp,status,compact);
-    if(graph)hud_detail(&text,&hud);
+    struct overlay_text text;
+    // Shorten sensor labels before shrinking the font. Only abbreviate
+    // the two primary labels if the full row cannot fit at one pixel.
+    for (int compact=0;;++compact) {
+        text=overlay_glyphs(v,p,temp,status,compact);
+        if(graph)hud_detail(&text,&hud);
+        int pixels=4*text.count+graph+4;
+        if (pixels*k<=width || (compact && pixels<=width) || compact==2) break;
+    }
     int n=text.count;
     while(k>1 && (4*n+graph+4)*k>width)--k;
     int x0=(bar?0:cut)+2*k;
@@ -1607,6 +1658,7 @@ static void fps_draw(int v, double rate, double nominal) {
     ov_color(0,0,0,1); ov_clear();
     ov_color(1, 0.85f, 0.1f, 1);
     for (int d=0;d<n;d++) {
+        if (d==text.speed_at) ov_color(0.54f,1,0.84f,1);
         if (d==text.top_at || d==text.bottom_at) {
             if (status&(d==text.top_at?8u:4u)) ov_color(1,0.52f,0.16f,1);
             else ov_color(1,1,1,1);
@@ -2865,9 +2917,11 @@ int main(int argc, char **argv) {
     // 속도 맞춤: 보통은 내놓은 그림이 화면에 올라갈 때(= 앞 플립이 끝날 때)까지 기다렸다가 다음 프레임을 돌린다 = 주사율에 맞음.
     // debt = 60Hz 일정보다 밀린 시간. 반 프레임 넘게 밀렸으면 기다리지 않고 바로 다음 프레임을 돌린다 (그림은 화면 스레드가 되는 대로 올림).
     double prev_run = period;
+    long repeat_at = -1;
     double t_prev = now(), debt = 0, seg_t0 = t_prev, seg_cpu0 = tcpu(), seg_run = 0, seg_max = 0, first_frame = 0;
     long seg_over = 0, resync = 0, seg_shown0 = 0, seg_drop0 = 0, seg_dupe0 = 0, seg_miss0 = 0, seg_flip0 = 0;
-    long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0; int fps_now = (int)(av.timing.fps + 0.5); double fps_rate = fps_now, fps_t0 = t_prev; long fps_f0 = 0;
+    long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0;
+    struct fps_meter fps={0};
     double seg_commit0 = 0;
     while (!quit_req) {
         if (stdin_on) stdin_poll();
@@ -2891,7 +2945,7 @@ int main(int argc, char **argv) {
             sampler.metrics.version=sampler.render.version=0;
             sampler.next=0;
             window.start=0;
-            t_prev=now();debt=0;fps_t0=t_prev;fps_f0=frame_no;
+            t_prev=now();debt=0;fps.frame=0;
             seg_t0=t_prev;seg_cpu0=tcpu();seg_run=seg_max=0;seg_over=0;
         }
         // Wait for a real frame: r24u needs an initialized renderer to restore.
@@ -3017,7 +3071,7 @@ int main(int argc, char **argv) {
             sampler.metrics.version=sampler.render.version=0;
             sampler.next=0;
             window.start=0;
-            t_prev = now(); debt = 0; fps_t0 = t_prev; fps_f0 = frame_no;
+            t_prev = now(); debt = 0; fps.frame=0;
         }
         if(after_save && (t_prev-after_save>6.0 || ff_active))after_save=0;
         if(after_save && t_prev-after_save>=5.0) {
@@ -3060,7 +3114,7 @@ int main(int argc, char **argv) {
                 speed_clock.deadline=0;
                 sampler.trial=0;
                 window.start=0;
-                t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+                t_prev=now(); debt=0; fps.frame=0;
                 if(diagnostic_enabled && !rc) {
                     after_save=t_prev;save_frame=frame_no;
                     save_under=a_under;save_drop=a_drop;save_stretch=a_stretch;
@@ -3077,11 +3131,11 @@ int main(int argc, char **argv) {
         // Latch at a frame boundary. Input polling can toggle FF during retro_run.
         // The clock governor, audio callback and presenter must see the same mode.
         if(ff_active!=!!ff_on)
-            diagnostic_sample(&window,now(),frame_no,av.timing.fps,!!ff_on,&sampler.sensors,0);
+            diagnostic_sample(&window,now(),frame_no,av.timing.fps,!!ff_on,&sampler,0);
         if (ff_active!=!!ff_on) {
             ff_active=!!ff_on;
             speed_clock.deadline=0;
-            t_prev=now(); debt=0; fps_t0=t_prev; fps_f0=frame_no;
+            t_prev=now(); debt=0; fps.frame=0;
             if (ff_active) {
                 ff_start=t_prev; ff_first=frame_no;
                 ff_dupes=dupes; ff_audio=a_frames; ff_log=t_prev+5; ff_peak_ms=0;
@@ -3093,6 +3147,20 @@ int main(int argc, char **argv) {
         }
         if (ff_active || first_fps!=fps_on) {
             pthread_mutex_lock(&mx); meter.invalid=1; pthread_mutex_unlock(&mx);
+        }
+        // Put any phase correction before input sampling. The next image
+        // still has a refresh to render after a repeated frame.
+        if (vk_direct && repeat_at == frame_no && !ff_active && !clock_pacing &&
+            !nodrop && !full_wait && !top_fg && debt <= 0.1 * period) {
+            pthread_mutex_lock(&mx);
+            const double last = top_flip_frame == frame_no-1 ? flip_ts : 0;
+            pthread_mutex_unlock(&mx);
+            const double t = now();
+            const double wait = repeat_slack(period, t-last, t_prev + period - debt - t);
+            if (wait > 0) {
+                struct timespec ts = {0, (long)(wait * 1e9)};
+                nanosleep(&ts, NULL);
+            }
         }
         got_frame = 0;
         double t0 = now();
@@ -3121,8 +3189,9 @@ int main(int argc, char **argv) {
             quit_req=1;
             break;
         }
-        if(panel_metrics) panel_poll(&sampler,&meter,&mx,t1);
-        diagnostic_sample(&window,t1,frame_no+1,av.timing.fps,ff_active,&sampler.sensors,0);
+        const int sampled=panel_metrics && t1>=sampler.next;
+        if(sampled) panel_poll(&sampler,&meter,&mx,t1);
+        diagnostic_sample(&window,t1,frame_no+1,av.timing.fps,ff_active,&sampler,0);
         if(fps_on==3) {
             int ms=dt>1?1000:(int)(dt*1000+0.5);
             hud.ms[hud.head]=ms;hud.head=(hud.head+1)%16;
@@ -3153,7 +3222,14 @@ int main(int argc, char **argv) {
         }
         if (trf) fprintf(trf, "R %ld %.4f %.2f %d\n", frame_no, t0 - t_start, dt * 1000, got_frame);
         seg_run += dt; if (dt > seg_max) seg_max = dt; if (dt > period) seg_over++; if (dt > 2 * period) { seg_over33++; tot_over33++; }
-        if (t1 - fps_t0 >= 0.5) { fps_rate = (frame_no - fps_f0) / (t1 - fps_t0); fps_now = (int)(fps_rate + 0.5); fps_t0 = t1; fps_f0 = frame_no; }
+        if (!fps_on) fps.frame=0;
+        else if (!fps.frame || (sampled && t1-fps.time>=0.5) || (!panel_metrics && t1-fps.time>=1)) {
+            // Reuse the one-second panel sample, including on Vulkan repeats.
+            struct peel_metrics core_sample=sampled ? sampler.metrics : panel_read_core(&sampler);
+            fps_sample(&fps,t1,frame_no,core_sample.version!=0,core_sample.game_frames);
+            if (trf) fprintf(trf,"HUD %ld %d %.3f %llu\n",frame_no,fps.game,fps.rate,
+                             (unsigned long long)fps.swaps);
+        }
         unsigned hb = (unsigned)(dt * 20000); hist[hb > NH ? NH : hb]++;
         int waited = 0;
         double d = debt + (now() - t_prev) - period;
@@ -3209,7 +3285,7 @@ int main(int argc, char **argv) {
             bufs[cur].hud_rows=0;
             if (vk_direct && !fps_on) ov_off(0);
             if (vk_direct && !note.until) ov_off(1);
-            if (fps_on) fps_draw(fps_now, fps_rate, av.timing.fps);
+            if (fps_on) fps_draw(fps.game, fps.rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
             if (fixed_top || fixed_low) compose_top(cur);
             if (!vk_direct) { glFlush(); rec_flushed(); }
@@ -3234,11 +3310,26 @@ int main(int argc, char **argv) {
                 wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }
-            if (!vk_direct && waited && !nodrop && !full_wait && !top_fg)
-                align_next_poll(d, prev_run, dt);
+            if (waited && !nodrop && !full_wait && !top_fg) {
+                if (!vk_direct) {
+                    align_next_poll(d, prev_run, dt);
+                } else if (repeat_at >= 0 && frame_no - repeat_at == 2 && d < -0.2 * period &&
+                           prev_run < 0.55 * period && dt < 0.8 * period) {
+                    // A short/long pair after a repeat often precedes another
+                    // short frame. Use its measured cost to poll closer to scanout.
+                    align_next_poll(d, prev_run, prev_run);
+                } else if (repeat_at >= 0 && frame_no - repeat_at <= 3 && d < 0 &&
+                           prev_run < 0.8 * period && dt < 0.8 * period && prev_run + dt < period) {
+                    // Direct scanout can alternate short and long submissions.
+                    // Pace the pair together, only with an image already queued.
+                    const double pair = (prev_run + dt) * 0.5;
+                    align_next_poll(d, pair, pair);
+                }
+            }
             if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); renderer_shown(); }
             if (pin && !pinned && frame_no > 120) { pinned = 1; pin_threads(pin); }
         } else if (d < 0 && !ff_active) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
+            if (vk_direct && !got_frame) repeat_at=frame_no;
             struct timespec ts = {0, (long)(-d * 1e9)}; nanosleep(&ts, NULL);
         }
         if (ff_active) {
@@ -3289,7 +3380,7 @@ int main(int argc, char **argv) {
     }
     // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
     double t_end = now();
-    diagnostic_sample(&window,t_end,frame_no,av.timing.fps,ff_active,&sampler.sensors,1);
+    diagnostic_sample(&window,t_end,frame_no,av.timing.fps,ff_active,&sampler,1);
     if (ff_active) say("FF exit cap=%s frame=%ld elapsed=%.2f frames=%ld peak_ms=%.1f",
                        ff_caps[ff_limit],frame_no,t_end-ff_start,frame_no-ff_first,ff_peak_ms);
     if (selected_plugin && (plugin_rc==13 || plugin_start_status()==13)) say("3GX checksum rejected");
@@ -3343,6 +3434,12 @@ int main(int argc, char **argv) {
     if (scale_status) meter.scale_status=scale_status();
     retro_unload_game_p(); retro_deinit_p();
     say("코어 정리 끝");
+    for (int i=0; i<2; ++i) {
+        unsigned long n=__atomic_load_n(&apt_notices[i], __ATOMIC_RELAXED);
+        if (n>4) say("AppletUtility %d repeated warnings suppressed=%lu", i?7:4, n-4);
+    }
+    unsigned long notices=__atomic_load_n(&srv_notices, __ATOMIC_RELAXED);
+    if (notices>4) say("PublishToSubscriber 0x216 repeated warnings suppressed=%lu", notices-4);
     if (vk_direct) say("Vulkan frames %ld, with a fence %ld, stale %ld", vk_frames, vk_fenced, vk_stale);
     // 플레인을 원래대로(뒤집기 없음) 돌려놓고 화면 장치를 닫는다: 메뉴가 다시 가져간다
     drmModeAtomicReq *r = drmModeAtomicAlloc();
