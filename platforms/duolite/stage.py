@@ -11,7 +11,7 @@ here = Path(__file__).resolve().parent
 td, base, cache, out = map(lambda x: Path(x).resolve(), sys.argv[1:])
 out.mkdir()
 app = out / 'standalone'
-shutil.copytree(td, app)
+subprocess.run(['bash', td / 'sources.sh', app], check=True)
 runpy.run_path(str(here.parent / 'common/runtime.py'))['configure'](here / 'platform.h', app)
 ui = out / 'banana/ui/src'
 shutil.copytree(base / 'banana/ui', ui.parent)

@@ -28,9 +28,18 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def vendor_root(here):
+    return (here.parent if here.name == "test-device" else here) / "vendor"
+
+
+def driver_root(here):
+    return here.parent / "drivers" if here.name == "test-device" else here
+
+
 def cheat_db(here=HERE):
     """Pin the built-in cheat DB and refuse to ship it without its source and generator (GPLv3 section 6)."""
-    data = (here / "vendor/cheats.db").read_bytes()
+    vendor = vendor_root(here)
+    data = (vendor / "cheats.db").read_bytes()
     if sha(data) != CHEAT_DB_SHA256:
         raise SystemExit("Wrong cheat DB")
     # The repository root, or the source tarball root around standalone/.
@@ -39,9 +48,9 @@ def cheat_db(here=HERE):
     if not tool.is_file() or not (root / "cheats/upstream/SHA256SUMS").is_file():
         raise SystemExit("The source tree must include cheats/ with the cheat DB generator")
     check = subprocess.run([sys.executable, "-B", str(tool), "check", "-q",
-                            "--device-db", str(here / "vendor/cheats.db"),
-                            "--shipped-license", str(here / "vendor/Sharkive-GPL-3.0.txt"),
-                            "--notices", str(here / "vendor/THIRD-PARTY-NOTICES.txt")] +
+                            "--device-db", str(vendor / "cheats.db"),
+                            "--shipped-license", str(vendor / "Sharkive-GPL-3.0.txt"),
+                            "--notices", str(vendor / "THIRD-PARTY-NOTICES.txt")] +
                            (["--notices", str(root / "THIRD_PARTY.md")] if (root / "THIRD_PARTY.md").is_file() else []),
                            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if check.returncode:
@@ -89,7 +98,7 @@ def check_names(names, driver=True):
 
 def mesa_driver(folder, rebuilt):
     """Check a driver built by mesa/build.sh. Return its files and its build record."""
-    driver = load_module("peel_mesa_driver", HERE / "mesa/driver.py")
+    driver = load_module("peel_mesa_driver", driver_root(HERE) / "mesa/driver.py")
     try:
         info = driver.verify(folder)
         files = driver.read(folder)
@@ -97,7 +106,7 @@ def mesa_driver(folder, rebuilt):
         raise SystemExit(f"Wrong Mesa driver: {exc}. Build it with mesa/build.sh")
     if not rebuilt:
         # A release ships exactly the reviewed files. Local toolchains can change the bytes.
-        pins = {n: h for h, n in (line.split() for line in (HERE / "mesa/SHA256SUMS").read_text().splitlines())}
+        pins = {n: h for h, n in (line.split() for line in (driver_root(HERE) / "mesa/SHA256SUMS").read_text().splitlines())}
         if {name: sha(data) for name, data in files.items()} != pins:
             raise SystemExit("The Mesa driver differs from mesa/SHA256SUMS")
     return files, info
@@ -105,14 +114,14 @@ def mesa_driver(folder, rebuilt):
 
 def gpu_driver(src, here=HERE):
     """The pinned driver: binaries from the build folder, licences and source notes from this tree."""
-    pins = {name: digest for digest, name in (line.split() for line in (here / "vulkan/driver/SHA256SUMS").read_text().splitlines())}
+    pins = {name: digest for digest, name in (line.split() for line in (driver_root(here) / "vulkan/driver/SHA256SUMS").read_text().splitlines())}
     if set(pins) != {"mali_kbase.ko", "lib/libmali.so.1", "lib/libvulkan.so.1", "lib/mali.json", "licenses/Mali-EULA.txt",
                      "licenses/GPL-2.0.txt", "licenses/Vulkan-Loader-LICENSE.txt", "licenses/SOURCES.txt"}:
         raise SystemExit("Incomplete GPU driver manifest")
     files = {}
     for name, digest in pins.items():
         binary = name.endswith((".ko", ".so.1"))
-        data = ((src / "build/vulkan-driver") if binary else (here / "vulkan/driver")).joinpath(name).read_bytes()
+        data = ((src / "build/vulkan-driver") if binary else (driver_root(here) / "vulkan/driver")).joinpath(name).read_bytes()
         if sha(data) != digest:
             raise SystemExit("Wrong GPU driver input: " + name)
         files[name] = data
@@ -169,8 +178,8 @@ def package(src, dest, rebuilt=False):
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
     manifest["frontend_source"] = "standalone/front"
-    series = (HERE / "patches/core/series").read_text(encoding="utf-8").split()
-    gl_series = (HERE / "patches/core/opengl/series").read_text(encoding="utf-8").split()
+    series = (src / "standalone/patches/core/series").read_text(encoding="utf-8").split()
+    gl_series = (src / "standalone/patches/core/opengl/series").read_text(encoding="utf-8").split()
     for name in [*series, "dynamic/dynamic-scaling.patch", *("opengl/" + name for name in gl_series)]:
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
@@ -283,9 +292,11 @@ def package(src, dest, rebuilt=False):
     files[APP + "tile.png"] = (HERE / "tile.png").read_bytes()
     for tile in tiles:
         files[tile] = files[APP + "tile.png"]
+    vendor = vendor_root(HERE)
+    vk_dir = driver_root(HERE) / "vulkan"
     inputs = {
         "library": src / "build/library",
-        "vendor/qrcodegen.py": src / "standalone/vendor/qrcodegen.py",
+        "vendor/qrcodegen.py": vendor / "qrcodegen.py",
         "manage.py": src / "standalone/manage.py",
         "update.py": src / "standalone/update.py",
         "play.sh": src / "standalone/play.sh",
@@ -293,27 +304,27 @@ def package(src, dest, rebuilt=False):
         "runtime/core-options.cfg": src / "standalone/runtime/core-options.cfg",
         "runtime/peel": src / "build/peel",
         "runtime/whats-new.tsv": HERE / "whats-new.tsv",
-        "runtime/pinyin.bin": HERE / "vendor/pinyin.bin",
-        "runtime/licenses/Unicode-License.txt": HERE / "vendor/Unicode-License.txt",
-        "runtime/opendsp.cdc": HERE / "vendor/opendsp.cdc",
-        "runtime/licenses/OpenDSP-LICENSE.txt": HERE / "vendor/OpenDSP-LICENSE.txt",
-        "runtime/cheats.db": HERE / "vendor/cheats.db",
-        "runtime/licenses/Sharkive-GPL-3.0.txt": HERE / "vendor/Sharkive-GPL-3.0.txt",
+        "runtime/pinyin.bin": vendor / "pinyin.bin",
+        "runtime/licenses/Unicode-License.txt": vendor / "Unicode-License.txt",
+        "runtime/opendsp.cdc": vendor / "opendsp.cdc",
+        "runtime/licenses/OpenDSP-LICENSE.txt": vendor / "OpenDSP-LICENSE.txt",
+        "runtime/cheats.db": vendor / "cheats.db",
+        "runtime/licenses/Sharkive-GPL-3.0.txt": vendor / "Sharkive-GPL-3.0.txt",
         "runtime/peel-cia": src / "build/peel-cia",
         "runtime/menutrim": src / "build/menutrim",
         "runtime/azahar_libretro.so": src / "build/bin/Release/azahar_libretro.so",
         "runtime/azahar_vulkan_libretro.so": src / "build/azahar_vulkan_libretro.so",
-        "runtime/vulkan.sh": HERE / "vulkan/vulkan.sh",
-        "runtime/licenses/THIRD-PARTY-NOTICES.txt": HERE / "vendor/THIRD-PARTY-NOTICES.txt",
+        "runtime/vulkan.sh": vk_dir / "vulkan.sh",
+        "runtime/licenses/THIRD-PARTY-NOTICES.txt": vendor / "THIRD-PARTY-NOTICES.txt",
         "runtime/licenses/Dynarmic-LICENSE.txt": src / "licenses/Dynarmic-LICENSE.txt",
         # The archive copy of this file holds the GPLv3 text. Ship the GPLv2 text its name promises.
-        "runtime/licenses/Azahar-GPL-2.0.txt": HERE / "vulkan/driver/licenses/GPL-2.0.txt",
+        "runtime/licenses/Azahar-GPL-2.0.txt": vk_dir / "driver/licenses/GPL-2.0.txt",
     }
     for name, path in inputs.items():
         files[APP + name] = path.read_bytes()
     if not rebuilt and not RELEASE.endswith("-dev"):
         release_keys(files[APP + "update.py"])
-    files["store/tiles/Peel 3DS.sh"] = (HERE / "Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
+    files["store/tiles/Peel 3DS.sh"] = (HERE.parent / "platforms/rgds/Peel 3DS.sh").read_bytes().replace(b"\r\n", b"\n")
     if files[RUNTIME + "whats-new.tsv"].decode("utf-8").splitlines()[:1] != [manifest["release"].removesuffix("-dev")]:
         raise SystemExit("Release notes must match this build")
     opengl = files[RUNTIME + "azahar_libretro.so"]

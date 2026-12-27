@@ -4,14 +4,10 @@
 
 *.h text eol=lf
 *.ttf binary
-# Preserve upstream license notices byte for byte in the install ZIP.
-vendor/*.txt -text -whitespace
 
 *.py text eol=lf
 *.tsv text eol=lf
 *.patch -text -whitespace
-run-peel text eol=lf
-runtime/core-options.cfg text eol=lf
 r24u/*.ini text eol=lf
 r24u/*.sha256 text eol=lf
 r24u/SHA256SUMS text eol=lf

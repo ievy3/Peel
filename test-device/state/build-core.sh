@@ -23,7 +23,13 @@ cp "$here/../lcd/peel_lcd.h" src/video_core/
 cp "$here"/peel_state_{core.inc,stream.h} src/citra_libretro/
 cp "$here/../r29/shared-font.h" src/core/hle/service/apt/
 # The feature patches, in the order of the series file, all from the core root.
-patches=$here/../patches/core
+if [[ $here == */standalone/state ]]; then
+    patches=$here/../patches/core
+    vk=$here/../vulkan
+else
+    patches=$here/../../patches/core
+    vk=$here/../../patches/vulkan
+fi
 apply_series() {
     local patches=$1 name log
     diff <(cd "$patches" && printf '%s\n' *.patch) <(LC_ALL=C sort "$patches/series") ||
@@ -45,13 +51,13 @@ apply_dynamic() {
     cp "$here/../play-card/peel_dynamic.h" src/video_core/
 }
 apply_vulkan() {
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/core-0300-vulkan.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/core-0300-vulkan.patch"
     apply_dynamic
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/auto-scale.patch"
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/scanout-submit.patch"
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/stream-watches.patch"
-    patch --batch --fuzz=0 -p1 < "$here/../vulkan/kept-vertices.patch"
-    cp "$here/../vulkan/peel_vk_scale.h" src/video_core/renderer_vulkan/
+    patch --batch --fuzz=0 -p1 < "$vk/auto-scale.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/scanout-submit.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/stream-watches.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/kept-vertices.patch"
+    cp "$vk/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.
 mkdir "$out/vulkan"

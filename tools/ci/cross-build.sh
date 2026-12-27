@@ -13,7 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 
 build() {
     bash "$ci_repo/build.sh" --fast --source "$archive" "$out"
-    python3 "$ci_td/mesa/driver.py" verify "$out/mesa"
+    python3 "$ci_repo/drivers/mesa/driver.py" verify "$out/mesa"
 }
 exports() {
     local lib

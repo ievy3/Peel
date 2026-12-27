@@ -4,6 +4,10 @@ on:
     paths:
       - 'platforms/duolite/**'
       - 'platforms/common/**'
+      - 'src/**'
+      - 'drivers/**'
+      - 'patches/**'
+      - 'vendor/**'
       - 'test-device/**'
       - 'tools/ci/inputs.lock'
       - 'build.sh'

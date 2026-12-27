@@ -14,7 +14,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 # One tool lists both trees, so it cannot hide a difference.
-cp -- "$repo/test-device/patches/core/tree.py" "$work/tree.py"
+cp -- "$repo/patches/core/tree.py" "$work/tree.py"
 mkdir "$work/bin"
 cat >"$work/bin/cmake" <<'STUB'
 #!/usr/bin/env bash
@@ -44,9 +44,15 @@ prepare() {
     local side=$work/$1
     mkdir -p "$side/src" "$side/app"
     tar --warning=no-timestamp -xzf "$archive" -C "$side/src"
-    git -C "$repo" archive --format=tar "$2" test-device | tar -xf - -C "$side/app"
     rm -rf -- "$side/src/standalone"
-    mv -- "$side/app/test-device" "$side/src/standalone"
+    if git -C "$repo" cat-file -e "$2:patches/core/series" 2>/dev/null; then
+        git -C "$repo" archive "$2" test-device src drivers patches vendor | tar -xf - -C "$side/app"
+        bash "$side/app/test-device/sources.sh" "$side/src/standalone"
+    else
+        # Older commits kept every core build input under test-device.
+        git -C "$repo" archive "$2" test-device | tar -xf - -C "$side/app"
+        mv -- "$side/app/test-device" "$side/src/standalone"
+    fi
     if ! env -u PEEL_PGO -u PEEL_CHECK_ONLY -u PEEL_CONFIGURE_ONLY JOBS=1 SIDE="$side" TREE="$work/tree.py" \
         PATH="$work/bin:$PATH" bash "$side/src/standalone/state/build-core.sh" "$side/src" "$side/out" >"$side/log" 2>&1; then
         tail -40 "$side/log" >&2

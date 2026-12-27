@@ -8,7 +8,7 @@ The checksums and manifest here describe the v0.1.2 base. The [state build](../s
 
 ## Release inputs
 
-These steps belong to the v0.1.2 source archive and the v0.1.2 checkout. Current packages use the driver from [mesa/build.sh](../mesa/README.md), which keeps its own build ID, so caches are [filled again once](../mesa/README.md#build-id-and-shader-cache).
+These steps belong to the v0.1.2 source archive and the v0.1.2 checkout. Current packages use the driver from [mesa/build.sh](../../drivers/mesa/README.md), which keeps its own build ID, so caches are [filled again once](../../drivers/mesa/README.md#build-id-and-shader-cache).
 
 - Apply the core patch once to the v0.1.1 source archive's core directory. The Mesa patch starts from Peel's modified v0.1.1 driver sources. Both are already applied in the v0.1.2 archive.
 - The source bundle keeps the base game frontend in `front/`. The build applies [`standalone/play-card/front.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.1.2/test-device/play-card/front.patch) to a temporary copy. The second core also applies `dynamic-core.patch` and adds `peel_dynamic.h` to `src/video_core/` in a separate tree.

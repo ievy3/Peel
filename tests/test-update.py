@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run on Linux with python3 -B test-update.py. Requires a C++17 compiler and OpenSSL 3. No network or device required."""
+"""Run on Linux with python3 -B tests/test-update.py. Requires a C++17 compiler and OpenSSL 3. No network or device required."""
 import base64
 import fcntl
 import io
@@ -15,6 +15,9 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
+ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = ROOT / "test-device"
+sys.path.insert(0, str(APP_DIR))
 import update as u
 
 
@@ -211,6 +214,19 @@ class Tests(unittest.TestCase):
         self.assertLess(u.number("v0.1.5-dev+local"), u.number("v0.1.5"))
         self.assertLess(u.number("v0.1.4"), u.number("v0.1.5-dev"))
 
+    def test_published_notes_path(self):
+        # Installed versions fetch this exact path from the selected Git tag.
+        import package
+        tag = package.RELEASE.removesuffix("-dev")
+        notes = (ROOT / "test-device/whats-new.tsv").read_bytes()
+        self.assertLessEqual(len(notes), 16384)
+        self.assertEqual(notes.decode("utf-8").splitlines()[0], tag)
+        with patch.object(u, "APP", self.app), patch.object(u, "get", return_value=[notes]) as fetch, \
+                patch.object(u.sys, "stdout", buffer=io.BytesIO()) as output:
+            u.run(["notes", tag])
+            fetch.assert_called_once_with(f"https://raw.githubusercontent.com/{u.REPO}/{tag}/test-device/whats-new.tsv", 16384)
+            self.assertEqual(output.buffer.getvalue(), notes)
+
     def test_notes_preview(self):
         import io
         data = b"v0.1.7\nnew\tPreview\n"
@@ -391,7 +407,7 @@ class Tests(unittest.TestCase):
     def first_frame(self, updated=True):
         helper = self.root / "first-frame"
         if not helper.exists():
-            subprocess.run(["c++", "-std=c++17", "-I", str(Path(__file__).resolve().parent),
+            subprocess.run(["c++", "-std=c++17", "-I", str(ROOT / "src/library"),
                             "-x", "c++", "-", "-o", str(helper)], input=(
                 '#include "update-backup.h"\n'
                 "int main(int argc, char** argv) { peel::finishUpdate(argv[1], argc==3); }"
@@ -532,7 +548,7 @@ class Tests(unittest.TestCase):
         u.switch(self.app, self.work, self.new)
         self.assertEqual(u.version(self.app), "v0.1.5")
         self.assertEqual(u.version(self.previous), "v0.1.4")
-        tile = Path(__file__).with_name("Peel 3DS.sh").read_text()
+        tile = (ROOT / "platforms/rgds/Peel 3DS.sh").read_text()
         tile = tile.replace("/data/store/apps/peel3ds", str(self.app))
         tile = tile.replace("/data/peel/updates", str(self.work)).replace("/data/peel", str(self.root))
         self.assertNotIn("/data/", tile)
@@ -719,7 +735,7 @@ class Tests(unittest.TestCase):
         alone = self.root / "source/standalone"
         (alone / "vendor").mkdir(parents=True)
         for name in ("cheats.db", "Sharkive-GPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"):
-            (alone / "vendor" / name).write_bytes((here / "vendor" / name).read_bytes())
+            (alone / "vendor" / name).write_bytes((ROOT / "vendor" / name).read_bytes())
         with self.assertRaisesRegex(SystemExit, "cheats/"):
             p.cheat_db(alone)
         (self.root / "source/cheats/tools").mkdir(parents=True)
@@ -1089,7 +1105,7 @@ class SignatureTests(unittest.TestCase):
                 p.release_keys(text + "\n")
 
     def test_signing_tool(self):
-        tool = Path(__file__).resolve().parent.parent / "tools/release/sign-update.py"
+        tool = ROOT / "tools/release/sign-update.py"
         if not tool.is_file():
             self.skipTest("source archive without tools/")
         # A copy of the checkout layout, with the throwaway public keys in update.py.
@@ -1097,7 +1113,7 @@ class SignatureTests(unittest.TestCase):
         (repo / "tools/release").mkdir(parents=True)
         (repo / "test-device").mkdir()
         shutil.copy(tool, repo / "tools/release")
-        here = Path(__file__).resolve().parent
+        here = APP_DIR
         shutil.copy(here / "package.py", repo / "test-device")
         text = (here / "update.py").read_text()
         text, n = re.subn(r"(?ms)^KEYS = \(.*?\)$", lambda _: "KEYS = " + repr(self.trusted), text)

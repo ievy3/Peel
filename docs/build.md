@@ -19,7 +19,7 @@ Ubuntu serves arm64 packages from another server than the usual ones. The script
 
 No other entry is changed. If one is in the way, such as a mirror of Ubuntu that does not say which architectures it has, the script names it and stops before the first change. It also stops if apt itself would then read anything else differently. Disabled entries do not count. Running it again changes nothing.
 
-`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../test-device/mesa/README.md), then builds the driver, both renderer cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
+`build.sh` downloads the pinned [v0.2.10 source archive](../tools/ci/inputs.lock) and the pinned [Mesa commit](../drivers/mesa/README.md), then builds the driver, both renderer cores with PGO and LTO, the menus and the package. No installation ZIP is used. The output directory appears only when every step has passed.
 
 | Output | Content |
 | --- | --- |
@@ -39,8 +39,8 @@ No other entry is changed. If one is in the way, such as a mirror of Ubuntu that
 | Variable | Use |
 | --- | --- |
 | `JOBS=4` | limit the load |
-| `MESA_DRIVER=<directory>` | reuse a finished `test-device/mesa/build.sh` output. It is taken as it is |
-| `GPU_DRIVER=<directory>` | add the [Vulkan driver](../test-device/vulkan/BUILD.md#driver) binaries. Without them the package has no Vulkan driver of its own |
+| `MESA_DRIVER=<directory>` | reuse a finished `drivers/mesa/build.sh` output. It is taken as it is |
+| `GPU_DRIVER=<directory>` | add the [Vulkan driver](../drivers/vulkan/BUILD.md#driver) binaries. Without them the package has no Vulkan driver of its own |
 | `PEEL_MESON` | directory of the pinned Meson, as for `setup-ubuntu.sh` |
 | `PEEL_MESA_GIT` | another server for the pinned Mesa commit |
 | `PEEL_CI_CACHE` | directory with downloaded inputs. They must have the pinned hashes |
@@ -60,13 +60,45 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.3+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.3. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
+The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../patches/core/README.md) before building any of the cores. [`tree.lock`](../patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../drivers/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [src/frontend](../src/frontend/README.md), not from the archive. A local package reports `v0.3.3+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.3. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
 The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.
 
 For older build notes, checksums and development plans, see the [development archive](archive/README.md).
+
+## Shared app sources
+
+Edit the [game frontend](../src/frontend/README.md) in `src/frontend/`, the picker in
+`src/library/` and [Play Card and pause menu sources](../src/menu/) in `src/menu/`.
+Both builds use [sources.sh](../test-device/sources.sh) to assemble a temporary
+`standalone/` tree with the paths expected by the pinned build scripts.
+
+The [shared runtime](../src/runtime/) supplies `play.sh`, `run-peel` and `manage.py`
+at the app root, `core-options.cfg` in `runtime/` and headers in the build tree’s
+`standalone/play-card/` directory. Each target supplies its own tile launcher in
+[platforms/](../platforms/README.md). The RG DS package still installs
+`store/tiles/Peel 3DS.sh`.
+
+### Drivers, patches and bundled files
+
+| Checkout | Build tree |
+| --- | --- |
+| [drivers/mesa](../drivers/mesa/README.md) | `standalone/mesa/` |
+| [drivers/vulkan](../drivers/vulkan/BUILD.md) and [patches/vulkan](../patches/vulkan/) | `standalone/vulkan/` |
+| [patches/core](../patches/core/README.md) | `standalone/patches/core/` |
+| [patches/ui](../patches/ui/) | `standalone/play-card/` |
+| [vendor](../vendor/) | `standalone/vendor/` |
+
+The Mesa source lock records paths relative to `standalone/`. The last four
+patches still come from `test-device/r24u`, `r26`, `r28` and `r29`. Keep device-specific
+patches with their target in `platforms/`.
+
+Keep `test-device/whats-new.tsv` in each release tag. Installed updaters request that
+exact path before downloading the package. The installed file remains
+`runtime/whats-new.tsv`. Run `python3 -B tests/test-update.py` to check the preview
+and updater compatibility on Linux.
 
 ## Duo Lite
 

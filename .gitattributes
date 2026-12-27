@@ -2,20 +2,25 @@
 # pinned hashes. Keep LF in every text file. The rules below and in subdirectories come first.
 * text=auto eol=lf
 *.sh text eol=lf
+src/runtime/run-peel text eol=lf
+src/runtime/core-options.cfg text eol=lf
 tools/ci/inputs.lock text eol=lf
 cheats/upstream/** -text
 cheats/LICENSE -text
 cheats/tools/fixtures/** -text
-test-device/vendor/Sharkive-GPL-3.0.txt -text
-test-device/vendor/cheats.db binary
+vendor/Sharkive-GPL-3.0.txt -text
+vendor/cheats.db binary
 cheats/**/*.tsv text eol=lf
 cheats/overrides/*.txt text eol=lf
 cheats/additions/*.txt text eol=lf
 cheats/metadata/* text eol=lf
-test-device/mesa/patches/*.patch -text
+drivers/mesa/patches/*.patch -text -whitespace
+patches/**/*.patch -text -whitespace
+vendor/*.txt -text -whitespace
+vendor/*.ttf binary
 test-device/assets/files/** -text
 test-device/assets/files/licenses/** -text -whitespace
 test-device/assets/assets.lock text eol=lf
 test-device/package-files.txt text eol=lf
 tools/build/toolchain.lock text eol=lf
-test-device/vulkan/driver/** -text
+drivers/vulkan/driver/** -text

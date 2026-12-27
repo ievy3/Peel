@@ -14,7 +14,7 @@ python3 test-device/assets/test-bundle.py
 - `notice` is a license text that ships with the app. The origin names the component it covers. Keep every notice.
 - `OFL-1.1` is the font. Its notice is `NotoSansKR-OFL.txt`.
 - `Peel-artwork` is original artwork by Noctil Patchworks. The repository does not state a license for other uses. See the [license guide](../../THIRD_PARTY.md#license-guide).
-- `see-notices` is the input test. It is built from this repository's [probe.c](../probe.c) and links libctru and Newlib. Their texts are in [THIRD-PARTY-NOTICES.txt](../vendor/THIRD-PARTY-NOTICES.txt).
+- `see-notices` is the input test. It is built from this repository's [probe.c](../probe.c) and links libctru and Newlib. Their texts are in [THIRD-PARTY-NOTICES.txt](../../vendor/THIRD-PARTY-NOTICES.txt).
 
 ## Input test
 

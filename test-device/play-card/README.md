@@ -154,13 +154,20 @@ UBSAN_OPTIONS=halt_on_error=1 "$out/test-scale"
 
 ## Build and check
 
+Edit the Play Card, pause menu, on-screen keyboard and room browser in
+[src/menu](../../src/menu/). Edit the session, display, input and recording headers
+in [src/runtime](../../src/runtime/). The [BananaOS UI patches](../../patches/ui/) are shared. The build scripts, tests and
+`peel_dynamic.h` core interface stay here. [sources.sh](../sources.sh) assembles
+`standalone/play-card/` for RG DS and Duo Lite builds. Run the tests below from
+the checkout to use the same sources.
+
 Use Ubuntu 24.04 with the cross dependencies in [the build guide](../README.md#build-from-pinned-inputs), GNU patch and AArch64 ALSA development files. From the repository root run
 
 ```sh
 bash test-device/play-card/build.sh /path/to/extracted-0.2.10 /path/to/mesa-src /path/to/target-mesa /path/to/new-output
 ```
 
-Use the [v0.2.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. The script copies the frontend from [front](../front/README.md) and builds `library` and `runtime/peel`; a whole package comes from the [build command](../../docs/build.md). To rebuild v0.2.7 itself, check out the `v0.2.7` tag and use its [source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz). That version checked the base frontend hashes and patched a temporary copy. Use its outputs `library` and `runtime/peel` together with both r34 cores. The full source archive also supports a fresh build without the original Ninja checkout.
+Use the [v0.2.10 source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and the target Mesa library directory containing `libGLESv2.so.2`. The script copies the frontend from [src/frontend](../../src/frontend/README.md) and builds `library` and `runtime/peel`; a whole package comes from the [build command](../../docs/build.md). To rebuild v0.2.7 itself, check out the `v0.2.7` tag and use its [source asset](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.7/Peel-3DS-v0.2.7-source.tar.gz). That version checked the base frontend hashes and patched a temporary copy. Use its outputs `library` and `runtime/peel` together with both r34 cores. The full source archive also supports a fresh build without the original Ninja checkout.
 
 For a native Linux test use GCC, G++, libdrm, ALSA, libpng, FreeType and zstd headers and libraries, plus the BananaOS asset directory containing `banana/fonts` and `rnds/fonts`. The tests redirect data to a temporary directory, generate a synthetic two-panel color pattern and render the actual UI without opening the device.
 
@@ -184,6 +191,6 @@ The test loads inert example data in a temporary directory. It never executes th
 
 640 × 480 panels keep the top plane upright and at panel size for both play and pause. An OpenGL ES blit applies the fit and any counter margin before the buffer is queued. Four 640 × 480 XRGB buffers use about 4.7 MiB. Larger panels retain the direct scanout path. For comparison only, set PEEL_FIXED_TOP=1 to force the blit or PEEL_FIXED_TOP=0 to select direct scanout before launching. Look for "Panel copies" in the game log. With OpenGL, a border color or PNG uses the same blit on every model while it is on, about 12 MiB for four 1024 × 768 buffers. A swapped 640 × 480 model also copies the lower image for its upper panel.
 
-Vulkan keeps both game images on the primary planes and uses [KMS overlays](../vulkan/BUILD.md#borders) for the bars.
+Vulkan keeps both game images on the primary planes and uses [KMS overlays](../../drivers/vulkan/BUILD.md#borders) for the bars.
 
 Cycle Stretch, Crop sides, Half-way, 16:10, Keep aspect and Stretch with both Pause and Quick. In 16:10, check that the top image is centered at 640 × 400 or 1024 × 640, with no crop and no change to the bottom display. Check the game after resuming, with and without the FPS overlay, then reopen the library. Reconnect both displays in Manage explicitly cycles both display controllers. Check for a visible picture on each physical panel. A successful commit or a framebuffer dump alone cannot verify panel output.

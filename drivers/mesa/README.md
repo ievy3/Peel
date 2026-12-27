@@ -14,10 +14,10 @@ The app ships its own Mesa 26.3.1 with the Panfrost driver for the Mali-G52. `bu
 | 4 | [Job overlap](patches/04-mesa26-panfrost-jm-overlap.patch) | PeeledOS v8.2 |
 | 5 | [GL thread queue size](patches/05-mesa26-glthread-queue-size.patch) | PeeledOS v8.6 |
 | 6 | [GL thread fences](patches/06-mesa26-glthread-async-fence-q2.patch) | PeeledOS v8.6 |
-| 7 | [r24u](../r24u/mesa-r22.1-to-r24u.patch) | v0.1.2 |
-| 8 | [r26 memory pool](../r26/mesa-pool-r26.patch) | v0.1.8 |
-| 9 | [r28 fragment shader reuse](../r28/mesa-draw-link-r28.patch) | v0.1.9 |
-| 10 | [r29 shader cache](../r29/mesa-cache-r29.patch) | v0.2.0 |
+| 7 | [r24u](../../test-device/r24u/mesa-r22.1-to-r24u.patch) | v0.1.2 |
+| 8 | [r26 memory pool](../../test-device/r26/mesa-pool-r26.patch) | v0.1.8 |
+| 9 | [r28 fragment shader reuse](../../test-device/r28/mesa-draw-link-r28.patch) | v0.1.9 |
+| 10 | [r29 shader cache](../../test-device/r29/mesa-cache-r29.patch) | v0.2.0 |
 
 Patches 1 to 6 are unchanged copies from the [PeeledOS v8.6 tree](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos). Only the file names have a number added. Patches 7 to 10 do not apply to upstream Mesa without them.
 
@@ -30,18 +30,18 @@ The [build command](../../docs/build.md) for the whole app includes the driver. 
 It also installs Meson 1.12.1 in a virtual environment. Ubuntu's own Meson is too old for this Mesa. `--system-site-packages` lets Meson find the Python modules above. Without it the setup fails. `--ignore-installed` puts the pinned Meson into the environment even if the system has one.
 
 ```sh
-PATH="$HOME/.local/share/peel-3ds/meson/bin:$PATH" bash test-device/mesa/build.sh /path/to/new-mesa
+PATH="$HOME/.local/share/peel-3ds/meson/bin:$PATH" bash drivers/mesa/build.sh /path/to/new-mesa
 ```
 
-The script downloads Mesa from freedesktop.org. `PEEL_MESA_GIT` names another Git URL or a local repository, which must still give the pinned commit. The script first builds the shader tools for the PC, which need LLVM 18, then the driver with the [r24u settings](../r24u/mesa-settings.ini) and [cross file](../r24u/cross-aarch64.ini). The output has the files of `runtime/mesa` and `build.json` with the sources, tool versions, hashes and build ID. `JOBS=4` limits the load. `MESA_WORK=/path` keeps the build directories.
+The script downloads Mesa from freedesktop.org. `PEEL_MESA_GIT` names another Git URL or a local repository, which must still give the pinned commit. The script first builds the shader tools for the PC, which need LLVM 18, then the driver with the [r24u settings](../../test-device/r24u/mesa-settings.ini) and [cross file](../../test-device/r24u/cross-aarch64.ini). The output has the files of `runtime/mesa` and `build.json` with the sources, tool versions, hashes and build ID. `JOBS=4` limits the load. `MESA_WORK=/path` keeps the build directories.
 
 LLVM, Clang, libclc, the SPIRV translator and Meson run only on the PC. The shipped libraries need the same system libraries as before.
 
 ## Check
 
 ```sh
-python3 test-device/mesa/driver.py verify /path/to/new-mesa
-python3 test-device/mesa/driver.py compare /path/to/old/runtime/mesa /path/to/new-mesa
+python3 drivers/mesa/driver.py verify /path/to/new-mesa
+python3 drivers/mesa/driver.py compare /path/to/old/runtime/mesa /path/to/new-mesa
 ```
 
 `verify` is also run by `build.sh`, `build-updater.sh` and `package.py` in test-device. It compares the whole source entry of `build.json` with [sources.lock](sources.lock), for a release and for a local build. A release must match [SHA256SUMS](SHA256SUMS) exactly. A local `--rebuilt` package accepts other bytes, but only with a complete `build.json` for the pinned sources.
@@ -52,7 +52,7 @@ python3 test-device/mesa/driver.py compare /path/to/old/runtime/mesa /path/to/ne
 
 Panfrost uses the build ID of `libgallium` as the key of its shader cache. A driver with another ID does not read the old entries and compiles those shaders again. This protects users from shaders made by a different compiler.
 
-The drivers of v0.1.8 to v0.2.10 were given the ID of the v0.1.2 driver after the build with [bid.py](../r26/bid.py), because the shader compiler had not changed and the caches could stay. `build.sh` does not do that. It keeps the ID of the actual build.
+The drivers of v0.1.8 to v0.2.10 were given the ID of the v0.1.2 driver after the build with [bid.py](../../test-device/r26/bid.py), because the shader compiler had not changed and the caches could stay. `build.sh` does not do that. It keeps the ID of the actual build.
 
 The first start with a source-built driver therefore fills the driver cache again. The driver also refuses the linked programs that the core stored under the old ID. The core rebuilds each one when a game next draws with it, so a place visited before can pause once more. Going back to an older app version refuses the new programs in the same way, but the old driver entries are still valid if they are on the card, so those pauses are shorter.
 

@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
+APP = HERE.parent.parent / "test-device" if HERE.parent.name == "drivers" else HERE.parent
 
 
 def load(path, name):
@@ -29,7 +30,7 @@ def load(path, name):
 
 
 d = load(HERE / "driver.py", "mesa_driver")
-p = load(HERE.parent / "package.py", "peel_package")
+p = load(APP / "package.py", "peel_package")
 
 
 def library(soname, code=b"code", machine=183, needed=("libc.so.6",), runpath=None, rpath=None, cleared=None, exports=("f",), build_id=b"\1" * 20):
@@ -95,7 +96,8 @@ class DriverTests(Temp):
         self.assertRegex(pins["commit"], "^[0-9a-f]{40}$")
         self.assertEqual(len(pins["patches"]), 10)
         for item in pins["patches"]:
-            self.assertEqual(d.sha((HERE.parent / item["path"]).read_bytes()), item["sha256"], item["path"])
+            root = HERE.parent if item["path"].startswith("mesa/") else APP
+            self.assertEqual(d.sha((root / item["path"]).read_bytes()), item["sha256"], item["path"])
         listed = {Path(i["path"]).name for i in pins["patches"] if i["path"].startswith("mesa/")}
         self.assertEqual(listed, {f.name for f in (HERE / "patches").iterdir()})
 
@@ -296,7 +298,7 @@ class InstallTests(Temp):
 
     def test_build_script(self):
         # Run the step of build.sh itself, with MESA_DRIVER set to the folder it installs to.
-        script = (HERE.parent / "build.sh").read_text(encoding="utf-8")
+        script = (APP / "build.sh").read_text(encoding="utf-8")
         self.assertNotIn("rm -rf build/runtime/mesa", script)
         step, = [line for line in script.splitlines() if "driver.py install" in line]
         want = self.old()
@@ -313,7 +315,7 @@ class BuildTests(Temp):
     def setUp(self):
         super().setUp()
         self.td, tools = self.root / "test-device", self.root / "tools"
-        shutil.copytree(HERE.parent / "r24u", self.td / "r24u", ignore=lambda _, names: [n for n in names if not n.endswith(".ini")])
+        shutil.copytree(APP / "r24u", self.td / "r24u", ignore=lambda _, names: [n for n in names if not n.endswith(".ini")])
         (self.td / "mesa").mkdir()
         shutil.copy(HERE / "build.sh", self.td / "mesa")
         (self.td / "mesa/source.sh").write_text('mkdir "$1"\n')
@@ -375,7 +377,7 @@ class PackageTests(Temp):
     def test_release_needs_the_pinned_files(self):
         folder = self.driver()
         (self.root / "SHA256SUMS").write_text("".join(f"{d.sha(b)}  {n}\n" for n, b in d.read(folder).items()))
-        here = self.root / "test-device"
+        here = self.root / "standalone"
         (here / "mesa/patches").mkdir(parents=True)
         for name in ("driver.py", "sources.lock"):
             shutil.copy(HERE / name, here / "mesa")

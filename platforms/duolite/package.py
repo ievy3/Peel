@@ -16,9 +16,9 @@ files = {
     **{f"store/tiles/media/{kind}/{tile}.png": td / "tile.png" for kind in ("label", "box")},
     **{app + n: Path(n) for n in ("check", "logo.png", "icon.png", "NotoSansKR-600.ttf")},
     app + "licenses/Peel.txt": root / "LICENSE",
-    app + "licenses/BananaLinux.txt": td / "vendor/PeeledOS-LICENSE.txt",
+    app + "licenses/BananaLinux.txt": root / "vendor/PeeledOS-LICENSE.txt",
     app + "licenses/BananaOS-Duo-Lite.txt": Path(sys.argv[2]),
-    app + "licenses/NotoSansKR-OFL.txt": td / "vendor/NotoSansKR-OFL.txt",
+    app + "licenses/NotoSansKR-OFL.txt": root / "vendor/NotoSansKR-OFL.txt",
 }
 with zipfile.ZipFile(out, "x", compression=zipfile.ZIP_DEFLATED) as z:
     for path, src in sorted(files.items()):

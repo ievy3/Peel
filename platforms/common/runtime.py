@@ -47,4 +47,4 @@ if __name__ == '__main__':
     parser.add_argument('--check', action='store_true', help='verify the checked-in default scripts')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    configure(root / 'platforms/rgds/platform.h', root / 'test-device', check=args.check)
+    configure(root / 'platforms/rgds/platform.h', root / 'src/runtime', check=args.check)

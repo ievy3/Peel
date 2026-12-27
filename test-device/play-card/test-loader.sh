@@ -5,7 +5,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/front"
-cp "$here"/../front/*.{c,h} "$tmp/front"
+. "$here/../sources.sh"
+cp "$app_frontend"/*.{c,h} "$tmp/front"
 cd "$tmp"
 # Startup status is not authoritative before the hardware context has run.
 awk '/retro_run_p\(\);/{ran=1} /plugin_rc=plugin_start_status\(\)/{if(!ran)exit 1;seen=1} END{if(!seen)exit 1}' front/peel.c

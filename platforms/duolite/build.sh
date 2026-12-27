@@ -40,21 +40,23 @@ echo 'c32f125e4e51503323c1df569ed26303e48c1e9b9914ba26f9fad3476f773027  display.
 if [[ $mode == --inputs-only ]]; then exit 0; fi
 run=$(mktemp -d "$work/run-XXXXXXXX")
 echo "Build directory $run"
+app=$run/standalone
+bash "$td/sources.sh" "$app"
 tar --warning=no-timestamp -xzf "$key" -C "$run" ./banana/ui ./mesa/include ./core/externals/xxHash
 cp vendor/ui/src/kms.{cpp,h} scanout.h plane-selection.h touch_geometry.h "$run/banana/ui/src"
 patch --batch --fuzz=0 -p1 -d "$run/banana" <display.patch
 cd "$run"
 # Use the same declarations and helpers as the real picker, before its launch loop.
-sed -n '1,/^#include "view.h"/p' "$td/library.cpp" >view-base.h
+sed -n '1,/^#include "view.h"/p' "$app/library.cpp" >view-base.h
 grep -qx '#include "view.h"' view-base.h
-sed -n '/^static int key_bit(int code) {/,/^}/p' "$td/front/peel.c" >key-map.h
+sed -n '/^static int key_bit(int code) {/,/^}/p' "$app/front/peel.c" >key-map.h
 flags=(-DPEEL_PLATFORM_CONFIG='"platform.h"' -I"$here" -std=c++17 -Os -march=armv8-a -mno-outline-atomics -ffunction-sections -fdata-sections
-       -I. -Ibanana/ui -I"$td" -Icore/externals/xxHash -Imesa/include
+       -I. -Ibanana/ui -I"$app" -Icore/externals/xxHash -Imesa/include
        -I/usr/include/libdrm -I/usr/include/freetype2 -I/usr/include)
 aarch64-linux-gnu-g++ "${flags[@]}" "$here/check.cpp" "$here/gpu.cpp" banana/ui/src/{kms,colors}.cpp \
     banana/ui/rnds/RndsRaster.cpp -L/usr/lib/aarch64-linux-gnu -s -Wl,--gc-sections \
     -ldrm -lfreetype -lpng16 -ldl -lpthread -o check
-cp "$td/vendor/NotoSansKR-600.ttf" "$td"/assets/files/{logo,icon}.png .
+cp "$app/vendor/NotoSansKR-600.ttf" "$td"/assets/files/{logo,icon}.png .
 "${QEMU:-qemu-aarch64}" -cpu cortex-a53 -L /usr/aarch64-linux-gnu -E LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu ./check --self-test
 sh -n "$here/Peel Duo Lite Check.sh"
 python3 "$here/package.py" "$zip" "$work/donor-license"

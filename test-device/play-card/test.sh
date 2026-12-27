@@ -3,6 +3,7 @@
 set -euo pipefail
 unset PEEL_KEYBOARD_PREF
 td=$(cd "$(dirname "$0")/.." && pwd)
+. "$td/sources.sh"
 base=$(realpath "$1")
 # The state slot header is shared by the C frontend and C++ library.
 export CPATH="$base/core/externals/xxHash${CPATH:+:$CPATH}"
@@ -11,23 +12,18 @@ out=$(realpath -m "$3")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-mkdir front platforms
+stage_app "$tmp/td"
+mv td/front front
+mkdir platforms
 cp -R "$td/../platforms/rgds" platforms/
-cp "$td"/front/*.{c,h} front
-mkdir -p td/include td/r29
-cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
-cp "$td/include/peel_api.h" "$td/include/peel_paths.h" td/include/
-mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
-cp "$td/state/slots.h" td/state/
-cp "$td"/*.h "$td"/library.cpp td/
-cp "$td"/play-card/*.{h,cpp,c} td/play-card/
+mkdir -p data/peel/games data/peel/states/r24u data/banana
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
-cp "$td/vendor/NotoSansKR-600.ttf" .
-sed "s|/data/|$tmp/data/|g" "$td/manage.py" > manage.py
+cp "td/vendor/NotoSansKR-600.ttf" .
+sed "s|/data/|$tmp/data/|g" td/manage.py > manage.py
 mkdir vendor runtime
-cp "$td/vendor/pinyin.bin" "$td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
-cp "$td/vendor/qrcodegen.py" vendor/
+cp "td/vendor/pinyin.bin" "td/vendor/opendsp.cdc" "$td/whats-new.tsv" runtime/
+cp "td/vendor/qrcodegen.py" vendor/
 # Invented names only. test-library copies it to runtime/cheats.db for the Built-in tab checks.
 if [[ -f $td/../cheats/tools/fixtures/mini.db ]]; then cp "$td/../cheats/tools/fixtures/mini.db" cheats-fixture.db; fi
 # A tag-specific preview fixture. The second response is deliberately malformed.
@@ -52,7 +48,7 @@ sed -n '/^static void keyboard_run(void) {/,/^}/p' td/play-card/keyboard-ui.h > 
 mkdir -p ui/src
 cp "$base"/banana/ui/src/{kms.h,kms.cpp,colors.h} ui/src/
 sed -i 's/\r$//' ui/src/kms.{h,cpp}
-patch --fuzz=0 -s -d ui/src -p1 < "$td/play-card/panel-reset.patch"
+patch --fuzz=0 -s -d ui/src -p1 < td/play-card/panel-reset.patch
 flags=(-Iui -O0 -ffunction-sections -fdata-sections -Itd/play-card -Itd -Ifront -Iplatforms/rgds -I"$base/banana/ui" -I/usr/include/libdrm -I/usr/include/freetype2)
 if [[ ${SANITIZE:-0} == 1 ]]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer -no-pie); fi
 g++ -std=c++17 "${flags[@]}" -I"$base/core/externals" -Wall -Wextra -c td/play-card/rooms.cpp -o rooms.o
@@ -67,7 +63,7 @@ g++ -std=c++20 "${flags[@]}" -Wl,--gc-sections td/play-card/test-mii.cpp keyboar
 ./test-mii
 g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
-    "$td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
+    "td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
 g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
 ./test-slots
@@ -82,7 +78,7 @@ export PEEL_LIGHT_RESTORE="$tmp/levels"
 ./pause "$tmp/data/peel/games/$profile.conf" "$fonts"
 # An external brightness change on the bottom screen must win on exit.
 echo 400 > lights/backlight0/brightness
-sed -n '/^# Only undo the last Peel/,/^fi$/p' "$td/run-peel" | sed 's|/sys/class/backlight|lights|g' | sh -eu
+sed -n '/^# Only undo the last Peel/,/^fi$/p' td/run-peel | sed 's|/sys/class/backlight|lights|g' | sh -eu
 test "$(cat lights/backlight1/brightness)" = 1000
 test "$(cat lights/backlight0/brightness)" = 400
 test ! -e "$PEEL_LIGHT_RESTORE"

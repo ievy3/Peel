@@ -25,10 +25,10 @@ hook detects the built-in stick layout at runtime. The RG DS build still honors
 3. Use [runtime.py](common/runtime.py) on a private staged copy of the app, as in
    [stage.py](duolite/stage.py). Shared settings in the header must be single
    JSON string or integer literals. After changing RG DS defaults, run
-   `python3 platforms/common/runtime.py` to refresh the checked-in launchers.
-   Use `--check` to detect drift.
-4. Keep shared frontend and core changes in `test-device/`. If the target needs extra
-   core patches, implement `core-overlay.sh` and pass `--<target>` as the third argument
+   `python3 platforms/common/runtime.py` to refresh the scripts in [src/runtime](../src/runtime/).
+   Use `--check` to detect drift. Keep the tile launcher in the target directory.
+4. Keep shared application code in `src/` and core patches in `patches/core/`.
+   If the target needs extra core patches, implement `core-overlay.sh` and pass `--<target>` as the third argument
    to `state/build-core.sh`. It runs once after verification of the shared core and both
    renderer trees. Its argument contains `core-src/` and `vulkan/core-src/`.
 5. Test the launchers, isolated save paths, controls and both renderers. Include the new

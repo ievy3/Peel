@@ -1,5 +1,5 @@
 # Ubuntu 24.04 packages that build.sh uses: name, tab, version. tools/setup-ubuntu.sh installs them.
-# build.sh reports another version. With --strict it stops. Meson is pinned in test-device/mesa/requirements.txt.
+# build.sh reports another version. With --strict it stops. Meson is pinned in drivers/mesa/requirements.txt.
 binutils-aarch64-linux-gnu	2.42-4ubuntu2.12
 bison	2:3.8.2+dfsg-1ubuntu0.24.04.1
 clang-18	1:18.1.3-1ubuntu1

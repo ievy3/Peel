@@ -26,13 +26,13 @@ class BundleTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.td = Path(tmp.name) / "test-device"
+        self.td = Path(tmp.name) / "standalone"
         self.assets = self.td / "assets"
         shutil.copytree(HERE, self.assets)
         self.entries, self.digest = b.lock()
         for _, source, _, _ in self.entries:
             (self.td / source).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(HERE.parent / source, self.td / source)
+            shutil.copy(b.source_file(HERE, source), self.td / source)
         self.lock = self.assets / "assets.lock"
 
     def load(self):

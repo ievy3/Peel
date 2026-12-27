@@ -2,14 +2,14 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` in that order.
+[build-core.sh](../../test-device/state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../test-device/state), [shared-font.h](../../test-device/r29/shared-font.h) and [peel_lcd.h](../../test-device/lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../drivers/vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` in that order.
 
 ## Patches
 
 | Patch | What it does |
 | --- | --- |
 | [01-runtime-support](01-runtime-support.patch) | The public header `peel_api.h`, metrics, the exit record, load diagnostics and the scope markers of the stall log |
-| [02-save-states](02-save-states.patch) | Entry point and include path of the save states. The code is in [state](../../state) |
+| [02-save-states](02-save-states.patch) | Entry point and include path of the save states. The code is in [state](../../test-device/state) |
 | [03-memory](03-memory.patch) | Gives empty pages back, trims released cache nodes, lets go of a replaced session and reclaims recompiled code |
 | [04-speed-audio](04-speed-audio.patch) | Fast-forward, video clock control during it, normal-speed audio |
 | [05-rendering](05-rendering.patch) | Frame skipping, half-scale targets, narrow texture copies, bounded fence waits, stale texture bindings, present timing |
@@ -79,14 +79,14 @@ Within the common series, eleven files are changed by more than one patch, which
 Use Linux and a directory on a Linux file system. `SOURCE` is the extracted v0.2.10 source archive.
 
 ```sh
-python3 test-device/patches/core/edit.py open SOURCE /tmp/core
+python3 patches/core/edit.py open SOURCE /tmp/core
 cd /tmp/core
 # Edit, then put the change into the patch it belongs to:
 git add -A
 git commit --fixup ':/05-rendering'
 git rebase -i --autosquash base
 cd -
-python3 test-device/patches/core/edit.py save /tmp/core
+python3 patches/core/edit.py save /tmp/core
 ```
 
 The edit script manages the common series. Regenerate an OpenGL patch against the tree immediately before its entry in `opengl/series`, after the dynamic patch and the controller copy.
@@ -97,12 +97,12 @@ Then update [tree.lock](tree.lock). The common hash covers the completed series 
 
 ## Checks
 
-- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. Pass `--vulkan-tree` with the Vulkan source directory to exercise both depth sampling guards on the same inputs. The [source checks](../../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
+- [core-probe.py](core-probe.py) builds checks from the finished OpenGL sources. Pass `--vulkan-tree` with the Vulkan source directory to exercise both depth sampling guards on the same inputs. The [source checks](../../tools/ci/run-source-checks.sh) run them on the host. Use the same script with an AArch64 compiler for the device.
 
-- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
-- **Changes that must not change the sources:** [compare-core-sources.sh](../../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
+- **Every pull request:** `tree.lock` pins the SHA-256 of all paths, contents and links of both finished trees. `build-core.sh` checks the common tree and both renderer trees before compilation and in CI. This includes `peel_api.h`, which is also compared with [include/peel_api.h](../../test-device/include/peel_api.h). File modes are not in the lock, because they depend on the checkout.
+- **Changes that must not change the sources:** [compare-core-sources.sh](../../tools/ci/compare-core-sources.sh) runs the build scripts of two commits and compares what the compiler gets: paths, contents, modes, links and CMake options. For the sorting of the patches it was run against `76736b3`, which has the patches of v0.2.11. That commit stays the reference, so the old patches are not kept here a second time.
 
-The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. `peel-cia`, the frontend and the tests compile against the one copy in [include](../../include/peel_api.h). The newer header only adds to the older ones and names one reserved field, so they build unchanged. `build-core.sh` refuses a second copy anywhere in `test-device`.
+The old build compared `peel_api.h` five times on the way. Four of these were versions between two rounds, which the new order no longer produces. `peel-cia`, the frontend and the tests compile against the one copy in [include](../../test-device/include/peel_api.h). The newer header only adds to the older ones and names one reserved field, so they build unchanged. `build-core.sh` refuses a second copy anywhere in `test-device`.
 
 ## Where the old patches went
 

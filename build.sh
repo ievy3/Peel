@@ -25,7 +25,7 @@ Usage: build.sh [options] <new output directory>
   --source <file>   take the pinned source archive from this file instead of downloading it
   --strict          stop if a build tool has another version than tools/build/toolchain.lock
 Environment: JOBS limits the jobs. MESA_DRIVER=<directory> takes a finished mesa/build.sh output.
-GPU_DRIVER=<directory> adds the Vulkan driver, see test-device/vulkan/BUILD.md.
+GPU_DRIVER=<directory> adds the Vulkan driver, see drivers/vulkan/BUILD.md.
 Other settings from the environment are dropped, except those listed in docs/build.md.
 T
     exit 2

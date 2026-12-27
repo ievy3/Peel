@@ -21,7 +21,7 @@ unpack() {
     mkdir -p "$work/app"
     unzip -q "$zip" 'store/apps/peel3ds/*' -d "$work/app"
     # Test this checkout's library tools with the shipped installer and cores.
-    cp -- "$td/manage.py" "$app/manage.py"
+    cp -- "$src/standalone/manage.py" "$app/manage.py"
     PEEL_CHECK_ONLY=1 bash "$src/standalone/state/build-core.sh" "$src" "$work/core"
 }
 session() {

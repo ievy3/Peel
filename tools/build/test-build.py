@@ -28,6 +28,20 @@ echo "${PEEL_PGO:-none} ${CFLAGS:-none} ${PEEL_CHECK_ONLY:-none} $TZ" >"$1/build
 for f in azahar_vulkan_libretro.so peel library peel-cia menutrim runtime/mesa/gbm/dri_gbm.so; do echo "$f" >"$1/build/$f"; done
 [ ! -e "$1/cheats/old.txt" ]
 test -f "$1/platforms/rgds/platform.h"
+grep -qx 'checkout frontend' "$1/standalone/front/peel.c"
+grep -qx 'checkout library' "$1/standalone/library.cpp"
+grep -qx 'checkout header' "$1/standalone/settings.h"
+grep -qx 'checkout card' "$1/standalone/play-card/card.cpp"
+grep -qx 'checkout menu' "$1/standalone/play-card/card.h"
+grep -qx 'checkout session' "$1/standalone/play-card/session.h"
+grep -qx 'checkout core' "$1/standalone/play-card/peel_dynamic.h"
+grep -qx 'checkout options' "$1/standalone/runtime/core-options.cfg"
+for f in run-peel play.sh; do grep -qx 'state=/data/peel' "$1/standalone/$f"; done
+grep -q '^ROOT = ' "$1/standalone/manage.py"
+test -f "$1/platforms/rgds/Peel 3DS.sh"
+for f in mesa/sources.lock vulkan/vulkan.sh vulkan/auto-scale.patch patches/core/series play-card/stick-input.patch vendor/cheats.db; do
+    grep -qx "checkout $f" "$1/standalone/$f"
+done
 test ! -e "$1/platforms/duolite"
 '''
 
@@ -40,10 +54,30 @@ class BuildTests(unittest.TestCase):
         self.repo = self.place / "repo"
         for name in ("build.sh", "tools/build/toolchain.py", "tools/build/toolchain.lock", "tools/ci/lib.sh",
                      "tools/ci/fetch-inputs.sh", "platforms/rgds/target.sh", "platforms/rgds/platform.h",
-                     "platforms/duolite/target.sh", "platforms/common/runtime.py", "test-device/run-peel",
-                     "test-device/play.sh", "test-device/manage.py"):
+                     "platforms/duolite/target.sh", "platforms/common/runtime.py", "platforms/rgds/Peel 3DS.sh",
+                     "src/runtime/run-peel", "src/runtime/play.sh", "src/runtime/manage.py", "test-device/sources.sh"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
+        for name, kind in (("frontend/peel.c", "frontend"), ("library/library.cpp", "library"),
+                           ("library/settings.h", "header"), ("menu/card.cpp", "card"), ("menu/card.h", "menu"),
+                           ("runtime/session.h", "session"), ("runtime/core-options.cfg", "options")):
+            path = self.repo / "src" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"checkout {kind}\n")
+        inputs = {
+            "drivers/mesa/sources.lock": "mesa/sources.lock",
+            "drivers/vulkan/vulkan.sh": "vulkan/vulkan.sh",
+            "patches/vulkan/auto-scale.patch": "vulkan/auto-scale.patch",
+            "patches/core/series": "patches/core/series",
+            "patches/ui/stick-input.patch": "play-card/stick-input.patch",
+            "vendor/cheats.db": "vendor/cheats.db",
+        }
+        for source, staged in inputs.items():
+            path = self.repo / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"checkout {staged}\n")
+        (self.repo / "test-device/play-card").mkdir()
+        (self.repo / "test-device/play-card/peel_dynamic.h").write_text("checkout core\n")
         (self.repo / "test-device/state").mkdir(parents=True)
         shutil.copy(ROOT / "test-device/state/release-path.sh", self.repo / "test-device/state")
         (self.repo / "cheats").mkdir()
@@ -51,7 +85,11 @@ class BuildTests(unittest.TestCase):
         (self.repo / "cheats/new.txt").write_text("cheats\n")
         self.archive = self.place / "source.tar.gz"
         with tarfile.open(self.archive, "w:gz") as tar:
-            for name in ("core.txt", "cheats/old.txt", "standalone/build.sh"):
+            for name in ("core.txt", "cheats/old.txt", "standalone/build.sh", "standalone/front/peel.c",
+                         "standalone/library.cpp", "standalone/settings.h", "standalone/play-card/card.cpp",
+                         "standalone/play-card/card.h", "standalone/play-card/session.h", "standalone/play-card/peel_dynamic.h",
+                         "standalone/runtime/core-options.cfg", "standalone/play.sh", "standalone/run-peel", "standalone/manage.py",
+                         *("standalone/" + f for f in inputs.values())):
                 data = name.encode() + b"\n"
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
@@ -249,7 +287,7 @@ class BuildTests(unittest.TestCase):
         self.assertTrue((self.out / "Peel-3DS-local.zip").is_file())
 
     def test_reject_stale_paths(self):
-        script = self.repo / "test-device/play.sh"
+        script = self.repo / "src/runtime/play.sh"
         script.write_text(script.read_text().replace("state=/data/peel", "state=/data/wrong"))
         self.refuse("out of sync", "--fast", "--source", self.archive, self.out)
 

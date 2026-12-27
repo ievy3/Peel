@@ -9,14 +9,16 @@ output=$(realpath -m "${2:?new ZIP path}")
 # runtime/vulkan-driver has the binaries listed in vulkan/driver/SHA256SUMS.
 new=$(realpath "${3:?directory with r35net cores, the built Mesa driver and runtime/vulkan-driver}")
 (cd "$new" && grep -E '  runtime/azahar_(vulkan_)?libretro\.so$' "$td/r35net/SHA256SUMS" | sha256sum -c -)
-python3 "$td/mesa/driver.py" verify "$new/runtime/mesa"
-(cd "$new/runtime/mesa" && sha256sum --strict -c "$td/mesa/SHA256SUMS")
+drivers=$td
+if [[ $td != */standalone ]]; then drivers=$td/../drivers; fi
+python3 "$drivers/mesa/driver.py" verify "$new/runtime/mesa"
+(cd "$new/runtime/mesa" && sha256sum --strict -c "$drivers/mesa/SHA256SUMS")
 # The base manifest. package.py adds everything newer than v0.1.4.
 echo "fd5f917b63bfa8dad53f7eb89d869967ed8ca6ae35575358e1621bce72d054f3  $src/peel-runtime.json" | sha256sum -c -
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-ln -s "$td" standalone
+bash "$td/sources.sh" "$tmp/standalone"
 ln -s "$src/r24u" r24u
 ln -s "$src/licenses" licenses
 mkdir -p build/bin/Release build/runtime

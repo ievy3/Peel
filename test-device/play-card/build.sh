@@ -2,6 +2,7 @@
 # Build only the two app frontends. The core and the driver belong to the caller.
 set -euo pipefail
 td=$(cd "$(dirname "$0")/.." && pwd)
+. "$td/sources.sh"
 base=$(realpath "${1:?extracted v0.1.4 source directory}")
 # The state slot header is shared by the C frontend and C++ library.
 export CPATH="$base/core/externals/xxHash${CPATH:+:$CPATH}"
@@ -11,11 +12,16 @@ out=$(realpath -m "${4:?new output directory}")
 includes=${TARGET_INCLUDE:-/usr/include}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-mkdir "$tmp/front"
-cp "$td"/front/*.{c,h} "$tmp/front"
 cd "$tmp"
 ln -s "$base/core" core
 ln -s "$base/zest" zest
+if [[ $td == "$app_library" ]]; then
+    ln -s "$td" standalone
+else
+    stage_app "$tmp/standalone"
+    ln -s "$td/../platforms" platforms
+    td=$tmp/standalone
+fi
 # Mark synthesized stick presses separately from physical D-pad events.
 mkdir banana
 cp -R "$base/banana/ui" banana/
@@ -23,7 +29,8 @@ sed -i 's/\r$//' banana/ui/src/input.cpp
 patch -s -d banana/ui/src -p1 < "$td/play-card/stick-input.patch"
 sed -i 's/\r$//' banana/ui/src/kms.{h,cpp}
 patch --fuzz=0 -s -d banana/ui/src -p1 < "$td/play-card/panel-reset.patch"
-ln -s "$td" standalone
+mkdir front
+cp standalone/front/*.{c,h} front
 mkdir -p build/zest
 for src in zest/light/*.comp; do
     file=$(basename "$src" .comp)
