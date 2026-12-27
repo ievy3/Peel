@@ -62,3 +62,5 @@ The v0.2.10 archive supplies the base sources. This checkout adds the [core patc
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
 The [Reproducible build](../.github/workflows/reproduce.yml) workflow builds twice on separate runners and compares every file. One of them uses a longer directory, an output inside the checkout and unsuitable settings in its environment. Start it by hand before a release or after a change to the build.
+
+For older build notes, checksums and development plans, see the [development archive](archive/README.md).

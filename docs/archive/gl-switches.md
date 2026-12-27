@@ -2,7 +2,7 @@
 
 This page lists every environment variable whose name starts with `PEEL_GL_` or `AZAHAR_GL_`. It covers 100 switches: 76 `PEEL_GL_` and 24 `AZAHAR_GL_`. Nothing was changed or removed for it.
 
-The survey used the v0.2.10 sources: the core after all patches in [build-core.sh](../test-device/state/build-core.sh), the Mesa patches, the app and [run-peel](../test-device/run-peel). Switches added later are not covered. Related variables with other prefixes, such as `PAN_`, `PEEL_PICA_` and `MESA_`, appear only where a listed switch depends on them.
+The survey used the v0.2.10 sources: the core after all patches in [build-core.sh](../../test-device/state/build-core.sh), the Mesa patches, the app and [run-peel](../../test-device/run-peel). Switches added later are not covered. Related variables with other prefixes, such as `PAN_`, `PEEL_PICA_` and `MESA_`, appear only where a listed switch depends on them.
 
 ## Main results
 
@@ -50,16 +50,16 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 
 - **The process reads each value once.** Most are read at start and some at first use. Set them before launch.
 - **Values are parsed differently.** Some switches accept only `1`, some treat anything except `0` as on, and two are on when the variable exists at all, even as `0`: `AZAHAR_GL_RT_NOFAST` and `PEEL_GL_PACE_EVERY_IMAGE`.
-- **`run-peel` does not pass every value.** Check modes of `PEEL_GL_VS_DIRECT_UNIFORMS`, `PEEL_GL_KEEP_ATTACHMENTS`, `PEEL_GL_VERTEX_CACHE` and `PEEL_GL_FRAMESKIP` are dropped. It also clears `PEEL_GL_VERTEX_CACHE_LOG`, so the method in the [r28 notes](../test-device/r28/README.md) works only when the app is started without `run-peel`.
+- **`run-peel` does not pass every value.** Check modes of `PEEL_GL_VS_DIRECT_UNIFORMS`, `PEEL_GL_KEEP_ATTACHMENTS`, `PEEL_GL_VERTEX_CACHE` and `PEEL_GL_FRAMESKIP` are dropped. It also clears `PEEL_GL_VERTEX_CACHE_LOG`, so the method in the [r28 notes](../../test-device/r28/README.md) works only when the app is started without `run-peel`.
 - **The general shader has hidden requirements.** `PEEL_GL_GENERAL_FS` needs `AZAHAR_GL_ASYNC_SHADERS=2`, `PEEL_GL_DIRECT_FS_UNIFORMS` and `PEEL_GL_LIGHT_BOUNDS` on, and `AZAHAR_GL_HALF_COMBINERS` off. Otherwise no draw uses the general shader. The switch still affects the shader cache file and a memory limit for compiler threads.
 - **Some switches turn others off.** Check the "Depends on" line before comparing a switch with the app defaults, because the comparison may change two things.
 - **Some switches select another shader cache file.** Changing one fills a new cache, so first visits pause again. The old file stays on the card. The entries below say which ones do this.
-- **The packager looks for some names in the cores.** Removing `PEEL_GL_GPU_GS`, `PEEL_GL_KEEP_VS` or `PEEL_GL_VERTEX_CACHE_LOG` also needs a change in [package.py](../test-device/package.py).
+- **The packager looks for some names in the cores.** Removing `PEEL_GL_GPU_GS`, `PEEL_GL_KEEP_VS` or `PEEL_GL_VERTEX_CACHE_LOG` also needs a change in [package.py](../../test-device/package.py).
 
 ## How to read the entries
 
 - **Read in** gives the file and line below `src/` in the patched v0.2.10 core.
-- **First seen in** names the patch as it was in v0.2.11. The [core patches](../test-device/patches/core/README.md) are sorted by feature since then.
+- **First seen in** names the patch as it was in v0.2.11. The [core patches](../../test-device/patches/core/README.md) are sorted by feature since then.
 - **Core default** applies when the variable is not set. **Set by the app** is what a normal launch through `run-peel` gives.
 - **Fixed** means that `run-peel` overwrites a value from outside.
 - **PC notes** refer to local engineering notes. Performance depends on the driver, rendering settings and workload.
@@ -1405,7 +1405,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 - **First seen in:** [`test-device/r31/core-r31.patch`](https://github.com/ievy3/Peel-3DS/blob/v0.2.11/test-device/r31/core-r31.patch)
 - **Applies:** Needs compute shaders
 - **Affects:** Geometry shader draws
-- **Performance:** See the [r31 notes](../test-device/r31/README.md) for the GPU geometry shader option.
+- **Performance:** See the [r31 notes](r31/README.md) for the GPU geometry shader option.
 - **Memory:** Stops when free memory is low. See `PEEL_GL_GPU_GS_MIN_MB`.
 - **Compatibility:** None known from the code. Not tested separately.
 - **Depends on:** None found

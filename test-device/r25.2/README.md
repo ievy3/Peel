@@ -6,7 +6,7 @@ The input is the r24u source tree in the release source archive. The fixed core 
 
 The r25.2 changes release resources after state loads, detach waiting threads on shutdown, adjust GPU work and shader updates, and add title management, runtime counters and exit reporting. See [API.md](API.md). The distribution patch removes the ClCertA fallback, requires matching DLC tickets and makes TMD content hashes mandatory. The two fallback headers are absent from the source bundle. Built-in key data stays disabled. See the [build guide](../README.md#build-from-pinned-inputs).
 
-For v0.1.8, apply the [r25.3 changes](../r25.3/README.md) followed by [r26](../r26/README.md) and [r27](../r27/README.md) before building either variant.
+For v0.1.8, apply the [r25.3 changes](../../docs/archive/r25.3/README.md) followed by [r26](../r26/README.md) and [r27](../../docs/archive/r27/README.md) before building either variant.
 
 ## Build settings
 
