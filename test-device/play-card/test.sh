@@ -12,16 +12,11 @@ out=$(realpath -m "$3")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-mkdir front platforms
+stage_app "$tmp/td"
+mv td/front front
+mkdir platforms
 cp -R "$td/../platforms/rgds" platforms/
-cp "$app_frontend"/*.{c,h} front
-mkdir -p td/include td/r29
-cp "$td/r29/shared-font.h" "$td/r29/test-font.h" td/r29/
-cp "$td/include/peel_api.h" "$td/include/peel_paths.h" td/include/
-mkdir -p td/play-card td/state data/peel/games data/peel/states/r24u data/banana
-cp "$td/state/slots.h" td/state/
-cp "$app_library"/*.h "$app_library/library.cpp" td/
-cp "$td"/play-card/*.{h,cpp,c} td/play-card/
+mkdir -p data/peel/games data/peel/states/r24u data/banana
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
 cp "$td/vendor/NotoSansKR-600.ttf" .

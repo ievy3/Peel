@@ -19,8 +19,12 @@ shell_syntax() {
     sh -n "$td/play.sh"
     sh -n "$td/Peel 3DS.sh"
 }
+stage_menu() {
+    bash "$td/sources.sh" "$work/standalone"
+    ln -s "$ci_repo/platforms" "$work/platforms"
+}
 renderer() {
-    gcc -std=gnu11 -Wall -Wextra -Werror -I"$td/play-card" "$td/play-card/test-renderer.c" -o "$work/test-renderer"
+    gcc -std=gnu11 -Wall -Wextra -Werror "$work/standalone/play-card/test-renderer.c" -o "$work/test-renderer"
     cd "$work"
     ./test-renderer
 }
@@ -38,7 +42,7 @@ rec() {
     "$work/test-rec" "$work/r.jpg" "$work/g.jpg" "$work/b.jpg" "$work/recout"
 }
 menu() {
-    g++ -std=c++17 -I"$ci_repo/src/library" -I"$td" "$td/r22/menu-test.cpp" -l:libasound.so.2 -pthread -o "$work/menu-test"
+    g++ -std=c++17 -I"$work/standalone" "$td/r22/menu-test.cpp" -l:libasound.so.2 -pthread -o "$work/menu-test"
     "$work/menu-test" "$work/menu-new"
 }
 clean_tree() {
@@ -62,6 +66,7 @@ check "play-card/test-launch.sh" bash "$td/play-card/test-launch.sh"
 check "play-card/test-recovery.sh" bash "$td/play-card/test-recovery.sh"
 check "r22/test-launcher.sh" launcher
 check "launcher scripts parse (sh -n)" shell_syntax
+check "stage shared menu sources" stage_menu
 check "play-card/test-renderer.c" renderer
 check "play-card/test-rec-avi.c" rec_avi
 check "play-card/test-rec.c" rec

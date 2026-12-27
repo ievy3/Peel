@@ -31,6 +31,9 @@ test -f "$1/platforms/rgds/platform.h"
 grep -qx 'checkout frontend' "$1/standalone/front/peel.c"
 grep -qx 'checkout library' "$1/standalone/library.cpp"
 grep -qx 'checkout header' "$1/standalone/settings.h"
+grep -qx 'checkout card' "$1/standalone/play-card/card.cpp"
+grep -qx 'checkout menu' "$1/standalone/play-card/card.h"
+grep -qx 'checkout session' "$1/standalone/play-card/session.h"
 test ! -e "$1/platforms/duolite"
 '''
 
@@ -48,10 +51,12 @@ class BuildTests(unittest.TestCase):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         for name, kind in (("frontend/peel.c", "frontend"), ("library/library.cpp", "library"),
-                           ("library/settings.h", "header")):
+                           ("library/settings.h", "header"), ("menu/card.cpp", "card"), ("menu/card.h", "menu")):
             path = self.repo / "src" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"checkout {kind}\n")
+        (self.repo / "test-device/play-card").mkdir()
+        (self.repo / "test-device/play-card/session.h").write_text("checkout session\n")
         (self.repo / "test-device/state").mkdir(parents=True)
         shutil.copy(ROOT / "test-device/state/release-path.sh", self.repo / "test-device/state")
         (self.repo / "cheats").mkdir()
@@ -60,7 +65,8 @@ class BuildTests(unittest.TestCase):
         self.archive = self.place / "source.tar.gz"
         with tarfile.open(self.archive, "w:gz") as tar:
             for name in ("core.txt", "cheats/old.txt", "standalone/build.sh", "standalone/front/peel.c",
-                         "standalone/library.cpp", "standalone/settings.h"):
+                         "standalone/library.cpp", "standalone/settings.h", "standalone/play-card/card.cpp",
+                         "standalone/play-card/card.h", "standalone/play-card/session.h"):
                 data = name.encode() + b"\n"
                 info = tarfile.TarInfo(name)
                 info.size = len(data)

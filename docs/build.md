@@ -70,8 +70,9 @@ For older build notes, checksums and development plans, see the [development arc
 
 ## Shared app sources
 
-Edit [the game frontend](../src/frontend/README.md) in `src/frontend/` and the picker in
-`src/library/`. Both builds use [sources.sh](../test-device/sources.sh) to assemble
+Edit the [game frontend](../src/frontend/README.md) in `src/frontend/`, the picker in
+`src/library/` and [Play Card and pause menu sources](../src/menu/) in `src/menu/`.
+Both builds use [sources.sh](../test-device/sources.sh) to assemble
 a temporary `standalone/` tree with the paths expected by the pinned build scripts.
 Device headers and build options stay in [platforms/](../platforms/README.md).
 

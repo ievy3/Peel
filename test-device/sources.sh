@@ -19,6 +19,7 @@ stage_app() {
     if [[ $app_library == "$app_dir" ]]; then return 0; fi
     cp -a -- "$app_frontend" "$dest/front"
     cp -a -- "$app_library/library.cpp" "$app_library"/*.h "$dest/"
+    cp -a -- "$app_dir"/../src/menu/*.{cpp,h} "$dest/play-card/"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
