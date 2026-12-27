@@ -63,6 +63,16 @@ stream() {
     cd "$work/stream"
     "$work/test-stream"
 }
+archive_bytes() {
+    # The fast path for the page tables must write the same bytes as the plain archive.
+    local core=$work/core/core-src boost=$work/core/core-src/externals/boost sources
+    sources=$(find "$boost/libs/serialization/src" -name '*.cpp' ! -name '*w*' ! -name 'xml*' \
+              ! -name 'codecvt*' ! -name 'utf8*' ! -name 'polymorphic*' ! -name 'text*')
+    # shellcheck disable=SC2086
+    g++ -O2 -std=c++20 -I"$core/src" -I"$boost" -I"$core/externals/fmt/include" \
+        "$td/state/test-archive.cpp" $sources -o "$work/test-archive"
+    "$work/test-archive"
+}
 slots() {
     g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-slots.cpp" -lzstd -o "$work/test-slots"
     mkdir -p "$work/slots"
@@ -80,5 +90,6 @@ check "play-card/test-scale.cpp (ASan, UBSan)" scale
 check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale
 check "play-card/test-loader.sh" loader
 check "state/test-stream.cpp" stream
+check "state/test-archive.cpp" archive_bytes
 check "state/test-slots.cpp" slots
 finish "Source checks against v0.2.10"

@@ -57,6 +57,7 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$vk/scanout-submit.patch"
     patch --batch --fuzz=0 -p1 < "$vk/stream-watches.patch"
     patch --batch --fuzz=0 -p1 < "$vk/kept-vertices.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/null-texture.patch"
     cp "$vk/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.
