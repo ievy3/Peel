@@ -5,10 +5,14 @@ import io
 import json
 import os
 import struct
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
+ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = ROOT / "test-device"
+sys.path.insert(0, str(APP_DIR))
 import manage as m
 
 
@@ -1058,8 +1062,7 @@ class LibraryTests(unittest.TestCase):
 
 
 try:
-    import sys as _sys
-    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent/"cheats/tools"))
+    sys.path.insert(0, str(ROOT / "cheats/tools"))
     import cheatdb
 except ImportError:
     cheatdb = None

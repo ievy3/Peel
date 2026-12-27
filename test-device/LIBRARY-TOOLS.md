@@ -107,7 +107,7 @@ The bundled `runtime/peel-cia` helper checks content hashes during installation.
 
 ## Tests
 
-From the repository run `python3 -B test-device/test-manage.py`, `python3 -B test-device/test-update.py`, `bash test-device/play-card/test-launch.sh` and the sanitizer suite in play-card/README.md. The install protocol test uses a stub and synthetic metadata. Use disposable data for hardware verification.
+From the repository run `python3 -B tests/test-manage.py`, `python3 -B tests/test-update.py`, `bash test-device/play-card/test-launch.sh` and the sanitizer suite in play-card/README.md. The install protocol test uses a stub and synthetic metadata. Use disposable data for hardware verification.
 
 Run `python3 -B test-device/r25.2/test-install.py /path/to/store/apps/peel3ds` on ARM64. Set `QEMU=1` on a Linux cross-build host with qemu-user. The test uses temporary data and synthetic packages only.
 

@@ -44,15 +44,15 @@ menu() {
 clean_tree() {
     # The tests above must not write into the checkout.
     local dirty
-    dirty=$(git -C "$ci_repo" status --porcelain --untracked-files=all -- test-device)
+    dirty=$(git -C "$ci_repo" status --porcelain --untracked-files=all -- test-device src tests)
     if [[ -n $dirty ]]; then
         echo "$dirty"
         return 1
     fi
 }
 
-check "test-manage.py" python3 -B "$td/test-manage.py"
-check "test-update.py" python3 -B "$td/test-update.py"
+check "test-manage.py" python3 -B "$ci_repo/tests/test-manage.py"
+check "test-update.py" python3 -B "$ci_repo/tests/test-update.py"
 check "mesa/test-driver.py" python3 -B "$td/mesa/test-driver.py"
 check "assets/test-bundle.py" python3 -B "$td/assets/test-bundle.py"
 check "RG DS runtime defaults" python3 -B "$ci_repo/platforms/common/runtime.py" --check
