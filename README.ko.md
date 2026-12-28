@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.3"><strong>v0.3.3 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.4"><strong>v0.3.4 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## v0.3.3 변경 사항
+## v0.3.4 변경 사항
 
-- **Vulkan**은 이제 실험 기능이 아니며, 화면이 더 고르게 표시됩니다. 기본은 OpenGL ES입니다. 녹화와 4:3 시야 확장은 OpenGL ES에서만 됩니다.
-- 물체가 많은 장면에서 두 렌더러의 반복 작업을 줄였습니다. 효과는 게임마다 다릅니다.
-- FPS 표시기에 게임 FPS와 에뮬레이션 속도(**EMU**)가 따로 나옵니다. EMU 100%가 정상 속도입니다.
-- 동영상 색 변환, 다운로드 플레이 검사, 저장 장치 쓰기를 개선했습니다.
+- 일부 게임의 로딩이 끝나지 않던 문제와 **Vulkan**에서 갑자기 종료되던 원인 두 가지를 고쳤습니다.
+- 일반 시작 후 두 렌더러의 메모리 사용량을 줄였습니다.
+- 긴급 저장 때 게임이 멈추는 시간이 짧아졌습니다. 자동 저장에 실패하면 다음 실행에서 이유를 알려 줍니다.
+- 화면 장치 이상으로 게임이 느려지면 화면을 다시 켭니다. 사용하지 않을 때 화면을 끌 수도 있습니다.
 
-[0.3.3 전체 변경 사항과 감사의 글(영문)](docs/releases/v0.3.3.md) · [이전 버전 · v0.3.2](https://github.com/ievy3/Peel/releases/tag/v0.3.2)
+[0.3.4 전체 변경 사항과 감사의 글(영문)](docs/releases/v0.3.4.md) · [이전 버전 · v0.3.3](https://github.com/ievy3/Peel/releases/tag/v0.3.3)
 
 ## 주요 기능
 
@@ -76,7 +76,7 @@
 
 **v0.1.4 이상에서 업데이트하려면** Wi-Fi에 연결하고 **X → 시스템 → START**에서 [업데이트를 확인하세요](docs/guide.ko.md#자체-업데이트). 정식판도 받으려면 **업데이트 채널 → 베타**를 선택하세요. 구버전에서는 **정식판 포함**을 켜세요.
 
-1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.3)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
+1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.4)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 2. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 기존 `store/` 폴더와 병합하고 Peel 파일만 덮어쓰세요. `store/tiles/`에 있는 런처 파일의 이름은 그대로 두세요.
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 첫 번째 또는 두 번째 카드의 `roms/3ds/`에 넣으세요. 설치 파일에는 게임과 본체 키가 없습니다.
 4. 카드를 다시 꽂고 전원을 켠 뒤 [**앱 → Peel**](test-device/tile.png)에서 **A**로 게임을 실행하세요. 목록이 비어 있으면 **홈브루 → 화면 및 입력 테스트**로 조작을 확인할 수 있습니다.
@@ -114,4 +114,4 @@ Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니
 
 Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
 
-[빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel/releases/download/v0.3.3/Peel-3DS-v0.3.3-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
+[빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
