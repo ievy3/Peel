@@ -78,6 +78,13 @@ export PEEL_VOLUME_INDICATOR=1
 if [ -r "$defaults" ] && grep -Eq '^peel_volume_indicator[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
     export PEEL_VOLUME_INDICATOR=0
 fi
+# Panels off after some idle minutes. Not sleep: the game goes on.
+PEEL_SCREEN_OFF=5
+if [ -r "$defaults" ]; then
+    off=$(sed -n 's/^peel_screen_off[[:space:]]*=[[:space:]]*\([a-z0-9]*\)[[:space:]]*$/\1/p' "$defaults" | tail -n 1)
+    case "$off" in off) PEEL_SCREEN_OFF=0 ;; 1|3|5|10|15|30) PEEL_SCREEN_OFF=$off ;; esac
+fi
+export PEEL_SCREEN_OFF
 export PEEL_THEME=dark
 if [ -r "$defaults" ] && awk '$1=="peel_theme" && $2=="=" {light=($3=="light")} END {exit !light}' "$defaults"; then
     export PEEL_THEME=light
@@ -701,6 +708,15 @@ if [ -f "$PEEL_LOG" ]; then
         printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :
     fi
     printf '\n' >> "$PEEL_LOG" || :
+    # SIGALRM cannot log from the frontend. Separate an interrupted save
+    # from a later timeout while unloading the core.
+    if [ "$status" = 142 ]; then
+        awk '
+            /^\[peel .* Sleep shutdown quick save begin available_kib=[0-9]+$/ { start=$NF }
+            /^\[peel .* Sleep shutdown quick save result=/ { start="" }
+            END { if (start) print "[sleep-save] interrupted reason=watchdog start_" start }
+        ' "$PEEL_LOG" >> "$PEEL_LOG" || :
+    fi
     if [ "$status" = 137 ] && [ "$guard_stop" = 0 ] && [ "$PEEL_RUN_DIAGNOSTICS" = 1 ] &&
        [ -n "$started_at" ] && [ -n "$ended_at" ]; then
         # Only the fixed marker reaches the private log. No kernel lines are copied.

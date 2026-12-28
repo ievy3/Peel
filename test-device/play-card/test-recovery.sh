@@ -50,6 +50,11 @@ case "${PEEL_RETRY:-}" in
         test -z "${PEEL_QUICK_SAVE:-}"
         echo temp >> "$PEEL_GAME_SETTINGS"
         echo safe > ran ;;
+    renderer)
+        # One launch: the last line wins, and no state is loaded or written on its own.
+        test "$(sed -n 's/^peel_renderer = //p' "$PEEL_GAME_SETTINGS" | tail -1)" = "$PEEL_RETRY_RENDERER"
+        test -z "${PEEL_QUICK_SAVE:-}${PEEL_QUICK_LOAD:-}${PEEL_RESUME_SLOT:-}${PEEL_RESTORE_MODE:-}"
+        echo renderer > ran ;;
     mods)
         test ! -e "$PEEL_MOD_DIR/.active"
         echo mods > ran ;;
@@ -69,7 +74,8 @@ set -eu
 test "$1" = --return && test "$3" = 123
 test -z "${PEEL_GAME_SETTINGS:-}${PEEL_QUICK_SAVE:-}${PEEL_MOD_DIR:-}${PEEL_RETRY:-}"
 if grep -Fxq advice ran; then test "${PEEL_SHOW_ADVICE:-0}" = 1;fi
-test -z "${PEEL_ADVICE_ORIGINAL:-}${PEEL_ADVICE:-}"
+test -z "${PEEL_ADVICE_ORIGINAL:-}${PEEL_ADVICE:-}${PEEL_RETRY_RENDERER:-}"
+test "${PEEL_RENDERER_TRIED:-0}" = "${expect_tried:-0}"
 test -z "${PEEL_3GX:-}${PEEL_PLUGIN_PATH:-}${PEEL_PLUGIN_MISSING:-}"
 test "${PEEL_KEEP_GOOD:-0}" = "${expect_good:-0}"
 test "${PEEL_TRIAL_OK:-0}" = "${expect_trial:-0}"
@@ -145,6 +151,13 @@ log_line='[core-exit] phase=1 category=2 status=1 events=0
 [load-check] stage=5 plain=1 errno=0' check 83 normal
 echo "PASS r30 load reasons and inconsistent encryption flag"
 PEEL_RETRY=safe check 0 safe
+for api in opengl vulkan; do
+    PEEL_QUICK_LOAD=1 PEEL_RESTORE_MODE=1 PEEL_RETRY=renderer PEEL_RETRY_RENDERER=$api check 0 renderer
+    PEEL_RETRY=renderer PEEL_RETRY_RENDERER=$api rc=2 expect_tried=1 check 2 renderer
+done
+PEEL_RENDERER_TRIED=1 rc=2 expect_failure=1 check 2 normal
+PEEL_RETRY=renderer PEEL_RETRY_RENDERER=other expect_tried=1 check 76 none
+echo "PASS other graphics API for one launch, no states, settings unchanged, no second offer"
 PEEL_RETRY=invalid check 76 none
 echo "PASS Detailed launch, status routing, temporary compatibility override and unchanged settings"
 if unshare -m --propagation private true 2>/dev/null; then

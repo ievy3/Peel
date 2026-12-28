@@ -2,7 +2,7 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../test-device/state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../test-device/state), [shared-font.h](../../test-device/r29/shared-font.h) and [peel_lcd.h](../../test-device/lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../drivers/vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` in that order.
+[build-core.sh](../../test-device/state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../test-device/state), [shared-font.h](../../test-device/r29/shared-font.h) and [peel_lcd.h](../../test-device/lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../drivers/vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch` and [opengl/16-romfs-reads.patch](opengl/16-romfs-reads.patch) in that order.
 
 ## Patches
 
@@ -37,12 +37,14 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [27-vertex-stream](27-vertex-stream.patch) | Fetch adjacent four-component attributes together when all reads share a memory page |
 | [28-video-formats](28-video-formats.patch) | NEON conversion of interleaved YUYV input and packing of RGB565 and RGB5A1 output for Y2R |
 | [29-second-pass](29-second-pass.patch) | Compare a second scene pass by the registers and float uniforms that changed since the draw before, instead of a hash and a copy of all of them for each draw |
+| [30-state-tables](30-state-tables.patch) | Write the page tables of a save state in blocks. The bytes in the state stay the same |
+| [31-own-clock](31-own-clock.patch) | Leave a game that times its own frames out of the VBlank pacing, so that the threads it sleeps for can run (#111) |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
 | [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |
 | [30-scene-pressure](opengl/30-scene-pressure.patch) | Stabilize doubled Vert+ transitions and retire cold GL programs under memory pressure in skip mode |
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
-| [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
+| [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads (16 is also in the Vulkan core) |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |
 | [26-gl-blocking-lookahead](opengl/26-gl-blocking-lookahead.patch) | Prepare upcoming programs during mandatory waits in skip mode when memory allows |
 | [opengl/scale-probes](opengl/scale-probes.patch) | Skip probes during holds and require fresh lower-screen evidence before reducing resolution |

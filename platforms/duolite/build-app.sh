@@ -63,15 +63,16 @@ for tree in cores/core-src cores/vulkan/core-src; do
     patch --reverse --force --dry-run --fuzz=0 -s -p1 -d "$tree" < "$here/duo-resolution.patch" ||
         { echo "Rebuild both Duo Lite cores for 3x support." >&2; exit 1; }
 done
-# Both 0.3.3 cores use the frontend's profile chooser. Alpha 04 also
-# passes the GLES overlay checks, so reject that older pair explicitly.
+# Both cores use the frontend's profile chooser and, since 0.3.4, write emergency
+# saves in the background. Older pairs pass the checks above, so reject them explicitly.
 for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
     grep -aFq 'if (jmp_to <=' "$lib" ||
         { echo "Rebuild both Duo Lite cores with the current shader generator." >&2; exit 1; }
-    if ! aarch64-linux-gnu-readelf --dyn-syms -W "$lib" | grep -w peel_pick_mii_v1 >/dev/null; then
-        echo "Rebuild the Duo Lite cores for 0.3.3 (missing profile hook in $lib)." >&2
-        exit 1
-    fi
+    symbols=$(aarch64-linux-gnu-readelf --dyn-syms -W "$lib")
+    for name in peel_pick_mii_v1 peel_state_begin_v1 peel_state_finish_v1; do
+        grep -qw "$name" <<<"$symbols" ||
+            { echo "Rebuild the Duo Lite cores for 0.3.4 (missing $name in $lib)." >&2; exit 1; }
+    done
 done
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"

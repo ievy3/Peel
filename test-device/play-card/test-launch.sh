@@ -108,6 +108,7 @@ set -eu
 test "$PEEL_LAB_CONTEXT" = 18645
 test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
+test "$PEEL_SCREEN_OFF" = "${expected_screen_off:-5}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = "1:${expected_ahead:-1}:1"
@@ -350,6 +351,25 @@ grep -Fxq '[launcher] exit=0 memory_guard=0' data/peel/last.log
 echo "PASS menu memory default, global, game, environment, model and OS guards"
 # A frontend that ignores the stop request must not keep the supervisor forever.
 cp runtime/peel peel.ok
+cat > runtime/peel <<'SH'
+#!/bin/sh
+echo '[peel    1.234] Sleep shutdown quick save begin available_kib=78000' > "$PEEL_LOG"
+if [ -f saved ]; then
+    echo '[peel    5.234] Sleep shutdown quick save result=0 elapsed=4.000 available_kib=77000' >> "$PEEL_LOG"
+fi
+exit 142
+SH
+status=0
+sh ./guard-test Demo.3dsx || status=$?
+test "$status" = 142
+grep -Fxq '[sleep-save] interrupted reason=watchdog start_available_kib=78000' data/peel/last.log
+touch saved
+status=0
+sh ./guard-test Demo.3dsx || status=$?
+test "$status" = 142
+if grep -Fq '[sleep-save]' data/peel/last.log; then exit 1; fi
+rm saved
+echo 'PASS watchdog distinguishes interrupted sleep save from core teardown'
 printf '%s\n' '#!/bin/sh' "trap '' TERM" 'touch "$PEEL_LOG"' 'exec sleep 30' > runtime/peel
 printf 'MemAvailable: 55200 kB\nSwapFree: 0 kB\n' > fake-meminfo
 sed -e 's/stop_base=40/stop_base=4/' -e 's/stop_base=130/stop_base=40/' -e 's/stop_base + 146/stop_base + 10/' \
@@ -430,14 +450,21 @@ printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data
 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
 if grep -Eq '^\[(menu-trim|memory-guard)\]' data/peel/last.log;then exit 1; fi
 echo 'PASS optional diagnostics and volume indicator'
+for n in 'off 0' '15 15' '7 5' '1 1'; do
+    set -- $n
+    echo "peel_screen_off = $1" >> data/peel/settings.conf
+    expected_screen_off=$2 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
+done
+echo 'PASS idle screen minutes'
 # Vulkan: a pretend GPU under $tmp. The host's modules, devices and /sys are never touched.
 cp defaults.conf data/peel/settings.conf
 cp saved.conf "$PEEL_GAME_SETTINGS"
 unset expected_zone
 g=$tmp/gpu; mkdir -p "$g/modules/panfrost" "$g/devfreq" "$g/arm/0.0.9/lib" "$g/arm/0.0.4/lib"
 echo simple_ondemand > "$g/devfreq/governor"
+mkdir -p "$g/attach/fde60000.gpu"
 sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
-    -e "s|^modules=.*|modules=$g/modules|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
+    -e "s|^modules=.*|modules=$g/modules|" -e "s|^attach=.*|attach=$g/attach|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
 sed -i "s|/run/peel-picture|$tmp/run/peel-picture|" run-peel
 for n in rmmod:'rm -f "$g/policy"; rmdir "$g/modules/$1"' insmod:'[ ! -e "$g/broken" ] && mkdir "$g/modules/mali_kbase" && { [ -e "$g/unbound" ] || (sleep 0.3; echo coarse_demand > "$g/policy") & }' \
          modprobe:'mkdir "$g/modules/$1"' fuser:'[ ! -e "$g/busy" ] || echo 1' uname:'echo 7.2.7-test' sync:':'; do
@@ -480,6 +507,20 @@ if sh runtime/vulkan.sh load "$g/arm" 456 2>/dev/null; then exit 1; fi
 if sh runtime/vulkan.sh restore 456; then exit 1; fi
 grep -Fxq 123 "$g/owner"
 rm "$g/owner"
+# BananaOS loaded panfrost before Arm's driver had let go of the GPU: attached now, or left for another try.
+rmdir "$g/attach/fde60000.gpu"
+mkdir "$g/modules/mali_kbase" "$g/attach/bind"
+echo 456 > "$g/owner"
+if sh runtime/vulkan.sh restore 456 2>/dev/null; then exit 1; fi
+grep -Fxq 456 "$g/owner"
+rmdir "$g/attach/bind"
+sh runtime/vulkan.sh restore 456
+grep -Fxq fde60000.gpu "$g/attach/bind"
+restored
+rm "$g/attach/bind"; mkdir "$g/attach/fde60000.gpu"
+echo 456 > "$g/owner"; sh runtime/vulkan.sh restore 456
+test ! -e "$g/attach/bind"
+echo 'PASS GPU attached again after an early launcher exit'
 mkdir "$g/modules/mali_kbase"
 if reason=$(sh runtime/vulkan.sh pick); then exit 1; fi
 test "$reason" = unexpected_gpu

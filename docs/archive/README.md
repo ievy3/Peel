@@ -1,6 +1,6 @@
 # Peel development archive
 
-These notes describe earlier releases and development plans. For the current version, see the [build guide](../build.md), [user guide](../guide.md) and [core patch list](../../test-device/patches/core/README.md).
+These notes describe earlier releases and development plans. For the current version, see the [build guide](../build.md), [user guide](../guide.md) and [core patch list](../../patches/core/README.md).
 
 ## Core and graphics notes
 

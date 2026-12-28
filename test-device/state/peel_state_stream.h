@@ -3,16 +3,22 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <istream>
 #include <memory>
+#include <mutex>
 #include <ostream>
+#include <sched.h>
 #include <streambuf>
 #include <string>
+#include <system_error>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <xxhash.h>
 #include <zstd.h>
@@ -77,24 +83,85 @@ struct Blocks {
     std::array<char, ZSTD_COMPRESSBOUND(Block)> packed;
 };
 
+// Compression runs beside the traversal of the emulated system. The frames are
+// independent, so the file is the same as with one thread. Two workers and four
+// blocks keep the extra memory near 2 MiB.
 class Writer final : public std::streambuf {
+    static constexpr unsigned Slots = 4, Workers = 2;
+    struct Slot : Blocks { size_t count = 0; };
+    using Context = std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)>;
     File& file;
-    std::unique_ptr<Blocks> blocks{new Blocks};
-    std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> ctx{ZSTD_createCCtx(), ZSTD_freeCCtx};
-    Header h;
-    bool failed = false;
+    std::unique_ptr<std::array<Slot, Slots>> slots{new std::array<Slot, Slots>};
+    std::array<Context, Workers> ctx{Context{ZSTD_createCCtx(), ZSTD_freeCCtx},
+                                     Context{ZSTD_createCCtx(), ZSTD_freeCCtx}};
+    std::array<std::thread, Workers> workers;
+    unsigned running = 0;
+    std::mutex mutex;
+    std::condition_variable changed;
+    uint64_t produced = 0, taken = 0, written = 0; // blocks, guarded by the mutex
+    bool stopping = false;
+    std::atomic<bool> failed{false};
+    uint64_t queued = 0; // bytes
+    Header h;            // touched by whoever writes the block at `written`
+
+    Slot& slot(uint64_t sequence) { return (*slots)[sequence % Slots]; }
+    void next_block() {
+        auto& plain = slot(produced).plain;
+        setp(plain.data(), plain.data() + Block);
+    }
+    size_t compress(Slot& s, ZSTD_CCtx* context) {
+        const size_t n = ZSTD_compressCCtx(context, s.packed.data(), s.packed.size(), s.plain.data(), s.count, 1);
+        if (!ZSTD_isError(n)) return n;
+        failed = true;
+        return 0;
+    }
+    void store(Slot& s, size_t n) {
+        if (failed) return;
+        const uint32_t stored = n;
+        if (!file.write_all(&stored, sizeof stored) || !file.write_all(s.packed.data(), n)) failed = true;
+        h.digest = XXH64(s.plain.data(), s.count, h.digest);
+        h.length += s.count;
+    }
+    void work(ZSTD_CCtx* context) {
+        // The emulation thread can be bound to one CPU.
+        cpu_set_t all;
+        memset(&all, 0xff, sizeof all);
+        sched_setaffinity(0, sizeof all, &all);
+        std::unique_lock lock(mutex);
+        for (;;) {
+            changed.wait(lock, [&] { return taken < produced || stopping; });
+            if (taken == produced) return;
+            const uint64_t sequence = taken++;
+            lock.unlock();
+            const size_t n = compress(slot(sequence), context);
+            lock.lock();
+            changed.wait(lock, [&] { return written == sequence; });
+            lock.unlock();
+            store(slot(sequence), n);
+            lock.lock();
+            ++written;
+            changed.notify_all();
+        }
+    }
     void put_block() {
         const size_t count = pptr() - pbase();
-        setp(blocks->plain.data(), blocks->plain.data() + Block);
+        next_block();
         if (!count || failed) return;
-        if (count > Limit - h.length) { failed = true; return; }
-        const size_t n = ZSTD_compressCCtx(ctx.get(), blocks->packed.data(), blocks->packed.size(),
-                                          blocks->plain.data(), count, 1);
-        if (ZSTD_isError(n)) { failed = true; return; }
-        const uint32_t stored = n;
-        failed = !file.write_all(&stored, sizeof stored) || !file.write_all(blocks->packed.data(), n);
-        h.digest = XXH64(blocks->plain.data(), count, h.digest);
-        h.length += count;
+        if (count > Limit - queued) { failed = true; return; }
+        queued += count;
+        slot(produced).count = count;
+        if (!running) {
+            Slot& s = slot(produced);
+            store(s, compress(s, ctx[0].get()));
+            return;
+        }
+        {
+            std::unique_lock lock(mutex);
+            ++produced;
+            changed.notify_all();
+            changed.wait(lock, [&] { return produced - written < Slots; });
+        }
+        next_block();
     }
     int_type overflow(int_type c) override {
         put_block();
@@ -102,13 +169,29 @@ class Writer final : public std::streambuf {
         if (!traits_type::eq_int_type(c, traits_type::eof())) sputc(traits_type::to_char_type(c));
         return traits_type::not_eof(c);
     }
-public:
-    Writer(File& f, uint64_t id) : file(f), h{Version, id, 0, id ^ Version} {
-        setp(blocks->plain.data(), blocks->plain.data() + Block);
+    void stop() {
+        {
+            std::lock_guard lock(mutex);
+            stopping = true;
+        }
+        changed.notify_all();
+        for (; running; --running) workers[running - 1].join();
     }
-    bool begin() { return ctx && file.write_all(&h, sizeof h); }
+public:
+    Writer(File& f, uint64_t id) : file(f), h{Version, id, 0, id ^ Version} { next_block(); }
+    ~Writer() { stop(); }
+    bool begin() {
+        for (auto& c : ctx) if (!c) return false;
+        if (!file.write_all(&h, sizeof h)) return false;
+        try {
+            for (; running < Workers; ++running)
+                workers[running] = std::thread([this, c = ctx[running].get()] { work(c); });
+        } catch (const std::system_error&) {} // the caller compresses if none started
+        return true;
+    }
     bool finish() {
         put_block();
+        stop();
         return !failed && h.length && lseek(file.fd, 0, SEEK_SET) == 0 && file.write_all(&h, sizeof h);
     }
 };
@@ -154,19 +237,85 @@ public:
     }
 };
 
+// A complete temporary stream that has not reached storage yet. Until commit
+// renames it, the previous state stays in place.
 struct Pending {
-    std::string path;
-    ~Pending() { if (!path.empty()) unlink(path.c_str()); }
+    std::string dir, path, temporary;
+    File file{-1};
+    ~Pending() { if (!temporary.empty()) unlink(temporary.c_str()); }
+    Result commit() {
+        if (fsync(file.fd)) return WriteFailed;
+        const int rc = close(file.fd);
+        file.fd = -1;
+        if (rc || rename(temporary.c_str(), path.c_str())) return WriteFailed;
+        temporary.clear();
+        File parent(open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+        if (parent.fd >= 0) fsync(parent.fd);
+        return Ok;
+    }
+};
+
+inline bool locate(const char* dir, const char* rom, uint64_t& id, std::string& path) {
+    if (!identify(rom, id)) return false;
+    char basename[48];
+    snprintf(basename, sizeof basename, "/%016llx.ps1", (unsigned long long)id);
+    path = std::string(dir) + basename;
+    return true;
+}
+
+template<class Save>
+Result stage(const char* dir, const char* rom, Save save, Pending& out) {
+    uint64_t id;
+    if (!locate(dir, rom, id, out.path)) return Unsupported;
+    out.dir = dir;
+    if (mkdir(dir, 0755) && errno != EEXIST) return WriteFailed;
+    out.temporary = out.path + ".tmp.XXXXXX";
+    out.file.fd = mkstemp(out.temporary.data());
+    if (out.file.fd < 0) { out.temporary.clear(); return WriteFailed; }
+    Writer writer(out.file, id);
+    if (!writer.begin()) return WriteFailed;
+    std::ostream stream(&writer);
+    save(stream);
+    return stream.good() && writer.finish() ? Ok : WriteFailed;
+}
+
+// Commits one staged state while the game runs on. Storage can take seconds.
+class Committer {
+public:
+    enum { Idle = -1, Running = -2 };
+    ~Committer() { join(); }
+    void start(std::unique_ptr<Pending> pending) {
+        join();
+        result = Running;
+        try {
+            Pending* p = pending.get();
+            worker = std::thread([this, p] {
+                std::unique_ptr<Pending> owned(p);
+                const int rc = owned->commit();
+                owned.reset();
+                result = rc;
+            });
+            pending.release();
+        } catch (const std::system_error&) { result = pending->commit(); }
+    }
+    // Reports the result of a start once. Running is only returned without wait.
+    int finish(bool wait) {
+        if (!wait && result == Running) return Running;
+        join();
+        return result.exchange(Idle);
+    }
+    void join() { if (worker.joinable()) worker.join(); }
+private:
+    std::thread worker;
+    std::atomic<int> result{Idle};
 };
 
 template<class Save, class Load>
 Result transfer(const char* dir, const char* rom, bool load, Save save, Load restore) {
-    uint64_t id;
-    if (!identify(rom, id)) return Unsupported;
-    char basename[48];
-    snprintf(basename, sizeof basename, "/%016llx.ps1", (unsigned long long)id);
-    const std::string path = std::string(dir) + basename;
     if (load) {
+        uint64_t id;
+        std::string path;
+        if (!locate(dir, rom, id, path)) return Unsupported;
         File input(open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
         if (input.fd < 0) return errno == ENOENT ? Missing : Invalid;
         struct stat st{};
@@ -181,24 +330,8 @@ Result transfer(const char* dir, const char* rom, bool load, Save save, Load res
             return stream.good() && reader.complete() ? Ok : RestoreFailed;
         } catch (...) { return RestoreFailed; }
     }
-    if (mkdir(dir, 0755) && errno != EEXIST) return WriteFailed;
-    Pending tmp{path + ".tmp.XXXXXX"};
-    File output(mkstemp(tmp.path.data()));
-    if (output.fd < 0) { tmp.path.clear(); return WriteFailed; }
-    {
-        Writer writer(output, id);
-        if (!writer.begin()) return WriteFailed;
-        std::ostream stream(&writer);
-        save(stream);
-        if (!stream.good() || !writer.finish()) return WriteFailed;
-    }
-    if (fsync(output.fd)) return WriteFailed;
-    const int rc = close(output.fd);
-    output.fd = -1;
-    if (rc || rename(tmp.path.c_str(), path.c_str())) return WriteFailed;
-    tmp.path.clear();
-    File parent(open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-    if (parent.fd >= 0) fsync(parent.fd);
-    return Ok;
+    Pending pending;
+    const Result rc = stage(dir, rom, save, pending);
+    return rc == Ok ? pending.commit() : rc;
 }
 } // namespace PeelState

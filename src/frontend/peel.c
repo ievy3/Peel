@@ -69,7 +69,10 @@ static double tcpu(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME
 static void say(const char *f, ...) {
     va_list a; va_start(a, f); fprintf(logf_, "[peel %8.3f] ", now() - t_start); vfprintf(logf_, f, a); fputc('\n', logf_); va_end(a);
 }
+#include "screen-idle.h"
+static struct screen_idle idle = {.dir="/sys/class/backlight", .note="/run/peel-dark"};
 static void die(const char *f, ...) {
+    screen_idle_active(&idle,0);
     va_list a; va_start(a, f); fprintf(logf_, "[peel] FATAL: "); vfprintf(logf_, f, a); fputc('\n', logf_); va_end(a); fflush(logf_); _exit(2);
 }
 static const char *envs(const char *k, const char *d) { const char *v = getenv(k); return v && *v ? v : d; }
@@ -1097,6 +1100,26 @@ static void pad_after_state(int shortcut) {
 #ifdef PEEL_IDLE_HEADER
 static void idle_poll(void);
 #endif
+// Panels off after PEEL_SCREEN_OFF idle minutes, the game goes on. The press that
+// lights them does nothing else. Volume keys belong to the system, but its level
+// record changes with each of them.
+static int woke(void) {
+    if(!screen_idle_active(&idle,now()))return 0;
+    say("Panels lit");
+    return 1;
+}
+static void idle_step(void) {
+    static struct timespec level;
+    struct stat st;
+    int held=pad || f_held || hat_x || hat_y || t_down || (top_touch_active() && top_touch.down);
+    for(int a=0;a<4;a++)held|=abs(stick[a])>16000;
+    if(idle.limit>0 && !stat("/run/banana/osd",&st)) {
+        if(level.tv_sec && (st.st_mtim.tv_sec!=level.tv_sec || st.st_mtim.tv_nsec!=level.tv_nsec))held=1;
+        level=st.st_mtim;
+    }
+    if(held)woke();
+    if(screen_idle_tick(&idle,now(),0))say("Panels off after %.0f idle seconds",idle.limit);
+}
 static void input_poll(void) {
     int refresh=0,axes_changed=0;
     pad_resynced=0;
@@ -1117,6 +1140,7 @@ static void input_poll(void) {
                     continue;
                 }
                 if(refresh)continue;
+                if (ev[i].type == EV_KEY && ev[i].value == 1 && woke()) continue;
                 if (ev[i].type == EV_KEY && ev[i].value != 2) {
                     if(block_right[k] && ev[i].code==BTN_THUMBR)continue;
                     int b = key_bit(ev[i].code), v = ev[i].value;
@@ -1174,11 +1198,12 @@ static void input_poll(void) {
                 if (ev[i].type != EV_ABS) continue;
                 if (ev[i].code == ABS_MT_SLOT) t_slot = ev[i].value;
                 else if (t_slot != 0) continue;                    // 첫 손가락만
-                else if (ev[i].code == ABS_MT_TRACKING_ID) { t_down = ev[i].value >= 0; if (t_down) t_tap = 1; else menu_touch_block=0; }
+                else if (ev[i].code == ABS_MT_TRACKING_ID) { t_down = ev[i].value >= 0; if (!t_down) menu_touch_block=0; else if (woke()) menu_touch_block=1; else t_tap = 1; }
                 else if (ev[i].code == ABS_MT_POSITION_X) t_x = ev[i].value;
                 else if (ev[i].code == ABS_MT_POSITION_Y) t_y = ev[i].value;
             }
     }
+    idle_step();
 #ifdef PEEL_IDLE_HEADER
     idle_poll();
 #endif
@@ -1703,20 +1728,24 @@ static void m_ctext(int cx, int y, int k, uint32_t c, const char *s) { m_text(cx
 #include "panel-light.h"
 #ifdef PEEL_IDLE_HEADER
 #include PEEL_IDLE_HEADER
-static struct idle_dim idle;
+static struct idle_dim dim;
 static uint16_t pad_raw(void);
 static void idle_poll(void) {
     static int16_t seen[4];
     static uint16_t buttons;
-    if(idle.seconds<=0) return;
+    static int dark;
+    if(dim.seconds<=0) return;
     // A held button or a tilted stick is not idle. Small stick noise is.
     // With the screens swapped, the bottom panel shows the main image.
     int active=screens_swapped || pad_raw() || pad_raw()!=buttons || f_held || pause_active || t_down || top_touch.down;
+    // The press that lights the panels again is not passed on, but it ends the dimming too.
+    active|=dark && !idle.n;
+    dark=idle.n;
     buttons=pad_raw();
     for(int i=0;i<4;i++) {
         if(abs(stick[i])>8000 || abs(stick[i]-seen[i])>2000) { active=1; seen[i]=stick[i]; }
     }
-    idle_update(&idle,active,now());
+    idle_update(&dim,active,now());
 }
 #endif
 // BananaOS 의 음량 스크립트 (음량 키와 설정 화면이 쓰는 것과 같은 것). 돌려주는 값 = % (-1 = 모름)
@@ -2537,6 +2566,26 @@ static int hud_cooling(void) {
     return 0;
 }
 #include "rescue.h"
+#include "save-status.h"
+#ifdef PEEL_STORM_HEADER
+#include PEEL_STORM_HEADER
+#endif
+
+// Local development trace. Read /proc at lifecycle boundaries and existing
+// periodic log checkpoints only. Zero denotes an unavailable measurement.
+static void memory_sample(const char *phase) {
+    if(!diagnostic_enabled || strcmp(envs("PEEL_MEMORY_TRACE","0"),"1"))return;
+    struct rusage usage={0};
+    getrusage(RUSAGE_SELF,&usage);
+    say("Memory phase=%s renderer=%s rss_kib=%ld peak_kib=%ld available_kib=%ld",
+        phase,vk_direct?"vulkan":"opengl",rss_kb(),usage.ru_maxrss,rescue_available());
+}
+
+static const char *rescue_text(int rc) {
+    int lang=notice_language();
+    return rc?pm_pick(lang,"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
+              pm_pick(lang,"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成");
+}
 
 // Report launch values after the restore overrides and renderer fallback.
 // Only known options are queried. Do not dump the environment or profile.
@@ -2568,34 +2617,72 @@ static void graphics_report(void) {
             envs("PEEL_GL_SHADER_AHEAD","1"));
 }
 
-// Presenter is stopped. Capture before destroying the hardware context and
-// free the full image before the core allocates its serialization buffers.
-static int quick_save(slot_io peel_state_v1_p) {
-    if(!peel_state_v1_p || b_front<0 || (!vk_direct && !glReadPixels))return 6;
-    refresh_slots();
-    struct slot_info target;
-    if(!slots_ready || !slot_quick_info(&target,&slots,meter.scale_mode))return 6;
+// No next frame after presenter_stop. Reserve over 11 MiB above run-peel's
+// 60000 KiB guard for the streaming save. File cache and
+// unrelated allocations can still move MemAvailable during shutdown.
+enum { SLEEP_SAVE_MIN = 70 * 1024 };
+
+struct sleep_save_status {
+    int enabled, restarting, restoring, preserve, plugin, retry, ready, keyboard;
+};
+
+static const char *sleep_save_skip(long kb,struct sleep_save_status s) {
+    if (!s.enabled) return "disabled";
+    if (s.restarting) return "restart";
+    if (s.restoring) return "restore-pending";
+    if (s.preserve) return "preserve-previous";
+    if (s.plugin) return "plugin";
+    if (s.retry) return "retry";
+    if (!s.ready) return "not-ready";
+    if (s.keyboard) return "keyboard";
+    if (kb<=0) return "memory-unknown";
+    if (kb<SLEEP_SAVE_MIN) return "low-memory";
+    return NULL;
+}
+
+static int quick_error(int rc,const char *reason) {
+    say("Quick save failed reason=%s result=%d available_kib=%ld",reason,rc,rescue_available());
+    return rc;
+}
+
+// The slot directory records the scale mode even without a thumbnail.
+// Avoid a full framebuffer allocation and GPU readback under pressure.
+static int quick_preview(long available_kib) {
+    if(available_kib>0 && available_kib<RESCUE_MIN)return 0;
     unsigned char *bg=malloc((size_t)FW*FH*4);
-    if(!bg)return 6;
+    if(!bg)return 0;
     int x,y,w,h;
     screen_rect(0,&x,&y,&w,&h);
     read_frame(b_front,bg);
     pm_thumb_make(saved_picture.pixels,SLOT_W,SLOT_H,bg,FW,FH,x,y,w,h);
     saved_picture.mode=meter.scale_mode;
     free(bg);
+    return 1;
+}
+
+static int quick_save(slot_io peel_state_v1_p,long available_kib) {
+    if(!peel_state_v1_p)return quick_error(6,"missing-state-api");
+    if(b_front<0 || (!vk_direct && !glReadPixels))return quick_error(6,"no-frame");
+    refresh_slots();
+    struct slot_info target;
+    if(!slots_ready || !slot_quick_info(&target,&slots,meter.scale_mode))return quick_error(6,"slot");
+    int preview=quick_preview(available_kib);
     mkdir(PEEL_DATA_ROOT "/states",0755);
     mkdir(PEEL_SLOT_ROOT,0755);
     int rc=peel_state_v1_p(target.dir,game_path,0);
-    if(!rc && !slot_picture_write(&target,&saved_picture)) {
-        char path[320];snprintf(path,sizeof path,"%s.thumb",target.path);unlink(path);return 6;
+    if(rc)return quick_error(rc,rc==SLOT_BUSY?"core-busy":rc==4?"write":rc==6?"unsupported":"core");
+    // Touch the previous preview only after the atomic state write succeeded.
+    if(!preview || !slot_picture_write(&target,&saved_picture)) {
+        char path[320];snprintf(path,sizeof path,"%s.thumb",target.path);unlink(path);
+        say("Quick save committed without preview reason=%s",preview?"thumbnail-write":"memory");
     }
-    return rc;
+    return 0;
 }
 
 // Hint code and read-only constants of the selected AArch64 core. A single
 // load segment also includes large symbol and relocation tables. Missing
 // section headers just leave normal demand paging in effect.
-enum { CORE_HINT_BYTES=25*1024*1024 };
+enum { CORE_HINT_BYTES=25*1024*1024, CORE_HINT_RESERVE_KIB=192*1024 };
 static void *prefetch_core(void *path) {
     const double until=now()+1.5;
     int fd=open(path,O_RDONLY|O_CLOEXEC|O_NONBLOCK);
@@ -2656,7 +2743,7 @@ int main(int argc, char **argv) {
     sigaction(SIGCONT,&sa,NULL);
     signal(SIGPIPE, SIG_IGN);
     pthread_t prefetch;
-    if(rescue_available()>RESCUE_RECOVERED+CORE_HINT_BYTES/1024 &&
+    if(rescue_available()>CORE_HINT_RESERVE_KIB+CORE_HINT_BYTES/1024 &&
        pthread_create(&prefetch,NULL,prefetch_core,argv[1])==0)
         pthread_detach(prefetch);
     card_profile=getenv("PEEL_GAME_SETTINGS");
@@ -2676,7 +2763,7 @@ int main(int argc, char **argv) {
     vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
     nearest_panel = !strcmp(envs("PEEL_NEAREST","0"),"1");
 #ifdef PEEL_IDLE_HEADER
-    idle.seconds=atoi(envs("PEEL_IDLE_DIM","0"));
+    dim.seconds=atoi(envs("PEEL_IDLE_DIM","0"));
 #endif
     drm_open(); if (!vk_direct) egl_open(); input_open();
     map_controls.right_disabled=disable_right_binding();
@@ -2721,6 +2808,7 @@ int main(int argc, char **argv) {
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
     rooms_startup();
     // Each renderer handles fixed and automatic scaling in the same library.
+    memory_sample("before-core");
     void *core = dlopen(argv[1], RTLD_NOW);
     if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
     if (core && meter.scale_mode && !scale_status) {
@@ -2741,16 +2829,21 @@ int main(int argc, char **argv) {
     SYM(void (*)(retro_audio_sample_t), retro_set_audio_sample); SYM(void (*)(retro_audio_sample_batch_t), retro_set_audio_sample_batch);
     SYM(void (*)(retro_input_poll_t), retro_set_input_poll); SYM(void (*)(retro_input_state_t), retro_set_input_state);
     SYM(int (*)(const char*, const char*, int), peel_state_v1);
+    int (*state_begin_p)(const char*,const char*)=dlsym(core,"peel_state_begin_v1");
+    int (*state_finish_p)(int)=dlsym(core,"peel_state_finish_v1");
+    if (!state_finish_p) state_begin_p=NULL;
     SYM(void (*)(void), retro_init); SYM(void (*)(struct retro_system_av_info *), retro_get_system_av_info);
     SYM(bool (*)(const struct retro_game_info *), retro_load_game); SYM(void (*)(void), retro_run);
     SYM(void (*)(void), retro_unload_game); SYM(void (*)(void), retro_deinit); SYM(size_t (*)(void), retro_serialize_size);
     retro_set_environment_p(env_cb); retro_init_p();
+    memory_sample("initialized");
     if(diagnostic_enabled)diagnostic_modules();
     if (!keyboard_install(core)) say("SWKBD: incompatible core, keeping default applet");
     retro_set_video_refresh_p(video_cb); retro_set_audio_sample_p(audio_one); retro_set_audio_sample_batch_p(audio_batch);
     retro_set_input_poll_p(game_input_poll); retro_set_input_state_p(input_state);
     struct retro_game_info gi = {.path = argv[2]};
     if (!retro_load_game_p(&gi)) die("retro_load_game 실패");
+    memory_sample("loaded");
     video_playing=dlsym(core,"peel_video_playing_v1");
     plugin_status=dlsym(core,"peel_plugin_status_v1");
     unsigned plugin_rc=0;
@@ -2772,6 +2865,9 @@ int main(int argc, char **argv) {
     audio_open(av.timing.sample_rate);
     if (have_hw) hw.context_reset();
     cur = 1;
+    // Minutes, set by run-peel from settings.conf. PEEL_SCREEN_OFF=0 never.
+    idle.limit=atof(envs("PEEL_SCREEN_OFF","0"))*60;
+    screen_idle_recover(&idle);
     struct volume_watch volume_osd={0};
     if(strcmp(envs("PEEL_VOLUME_INDICATOR","1"),"0")) {
         volume_osd.path="/run/banana/osd";
@@ -2797,10 +2893,17 @@ int main(int argc, char **argv) {
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
     struct rescue_watch pressure={0};
+#ifdef PEEL_STORM_HEADER
+    struct storm_watch storm={0};
+    const long long storm_limit=atoll(envs("PEEL_STORM_RATE","20000")); // 0 turns the check off
+#endif
     double after_save=0;
     long save_frame=0, save_under=0, save_drop=0, save_stretch=0;
     struct slot_info checkpoint={0};
-    int rescue_written=0, rescue_loaded=0;
+    int rescue_written=0, rescue_loaded=0, rescue_pending=0;
+    double rescue_began=0;
+    char save_reason[128]="";
+    int save_report=0; // 1 = why the last automatic save failed, 2 = the newest one left
     const int rescue_enabled=peel_state_v1_p && !*envs("PEEL_RETRY","");
     int resume_retries=0, preserve_quick=0; long resume_at=0, preserve_from=0;
     if (resume_slot) {
@@ -2994,28 +3097,44 @@ int main(int argc, char **argv) {
         }
         // A checkpoint is independent of manual slots, Undo and Quick Resume.
         // Wait for an initialized game and never straddle a pending restore.
-        if(rescue_enabled && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
+        if(rescue_pending) {
+            int rc=state_finish_p(0);
+            if(rc!=-2) {
+                rescue_pending=0;
+                rescue_result(&pressure,rc,now());
+                save_status_end(rc);
+                say("Emergency save committed result=%d %.2fs available_kib=%ld",rc,now()-rescue_began,rescue_available());
+                if(!rc)rescue_written=1;
+                notice_render(0,0,0,rc,rescue_text(rc));
+            }
+        }
+        if(rescue_enabled && !rescue_pending && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
            t_prev>=pressure.next && !keyboard_pending()) {
-            long kb=rescue_available();
-            if(rescue_pressure(&pressure,kb,t_prev) && !room_load_warning()) {
+            long reserve, kb=rescue_memory(&reserve);
+            double played=playtime.elapsed+(playtime.running ? t_prev-playtime.start : 0);
+            if(rescue_pressure(&pressure,kb,reserve,t_prev,played) && !room_load_warning()) {
                 card_pause(&playtime,now());
                 audio_pause(1);
                 framegen_reset(top_fg);
                 double start=now(), start_cpu=tcpu();
-                say("Emergency save begin frame=%ld available_kib=%ld mode=%u",frame_no,kb,meter.scale_mode);
+                say("Emergency save begin frame=%ld available_kib=%ld graphics_reserve_kib=%ld mode=%u",frame_no,kb,reserve,meter.scale_mode);
                 mkdir(PEEL_DATA_ROOT "/states",0755);
                 mkdir(PEEL_SLOT_ROOT,0755);
                 refresh_slots();
+                save_status_begin();
                 int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
-                     ? rescue_write(peel_state_v1_p,&checkpoint) : 6;
-                rescue_result(&pressure,rc,now());
+                     ? rescue_write(peel_state_v1_p,state_begin_p,&checkpoint) : 6;
+                rescue_pending=!rc && state_begin_p;
+                rescue_began=start;
+                if(!rescue_pending) {
+                    rescue_result(&pressure,rc,now());
+                    // A busy core did not start a write and is asked again.
+                    save_status_end(pressure.retries?0:rc);
+                }
                 say("Emergency save result=%d %.2fs available_kib=%ld",rc,now()-start,rescue_available());
-                if(!rc)rescue_written=1;
+                if(!rc && !rescue_pending)rescue_written=1;
                 if(quit_req)break;
-                if(!rc || pressure.disarmed)
-                    notice_render(0,0,0,rc,rc?
-                        pm_pick(notice_language(),"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
-                        pm_pick(notice_language(),"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成"));
+                if(!pressure.retries && !rescue_pending)notice_render(0,0,0,rc,rescue_text(rc));
                 // The first frames after serialization can refill renderer caches.
                 // Start at the normal target rather than the underrun threshold.
                 audio_resume(a_target);
@@ -3035,6 +3154,35 @@ int main(int argc, char **argv) {
                 seg_cpu0+=tcpu()-start_cpu;
             }
         }
+#ifdef PEEL_STORM_HEADER
+        if(storm_limit>0 && first_frame && !resume_slot && !quit_req &&
+           t_prev>=storm.next && !keyboard_pending()) {
+            long long rate=storm_sample(&storm,storm_read(),t_prev,storm_limit);
+            if(rate) {
+                card_pause(&playtime,now());
+                audio_pause(1);
+                framegen_reset(top_fg);
+                double start=now(), start_cpu=tcpu();
+                say("Display interrupt storm rate=%lld frame=%ld restart=%d",rate,frame_no,storm.tries+1);
+                int dark, e=display_restart(&dark);
+                storm_done(&storm);
+                say("Display restart result=%d %.0f ms",e,(now()-start)*1000);
+                // Leave through the normal path so the game and Quick Resume are saved.
+                if(dark) { quit_req=1; break; }
+                audio_resume(a_target);
+                card_start(&playtime,now());
+                pthread_mutex_lock(&mx);
+                meter.invalid=1;
+                pthread_mutex_unlock(&mx);
+                speed_clock.deadline=0;
+                sampler.trial=0;
+                window.start=0;
+                t_prev=now(); debt=0; fps.frame=0;
+                seg_t0+=t_prev-start;
+                seg_cpu0+=tcpu()-start_cpu;
+            }
+        }
+#endif
         if (probe_at && frame_no == probe_at) {
             long r0 = rss_kb(); double a = now(); size_t sz = retro_serialize_size_p();
             say("상태 저장 크기 %.1f MB, 재는 데 %.0f ms, RSS %ld -> %ld MB", sz / 1048576.0, (now() - a) * 1000, r0 / 1024, rss_kb() / 1024);
@@ -3123,6 +3271,7 @@ int main(int argc, char **argv) {
             }
         } else if(hud.start)memset(&hud,0,sizeof hud);
         if (!ff_active && t1>=checkpoint_at) {
+            memory_sample(first_frame?"play":"waiting");
             checkpoint_log(logf_);
             checkpoint_at=t1+30;
         }
@@ -3185,6 +3334,24 @@ int main(int argc, char **argv) {
             if (plugin_report && frame_no>=3 && !note.until) {
                 notice_render(0,0,0,plugin_rc!=0,plugin_message(plugin_rc,notice_language()));
                 plugin_report=0;
+            }
+            // After the restore, whose own notices come first.
+            if (!save_report && frame_no>=60 && !resume_slot) {
+                struct save_status last;
+                save_report=3;
+                if (!slots_ready) refresh_slots();
+                if (!rescue_pending && save_status_take(&last)) {
+                    say("Last automatic save state=%c code=%d",last.state,last.code);
+                    snprintf(save_reason,sizeof save_reason,"%s",save_status_text(last,notice_language()));
+                    save_report=1;
+                }
+            }
+            if (save_report<3 && save_report && !note.until && !fit_notice_pending) {
+                char latest[96];
+                if (save_report==2) save_status_latest(latest,sizeof latest,notice_language());
+                notice_render(0,0,0,save_report==1,save_report==1?save_reason:latest);
+                if (note.w) note.until=now()+4;
+                ++save_report;
             }
             volume_tick(&volume_osd,t1);
             if (rec_req) {
@@ -3250,7 +3417,13 @@ int main(int argc, char **argv) {
                     align_next_poll(d, pair, pair);
                 }
             }
-            if (!first_frame && shown) { first_frame = now() - t_start; card_start(&playtime,t_start+first_frame); say("첫 화면 %.2f s", first_frame); renderer_shown(); }
+            if (!first_frame && shown) {
+                first_frame = now() - t_start;
+                card_start(&playtime,t_start+first_frame);
+                say("첫 화면 %.2f s", first_frame);
+                renderer_shown();
+                memory_sample("first-frame");
+            }
             if (pin && !pinned && frame_no > 120) { pinned = 1; pin_threads(pin); }
         } else if (d < 0 && !ff_active) {                                    // 코어가 새 그림을 안 냄: 일정보다 앞서 있으면 쉰다
             if (vk_direct && !got_frame) repeat_at=frame_no;
@@ -3304,6 +3477,7 @@ int main(int argc, char **argv) {
     }
     // 끝: 세이브는 코어가 unload/deinit 에서 쓴다
     double t_end = now();
+    memory_sample("exit");
     diagnostic_sample(&window,t_end,frame_no,av.timing.fps,ff_active,&sampler,1);
     if (ff_active) say("FF exit cap=%s frame=%ld elapsed=%.2f frames=%ld peak_ms=%.1f",
                        ff_caps[ff_limit],frame_no,t_end-ff_start,frame_no-ff_first,ff_peak_ms);
@@ -3318,25 +3492,63 @@ int main(int argc, char **argv) {
         ru.ru_maxrss / 1024, ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6, ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6, first_frame);
     if (stf) fclose(stf);
 #ifdef PEEL_IDLE_HEADER
-    idle_wake(&idle);
+    idle_wake(&dim);
 #endif
     alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
     const int quick_enabled=!strcmp(envs("PEEL_QUICK_SAVE","0"),"1");
-    const int sleep_save=quick_enabled && !manual_quit && !restart_game && !resume_slot &&
-        !preserve_quick && !plugin_rc && !*envs("PEEL_RETRY","") && frame_no>=5 &&
-        sleep_poweroff("/run/banana/away") && rescue_available()>=RESCUE_MIN;
+    const int sleep_shutdown=!manual_quit && sleep_poweroff("/run/banana/away");
     presenter_stop();
+    int sleep_save=0;
+    long save_kb=0;
+    if (sleep_shutdown) {
+        long kb=rescue_available();
+#ifdef __GLIBC__
+        if (quick_enabled && kb>0 && kb<RESCUE_MIN) {
+            malloc_trim(0);
+            kb=rescue_available();
+        }
+#endif
+        const char *skip=sleep_save_skip(kb,(struct sleep_save_status){
+            .enabled=quick_enabled, .restarting=restart_game, .restoring=resume_slot,
+            .preserve=preserve_quick, .plugin=plugin_rc!=0, .retry=*envs("PEEL_RETRY","")!=0,
+            .ready=first_frame && frame_no>=5, .keyboard=keyboard_pending()
+        });
+        if (skip) {
+            say("Sleep shutdown quick save skipped reason=%s available_kib=%ld",skip,kb);
+            // Only what the player would not expect. The other reasons keep an earlier state on purpose.
+            if (!strcmp(skip,"low-memory") || !strcmp(skip,"memory-unknown")) save_status_write('f',SAVE_SKIP_MEMORY);
+            else if (!strcmp(skip,"keyboard")) save_status_write('f',SAVE_SKIP_OTHER);
+        } else {
+            say("Sleep shutdown quick save begin available_kib=%ld",kb);
+            save_kb=kb;
+            sleep_save=1;
+        }
+    }
     int quick_failed=0;
-    if((manual_quit || sleep_save) && (!preserve_quick || frame_no-preserve_from>=10800) &&
-       !keyboard_pending() && first_frame && quick_enabled) {
+    if(sleep_save || (manual_quit && (!preserve_quick || frame_no-preserve_from>=10800) &&
+       !keyboard_pending() && first_frame && quick_enabled)) {
         // The OS allows ten seconds in total. Keep the original eight-second
         // watchdog running through the atomic state write and core teardown.
         if (!sleep_save) alarm(45);
         double started=now();
-        quick_failed=quick_save(peel_state_v1_p);
+        save_status_begin();
+        quick_failed=quick_save(peel_state_v1_p,sleep_save?save_kb:rescue_available());
+        save_status_end(quick_failed);
         say("Quick save result=%d mode=%u",quick_failed,meter.scale_mode);
-        if (sleep_save) say("Sleep shutdown quick save result=%d elapsed=%.3f",quick_failed,now()-started);
+        if (sleep_save) say("Sleep shutdown quick save result=%d elapsed=%.3f available_kib=%ld",
+                            quick_failed,now()-started,rescue_available());
         else alarm(8);
+    }
+    if (rescue_pending) {
+        // The core keeps its commit until asked. A power-off keeps the short limit.
+        if (!sleep_shutdown) alarm(45);
+        int rc=state_finish_p(1);
+        rescue_pending=0;
+        if (!rc) rescue_written=1;
+        // A later quick save has already replaced the record.
+        if (rc || !quick_failed) save_status_end(rc);
+        say("Emergency save committed at exit result=%d %.2fs",rc,now()-rescue_began);
+        if (!sleep_shutdown) alarm(8);
     }
     if (diagnostic_enabled && pcm) {
         meter.audio_measured=1;
@@ -3375,6 +3587,7 @@ int main(int argc, char **argv) {
         if (scr[s].p_rot && scr[s].rot_0) drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_rot, scr[s].rot_0);
     }
     platform_release(r);
+    screen_idle_active(&idle,0);
     drmDropMaster(drm_fd); close(drm_fd);
     // Storage accounting gets its own bounded window after core teardown.
     alarm(8);

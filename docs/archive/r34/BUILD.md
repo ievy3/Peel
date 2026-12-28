@@ -1,7 +1,7 @@
 # Peel r34
 
 Use the fixed and dynamic cores from the same build with the r29 Mesa driver.
-Both changes are in [04-speed-audio.patch](../../../test-device/patches/core/04-speed-audio.patch) since v0.2.11. The standard
+Both changes are in [04-speed-audio.patch](../../../patches/core/04-speed-audio.patch) since v0.2.11. The standard
 build ([state/build-core.sh](../../../test-device/state/build-core.sh)) applies it to the common source before the dynamic build
 diverges. See [the r31 notes](../r31/README.md) for the
 profile, toolchain and shader cache pin. The save format and core API are unchanged.

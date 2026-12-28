@@ -85,4 +85,30 @@ exit 0
                        cwd=root,env=env,check=True,timeout=45)
         cfg = dict(line.split(' = ', 1) for line in (root/'selected.cfg').read_text().splitlines() if ' = ' in line)
         assert cfg['citra_resolution_factor']=='"'+expected_scale+'"', (scale,cfg)
+    # The menu entry opens the library and takes away only its own old name.
+    tiles, app = root/'data/store/tiles', root/'data/store/apps/peel-duolite'
+    (app/'runtime').mkdir(parents=True)
+    for name in ('library','runtime/peel','runtime/peel-cia'):
+        (app/name).write_text('#!/bin/sh\necho opened\n')
+        (app/name).chmod(0o755)
+    (app/'runtime/duolite').touch()
+    (root/'board').write_text('duolite\n')
+    entry = (Path(__file__).resolve().parent/'Peel.sh').read_text()
+    for kind in ('label','box'):
+        (tiles/'media'/kind).mkdir(parents=True)
+    old = tiles/'Peel Duo Lite.sh'
+    pictures = [tiles/'media'/kind/'Peel Duo Lite.png' for kind in ('label','box')]
+    entry = entry.replace('/etc/banana/board', tmp+'/board')
+    for text, stays in ((entry, False), ('#!/bin/sh\necho another app\n', True)):
+        old.write_text(text)
+        for picture in pictures:
+            picture.touch()
+        # The script compares the text of the old entry, which keeps the real path.
+        here = entry.replace('/data/', tmp+'/data/').replace("'cd "+tmp, "'cd ")
+        (tiles/'Peel.sh').write_text(here)
+        subprocess.run(['bash',str(tiles/'Peel.sh')],env=dict(PATH='/usr/bin:/bin'),check=True,timeout=45)
+        assert (state/'standalone.log').read_text()=='opened\n'
+        assert [x.exists() for x in (old,*pictures)]==[stays]*3, text
+        assert (tiles/'Peel.sh').exists() and (state/'settings.conf').exists()
+    print('PASS menu entry: opens the library and removes only its former name')
     print('PASS launcher: default GLES, Vulkan, no-picture retry, scaling, latency and private paths')

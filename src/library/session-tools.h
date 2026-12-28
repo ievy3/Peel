@@ -102,6 +102,7 @@ struct SessionTools {
     int row=0,notice=0,reason=0,retry=0;
     bool armed=false,load=false,compatible=false;
     bool previous=false,review=false,successfulTrial=false;
+    bool rendererTried=false; // the other API failed as well
     peel::Values recovered;
     static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT,DISPLAY_LOOKAHEAD,DISPLAY_SCALING,DISPLAY_LATENCY
 #ifdef PEEL_IDLE_HEADER
@@ -129,6 +130,14 @@ struct SessionTools {
         if(!p.gameReadable || !p.globalReadable) return false;
         auto data=effective(p);
         return peel::unchanged(checkpoint(p),data) || peel::save(checkpoint(p),data);
+    }
+    // The API that the launch which just failed did not ask for.
+    static int otherRenderer(const peel::Preferences& p) {
+        return p.index(peel::rendererRow,true)?0:1;
+    }
+    // Vulkan stopped in the frontend or the core. The same game may run on OpenGL.
+    bool suggestsOther(const peel::Preferences& p) const {
+        return (reason==2 || reason==72) && !rendererTried && otherRenderer(p)==0 && !p.game.count("compat015.active");
     }
     slot_info quick{},rescue{};
     int quickMode=-1,rescueMode=-1,restoreMode=-1;

@@ -1,7 +1,7 @@
 --- a/src/citra_libretro/libretro_vk.cpp
 +++ b/src/citra_libretro/libretro_vk.cpp
 @@ -4,6 +4,8 @@
-
+ 
  #include <algorithm>
  #include <array>
 +#include <cstdlib>
@@ -10,9 +10,9 @@
  #include <memory>
  #include <stdexcept>
 @@ -29,6 +31,13 @@
-
+ 
  static const struct retro_hw_render_interface_vulkan* vulkan_intf;
-
+ 
 +// One device per libretro context. Keep the negotiated bits across state restores.
 +static struct {
 +    VkDevice device;
@@ -21,12 +21,12 @@
 +} duo_features{};
 +
  namespace LibRetro {
-
+ 
  const VkApplicationInfo* GetVulkanApplicationInfo() {
 @@ -109,13 +118,6 @@
      const bool has_custom_border_color = AddExtensionIfAvailable(
          enabled_exts, available_exts, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
-
+ 
 -    // These are beneficial but blacklisted on some platforms due to driver bugs
 -    // For now, let the Instance class handle these decisions
 -    // AddExtensionIfAvailable(enabled_exts, available_exts,
@@ -50,40 +50,26 @@
      if (auto features2 = (PFN_vkGetPhysicalDeviceFeatures2)get_instance_proc_addr(
              instance, "vkGetPhysicalDeviceFeatures2")) {
          const auto offered = [&](const char* name) {
-@@ -225,6 +233,32 @@
-             enable(index_uint8);
-         if (offered(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME))
-             enable(cache_control);
-+
+@@ -234,6 +242,18 @@
+                 instance, "vkGetPhysicalDeviceProperties2")) {
+             properties2(gpu, &properties);
+         }
 +        // Match the renderer's Turnip path. Keep proprietary drivers on their existing path.
-+        const auto properties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
-+            get_instance_proc_addr(instance, "vkGetPhysicalDeviceProperties2"));
-+        const auto has_driver_properties = [](const auto& ext) {
-+            return std::strcmp(ext.extensionName, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME) == 0;
-+        };
-+        if (properties2 && std::any_of(available_exts.begin(), available_exts.end(),
-+                                       has_driver_properties)) {
-+            VkPhysicalDeviceDriverProperties driver{
-+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-+            VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-+            props.pNext = &driver;
-+            properties2(gpu, &props);
-+            if (driver.driverID == VK_DRIVER_ID_MESA_TURNIP) {
-+                if (offered(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) &&
-+                    offered(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
-+                    enable(library);
-+                }
-+                const char* option = std::getenv("PEEL_DUO_VK_DYNAMIC");
-+                if ((!option || std::strcmp(option, "0") != 0) &&
-+                    offered(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
-+                    enable(dynamic);
-+                }
++        if (driver.driverID == VK_DRIVER_ID_MESA_TURNIP) {
++            if (offered(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) &&
++                offered(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
++                enable(library);
++            }
++            const char* option = std::getenv("PEEL_DUO_VK_DYNAMIC");
++            if ((!option || std::strcmp(option, "0") != 0) &&
++                offered(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
++                enable(dynamic);
 +            }
 +        }
-         if (offered(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
+         if (driver.driverID != VK_DRIVER_ID_ARM_PROPRIETARY &&
+             offered(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
              enable(robustness2);
-             robustness2.robustBufferAccess2 = VK_FALSE;
-@@ -265,6 +299,8 @@
+@@ -275,6 +295,8 @@
      // Fill in the context for the frontend
      context->gpu = gpu;
      context->device = device;
@@ -92,7 +78,7 @@
      context->queue = queue;
      context->queue_family_index = graphics_queue_family;
      context->presentation_queue = queue; // Same queue for LibRetro
-@@ -365,10 +401,17 @@
+@@ -375,10 +397,17 @@
      // LibRetro-specific: Validate function pointers are actually available
      // LibRetro's device may not have loaded all extension functions even if extensions are
      // available
@@ -110,10 +96,10 @@
              !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetFrontFaceEXT) {
              LOG_WARNING(Render_Vulkan, "Extended dynamic state function pointers not available in "
                                         "LibRetro context, disabling");
-@@ -376,6 +419,8 @@
+@@ -386,6 +415,8 @@
          }
      }
-
+ 
 +    LOG_INFO(Render_Vulkan, "Duo dynamic state active={} pipeline library={}",
 +             extended_dynamic_state, graphics_pipeline_library);
      if (timeline_semaphores) {
@@ -123,23 +109,9 @@
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 @@ -3,6 +3,7 @@
  // Refer to the LICENSE.txt file included.
-
+ 
  #include <cstring>
 +#include <stop_token>
  #include <boost/container/static_vector.hpp>
-
+ 
  #ifdef __ANDROID__
-@@ -169,7 +170,12 @@
- PipelineCache::~PipelineCache() {
-     pipeline_workers.WaitForRequests();
-     urgent_pipeline_workers.WaitForRequests();
--    pipeline_optimizer.WaitForRequests();
-+    // Only the optional rebuild of already usable pipelines can be abandoned.
-+    // Both producers have drained. Finish any active rebuild before saving the
-+    // driver cache and destroying the pipeline parts. Never stop on a cache switch.
-+    std::stop_source shutdown;
-+    shutdown.request_stop();
-+    pipeline_optimizer.WaitForRequests(shutdown.get_token());
-     shader_workers.WaitForRequests();
-     SaveDriverPipelineDiskCache();
- }

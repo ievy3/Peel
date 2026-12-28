@@ -25,7 +25,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  #include <boost/container/static_vector.hpp>
  #ifdef __ANDROID__
  #include <cerrno>
-@@ -93,6 +97,16 @@
+@@ -94,6 +98,16 @@
  
  namespace {
  
@@ -42,7 +42,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  /// Puts the calling worker thread ahead of threads of ordinary priority, once. It builds
  /// what a draw is waiting for, while the other build workers, as many as there are fast
  /// cores, are busy with a dozen pipelines the scene just brought: sharing the cores with
-@@ -166,6 +180,9 @@
+@@ -167,24 +181,54 @@
      // starts at once (measured: 5 and 16 ms before a worker was free, with fragment stages
      // of 14 and 16 ms to build after that)
      const bool waited_for = wait_built && urgent_worker != worker;
@@ -52,13 +52,25 @@ one fragment shader stand in for the many that differ only in what makes them fa
      (wait_built ? urgent_worker : worker)->QueueWork([this, waited_for] {
          if (waited_for) {
              RunAheadOfOtherBuilds();
-@@ -173,11 +190,35 @@
-         if (!build_claimed.test_and_set()) {
-             Build();
          }
+-        if (build_claimed.test_and_set()) {
+-            return;
++        if (!build_claimed.test_and_set()) {
++            if (closing && closing->load(std::memory_order_relaxed)) {
++                // Nothing draws with it any more. What waits for the stored pipelines goes on.
++                MarkDone();
++            } else {
++                Build();
++            }
+         }
+-        if (closing && closing->load(std::memory_order_relaxed)) {
+-            // Nothing draws with it any more. What waits for the stored pipelines goes on.
+-            MarkDone();
+-            return;
 +        if (waited_for) {
 +            --urgent_builds;
-+        }
+         }
+-        Build();
      });
      is_pending = true;
      return wait_built;
@@ -78,6 +90,10 @@ one fragment shader stand in for the many that differ only in what makes them fa
 +    parts->optimizer->QueueWork([this] {
 +        LetWaitingBuildsPass();
 +        if (!build_claimed.test_and_set()) {
++            if (closing && closing->load(std::memory_order_relaxed)) {
++                MarkDone();
++                return;
++            }
 +            in_one_piece = true;
 +            Build();
 +        }
@@ -88,7 +104,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  bool GraphicsPipeline::BuildNowOrWait() {
      if (IsDone()) {
          return false;
-@@ -192,6 +233,7 @@
+@@ -199,6 +243,7 @@
  
  bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_draw, bool optimize) {
      MICROPROFILE_SCOPE(Vulkan_Pipeline);
@@ -96,7 +112,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
      CITRA_HITCH_SCOPE(ShaderCompile);
      // The fail_on_compile_required variant only asks the driver for an already-cached pipeline.
      CITRA_TRACE_SCOPE(fail_on_compile_required ? "Vulkan::BuildPipeline (cache probe)"
-@@ -425,7 +467,7 @@
+@@ -432,7 +477,7 @@
          .pPipelineStageCreationFeedbacks = stage_feedbacks.data(),
      };
      if (instance.IsPipelineCreationFeedbackSupported() && !fail_on_compile_required &&
@@ -105,7 +121,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
          pipeline_info.pNext = &feedback_info;
      }
  
-@@ -439,7 +481,7 @@
+@@ -446,7 +491,7 @@
      // the driver has in its cache in one piece is taken from there.
      bool from_parts = false;
      bool found_whole = false;
@@ -114,7 +130,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
          vk::GraphicsPipelineCreateInfo whole_info = pipeline_info;
          whole_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
          auto whole = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, whole_info);
-@@ -450,7 +492,7 @@
+@@ -457,7 +502,7 @@
      }
      if (found_whole) {
          // Nothing left to do
@@ -123,7 +139,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
          from_parts = true;
          // The four parts, each with the state that is its own and nothing else. What the
          // parts are told apart by: the shader modules themselves (several shader ids can
-@@ -629,7 +671,7 @@
+@@ -636,7 +681,7 @@
      }
      current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
  
@@ -132,7 +148,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
          LOG_SHADER_TIMING("Pipeline built in one piece after its parts: {:.1f} ms on core {}",
                            ShaderTiming::MsSince(create_start), ShaderTiming::CurrentCore());
          parts->last_optimized_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
-@@ -637,6 +679,9 @@
+@@ -644,6 +689,9 @@
                                             .count(),
                                         std::memory_order_relaxed);
          parts->optimized_unsaved.fetch_add(1, std::memory_order_relaxed);
@@ -142,21 +158,18 @@ one fragment shader stand in for the many that differ only in what makes them fa
          return true;
      }
  
-@@ -660,9 +705,12 @@
+@@ -667,9 +715,10 @@
      }
  
      MarkDone();
 -    if (from_parts && parts->optimizer &&
 +    if (from_parts && parts->optimizer && !keep_from_parts &&
          !(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::KeepPipelinesFromParts)) {
--        parts->optimizer->QueueWork([this] { Build(false, false, true); });
-+        parts->optimizer->QueueWork([this] {
+         parts->optimizer->QueueWork([this] {
 +            LetWaitingBuildsPass();
-+            Build(false, false, true);
-+        });
-     }
-     return true;
- }
+             if (!closing || !closing->load(std::memory_order_relaxed)) {
+                 Build(false, false, true);
+             }
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 @@ -15,6 +15,7 @@
@@ -178,7 +191,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  };
  
  /// A part of a pipeline that the driver builds and keeps on its own where it can
-@@ -372,6 +377,15 @@
+@@ -373,6 +378,15 @@
      /// `for_draw` is false when the pipeline is built ahead of any draw, from the disk cache
      bool TryBuild(bool wait_built, bool for_draw = true);
  
@@ -194,7 +207,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
      /// With `optimize` the pipeline, already put together from parts, is built in one piece
      bool Build(bool fail_on_compile_required = false, bool for_waiting_draw = false,
                 bool optimize = false);
-@@ -406,6 +420,9 @@
+@@ -409,6 +423,9 @@
      PipelineInfo info;
      std::array<Shader*, 3> stages;
      bool is_pending{};
@@ -240,7 +253,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  #endif
      });
      profile = Pica::Shader::Profile{
-@@ -517,15 +524,27 @@
+@@ -514,15 +521,27 @@
      // comparing with it is less than hashing all of this one's and looking that up. Only a
      // pipeline that is built: one that is not has to be asked for, to get on with it.
      const bool same_as_before =
@@ -283,7 +296,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
  #include <mutex>
  #include <unordered_set>
  
-@@ -218,6 +219,11 @@
+@@ -222,6 +223,11 @@
      Common::ThreadWorker pipeline_optimizer;
      PipelineInfo current_info{};
      GraphicsPipeline* current_pipeline{};
@@ -367,7 +380,7 @@ one fragment shader stand in for the many that differ only in what makes them fa
 @@ -437,9 +478,12 @@
              parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
              *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers, Parts(),
-             &parent.urgent_pipeline_workers);
+             &parent.urgent_pipeline_workers, &parent.closing);
 +        if (!stored) {
 +            it.value()->KeepFromParts();
 +        }

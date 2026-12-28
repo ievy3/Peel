@@ -1,6 +1,19 @@
-# Peel Duo Lite v0.3.3-beta1
+# Peel Duo Lite v0.3.4-beta1
 
 Retroid Pocket Duo Lite에서 BananaOS용으로 빌드하는 독립 Peel 앱입니다. [rzrbld의 Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 화면 처리를 구현했습니다. 각 배포판의 화면 드라이버, 입력 장치와 앱 실행 방식에 따라 별도 호환성 확인이 필요합니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
+
+## v0.3.4-beta1 변경 사항
+
+[Peel 0.3.4](../../docs/releases/v0.3.4.md)를 바탕으로 합니다. 이전 버전의 설정, 세이브와 빠른 저장은 같은 폴더에서 그대로 사용합니다.
+
+- 스스로 화면 주기를 재는 일부 게임이 불러오기 화면에서 끝없이 멈추던 문제를 고쳤습니다. 두 렌더러에 모두 적용됩니다.
+- 긴급 저장은 게임을 멈추는 시간이 짧아졌고 나머지는 게임을 이어 가며 기록합니다. 자동 저장이 실패하면 다음 실행에서 이유와 시각을 알려 줍니다.
+- 실행에 실패한 뒤 설정을 바꾸지 않고 다른 그래픽 API로 한 번 실행해 볼 수 있습니다.
+- 업데이트 뒤 Vulkan으로 처음 이어할 때 그 장면에 필요한 셰이더만 기다립니다.
+- 5분 동안 입력이 없으면 두 화면을 끕니다. 게임은 계속되고, 화면을 켜는 첫 입력은 게임에 전달하지 않습니다. **X → 시스템**에서 시간을 바꾸거나 끌 수 있습니다. 1분 뒤 아래 화면을 어둡게 하는 기능은 그대로입니다.
+- 메뉴에 표시되는 앱 이름이 **Peel**로 바뀌었습니다. 새 항목을 처음 열면 예전 **Peel Duo Lite** 항목을 지웁니다. 세이브와 설정은 그대로입니다.
+
+RG DS의 화면 제어기 복구와 시스템 그래픽 드라이버 교체는 Duo Lite에 해당하지 않습니다.
 
 ## v0.3.3-beta1 변경 사항
 
@@ -86,7 +99,7 @@ RG DS Plus용 Peel 0.3.3의 공통 코어와 프론트엔드를 사용합니다.
 
 ### 독립 실행 경로
 
-설치 ZIP의 `store/tiles/Peel Duo Lite.sh`가 `store/apps/peel-duolite/library`를 엽니다. 게임을 선택하면 앱에 포함된 `play.sh`, `run-peel`, `runtime/peel`을 사용합니다. 펌웨어에 별도 실행기가 없어도 이 경로로 실행할 수 있도록 구성했습니다.
+설치 ZIP의 `store/tiles/Peel.sh`가 `store/apps/peel-duolite/library`를 엽니다. 게임을 선택하면 앱에 포함된 `play.sh`, `run-peel`, `runtime/peel`을 사용합니다. 펌웨어에 별도 실행기가 없어도 이 경로로 실행할 수 있도록 구성했습니다.
 
 아래 Alpha 04 안내는 이전 개발판의 기록입니다. 현재 빌드는 하단의 전체 앱 빌드 절차를 따릅니다.
 
@@ -109,12 +122,12 @@ RG DS Plus용 Peel 0.3.3의 공통 코어와 프론트엔드를 사용합니다.
 
 ## 앱 설치와 첫 실행
 
-1. 기기 전원을 끄고 기존 `peel-duolite/`와 이전 독립판 앱 폴더를 백업하세요. 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-v0.3.3-beta1.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel Duo Lite.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
-2. BananaOS에서 **Peel Duo Lite**를 엽니다. 라이브러리에 기본으로 표시되는 입력 테스트 홈브루부터 실행합니다. 별도 게임 파일은 필요 없습니다. 사용자가 추가한 파일은 `roms/3ds/`에서 찾습니다.
+1. 기기 전원을 끄고 기존 `peel-duolite/`와 이전 독립판 앱 폴더를 백업하세요. 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-v0.3.4-beta1.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
+2. BananaOS에서 **Peel**을 엽니다. 라이브러리에 기본으로 표시되는 입력 테스트 홈브루부터 실행합니다. 별도 게임 파일은 필요 없습니다. 사용자가 추가한 파일은 `roms/3ds/`에서 찾습니다.
 3. 기본 렌더러는 OpenGL ES입니다. 설정에서 Vulkan을 선택할 수 있습니다. 첫 화면 전에 Vulkan 실행이 실패하면 OpenGL ES로 재시도하며, 같은 커널과 앱 버전에서는 실패 기록을 기억합니다. 재검사하려면 앱을 종료하고 `peel-duolite/vulkan-failed` 파일만 지웁니다.
 4. 설정과 저장 데이터, 실행 기록은 데이터 파티션의 `peel-duolite/` 아래에 있습니다. 시작 오류는 `standalone.log`, 실행기 오류는 `last.log`, Vulkan 재시도 직전 기록은 `vulkan.log`에서 확인합니다. 이 기록은 기기와 로컬 PC에만 보관합니다.
 
-앱을 제거하려면 `store/apps/peel-duolite/`, `store/tiles/Peel Duo Lite.sh`와 `store/tiles/media/`의 `label`, `box` 안에 있는 `Peel Duo Lite.png`만 지웁니다. 저장 데이터는 따로 남습니다.
+앱을 제거하려면 `store/apps/peel-duolite/`, `store/tiles/Peel.sh`와 `store/tiles/media/`의 `label`, `box` 안에 있는 `Peel.png`만 지웁니다. 저장 데이터는 따로 남습니다.
 
 ## 이식 범위와 제한
 
@@ -157,6 +170,6 @@ bash platforms/duolite/build.sh ~/build/peel-duolite ~/Peel-DuoLite-Check-01.zip
 JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite ~/build/peel-duolite
 ```
 
-출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. 앱에 표시되는 버전은 `0.3.3-beta1`입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
+출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. 앱에 표시되는 버전은 `0.3.4-beta1`입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
 
 코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 현재 버전의 Duo Lite 작업 폴더입니다. 두 코어의 소스 검사에 `cores/core-src/`와 `cores/vulkan/core-src/`도 필요합니다. 이전 Alpha 코어는 재사용할 수 없습니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.

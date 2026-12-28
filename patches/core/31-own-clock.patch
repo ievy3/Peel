@@ -1,0 +1,199 @@
+Leave a game with its own frame clock out of the VBlank pacing. Holding it made every turn of its loop last a VBlank, so it never slept and its loading thread never got the lock (#111).
+
+diff --git a/src/video_core/gpu.cpp b/src/video_core/gpu.cpp
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -692,6 +692,7 @@ Result GPU::Submit(const Service::GSP::Command& command) {
+     Impl::QueuedCommand item{};
+     item.command = command;
+     item.submit_ticks = static_cast<u64>(impl->timing.GetGlobalTicks());
++    const u64 submitted_at = item.submit_ticks;
+     item.seq = impl->queued_seq + 1;
+     bool may_tell_early = impl->early_completion;
+     PAddr pace_target = 0;
+@@ -887,8 +888,7 @@ Result GPU::Submit(const Service::GSP::Command& command) {
+         const bool paced =
+             (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyRenderPace) == 0;
+         if (paced && !tell.empty() && ((++peel_pace_xfer, pace_target != peel_pace_last && (++peel_pace_new, true)) , true) &&
+-            ((PeelPaceEvery() && pace_target != std::exchange(peel_pace_last, pace_target)) || (render_pace.filled != 0 &&
+-            render_pace.filled != pace_target)) && render_pace.held == 0 && (++peel_pace_hold, true)) {
++            ((PeelPaceEvery() && pace_target != std::exchange(peel_pace_last, pace_target)) || AheadOfDisplay(pace_target, submitted_at)) && render_pace.held == 0 && (++peel_pace_hold, true)) {
+             if (!render_pace.reported) {
+                 render_pace.reported = true;
+                 LOG_INFO(HW_GPU, "The game renders faster than the display shows: its images for "
+@@ -899,6 +899,7 @@ Result GPU::Submit(const Service::GSP::Command& command) {
+             return ResultSuccess;
+         }
+         render_pace.filled = pace_target;
++        render_pace.own_clock.Done(submitted_at);
+     }
+     for (const Impl::RaisedInterrupt& interrupt : tell) {
+         impl->deliver_interrupt(interrupt.id, interrupt.delay);
+@@ -1502,6 +1503,29 @@ bool GPU::PaceLetsGo() {
+     return true;
+ }
+ 
++bool GPU::AheadOfDisplay(PAddr target, u64 now) {
++    if (render_pace.filled == 0 || render_pace.filled == target) {
++        return false;
++    }
++    // (With PEEL_GL_RENDER_PACE=2 to 4 the rate is asked for, whatever the game does)
++    const RenderPaceSetting& setting = PaceSetting();
++    const bool fixed_rate = setting.most > 1 && !setting.by_model;
++    OwnClock& clock = render_pace.own_clock;
++    if (fixed_rate || !clock.Keeps(now, static_cast<u64>(FRAME_TICKS),
++                                   cyclesToNs(static_cast<s64>(FRAME_TICKS)))) {
++        return true;
++    }
++    clock.look_after = OwnClock::FEWEST_HELD;
++    return false;
++}
++
++void GPU::HeldTransferDone() {
++    const PAddr done = std::exchange(render_pace.held, 0);
++    const bool counts =
++        render_pace.own_clock.LetGo(static_cast<u64>(impl->timing.GetGlobalTicks()));
++    render_pace.filled = counts ? done : 0;
++}
++
+ void GPU::SetInterruptHandler(Service::GSP::InterruptHandler handler) {
+     // What the model of the console's GPU makes of a completion's time goes through
+     // PaceCompletion on its way to the game
+@@ -1509,6 +1533,9 @@ void GPU::SetInterruptHandler(Service::GSP::InterruptHandler handler) {
+         if (id == Service::GSP::InterruptId::P3D && PaceSetting().by_model) {
+             render_pace.model_ns += delay;
+         }
++        if (id == Service::GSP::InterruptId::P3D) {
++            render_pace.own_clock.model_ns += delay;
++        }
+         handler(id, PaceCompletion(id, delay));
+     };
+     // The service's handler schedules an event and wakes threads of the game: emulation
+@@ -2225,7 +2252,10 @@ void GPU::MemoryTransfer() {
+     }
+     const bool paced =
+         (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyRenderPace) == 0;
+-    if (paced && target != 0 && (PeelPaceEvery() || (render_pace.filled != 0 && render_pace.filled != target)) &&
++    const u64 now = std::this_thread::get_id() == impl->decoder_id.load()
++                        ? impl->working_submit_ticks
++                        : static_cast<u64>(impl->timing.GetGlobalTicks());
++    if (paced && target != 0 && (PeelPaceEvery() || AheadOfDisplay(target, now)) &&
+         render_pace.held == 0) {
+         CITRA_FRAME_DUMP("  the game is ahead of the display: this copy completes at the VBlank");
+         if (!render_pace.reported) {
+@@ -2240,6 +2270,7 @@ void GPU::MemoryTransfer() {
+     if (target != 0) {
+         CITRA_FRAME_DUMP("  an image for the top screen, in the buffer at {:08X}", target);
+         render_pace.filled = target;
++        render_pace.own_clock.Done(now);
+     }
+     impl->signal_interrupt(Service::GSP::InterruptId::PPF, delay);
+ }
+@@ -2250,7 +2281,7 @@ void GPU::FinishHeldTransfer() {
+         return;
+     }
+     impl->signal_interrupt(Service::GSP::InterruptId::PPF, render_pace.held_delay);
+-    render_pace.filled = std::exchange(render_pace.held, 0);
++    HeldTransferDone();
+ }
+ 
+ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
+@@ -2287,10 +2318,11 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
+         if (render_pace.held != 0) {
+             if (let_go) {
+                 impl->deliver_interrupt(Service::GSP::InterruptId::PPF, render_pace.held_delay);
+-                render_pace.filled = std::exchange(render_pace.held, 0);
++                HeldTransferDone();
+             }
+         } else {
+             render_pace.filled = 0;
++            render_pace.own_clock.NothingHeld();
+         }
+ 
+         Impl::QueuedCommand item{};
+@@ -2328,6 +2360,7 @@ void GPU::VBlankCallback(std::uintptr_t user_data, s64 cycles_late) {
+         }
+     } else {
+         render_pace.filled = 0;
++        render_pace.own_clock.NothingHeld();
+     }
+ 
+     // Present renderered frame.
+diff --git a/src/video_core/gpu.h b/src/video_core/gpu.h
+--- a/src/video_core/gpu.h
++++ b/src/video_core/gpu.h
+@@ -237,6 +237,66 @@ private:
+     std::unique_ptr<WorkRules> work_rules;
+     FrameLiveness* frame_liveness{};
+ 
++    /// Tells a game with a clock of its own from one that renders as fast as the GPU lets it.
++    ///
++    /// Some games time each turn of their loop and sleep for what is left of about 15 ms. Now
++    /// and then two of their images fall into one VBlank period, and the second is held. From
++    /// then on the held image counts as the first of the next period and every later one is held
++    /// too: each turn then lasts a whole VBlank, the game never sleeps again, and threads of a
++    /// lower priority that need what the loop holds never run. So after a run of held images one
++    /// is not counted. A game that is really ahead has its next image ready at once and is held
++    /// again. One with a clock takes nearly a VBlank for it, and is left alone.
++    struct OwnClock {
++        static constexpr u32 FEWEST_HELD = 8;
++        static constexpr u32 MOST_HELD = 256;
++
++        /// When the game was last told an image for the top screen is done, 0 for never
++        u64 done_at{};
++        /// What the model of the console's GPU gives the command lists since then (nanoseconds)
++        u64 model_ns{};
++        /// Images held in a row, and after how many of them one is not counted
++        u32 held_run{};
++        u32 look_after{FEWEST_HELD};
++        /// VBlanks in a row with nothing held
++        u32 free_run{};
++
++        /// Whether an image handed over now took the game long enough to be left alone. Not
++        /// where the console's GPU would have needed more than a VBlank for it.
++        bool Keeps(u64 now, u64 vblank_ticks, u64 vblank_ns) const {
++            return done_at != 0 && now >= done_at && now - done_at >= vblank_ticks / 8 * 7 &&
++                   model_ns <= vblank_ns;
++        }
++        void Done(u64 now) {
++            done_at = now;
++            model_ns = 0;
++        }
++        /// A held image is let go. Returns whether it counts as the first of the new period.
++        bool LetGo(u64 now) {
++            Done(now);
++            free_run = 0;
++            if (++held_run < look_after) {
++                return true;
++            }
++            held_run = 0;
++            look_after = look_after < MOST_HELD ? look_after * 2 : MOST_HELD;
++            return false;
++        }
++        /// A VBlank with nothing held. After a second of them all is as at the start. (Not at
++        /// once: a game that is only a little ahead fills some without being held.)
++        void NothingHeld() {
++            held_run = 0;
++            if (++free_run >= 60) {
++                look_after = FEWEST_HELD;
++            }
++        }
++    };
++
++    /// Whether an image copied to "target" is one more than the display shows, and is to be
++    /// held for the VBlank
++    bool AheadOfDisplay(PAddr target, u64 now);
++    /// The held image is done as far as the game knows
++    void HeldTransferDone();
++
+     /// Pacing of a game whose render loop does not wait for the display, see MemoryTransfer.
+     /// Not part of a save state: it settles again within a few frames, and what is held is let
+     /// go before a state is made.
+@@ -260,6 +320,7 @@ private:
+         /// PEEL_GL_RENDER_PACE=auto: what the model of the console's GPU gives the command lists
+         /// completed since then (nanoseconds)
+         u64 model_ns{};
++        OwnClock own_clock{};
+     };
+     RenderPace render_pace;
+ 

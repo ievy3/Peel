@@ -6,7 +6,7 @@ app=$(realpath "$1")
 base=$(realpath "$2")
 cores=$(realpath "$3")
 tests=$(mktemp -d "$app/tests-XXXXXXXX")
-for file in "$app"/standalone/{play.sh,run-peel} "$here/Peel Duo Lite.sh"; do sh -n "$file"; done
+for file in "$app"/standalone/{play.sh,run-peel} "$here/Peel.sh"; do sh -n "$file"; done
 gcc -std=c11 -O2 -Wall -Wextra -Werror "$here/test-menu.c" -o "$tests/menu"
 "$tests/menu"
 python3 "$here/test-launch.py" "$app"

@@ -19,6 +19,8 @@ cp -R "$td/../platforms/rgds" platforms/
 mkdir -p data/peel/games data/peel/states/r24u data/banana
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
+gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-idle.c -o test-idle
+./test-idle
 cp "td/vendor/NotoSansKR-600.ttf" .
 sed "s|/data/|$tmp/data/|g" td/manage.py > manage.py
 mkdir vendor runtime

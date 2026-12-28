@@ -8,6 +8,7 @@
 #include <ctime>
 #include <cctype>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -155,6 +156,7 @@ static vector<Item> library(const Labels& words) {
 }
 
 #include "play-card/card.h"
+#include "play-card/screen-idle.h"
 #include "catalog.h"
 #include "artwork.h"
 #include "view.h"
@@ -284,11 +286,13 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_TRACK_FAILURE");unsetenv("PEEL_TRIAL_OK");unsetenv("PEEL_KEEP_GOOD");
     if(sameTitle && getenv("PEEL_FAILURE")) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
+        model.session.rendererTried=getenv("PEEL_RENDERER_TRIED")!=nullptr;
         auto& s=model.session;
         if(s.reason==77 && s.findRescue(model.slots,model.prefs))
             s.offerResume(model.slots,model.prefs);
         else s.show(SessionTools::Recovery,s.reason>=128 && model.prefs.diagnostics()?3:
-                    s.reason==73 || s.reason==78?0:s.previous?4:1);
+                    s.reason==73 || s.reason==78?0:s.previous?4:
+                    s.suggestsOther(model.prefs)?2:1);
     }
     if(argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
        model.keys[model.index()]==argv[3] && !model.session.page && getenv("PEEL_SHOW_ADVICE")) {
@@ -297,7 +301,7 @@ static Launch choose(int argc, char** argv) {
         model.lab.go(2,model.prefs);
         if(!model.lab.guided(model.prefs))model.lab.flipAdvice=true;
     }
-    unsetenv("PEEL_SHOW_ADVICE");unsetenv("PEEL_FAILURE");
+    unsetenv("PEEL_SHOW_ADVICE");unsetenv("PEEL_FAILURE");unsetenv("PEEL_RENDERER_TRIED");
     model.welcome=argc==1 && !model.history.count("welcome.015");
     const bool updated=argc==2 && string(argv[1])=="--updated";
 #if PEEL_UPDATES
@@ -316,6 +320,17 @@ static Launch choose(int argc, char** argv) {
     View view(display.width(), display.height(), words.lang, PEEL_TOP_WIDTH(display));
     model.columns=view.gridColumns();
     banana::Input input;
+    // Panels off after some idle minutes, as in games. A game that died in the dark left a note.
+    static screen_idle idle{};
+    idle.dir="/sys/class/backlight"; idle.note="/run/peel-dark";
+    screen_idle_recover(&idle);
+    struct LitAtExit { ~LitAtExit() { screen_idle_active(&idle,0); } } litAtExit;
+    // The BananaOS menu ends an app with SIGTERM, which skips the line above.
+    struct sigaction ending{};
+    ending.sa_handler=[](int s) { screen_idle_ending(&idle); raise(s); };
+    ending.sa_flags=SA_RESETHAND;
+    for (int s:{SIGTERM,SIGINT,SIGHUP}) sigaction(s,&ending,nullptr);
+    auto idleClock=[]{ timespec t{}; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec+t.tv_nsec/1e9; };
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
     open();
     int downX=-1, downY=-1;
@@ -397,6 +412,9 @@ static Launch choose(int argc, char** argv) {
             int interval=model.tools.cal.active?33:1000;
             timeout=timeout<0?interval:std::min(timeout,interval);
         }
+        idle.limit=getenv("PEEL_SCREEN_OFF_TEST")?atof(getenv("PEEL_SCREEN_OFF_TEST")):model.prefs.screenOff()*60;
+        if (idle.limit>0) timeout=timeout<0?1000:std::min(timeout,1000);
+        screen_idle_tick(&idle,idleClock(),0);
         if (poll(events, n+3, timeout) < 0) {
             if (errno == EINTR) continue;
             throw std::runtime_error("Input polling failed");
@@ -435,6 +453,10 @@ static Launch choose(int argc, char** argv) {
             if (!events[i+1].revents) continue;
             input.read(fds[i], [&](const InputEvent& e) {
                 if (model.namesChanged || model.launch || model.back) return;
+                // The press or touch that lights the panels does nothing else.
+                if (e.type==InputEvent::PRESS || e.type==InputEvent::TOUCH_DOWN) {
+                    if (screen_idle_active(&idle,idleClock())) { downX=-1; return; }
+                }
                 if(model.mapping.open && e.code!=-1 && (e.type==InputEvent::PRESS || e.type==InputEvent::RELEASE)){
                     uint16_t bit=e.code==BTN_TL2?4096:e.code==BTN_TR2?8192:physicalButton(e.key);
                     if(e.type==InputEvent::PRESS)model.mapping.live|=bit;
@@ -506,7 +528,9 @@ static Launch choose(int argc, char** argv) {
         if(setenv("PEEL_RETRY","advice",1) || setenv("PEEL_ADVICE",model.lab.trialChange.c_str(),1))
             throw std::runtime_error("Cannot prepare performance test");
     } else if(model.session.retry) {
-        setenv("PEEL_RETRY",model.session.retry==1?"mods":model.session.retry==3?"last":"safe",1);
+        setenv("PEEL_RETRY",model.session.retry==1?"mods":model.session.retry==3?"last":model.session.retry==4?"renderer":"safe",1);
+        if(model.session.retry==4)
+            setenv("PEEL_RETRY_RENDERER",SessionTools::otherRenderer(model.prefs)?"vulkan":"opengl",1);
         if(!model.prefs.shared.root.empty() && model.prefs.shared.profile!=".off")
             setenv("PEEL_MOD_DIR",(model.prefs.shared.root+"peel").c_str(),1);
     } else {
