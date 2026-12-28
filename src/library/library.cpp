@@ -8,6 +8,7 @@
 #include <ctime>
 #include <cctype>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -319,6 +320,11 @@ static Launch choose(int argc, char** argv) {
     idle.dir="/sys/class/backlight"; idle.note="/run/peel-dark";
     screen_idle_recover(&idle);
     struct LitAtExit { ~LitAtExit() { screen_idle_active(&idle,0); } } litAtExit;
+    // The BananaOS menu ends an app with SIGTERM, which skips the line above.
+    struct sigaction ending{};
+    ending.sa_handler=[](int s) { screen_idle_ending(&idle); raise(s); };
+    ending.sa_flags=SA_RESETHAND;
+    for (int s:{SIGTERM,SIGINT,SIGHUP}) sigaction(s,&ending,nullptr);
     auto idleClock=[]{ timespec t{}; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec+t.tv_nsec/1e9; };
     auto open = [&] { input.open(env("BANANA_TOUCH", "fe5e0000.i2c"), view.w, view.h); };
     open();

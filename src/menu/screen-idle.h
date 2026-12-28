@@ -7,6 +7,7 @@
 #ifndef SCREEN_IDLE_H
 #define SCREEN_IDLE_H
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -19,6 +20,17 @@ static inline int screen_idle_power(const struct screen_idle *s, const char *nam
     FILE *f = fopen(p, to < 0 ? "r" : "w"); if (!f) return -1;
     if (to < 0) { if (fscanf(f, "%d", &v) != 1) v = -1; } else v = fprintf(f, "%d\n", to) > 0 ? to : -1;
     return fclose(f) ? -1 : v;
+}
+static inline void screen_idle_ending(const struct screen_idle *s) {   // for a signal handler: only calls that are allowed there
+    char p[400]; if (!s->n) return;
+    for (int i = 0; i < s->n; i++) {
+        const char *parts[] = { s->dir, "/", s->lit[i], "/bl_power" }; size_t n = 0;
+        for (int k = 0; k < 4; k++) for (const char *c = parts[k]; *c && n < sizeof p - 1; c++) p[n++] = *c;
+        p[n] = 0;
+        int fd = open(p, O_WRONLY | O_CLOEXEC); if (fd < 0) continue;
+        ssize_t done = write(fd, "0\n", 2); (void)done; close(fd);
+    }
+    unlink(s->note);
 }
 static inline void screen_idle_recover(const struct screen_idle *s) {  // what a program that died in the dark has left
     char name[64]; FILE *f = fopen(s->note, "r"); if (!f) return;
