@@ -215,11 +215,11 @@ void toolsView(const Labels& words,const Catalog& m) {
         } else {
             // Render whole physical pixels, including a four-module white quiet zone.
             int unit=std::min(w,h)/(t.side+10);
-            int x0=(w-t.side*unit)/2,y0=(h-t.side*unit)/2;
+            int x0=(topW-t.side*unit)/2,y0=(h-t.side*unit)/2;
             for(int j=-4;j<t.side+4;++j) for(int i=-4;i<t.side+4;++i) {
                 bool black=i>=0 && j>=0 && i<t.side && j<t.side && t.qr[j*t.side+i]=='1';
                 for(int k=0;k<unit;++k)
-                    std::fill_n(panels[0].data()+(y0+j*unit+k)*w+x0+i*unit,unit,black?0:0xffffff);
+                    std::fill_n(panels[0].data()+(y0+j*unit+k)*topW+x0+i*unit,unit,black?0:0xffffff);
             }
         }
         if(m.prefs.diagnostics() && !t.finding.empty()) {

@@ -110,6 +110,9 @@ static const unsigned char peel_setting_marks[]={
     MARK_DEDUP, MARK_DEPTH, MARK_BOTTOM, MARK_REUSE, MARK_LOG, MARK_HALF, MARK_GEOMETRY, MARK_MODS,
     MARK_API,
     MARK_LCD, MARK_STRENGTH, MARK_TARGET, MARK_COLOR, MARK_VERT, MARK_LOOKAHEAD, MARK_SCALING, MARK_LATENCY,
+#ifdef PEEL_IDLE_HEADER
+    MARK_BOTTOM_LIGHT,
+#endif
 };
 
 // An 8 KiB coverage tile keeps the stroke even where segments join.

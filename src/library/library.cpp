@@ -160,6 +160,10 @@ static vector<Item> library(const Labels& words) {
 #include "catalog.h"
 #include "artwork.h"
 #include "view.h"
+#ifndef PEEL_TOP_WIDTH
+// Only a display backend with separate canvas widths can offer a wider upper panel.
+#define PEEL_TOP_WIDTH(display) 0
+#endif
 
 static string env(const char* name, const char* fallback) {
     const char* value = getenv(name);
@@ -313,7 +317,8 @@ static Launch choose(int argc, char** argv) {
         fprintf(stderr,"Display retry %d\n",retry+1);
         usleep(250000);
     }
-    View view(display.width(), display.height(), words.lang);
+    View view(display.width(), display.height(), words.lang, PEEL_TOP_WIDTH(display));
+    model.columns=view.gridColumns();
     banana::Input input;
     // Panels off after some idle minutes, as in games. A game that died in the dark left a note.
     static screen_idle idle{};
@@ -373,7 +378,7 @@ static Launch choose(int argc, char** argv) {
                     model.playable, model.cursor+1, model.tab, model.visible.size());
             }
             banana::Damage full{0,0,view.w,view.h};
-            banana::Damage damage[] = {full,full};
+            banana::Damage damage[] = {{0,0,view.topW,view.h},full};
             auto stamp=View::ticks();
             view.changeScene(View::sceneFor(model),stamp);
             const uint32_t* screens[] = {view.panels[0].data(),view.lowerFrame(stamp,damage[1])};

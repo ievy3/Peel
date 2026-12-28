@@ -301,6 +301,12 @@ $1 = \"$2\""
     fi
 fi
 PEEL_MENU_LANGUAGE=$menu_language
+# Seconds without input before the bottom screen dims. Duo Lite only.
+unset PEEL_IDLE_DIM
+if [ "$system_gpu" = 1 ]; then
+    idle_dim=$(peel_setting peel_idle_dim '^(off|30|60|180)$')
+    case "$idle_dim" in off) ;; 30|180) export PEEL_IDLE_DIM=$idle_dim ;; *) export PEEL_IDLE_DIM=60 ;; esac
+fi
 case "$framegen" in 1) ;; *) framegen=0 ;; esac
 PEEL_TOP_FRAMEGEN=$framegen
 case "$screen_fit" in stretch|crop|half|16:10) ;; *) screen_fit=aspect ;; esac
@@ -324,6 +330,9 @@ if [ "$system_gpu" = 1 ]; then
     unset GBM_BACKENDS_PATH MESA_LOADER_DRIVER_OVERRIDE VK_DRIVER_FILES VK_ICD_FILENAMES
     unset PEEL_VK_DIRECT PEEL_VK_DECODER PAN_GLTHREAD_KEEP_RANGE PAN_BO_KEEP_MAP PAN_BO_CACHE_NO_LABEL PAN_GLTHREAD_SAFE
     export HOME XDG_CONFIG_HOME MESA_SHADER_CACHE_DIR
+    # 3DS frames switch render targets often. On this Adreno, drawing straight to memory
+    # costs less than loading and storing the tile memory at every switch.
+    export FD_MESA_DEBUG="${FD_MESA_DEBUG-sysmem}" TU_DEBUG="${TU_DEBUG-sysmem}"
 else
     # Peel uses its bundled Mesa. Regular apps and the menu use the base OS graphics stack.
     LD_LIBRARY_PATH="$runtime/mesa${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -553,6 +562,17 @@ start_game() {
             *) export PEEL_RENDERER_NOTE="$renderer_reason" ;;
         esac
         if [ "$renderer" = vulkan ]; then
+            if [ "$system_gpu" = 1 ]; then
+                # The core keeps the driver's compiled shaders in a file of its own. The driver's
+                # cache beside it holds the same, and its file locks take half the time of a new
+                # shader when several threads compile at once.
+                export MESA_SHADER_CACHE_DISABLE="${MESA_SHADER_CACHE_DISABLE:-true}"
+                # Compilers free much memory at once; giving it back and asking again stalls the
+                # threads that share it.
+                export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-536870912}"
+                export MALLOC_TOP_PAD_="${MALLOC_TOP_PAD_:-8388608}"
+                export MALLOC_MMAP_THRESHOLD_="${MALLOC_MMAP_THRESHOLD_:-536870912}"
+            fi
             if [ "$system_gpu" = 0 ]; then
                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
                 export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
@@ -646,8 +666,8 @@ if [ -n "$PEEL_LIGHT_RESTORE" ]; then
     while read -r panel original last; do
         case "$original:$last" in *[!0-9:]*|:*|*:) continue ;; esac
         case "$panel" in
-            backlight1) top_old=$original top_last=$last ;;
-            backlight0) bottom_old=$original bottom_last=$last ;;
+            backlight1|backlight) top_name=$panel top_old=$original top_last=$last ;;
+            backlight0|serial0-0) bottom_name=$panel bottom_old=$original bottom_last=$last ;;
         esac
     done < "$PEEL_LIGHT_RESTORE"
     restore_light() {
@@ -657,8 +677,8 @@ if [ -n "$PEEL_LIGHT_RESTORE" ]; then
             printf '%s\n' "$2" > "$file" || :
         fi
     }
-    restore_light backlight1 "$top_old" "$top_last"
-    restore_light backlight0 "$bottom_old" "$bottom_last"
+    restore_light "${top_name:-}" "$top_old" "$top_last"
+    restore_light "${bottom_name:-}" "$bottom_old" "$bottom_last"
     rm -f "$PEEL_LIGHT_RESTORE"
 fi
 # Append only after the frontend has closed its log. Keep the original exit status.

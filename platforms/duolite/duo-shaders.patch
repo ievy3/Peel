@@ -1,0 +1,186 @@
+Vertex shaders can be written without calls and repeated reads, which takes a driver less time
+to compile. Off unless the renderer asks for it.
+
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+@@ -13,6 +13,7 @@
+ #include <nihstro/shader_bytecode.h>
+ #include "common/assert.h"
+ #include "common/common_types.h"
++#include "common/scope_exit.h"
+ #include "video_core/shader/generator/glsl_shader_decompiler.h"
+ 
+ namespace Pica::Shader::Generator::GLSL {
+@@ -338,12 +339,13 @@
+                   const SwizzleData& swizzle_data, u32 main_offset,
+                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
+                   bool sanitize_mul, KnownBools known_bools, bool inline_branches,
+-                  bool straight_jumps, bool geometry = false, int peel_exact = 0)
++                  bool straight_jumps, bool geometry = false, int peel_exact = 0,
++                  bool in_place = false)
+         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
+           main_offset(main_offset), inputreg_getter(inputreg_getter),
+           outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul), known_bools(known_bools),
+-          inline_branches(inline_branches), straight_jumps(straight_jumps), geometry(geometry),
+-          peel_exact(peel_exact) {
++          inline_branches(inline_branches || in_place), straight_jumps(straight_jumps),
++          geometry(geometry), peel_exact(peel_exact), in_place(in_place) {
+ 
+         Generate();
+     }
+@@ -409,8 +411,7 @@
+     }
+ 
+     /// Generates code representing a source register.
+-    std::string GetSourceRegister(const SourceRegister& source_reg,
+-                                  u32 address_register_index) const {
++    std::string GetSourceRegister(const SourceRegister& source_reg, u32 address_register_index) {
+         const u32 index = static_cast<u32>(source_reg.GetIndex());
+ 
+         switch (source_reg.GetRegisterType()) {
+@@ -419,6 +420,17 @@
+         case RegisterType::Temporary:
+             return fmt::format("reg_tmp{}", index);
+         case RegisterType::FloatUniform:
++            if (address_register_index != 0 && in_place) {
++                const auto [read, is_new] = relative_reads.try_emplace(
++                    std::pair{index, address_register_index}, num_relative_reads);
++                if (is_new) {
++                    ++num_relative_reads;
++                    shader.AddLine("vec4 relative{} = get_offset_register({}, "
++                                   "address_registers.{});",
++                                   read->second, index, "xyz"[address_register_index - 1]);
++                }
++                return fmt::format("relative{}", read->second);
++            }
+             if (address_register_index != 0) {
+                 return fmt::format("get_offset_register({}, address_registers.{})", index,
+                                    "xyz"[address_register_index - 1]);
+@@ -459,7 +471,7 @@
+         // into the caller. Calls and jumps retain their own scope and control flow.
+         if (inline_branches && branch.exit_method == ExitMethod::AlwaysReturn &&
+             branch.labels.empty() && branch.begin < branch.end && inline_depth < 8 &&
+-            inlined.insert(&branch).second) {
++            (in_place ? shader.Size() < MAX_IN_PLACE_SIZE : inlined.insert(&branch).second)) {
+             ++inline_depth;
+             CompileRange(branch.begin, branch.end);
+             --inline_depth;
+@@ -540,6 +552,21 @@
+ 
+         shader.AddLine("// {}: {}", offset, instr.opcode.Value().GetInfo().name);
+ 
++        // What was read at relative indices holds while instructions follow each other and the
++        // address registers stay as they are
++        const auto type = instr.opcode.Value().GetInfo().type;
++        const bool is_plain = (type == OpCode::Type::Arithmetic &&
++                               instr.opcode.Value().EffectiveOpCode() != OpCode::Id::MOVA) ||
++                              type == OpCode::Type::MultiplyAdd;
++        if (!is_plain) {
++            relative_reads.clear();
++        }
++        SCOPE_EXIT({
++            if (!is_plain) {
++                relative_reads.clear();
++            }
++        });
++
+         switch (instr.opcode.Value().GetInfo().type) {
+         case OpCode::Type::Arithmetic: {
+             const bool is_inverted =
+@@ -856,7 +883,11 @@
+                                                instr.flow_control.dest_offset +
+                                                    instr.flow_control.num_instructions);
+ 
+-                CallSubroutine(call_sub);
++                if (in_place) {
++                    CompileBranch(call_sub);
++                } else {
++                    CallSubroutine(call_sub);
++                }
+                 if ((instr.opcode.Value() == OpCode::Id::CALL || calls) &&
+                     call_sub.exit_method == ExitMethod::AlwaysEnd) {
+                     offset = PROGRAM_END - 1;
+@@ -996,6 +1027,7 @@
+      * @return the offset of the next instruction to compile. PROGRAM_END if the program terminates.
+      */
+     u32 CompileRange(u32 begin, u32 end) {
++        relative_reads.clear();
+         u32 program_counter;
+         for (program_counter = begin; program_counter < (begin > end ? PROGRAM_END : end);) {
+             program_counter = CompileInstr(program_counter);
+@@ -1278,6 +1310,15 @@
+     /// peel_dot3 / peel_dot4, peel_rcp / peel_rsq / peel_ex2 / peel_lg2, defined by the caller),
+     /// bit 1 every NaN product 0. 0 for every other translation (unchanged).
+     const int peel_exact;
++    /// See DecompileProgram
++    const bool in_place;
++    /// Text beyond which subroutines are called after all: written in place again and again, a
++    /// few that call each other could grow without end
++    static constexpr std::size_t MAX_IN_PLACE_SIZE = 128 * 1024;
++    /// The variables that hold float uniforms read at relative indices, by index and address
++    /// register, for the instructions that follow
++    std::map<std::pair<u32, u32>, u32> relative_reads;
++    u32 num_relative_reads{};
+     /// Jumps written since the current case of a jmp_to dispatcher began
+     std::vector<JumpWritten> jumps_written;
+     /// Code ranges of the IF and LOOP blocks written since the current dispatcher began
+@@ -1294,14 +1335,14 @@
+                              u32 main_offset, const RegGetter& inputreg_getter,
+                              const RegGetter& outputreg_getter, bool sanitize_mul,
+                              Pica::ShaderSetup::BoolSpecialization known_bools, bool inline_branches,
+-                             bool straight_jumps, int peel_exact) {
++                             bool straight_jumps, int peel_exact, bool in_place) {
+ 
+     try {
+         auto subroutines =
+             ControlFlowAnalyzer(program_code, main_offset, known_bools).MoveSubroutines();
+         GLSLGenerator generator(subroutines, program_code, swizzle_data, main_offset,
+                                 inputreg_getter, outputreg_getter, sanitize_mul, known_bools,
+-                                inline_branches, straight_jumps, false, peel_exact);
++                                inline_branches, straight_jumps, false, peel_exact, in_place);
+         return generator.MoveShaderCode();
+     } catch (const DecompileFail& exception) {
+         LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.h
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.h
+@@ -20,13 +20,17 @@
+  * (always taken, or never taken: tests specialized bools) and that runs no code twice is written
+  * as the code that runs, in the order it runs, instead of a loop around a switch on the next
+  * jump target. Any other subroutine is written as without it.
++ * @param in_place subroutines that always come back are written where they are called, and a float
++ * uniform at a relative index is read once for the instructions in a row that use it. A driver does
++ * both by itself, but only after it has copied and then compared all of it: a program that moves a
++ * vertex with four bones took Turnip half a second, and a fifth less written like this.
+  */
+ std::string DecompileProgram(const Pica::ProgramCode& program_code,
+                              const Pica::SwizzleData& swizzle_data, u32 main_offset,
+                              const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
+                              bool sanitize_mul, Pica::ShaderSetup::BoolSpecialization known_bools,
+                              bool inline_branches, bool straight_jumps = false,
+-                             int peel_exact = 0);
++                             int peel_exact = 0, bool in_place = false);
+ /// (GPUGS-EXACT-20261212: peel_exact for PEEL_GL_GPU_GS only, see glsl_shader_decompiler.cpp)
+ 
+ /// GPUGS-20261211 (PEEL_GL_GPU_GS): a geometry shader program, as DecompileProgram with no bool
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -302,7 +302,7 @@
+         DecompileProgram(setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset,
+                          get_input_reg, get_output_reg, extra.sanitize_mul,
+                          {config.state.bool_uniform_mask, config.state.bool_uniform_values},
+-                         extra.inline_branches, extra.straight_jumps);
++                         extra.inline_branches, extra.straight_jumps, 0, extra.in_place);
+ 
+     if (program_source.empty()) {
+         return "";
+--- a/src/video_core/shader/generator/shader_gen.h
++++ b/src/video_core/shader/generator/shader_gen.h
+@@ -176,6 +176,8 @@
+     bool inline_branches{};
+     /// See GLSL::DecompileProgram
+     bool straight_jumps{};
++    /// See GLSL::DecompileProgram
++    bool in_place{};
+ 
+     /// PEEL_GL_VS_DIRECT_UNIFORMS: float uniforms read at a fixed index come from an ordinary
+     /// uniform array (peel_vs_f) instead of the vs_pica_data block; see GenerateVertexShader

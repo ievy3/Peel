@@ -35,11 +35,32 @@ struct View {
         }
     }
     int w, h;
+    // The upper panel may be wider than the lower one. Layouts keep their
+    // 640-unit coordinates, centered on it, and may use the space beside them.
+    int topW;
     float scale;
     std::shared_ptr<rnds::Font> font;
     rnds::Bitmap logo;
     vector<uint32_t> panels[2];
     int px(int value) const { return int(value * scale + .5f); }
+    int stride(int screen) const { return screen ? w : topW; }
+    int nudge=0;
+    int origin(int screen) const { return screen ? 0 : (topW-w)/2+px(nudge); }
+    // Units available on each side of the 640-unit area. Zero on equal panels.
+    int side() const { return int((topW-w)/2/scale); }
+    int gridColumns() const { return side()>=90 ? 6 : 4; }
+    // Move one upper-screen group as a unit, toward either edge.
+    struct Nudge {
+        View& v;
+        Nudge(View& view,int by):v(view) { v.nudge=by; }
+        ~Nudge() { v.nudge=0; }
+    };
+    // Text and icons at the left or right margin keep that margin on a wide panel.
+    int edge(int screen,int x,int width,int align) const {
+        if(screen || nudge || x<20) return 0;
+        if(!align) return x<=95 ? -side() : 0;
+        return align==2 && x+width>=580 && x+width<=640 ? side() : 0;
+    }
 
     void setLanguage(peel::Language lang) {
         font=rnds::Font::load(lang==peel::KO ? "NotoSansKR-600.ttf" : "/usr/share/banana/banana/fonts/Inter-SemiBold.ttf");
@@ -50,7 +71,8 @@ struct View {
         if (!font) throw std::runtime_error("Inter font unavailable");
     }
 
-    View(int width, int height, peel::Language lang) : w(width), h(height), scale(width / 640.f),
+    View(int width, int height, peel::Language lang, int topWidth=0) : w(width), h(height),
+        topW(std::max(width,topWidth)), scale(width / 640.f),
         logo(pngFile("logo.png")) {
         setLanguage(lang);
         if (logo.empty()) logo=pngFile("icon.png");
@@ -59,15 +81,16 @@ struct View {
         // Applying the panel scale again would measure a different CJK pixel size.
         rnds::setFallbackFont(rnds::Font::load(
             "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"), width==640?1:12, 1.0f);
-        for (auto& p : panels) p.resize(w * h);
+        for (int s=0;s<2;++s) panels[s].resize(size_t(stride(s)) * h);
     }
 
     void draw(int screen, const rnds::Bitmap& b, int x, int y, uint32_t tint = 0, banana::Damage clip={}) {
         if (b.alpha) tint=ui(tint);
-        if(clip.empty()) clip={0,0,w,h};
+        const int line=stride(screen), left=origin(screen);
+        if(clip.empty()) clip={-left,0,line-left,h};
         for (int j=std::max(0,clip.y0-y); j<std::min(b.h,clip.y1-y); ++j) {
             for (int i=std::max(0,clip.x0-x); i<std::min(b.w,clip.x1-x); ++i) {
-                auto& dst = panels[screen][(y+j)*w + x+i];
+                auto& dst = panels[screen][(y+j)*line + left+x+i];
                 auto p = &b.px[(j*b.w+i) * (b.alpha ? 1 : 4)];
                 uint32_t alpha = b.alpha ? p[0] : p[3];
                 uint32_t src = b.alpha ? tint : (p[0]<<16 | p[1]<<8 | p[2]);
@@ -114,6 +137,7 @@ struct View {
     // Center the visible ink, including fallback glyphs and fitted labels.
     // Font ascent alone includes different amounts of whitespace per script.
     void rowText(int screen,const string& str,int x,int top,int height,int size,uint32_t color,int width,int align=0) {
+        x+=edge(screen,x,width,align);
         auto line=fitLine(str,size,width);
         rnds::TextStyle style{font,float(px(size))};
         auto text=rnds::renderLine(line,style,1,font->ascent(style.size));
@@ -179,9 +203,11 @@ struct View {
         s.color=color; s.bg=bg; s.offset=-1;
     }
     PeelMotion motion{};
-    void mark(int screen,int x,int y,int side,int kind,uint32_t color) {
-        if (px(x)<0 || px(y)<0 || px(x)+px(side)>w || px(y)+px(side)>h) return;
-        peel_mark(panels[screen].data()+px(y)*w+px(x),w,px(side),kind,ui(color));
+    void mark(int screen,int x,int y,int size,int kind,uint32_t color) {
+        if(x<=60) x+=edge(screen,x,size,0);
+        const int line=stride(screen), left=origin(screen)+px(x);
+        if (left<0 || px(y)<0 || left+px(size)>line || px(y)+px(size)>h) return;
+        peel_mark(panels[screen].data()+px(y)*line+left,line,px(size),kind,ui(color));
     }
     void labMotion(int64_t now,banana::Damage* dirty=nullptr) {
         if (!motion.initialized) return;
@@ -269,10 +295,11 @@ struct View {
             if(s.offset==offset) continue;
             s.offset=offset;
             auto a=s.area;
+            const int left=origin(i);
             for(int y=a.y0;y<a.y1;++y)
-                std::fill_n(panels[i].begin()+y*w+a.x0,a.x1-a.x0,ui(s.bg));
+                std::fill_n(panels[i].begin()+y*stride(i)+left+a.x0,a.x1-a.x0,ui(s.bg));
             draw(i,s.text.bmp,a.x0-offset-s.text.padX,s.baseline-s.text.padY,s.color,a);
-            damage[i].add(a);
+            damage[i].add(banana::Damage{left+a.x0,a.y0,left+a.x1,a.y1});
         }
     }
     void showCredits(const Labels& words,const string& version) {
@@ -438,10 +465,13 @@ struct View {
             textAt(0,graphicsGoal(prefs.row,words.lang),47,95,19,muted,350);
             textAt(0,opt.name.get(words.lang),46,134,PEEL_HEADING,paper,351);
             textAt(0,prefs.value(prefs.row,words.lang),46,177,31,gold,353);
-            graphicDiagram(prefs.row,prefs.index(prefs.row,prefs.local));
+            {
+                Nudge right(*this,side());
+                graphicDiagram(prefs.row,prefs.index(prefs.row,prefs.local));
+            }
             box(0,46,245,548,2,1,0x393a44);
         } else {
-        draw(0, rnds::paintMask(px(596), px(278), px(18)), px(22), px(85), 0x202126);
+        box(0,22,85,596,278,18,0x202126);
         label(0, opt.name.get(words.lang), 0, 122, PEEL_HEADING, paper, 524, true);
         label(0, prefs.value(prefs.row,words.lang), 0, 171, 40, gold, 550, true);
         }
@@ -457,7 +487,7 @@ struct View {
         for (int i=0;i<count;i++) {
             auto l=rnds::layoutLine(rnds::utf8to32(lines[i]),style);
             auto t = rnds::renderLine(l, style, 1, font->ascent(style.size));
-            draw(0, t.bmp, (diagram?px(46):int((w-l.width)/2))-t.padX, px(y)-t.padY, paper);
+            draw(0, t.bmp, (diagram?px(46-side()):int((w-l.width)/2))-t.padX, px(y)-t.padY, paper);
             y += 31;
         }
         const char* hint = tr({"Saved automatically. Applies on launch.","자동 저장되며 게임을 시작할 때 적용됩니다.","自动保存，游戏启动时生效。","自動儲存，遊戲啟動時生效。"});
@@ -637,6 +667,10 @@ struct View {
 
     Artwork artwork;
     void box(int s,int x,int y,int width,int height,int radius,uint32_t color) {
+        // Full-width cards and rules reach the same margins on a wide upper panel.
+        if(!s && !nudge && x>=0 && ((x<=24 && x+width>=616) || (height<=2 && x<=50 && x+width>=590))) {
+            width+=2*side();x-=side();
+        }
         auto mask=rnds::paintMask(px(width),px(height),px(radius));
         draw(s,mask,px(x),px(y),color);
     }
@@ -649,6 +683,7 @@ struct View {
         draw(s,image,px(x),px(y));
     }
     void textAt(int s,const string& str,int x,int y,int size,uint32_t c,int width,int align=0) {
+        x+=edge(s,x,width,align);
         int fit=size;
         auto line=fitLine(str,fit,width);
         y+=(size-fit)/2;
@@ -693,8 +728,10 @@ struct View {
         rowText(s,key,x,y,22,14,paper,24,1);
     }
     void header(int total) {
-        picture(0,logo,24,16,40,10);
-        rowText(0,"Peel",75,16,40,25,paper,65);
+        const int l=-side();
+        picture(0,logo,24+l,16,40,10);
+        rowText(0,"Peel",75+l,16,40,25,paper,65);
+        Nudge right(*this,side());
         auto now=time(nullptr);
         char clock[12]={};
         std::strftime(clock,sizeof clock,"%H:%M",std::localtime(&now));
@@ -715,6 +752,7 @@ struct View {
         }
         if (total) {
             const auto count=std::to_string(total);
+            nudge=l;
             box(0,142,25,54,23,11,0x303038);
             rowText(0,count,142,25,23,14,muted,54,1);
         }
@@ -766,7 +804,7 @@ struct View {
             tr({"Recent","최근 실행","最近运行","最近執行"}),tr({"Favorites","즐겨찾기","收藏","收藏"}),
             tr({"Homebrew","홈브루","自制软件","自製軟體"}),tr({"Install","설치","安装","安裝"})};
         const int n=int(m.visible.size());
-        const int start=m.cursor/Catalog::page*Catalog::page;
+        const int columns=m.columns, page=m.page(), start=m.cursor/page*page;
         constexpr uint32_t card=0x24252d;
         for(auto& panel:panels) std::fill(panel.begin(),panel.end(),ui(ink));
         tabSlide={};
@@ -801,13 +839,13 @@ struct View {
             // Right aligned with the clock above and the line below.
             const string hint=m.searching?tr({"Keys","문자 전환","键盘","鍵盤"}):tr({"Switch tab","탭 이동","切换标签","切換標籤"});
             int fit=15;
-            const int left=616-std::min(110,int(std::ceil(fitLine(hint,fit,110).width/scale)));
+            const int right=616+side(), left=right-std::min(110,int(std::ceil(fitLine(hint,fit,110).width/scale)));
             badge(0,left-65,82,"L");
             badge(0,left-35,82,"R");
-            textAt(0,hint,left,83,15,muted,616-left+1);
+            textAt(0,hint,left,83,15,muted,right-left+1);
         }
         box(0,24,116,592,2,1,0x313138);
-        box(0,24,115,64,3,1,gold);
+        box(0,24-side(),115,64,3,1,gold);
         if (m.empty()) {
             picture(0,logo,277,181,86,20);
             const char* blank[]={tr({"Your library is empty","게임을 추가해 주세요","还没有游戏","還沒有遊戲"}),
@@ -819,10 +857,12 @@ struct View {
                 m.tab==Catalog::homebrews ? tr({"Put .3dsx files in roms/3ds on either card.","SD 카드의 roms/3ds 폴더에 .3dsx 파일을 넣으세요.","将 .3dsx 放入任一张卡的 roms/3ds。","將 .3dsx 放入任一張卡的 roms/3ds。"}) :
                 tr({"Launch a game to see it here.","게임을 실행하면 여기에 표시됩니다.","启动的游戏会显示在这里。","啟動的遊戲會顯示在這裡。"}),18,336,16,muted,604,1);
         }
-        for(int i=start;i<std::min(start+Catalog::page,n);i++) {
+        const int pitch=columns==4?150:136, first=320-((columns-1)*pitch+110)/2;
+        for(int i=start;i<std::min(start+page,n);i++) {
             int id=m.visible[i];
             auto& game=m.games[id];
-            int x=40+150*((i-start)%4)+(n<4?(4-n)*75:0), y=139+146*((i-start)/4)+(n<=4?72:0);
+            int x=first+pitch*((i-start)%columns)+(n<columns?(columns-n)*pitch/2:0), y=139+146*((i-start)/columns)+(n<=columns?72:0);
+            const int nameW=pitch-12, nameX=x+55-nameW/2;
             bool sel=i==m.cursor;
             if(sel) {
                 box(0,x-6,y-6,122,122,24,gold);
@@ -834,11 +874,11 @@ struct View {
                 box(0,x+79,y+5,26,26,13,0x191a20);
                 star(0,x+84,y+10,16,0xffc44d);
             }
-            if(sel && !m.searching) title(0,game.title,x-14,y+116,15,138,gold,ink);
-            else textAt(0,game.title,x-14,y+116,15,sel?gold:paper,138,1);
+            if(sel && !m.searching) title(0,game.title,nameX,y+116,15,nameW,gold,ink);
+            else textAt(0,game.title,nameX,y+116,15,sel?gold:paper,nameW,1);
         }
         if(n) {
-            int pages=(n+7)/8, current=start/8;
+            int pages=(n+page-1)/page, current=start/page;
             if(pages>1 && pages<=12) {
                 int x=320-(pages*14+12)/2;
                 for(int i=0;i<pages;i++) {

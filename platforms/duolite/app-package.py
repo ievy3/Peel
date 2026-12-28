@@ -13,9 +13,9 @@ here=Path(__file__).resolve().parent
 td=work/'standalone'
 runpy.run_path(str(here.parent/'common/runtime.py'))['configure'](here/'platform.h', td, check=True)
 build=work/'build'
-version='v0.3.3-duolite.6'
+version='v0.3.4-beta1'
 app='store/apps/peel-duolite/'
-tile='Peel Duo Lite'
+tile='Peel'
 files=runpy.run_path(str(td/'assets/bundle.py'))['load'](
     '6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc')
 for name in ('play.sh','run-peel','manage.py','vendor/qrcodegen.py','runtime/core-options.cfg'):

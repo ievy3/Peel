@@ -21,6 +21,11 @@
 #define PEEL_PRESENTER_CADENCE "PEEL_DUO_CADENCE"
 #define PEEL_ASYNC_COMPOSITOR duo_gpu
 #define PEEL_AUDIO_PREROLL
+#define PEEL_TOP_WIDTH(display) (display).width(0)
+#define PEEL_TOP_LIGHT "backlight"
+#define PEEL_BOTTOM_LIGHT "serial0-0"
+#define PEEL_IDLE_HEADER "duo-idle.h"
+#define PEEL_SWAP_HEADER "duo-swap.h"
 #define PEEL_GPU_LOG_PREFIX "DuoGL "
 
 #include "duo-display.h"

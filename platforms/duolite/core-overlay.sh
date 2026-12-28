@@ -3,11 +3,13 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
-cd "$out/core-src"
-# The standalone Lite port can request 3x on either renderer.
+overlay() { patch --batch --forward --fuzz=0 -p1 -d "$1" < "$2.patch"; }
+# Apply the common Lite overlays to both renderer trees.
 for tree in "$out/core-src" "$out/vulkan/core-src"; do
-    patch --batch --forward --fuzz=0 -p1 -d "$tree" < "$here/duo-resolution.patch"
+    for name in duo-resolution duo-prelude duo-forward duo-shaders; do overlay "$tree" "$here/$name"; done
 done
-for overlay in gles-vs-block duo-graphics; do
-    patch --batch --forward --fuzz=0 -p1 < "$here/$overlay.patch"
-done
+# What only the Vulkan renderer needs.
+for name in duo-pipelines duo-first-visit duo-buffers; do overlay "$out/vulkan/core-src" "$here/$name"; done
+# Both trees read files the same way from here on.
+for tree in "$out/core-src" "$out/vulkan/core-src"; do overlay "$tree" "$here/duo-reads"; done
+for name in gles-vs-block duo-graphics; do overlay "$out/core-src" "$here/$name"; done
