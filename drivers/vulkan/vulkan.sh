@@ -12,6 +12,7 @@ drivers=/data/banana/easypsp/runtime
 gpu=/sys/class/devfreq/fde60000.gpu
 policy=/sys/devices/platform/fde60000.gpu/power_policy
 modules=/sys/module
+attach=/sys/bus/platform/drivers/panfrost
 owner=/run/peel-gpu
 kept=/run/peel-gpu-governor
 
@@ -25,6 +26,11 @@ restore() {
         done
     fi
     [ -d $modules/panfrost ] || modprobe panfrost || return 1
+    # When the launcher dies before the game, BananaOS loads panfrost while Arm's driver still has the
+    # GPU. Panfrost is loaded then, but not attached, and nothing could draw until a restart.
+    if [ -d $attach ] && [ ! -e $attach/fde60000.gpu ]; then
+        echo fde60000.gpu > $attach/bind || return 1
+    fi
     if [ -f $kept ]; then cat $kept > $gpu/governor; rm -f $kept; fi
     rm -f $owner
 }

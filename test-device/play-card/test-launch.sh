@@ -462,8 +462,9 @@ cp saved.conf "$PEEL_GAME_SETTINGS"
 unset expected_zone
 g=$tmp/gpu; mkdir -p "$g/modules/panfrost" "$g/devfreq" "$g/arm/0.0.9/lib" "$g/arm/0.0.4/lib"
 echo simple_ondemand > "$g/devfreq/governor"
+mkdir -p "$g/attach/fde60000.gpu"
 sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
-    -e "s|^modules=.*|modules=$g/modules|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
+    -e "s|^modules=.*|modules=$g/modules|" -e "s|^attach=.*|attach=$g/attach|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
 sed -i "s|/run/peel-picture|$tmp/run/peel-picture|" run-peel
 for n in rmmod:'rm -f "$g/policy"; rmdir "$g/modules/$1"' insmod:'[ ! -e "$g/broken" ] && mkdir "$g/modules/mali_kbase" && { [ -e "$g/unbound" ] || (sleep 0.3; echo coarse_demand > "$g/policy") & }' \
          modprobe:'mkdir "$g/modules/$1"' fuser:'[ ! -e "$g/busy" ] || echo 1' uname:'echo 7.2.7-test' sync:':'; do
@@ -506,6 +507,20 @@ if sh runtime/vulkan.sh load "$g/arm" 456 2>/dev/null; then exit 1; fi
 if sh runtime/vulkan.sh restore 456; then exit 1; fi
 grep -Fxq 123 "$g/owner"
 rm "$g/owner"
+# BananaOS loaded panfrost before Arm's driver had let go of the GPU: attached now, or left for another try.
+rmdir "$g/attach/fde60000.gpu"
+mkdir "$g/modules/mali_kbase" "$g/attach/bind"
+echo 456 > "$g/owner"
+if sh runtime/vulkan.sh restore 456 2>/dev/null; then exit 1; fi
+grep -Fxq 456 "$g/owner"
+rmdir "$g/attach/bind"
+sh runtime/vulkan.sh restore 456
+grep -Fxq fde60000.gpu "$g/attach/bind"
+restored
+rm "$g/attach/bind"; mkdir "$g/attach/fde60000.gpu"
+echo 456 > "$g/owner"; sh runtime/vulkan.sh restore 456
+test ! -e "$g/attach/bind"
+echo 'PASS GPU attached again after an early launcher exit'
 mkdir "$g/modules/mali_kbase"
 if reason=$(sh runtime/vulkan.sh pick); then exit 1; fi
 test "$reason" = unexpected_gpu
