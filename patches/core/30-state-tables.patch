@@ -1,0 +1,104 @@
+Write the page tables of a save state in batches. Nearly all of their two million entries are empty,
+and the archive spent most of a save on them. The bytes stay the same (state/test-archive.cpp).
+
+diff --git a/src/common/memory_ref.h b/src/common/memory_ref.h
+--- a/src/common/memory_ref.h
++++ b/src/common/memory_ref.h
+@@ -4,9 +4,14 @@
+ 
+ #pragma once
+ 
++#include <algorithm>
++#include <array>
+ #include <memory>
+ #include <span>
++#include <type_traits>
+ #include <vector>
++#include <boost/archive/binary_oarchive.hpp>
++#include <boost/serialization/collection_size_type.hpp>
+ #include <boost/serialization/export.hpp>
+ #include <boost/serialization/shared_ptr.hpp>
+ #include <boost/serialization/vector.hpp>
+@@ -158,4 +163,45 @@ private:
+         }
+     }
+     friend class boost::serialization::access;
++
++public:
++    /// Writes what the archive makes of an array of references, without going through it for
++    /// every empty one. A page table has a million of these and few that hold anything.
++    template <class Archive>
++    static void SaveArray(Archive& ar, const MemoryRef* refs, std::size_t count) {
++        const boost::serialization::collection_size_type size(count);
++        ar << boost::serialization::make_nvp("count", size);
++        // A null pointer is the class number -1 in 16 bits. The 64-bit offset follows.
++        constexpr std::size_t RecordSize = 2 + sizeof(u64);
++        constexpr std::size_t Batch = 512;
++        std::array<char, RecordSize * Batch> empty{};
++        for (std::size_t i = 0; i < Batch; ++i) {
++            empty[i * RecordSize] = empty[i * RecordSize + 1] = '\xff';
++        }
++        for (std::size_t i = 0; i < count;) {
++            std::size_t end = i;
++            // The first element also describes the classes
++            while (i != 0 && end < count && !refs[end].backing_mem && refs[end].offset == 0) {
++                ++end;
++            }
++            if (end == i) {
++                ar << boost::serialization::make_nvp("item", refs[i++]);
++                continue;
++            }
++            for (; i < end; i += std::min(Batch, end - i)) {
++                ar.save_binary(empty.data(), RecordSize * std::min(Batch, end - i));
++            }
++        }
++    }
+ };
++
++namespace boost::serialization {
++template <class Archive, std::size_t N>
++void serialize(Archive& ar, std::array<MemoryRef, N>& refs, const unsigned int) {
++    if constexpr (std::is_same_v<Archive, boost::archive::binary_oarchive>) {
++        MemoryRef::SaveArray(ar, refs.data(), N);
++    } else {
++        ar& make_nvp("elems", *static_cast<MemoryRef(*)[N]>(static_cast<void*>(refs.data())));
++    }
++}
++} // namespace boost::serialization
+diff --git a/src/core/memory.h b/src/core/memory.h
+--- a/src/core/memory.h
++++ b/src/core/memory.h
+@@ -61,6 +61,33 @@ enum class PageType : u8 {
+     RasterizerCachedMemoryWatchpoint,
+ };
+ 
++} // namespace Memory
++
++namespace boost::serialization {
++/// The archive's own form, an int for each page, in larger pieces
++template <class Archive, std::size_t N>
++void serialize(Archive& ar, std::array<Memory::PageType, N>& types, const unsigned int) {
++    if constexpr (std::is_same_v<Archive, boost::archive::binary_oarchive>) {
++        const collection_size_type size(N);
++        ar << make_nvp("count", size);
++        std::array<int, 1024> values;
++        for (std::size_t i = 0; i < N;) {
++            const std::size_t count = std::min(values.size(), N - i);
++            for (std::size_t k = 0; k < count; ++k) {
++                values[k] = static_cast<int>(types[i + k]);
++            }
++            ar.save_binary(values.data(), count * sizeof(int));
++            i += count;
++        }
++    } else {
++        ar& make_nvp("elems",
++                     *static_cast<Memory::PageType(*)[N]>(static_cast<void*>(types.data())));
++    }
++}
++} // namespace boost::serialization
++
++namespace Memory {
++
+ /**
+  * A (reasonably) fast way of allowing switchable and remappable process address spaces. It loosely
+  * mimics the way a real CPU page table works, but instead is optimized for minimal decoding and

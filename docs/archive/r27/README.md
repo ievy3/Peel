@@ -1,6 +1,6 @@
 # r27 cores for Peel 3DS v0.1.8
 
-The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../../test-device/patches/core/README.md).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../../patches/core/README.md).
 
 Both cores apply `mods-language-r27.patch` after the [r26 changes](../../../test-device/r26/README.md). The dynamic build then applies the scaling patch. The driver remains the r26 Mesa build. Keep the original driver and both r27 libraries together as listed in [SHA256SUMS](SHA256SUMS).
 

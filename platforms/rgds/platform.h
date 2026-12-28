@@ -21,6 +21,7 @@
 #define PEEL_PRESENT_HEADER "rgds-present.h"
 #define PEEL_TOUCH_HEADER "rgds-touch.h"
 #define PEEL_MENU_HEADER "rgds-menu.h"
+#define PEEL_STORM_HEADER "rgds-storm.h"
 #define PEEL_BOTTOM_BUS "fe5e0000.i2c"
 #define PEEL_TOP_DEVICE(path, bottom) (!strstr((path), (bottom)))
 #define PEEL_VK_SCANOUT_FB 1

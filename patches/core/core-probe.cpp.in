@@ -11,6 +11,7 @@
 #include <cstring>
 #include <deque>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <unordered_set>
@@ -830,7 +831,176 @@ void Check() {
 }
 } // namespace VertexProbe
 
+namespace ResetProbe {
+namespace Memory {
+struct PageTable {
+    bool mapped = false;
+    bool touched = false;
+    unsigned clears = 0;
+    void Clear() {
+        ++clears;
+        mapped = false;
+    }
+    void ReleaseEmptyEntries() {
+        assert(!mapped && touched);
+        touched = false;
+    }
+};
+}
+
+struct VirtualMemoryArea {
+    u64 base = 0, size = 0;
+};
+struct VMManager {
+    bool is_locked = false;
+    static constexpr u64 MAX_ADDRESS = 0x40000000;
+    std::shared_ptr<Memory::PageTable> page_table;
+    std::map<u64, VirtualMemoryArea> vma_map;
+    unsigned updates = 0;
+
+    void UpdatePageTableForVMA(const VirtualMemoryArea& area) {
+        assert(area.base == 0 && area.size == MAX_ADDRESS);
+        assert(vma_map.size() == 1 && vma_map.at(0).size == MAX_ADDRESS);
+        assert(!page_table->mapped);
+        page_table->touched = true;
+        ++updates;
+    }
+    void Reset();
+};
+
+#define ASSERT assert
+@vm_reset@
+#undef ASSERT
+
+void Check() {
+    VMManager vm;
+    vm.Reset();
+    auto table = vm.page_table;
+    assert(vm.updates == 1 && table->clears == 0 && !table->touched);
+    // A reused table may have other owners. Clear stale mappings without
+    // reclaiming pages under a reader.
+    table->mapped = true;
+    vm.vma_map.emplace(4096, VirtualMemoryArea{4096, 4096});
+    vm.Reset();
+    assert(table == vm.page_table && vm.updates == 2);
+    assert(table->clears == 1 && table->touched);
+    std::cout << "PASS fresh and reused page table reset\n";
+}
+} // namespace ResetProbe
+
+namespace PaceProbe {
+using PAddr = u32;
+constexpr s64 FRAME_TICKS = 16'742'706; // one tick is a nanosecond here
+u64 cyclesToNs(s64 ticks) {
+    return static_cast<u64>(ticks);
+}
+struct RenderPaceSetting {
+    u64 most = 1;
+    bool by_model = false;
+} setting;
+const RenderPaceSetting& PaceSetting() {
+    return setting;
+}
+struct Timing {
+    u64 now{};
+    u64 GetGlobalTicks() const {
+        return now;
+    }
+};
+struct Impl {
+    Timing timing;
+};
+struct GPU {
+@own_clock@
+    struct {
+        PAddr filled{}, held{};
+        OwnClock own_clock{};
+    } render_pace;
+    std::unique_ptr<Impl> impl = std::make_unique<Impl>();
+    bool AheadOfDisplay(PAddr target, u64 now);
+    void HeldTransferDone();
+};
+@ahead@
+struct Result {
+    unsigned images{}, slept{}, longest_awake{};
+};
+/// A game that makes an image in "work" and begins the next no sooner than "period" after it
+/// began this one. It takes turns with two buffers. "gpu_ns" is the model's time for an image.
+/// It starts with an image already held, as after a scene change.
+Result Play(u64 work, u64 period, u64 gpu_ns = 0, unsigned vblanks = 1200) {
+    GPU gpu;
+    auto& pace = gpu.render_pace;
+    u64 vblank = FRAME_TICKS;
+    pace.held = 1;
+    const auto pass = [&](u64 until) {
+        for (; vblank <= until; vblank += FRAME_TICKS) {
+            gpu.impl->timing.now = vblank;
+            if (pace.held != 0) {
+                gpu.HeldTransferDone();
+            } else {
+                pace.filled = 0;
+                pace.own_clock.NothingHeld();
+            }
+        }
+    };
+    Result r;
+    unsigned awake = 0;
+    PAddr buffer = 2;
+    pass(FRAME_TICKS);
+    for (u64 now = FRAME_TICKS; now < FRAME_TICKS * vblanks;) {
+        const u64 start = now;
+        now += work;
+        pass(now);
+        pace.own_clock.model_ns += gpu_ns;
+        ++r.images;
+        if (gpu.AheadOfDisplay(buffer, now)) {
+            pace.held = buffer;
+            now = vblank;
+            pass(now);
+        } else {
+            pace.filled = buffer;
+            pace.own_clock.Done(now);
+        }
+        buffer ^= 3;
+        if (now < start + period) {
+            now = start + period;
+            pass(now);
+            ++r.slept;
+            awake = 0;
+        } else {
+            r.longest_awake = std::max(r.longest_awake, ++awake);
+        }
+    }
+    return r;
+}
+void Check() {
+    constexpr u64 MS = 1'000'000;
+    // Its own clock at 15 ms: sleeps in nearly every turn, and never goes long without
+    const Result clock = Play(2 * MS, 15 * MS);
+    assert(clock.slept > clock.images * 9 / 10 && clock.longest_awake <= 10);
+    assert(clock.images < 1200 * 9 / 8);
+    // As fast as it can: still one image a VBlank, but for the few looks
+    for (const u64 work : {1 * MS, 5 * MS, 12 * MS}) {
+        const Result fast = Play(work, 0);
+        assert(fast.images >= 1190 && fast.images <= 1215);
+    }
+    // Slower than the display: never held after the start
+    const Result slow = Play(20 * MS, 0);
+    assert(slow.images >= 1000 && slow.images <= 1005);
+    // The console's GPU would have needed two VBlanks: held as before
+    const Result heavy = Play(2 * MS, 15 * MS, 25 * MS);
+    assert(heavy.images <= 1215);
+    // A rate that was asked for is kept
+    setting.most = 2;
+    assert(Play(2 * MS, 15 * MS).images <= 1215);
+    setting = {};
+    std::cout << "PASS images of games with and without a clock of their own\n";
+}
+} // namespace PaceProbe
+
 int main() {
+    ResetProbe::Check();
+    PaceProbe::Check();
     VertexProbe::Check();
     CommandProbe::UniformMasks();
     CommandProbe::UniformQueue();

@@ -315,7 +315,7 @@ diff --git a/src/core/hle/kernel/process.cpp b/src/core/hle/kernel/process.cpp
 diff --git a/src/core/hle/kernel/vm_manager.cpp b/src/core/hle/kernel/vm_manager.cpp
 --- a/src/core/hle/kernel/vm_manager.cpp
 +++ b/src/core/hle/kernel/vm_manager.cpp
-@@ -54,14 +54,18 @@ void VirtualMemoryArea::serialize(Archive& ar, const unsigned int) {
+@@ -54,14 +54,21 @@ void VirtualMemoryArea::serialize(Archive& ar, const unsigned int) {
  SERIALIZE_IMPL(VirtualMemoryArea)
  
  VMManager::VMManager(Memory::MemorySystem& memory, Kernel::Process& proc)
@@ -332,10 +332,31 @@ diff --git a/src/core/hle/kernel/vm_manager.cpp b/src/core/hle/kernel/vm_manager
  
  void VMManager::Reset() {
      ASSERT(!is_locked);
-+    if (!page_table) page_table = std::make_shared<Memory::PageTable>();
++    const bool fresh = !page_table;
++    if (fresh) {
++        page_table = std::make_shared<Memory::PageTable>();
++    }
  
      vma_map.clear();
  
+@@ -70,9 +77,16 @@ void VMManager::Reset() {
+     initial_vma.size = MAX_ADDRESS;
+     vma_map.emplace(initial_vma.base, initial_vma);
+ 
+-    page_table->Clear();
++    // A new table is already empty. Clearing it again faults all 49 MiB back in.
++    if (!fresh) {
++        page_table->Clear();
++    }
+ 
+     UpdatePageTableForVMA(initial_vma);
++    if (fresh) {
++        // The initial unmap touched the managed range. The table is still private.
++        page_table->ReleaseEmptyEntries();
++    }
+ }
+ 
+ VMManager::VMAHandle VMManager::FindVMA(VAddr target) const {
 diff --git a/src/core/memory.cpp b/src/core/memory.cpp
 --- a/src/core/memory.cpp
 +++ b/src/core/memory.cpp
@@ -457,10 +478,10 @@ diff --git a/src/core/memory.h b/src/core/memory.h
 +    /// is over, whatever still refers to it.
 +    void Retire();
 +
- private:
-+    /// Gives the memory of entries that hold nothing back to the host, see ReleaseZeroPages
++    /// Return zero pages to the host only while the table is exclusively owned.
 +    void ReleaseEmptyEntries();
 +
+ private:
      template <class Archive>
      void serialize(Archive& ar, const unsigned int) {
          ar & pointers.refs;

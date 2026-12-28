@@ -128,8 +128,13 @@ void sessionKey(Key k) {
                 prefs.prepare(games[index()].file);
                 if(!s.row && peel::plugin::selected(prefs)==".off" && (prefs.shared.root.empty() || prefs.shared.profile==".off")){s.notice=-5;return;}
                 s.retry=s.row+1;s.show(S::Closed);launch=true;
+            } else if(s.row==2 && !LibraryTools::preset(prefs)) {
+                prefs.prepare(games[index()].file);
+                std::error_code ec;
+                // One try for one launch. Settings and states stay as they are.
+                if(s.rendererTried || (S::otherRenderer(prefs)==1 && fs::exists(peel::rendererMark,ec))){s.notice=-6;return;}
+                s.retry=4;s.show(S::Closed);launch=true;
             } else if(s.row==2) {
-                if(!LibraryTools::preset(prefs)){s.notice=-6;return;}
                 s.notice=LibraryTools::profile(prefs)?1:-1;
             } else {
                 if(s.row==4 && s.previous){s.review=true;s.show(S::Overrides);return;}

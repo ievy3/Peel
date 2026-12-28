@@ -1,6 +1,6 @@
 # Peel 3DS v0.1.7 · r25.3
 
-The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../../test-device/patches/core/README.md).
+The patches named on this page are the separate ones used through v0.2.11. Their code is now in the [core patches sorted by feature](../../../patches/core/README.md).
 
 The fixed and dynamic builds share the same fast-forward changes. The core keeps emulated audio time in sync with the game during fast-forward. It also bounds repeated memory error reports and fixes a leak in the logging queue. An unhandled CPU exception can stop a game thread. Peel can still respond to the pause button in the tested case.
 

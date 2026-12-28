@@ -141,7 +141,11 @@ void sessionView(const Labels& words,const Catalog& m) {
     } else {
         name[0]=tr({"Try once without mods","이번만 모드 없이 실행","临时禁用模组","暫時停用模組"});
         name[1]=tr({"Try compatibility settings once","이번만 호환 설정으로 실행","临时兼容设置","暫用相容設定"});
-        name[2]=tr({"Undo compatibility settings","호환성 설정 복원","撤销兼容设置","復原相容設定"});
+        const bool preset=LibraryTools::preset(m.prefs);
+        const string api=peel::options[peel::rendererRow].choices[S::otherRenderer(m.prefs)].title.get(words.lang);
+        name[2]=preset?tr({"Undo compatibility settings","호환성 설정 복원","撤销兼容设置","復原相容設定"}):
+            tr({"Try the other graphics API once","이번만 다른 그래픽 API로 실행","临时换用另一图形 API","暫時改用另一圖形 API"});
+        if(!preset)value[2]=api;
         name[3]=tr({"Export diagnostics","진단 정보 내보내기","导出诊断","匯出診斷"});
         name[4]=tr({"Return to library","게임 목록으로","返回游戏库","返回遊戲庫"});
         caption=s.reason==139?tr({"Game stopped · SIGSEGV (139)","게임 종료 · SIGSEGV (139)","游戏退出 · SIGSEGV (139)","遊戲結束 · SIGSEGV (139)"}):
@@ -205,7 +209,8 @@ void sessionView(const Labels& words,const Catalog& m) {
         int y=79+i*58;
         box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
         if(i==s.row)box(1,22,y+9,5,33,2,gold);
-        mark(1,39,y+15,21,s.alsoQuick && rescue && i==1?MARK_RESUME:actions[s.page][i],i==s.row?gold:muted);
+        mark(1,39,y+15,21,s.alsoQuick && rescue && i==1?MARK_RESUME:
+             s.page==S::Recovery && i==2 && !LibraryTools::preset(m.prefs)?MARK_CUBE:actions[s.page][i],i==s.row?gold:muted);
         rowText(1,name[i],71,y,51,18,i==s.row?gold:paper,value[i].empty()?520:326);
         rowText(1,value[i],404,y,51,16,muted,192,2);
     }
@@ -215,7 +220,7 @@ void sessionView(const Labels& words,const Catalog& m) {
         tr({"No matching cache files","정리할 캐시 없음","没有匹配的缓存","沒有相符的快取"}),
         tr({"State changed or inconsistent. Reopen the menu.","저장 정보가 바뀌었거나 일치하지 않습니다. 다시 열어 주세요.","存档信息有变或不一致，请重新打开菜单。","存檔資訊有變或不一致，請重新開啟選單。"}),
         tr({"No active mod profile","적용 중인 모드 없음","无启用的模组","無啟用的模組"}),
-        tr({"No compatibility settings to undo","적용된 호환성 설정 없음","没有兼容设置","沒有相容設定"})};
+        tr({"The other graphics API failed as well.","다른 그래픽 API에서도 실행에 실패했습니다.","另一图形 API 也启动失败。","另一圖形 API 也啟動失敗。"})};
     if(s.armed || status)label(1,s.armed?tr({"Delete selected cache? Rebuilding may stutter.","선택한 캐시를 지울까요? 재생성 시 끊길 수 있습니다.","清除所选缓存？重建时可能卡顿。","清除所選快取？重建時可能卡頓。"}):
         status>0?tr({"Done","완료","完成","完成"}):notices[-status],0,367,16,gold,592,true);
     cardButton(22,397,196,62,"B",tr({"Back","뒤로","返回","返回"}));

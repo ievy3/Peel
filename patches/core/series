@@ -27,3 +27,5 @@
 27-vertex-stream.patch
 28-video-formats.patch
 29-second-pass.patch
+30-state-tables.patch
+31-own-clock.patch

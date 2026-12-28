@@ -8,69 +8,73 @@
 // This monitor only requests a checkpoint. run-peel retains sole control
 // of low-memory termination. All thresholds here use MemAvailable in KiB.
 enum {
-    RESCUE_LOW = 144 * 1024, RESCUE_URGENT = 112 * 1024,
-    RESCUE_MIN = 88 * 1024, RESCUE_RECOVERED = 192 * 1024,
-    RESCUE_FAST = 128 * 1024, RESCUE_RETRIES = 2,
-    RESCUE_RECOVERY_SAMPLES = 30, RESCUE_SUCCESS_SAMPLES = 120
+    RESCUE_MIN = 88 * 1024, RESCUE_LOW = 112 * 1024,
+    RESCUE_WARMUP = 60, RESCUE_DURATION = 3, RESCUE_RETRIES = 2,
+    RESCUE_INTERVAL = 15 * 60, RESCUE_WINDOW = 60 * 60, RESCUE_LIMIT = 3
 };
 struct rescue_watch {
-    double next, cooldown;
-    int low, healthy, disarmed, retries, recovery_samples;
+    double next, low_since, completed[RESCUE_LIMIT];
+    int retries, oldest;
 };
 
-static long rescue_available(void) {
-    FILE *f=fopen("/proc/meminfo","r");
+// MemAvailable includes free pages of the contiguous graphics reserve. Kernel
+// allocations cannot use those, and the system can stall or kill a program while
+// MemAvailable still looks sufficient. Report that part separately.
+static long rescue_meminfo(FILE *f,long *reserve) {
     long available=0;
-    if(f) {
-        char line[128];
-        while(fgets(line,sizeof line,f))
-            if(sscanf(line,"MemAvailable: %ld",&available)==1)break;
-        fclose(f);
-    }
+    char line[128];
+    *reserve=0;
+    while(fgets(line,sizeof line,f))
+        if(sscanf(line,"MemAvailable: %ld",&available)!=1 && sscanf(line,"CmaFree: %ld",reserve)==1)break;
     return available;
 }
+static long rescue_memory(long *reserve) {
+    FILE *f=fopen("/proc/meminfo","r");
+    *reserve=0;
+    if(!f)return 0;
+    long available=rescue_meminfo(f,reserve);
+    fclose(f);
+    return available;
+}
+static long rescue_available(void) { long reserve; return rescue_memory(&reserve); }
 
-static int rescue_pressure(struct rescue_watch *w,long kb,double t) {
-    // A pause or blocked frame breaks the sequence of samples.
-    if(t>w->next+1.0)w->low=w->healthy=0;
+static int rescue_pressure(struct rescue_watch *w,long kb,long reserve,double t,double played) {
+    if(t<w->next)return 0;
+    // Do not count a menu, blocked frame or missed sample as sustained pressure.
+    if(t>w->next+0.5)w->low_since=0;
     w->next=t+0.5;
-    if(w->disarmed) {
-        // Repeated dips must not stall gameplay or churn the SD card.
-        if(kb<RESCUE_RECOVERED)w->healthy=0;
-        else if(w->healthy<w->recovery_samples)++w->healthy;
-        if(w->healthy==w->recovery_samples && t>=w->cooldown) {
-            w->disarmed=w->healthy=w->retries=0;
-        }
+    if(played<RESCUE_WARMUP || kb<RESCUE_MIN || kb-reserve>RESCUE_LOW) {
+        w->low_since=0;
         return 0;
     }
-    if(kb<=0 || kb>RESCUE_LOW || kb<RESCUE_MIN) {
-        w->low=0;
-        return 0;
-    }
-    // Filter transient loading peaks. Count earlier low readings toward a
-    // faster response if available memory keeps falling.
-    ++w->low;
-    if(kb>RESCUE_URGENT && w->low<(kb<=RESCUE_FAST ? 3 : 6))return 0;
-    w->low=0;
+    if(!w->low_since)w->low_since=t;
+    if(t-w->low_since<RESCUE_DURATION)return 0;
+    w->low_since=0;
     return 1;
 }
 
 static void rescue_result(struct rescue_watch *w,int rc,double t) {
+    // A busy core did not write. Require a fresh pressure sample sequence.
     if(rc==SLOT_BUSY && w->retries<RESCUE_RETRIES) {
         ++w->retries;
         w->next=t+0.5;
         return;
     }
-    w->disarmed=1;
-    // A failed attempt provides no new fallback. Keep the shorter retry
-    // window for failures, including exhausted busy retries.
-    w->cooldown=t+(rc ? 120 : 300);
-    w->recovery_samples=rc ? RESCUE_RECOVERY_SAMPLES : RESCUE_SUCCESS_SAMPLES;
+    // Count failed writes too. The oldest of the last three completions
+    // bounds a rolling hour without requiring a return to high memory.
+    w->retries=0;
+    w->completed[w->oldest]=t;
+    w->oldest=(w->oldest+1)%RESCUE_LIMIT;
+    w->next=t+RESCUE_INTERVAL;
+    double oldest=w->completed[w->oldest];
+    if(oldest && oldest+RESCUE_WINDOW>w->next)w->next=oldest+RESCUE_WINDOW;
 }
 
 // Called on the emulation thread between frames. Reuse the core's
 // streaming, fsync + rename path. No framebuffer copy or thumbnail.
-static int rescue_write(slot_io io,const struct slot_info *target) {
+// With begin, storage and the rename finish while the game runs on.
+typedef int (*state_begin)(const char*,const char*);
+static int rescue_write(slot_io io,state_begin begin,const struct slot_info *target) {
     struct statvfs fs;
     struct stat dir;
     if(!io || !target->dir[0] ||
@@ -85,5 +89,5 @@ static int rescue_write(slot_io io,const struct slot_info *target) {
     malloc_trim(0);
 #endif
     if(quit_req || rescue_available()<RESCUE_MIN)return SLOT_BUSY;
-    return io(target->dir,game_path,0);
+    return begin ? begin(target->dir,game_path) : io(target->dir,game_path,0);
 }

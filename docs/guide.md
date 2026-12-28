@@ -12,20 +12,20 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.3
+### Getting started with 0.3.4
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.3 notes and credits](releases/v0.3.3.md) · [Read notes on the device](#whats-new)
+[Full 0.3.4 notes and credits](releases/v0.3.4.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
 - **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **Graphics → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
 - **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
 - **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
-- **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them.
+- **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them. You can also start once with the other graphics API. This changes no settings and loads no state.
 - **Original RG DS** users can open Button mapping, choose D-pad, select Swap with right stick and press START to apply. RG DS Plus has no right stick.
 
 ## In-app updates
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.3, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.4, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -154,13 +154,13 @@ Choose one of five slots with **Left/Right** in the pause menu and press **A** t
 
 In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
 
-On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game.
+On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game. When memory is low, Peel may save without a preview. You can still resume from that state.
 
 To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
 
 **Restore checkpoint**, **Quick Resume** and **START → Load state** in the library use the saved Auto scale mode for this session only. Use the library to load a manual slot from a different mode. Older manual slots without mode information use the current settings. Restoring an automatic mode at 0.75× internal resolution temporarily raises the ceiling to 1×. Only the mode changes. Your saved resolution limits stay in place for the next normal launch.
 
-**Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact. After a successful save, another checkpoint requires both a five-minute wait and about a minute of sustained memory recovery.
+**Emergency recovery** can pause the game for a few seconds to save before the low-memory cutoff. It works even with Quick Resume off. Each game has a separate checkpoint per Auto scale mode. The five manual slots and Undo stay intact. Peel skips the first minute of play and waits for at least three seconds of sustained memory pressure. In one session, writes are at least 15 minutes apart, with up to three in any 60 minutes. Failed writes count toward both limits. The game continues while Peel finishes writing to storage. If an automatic save failed, stopped halfway or was skipped for lack of memory, the next launch shows the reason and the time of the newest automatic save.
 
 1. Select the same game in the library and press **A**.
 2. Check the time of the newest checkpoint. Choose **Restore checkpoint** to resume or **Start normally** to skip it. If Quick Resume is also available, compare the times before choosing.
@@ -250,7 +250,9 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
-**If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation.
+**If the top screen goes black**, exit the game and choose **X → Manage → Device & diagnostics → Reconnect both displays** in the library. Both panels briefly go dark before the library reopens. The Pause and General tabs preview each fit. On 640 × 480 panels, Peel now scales the image inside a fixed output. Recovery on the original RG DS still needs confirmation. On RG DS and RG DS Plus, Peel restarts both panels when display interrupts surge and slow the game down. The screens go dark for about three seconds, then the game continues. This happens up to three times per launch.
+
+**Screen off when idle** · After 5 minutes without a button, stick or touch, only the screens go off. The game keeps running and this is not sleep. The first press or touch turns the screens back on and does nothing else. Change the time (1 to 30 minutes) or turn it off in **X → System → Screen off when idle**. The library follows the same setting.
 
 ## Mii and presentation settings in 0.3.2
 

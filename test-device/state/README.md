@@ -31,18 +31,25 @@ Before loading an occupied manual slot from the pause menu or with F + L1, Peel 
 
 To restore it, choose **F → Load state → slot 1 → Left → Undo**, then press **A** twice. Current unsaved progress will be lost. The recovery point survives restarts and is replaced by the next manual load attempt for that ROM and scale mode. It lives in `/data/peel/states/r24u/undo-<mode>/<key>.ps1`. The library's Continue action and Undo itself skip the backup. The five manual slots, their thumbnails and the Continue selection stay separate. This does not restore in-game save files or undo writes to SD or NAND.
 
+On sleep shutdown, Quick Resume waits for presentation to stop and checks available memory again after trimming unused allocations under pressure. It needs at least 70 MiB to start saving. The eight-second watchdog still covers the save and core shutdown. Check the local log for skips, errors and interrupted writes. An ordinary wake leaves the game running.
+
 ## Emergency recovery
 
 Peel keeps one emergency state per game and scale mode in `/data/peel/states/r24u/rescue-<mode>/<key>.ps1`. Choose **Restore checkpoint** on the next launch. Starting normally leaves it available. A deliberate quit after creating or restoring the checkpoint retires it unless a Quick Resume write failed. A signal or crash leaves the last completed state in place.
 
-After 60 frames, Peel checks MemAvailable about every 0.5 seconds between frames. Six consecutive readings at or below 144 MiB trigger a save. Three suffice if the latest is at or below 128 MiB. At 112 MiB or less the response is immediate. Below 88 MiB it skips the write. The launcher's independent shutdown rules still apply throughout. Pending restores, keyboard input and multiplayer can prevent a save. A busy core gets up to two retries. After success, rearming requires at least 300 seconds and 120 consecutive readings of 192 MiB or more. After failure the limits are 120 seconds and 30 readings. Recovery time can overlap the timer.
+Peel skips the first minute of play. It checks memory about every half second between frames. A checkpoint requires three seconds of consecutive readings with MemAvailable at 88 MiB or more and MemAvailable minus CmaFree at 112 MiB or less. Free pages of the contiguous graphics reserve are left out because kernel allocations cannot use them. The system can stall while MemAvailable alone still looks sufficient. A missing reading or a long gap resets that wait. Pending restores, keyboard input and multiplayer can prevent a save. The launcher's independent shutdown rules still apply.
 
-The checkpoint uses the existing temporary file and atomic replacement path without a thumbnail. It requires free storage of at least the larger of 64 MiB and the previous checkpoint size, plus 16 MiB. Neither memory nor storage checks guarantee completion.
+Within a session, Peel waits at least 15 minutes between checkpoints and allows up to three in any rolling hour. Sustained pressure can trigger another checkpoint without a high-memory recovery period. A busy core gets up to two retries, each requiring another three seconds of pressure. Failed writes and exhausted retries count toward both limits.
+
+The checkpoint uses the existing temporary file and atomic replacement path without a thumbnail. The game resumes once the whole state is in the temporary file. Flushing it to storage and replacing the previous checkpoint continue on another thread. If that step fails or is cut off, the previous checkpoint stays in place. Quitting waits for it to finish. Any other save or load also waits. It requires free storage of at least the larger of 64 MiB and the previous checkpoint size, plus 16 MiB. Neither memory nor storage checks guarantee completion.
 
 ## Implementation and limitations
 
 - The pause menu releases its buffers before calling `peel_state_v1` between frames. The core checks loader support and waits for outstanding asynchronous operations using r24u's existing helper. The supported audio path is the packaged HLE default.
 - Boost archive bytes flow through independent 128 KiB Zstandard frames. An unfinished write never replaces the prior slot. A load checks format, game key, length, block sizes, decompression, digest and EOF before rebuilding the emulated machine. A failure during that rebuild terminates the game process. The size limit is 512 MiB uncompressed.
+- Two threads compress the blocks while the emulation thread serializes. Their buffers take about 2 MiB during a save. Earlier releases can read the result and the format is unchanged.
+- `peel_state_begin_v1` and `peel_state_finish_v1` are the optional pair for emergency checkpoints. A frontend without them, or a core without them, uses `peel_state_v1`.
+- `<state root>/status/<key>.ps1.txt` records an automatic save that began, failed or was skipped. A successful save removes it. The next launch shows the reason and the time of the newest automatic state.
 - Linux shared RAM uses a sparse memfd. Reads of empty FCRAM regions use pread. Restoring a zeroed 64 KiB region uses the core's page release helper. If sparse backing or the page release call is unavailable, memory use can increase. Archive restoration reuses the serialized process page tables.
 
 ## v0.1.3 verification
