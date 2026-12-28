@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 static int touch_frame(double *fx, double *fy) {
     struct duo_rect from,to;
-    duo_source_rect(1,&from,&to);
+    duo_source_rect(1,1^screens_swapped,&from,&to);
     int sx=from.x,sy=from.y,sw=from.w,sh=from.h,dx=to.x,dy=to.y,dw=to.w,dh=to.h;
     double px=(double)(t_x-t_minx)/(t_maxx-t_minx)*(duo_width(1^screens_swapped)-1);
     double py=(double)(t_y-t_miny)/(t_maxy-t_miny)*(duo_height(1^screens_swapped)-1);

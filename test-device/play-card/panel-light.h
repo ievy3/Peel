@@ -4,7 +4,11 @@
 #ifndef PEEL_BL_ROOT
 #define PEEL_BL_ROOT "/sys/class/backlight"
 #endif
+#ifdef PEEL_DUOLITE
+static const char *light_name[2]={"backlight","serial0-0"};
+#else
 static const char *light_name[2]={"backlight1","backlight0"};
+#endif
 static int light_old[2],light_last[2];
 
 static int light_get(int panel,const char *field) {

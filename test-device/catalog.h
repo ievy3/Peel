@@ -59,7 +59,8 @@ struct Catalog {
         namesChanged=peel::saveName(keys[index()],name,button==1);
         if(!namesChanged)session.notice=-1;
     }
-    static constexpr int columns=4, page=8;
+    int columns=4;  // the view shows more on a wide upper panel
+    int page() const {return 2*columns;}
     const vector<Item>& games;
     static constexpr int homebrews=3, installs=4, tabs=5, rows=5;
     int playable=0, packages=0;

@@ -58,9 +58,20 @@ python3 -B "$patches/tree.py" check opengl .
 python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
 # The Duo Lite GLES overlay is applied only after the three base trees match their locks.
 if [[ ${3:-} == --duolite ]]; then
-    # The standalone Lite port can request 3x on either renderer.
+    # Apply the common Lite overlays to both renderer trees.
     for tree in "$out/core-src" "$out/vulkan/core-src"; do
-        patch --batch --forward --fuzz=0 -p1 -d "$tree" < "$here/../../platforms/duolite/duo-resolution.patch"
+        for overlay in duo-resolution duo-prelude duo-forward duo-shaders; do
+            patch --batch --forward --fuzz=0 -p1 -d "$tree" < "$here/../../platforms/duolite/$overlay.patch"
+        done
+    done
+    # The file reads the OpenGL core has already, then what only the Vulkan renderer needs.
+    for overlay in "$patches/opengl/16-romfs-reads" \
+                   "$here/../../platforms/duolite/"{duo-pipelines,duo-first-visit,duo-buffers}; do
+        patch --batch --forward --fuzz=0 -p1 -d "$out/vulkan/core-src" < "$overlay.patch"
+    done
+    # Both trees read files the same way from here on.
+    for tree in "$out/core-src" "$out/vulkan/core-src"; do
+        patch --batch --forward --fuzz=0 -p1 -d "$tree" < "$here/../../platforms/duolite/duo-reads.patch"
     done
     for overlay in gles-vs-block duo-graphics; do
         patch --batch --forward --fuzz=0 -p1 < "$here/../../platforms/duolite/$overlay.patch"

@@ -355,19 +355,21 @@
          bool ok = false;
          bool serial = false;
          bool two_banks = false;
-@@ -310,6 +313,9 @@
-
+@@ -310,6 +313,11 @@
+ 
      // Check mode: the dispatch of the draw at hand
      bool check_pending = false;
 +    Entry* sample = nullptr; // node in programs, consumed after the CPU batch
 +    u64 sample_errors = 0;
 +    bool sample_enabled = EnvInt("PEEL_DUO_GS_CHECK", 1) != 0;
++    // Development comparison only: 0 reuses the storage between dispatches.
++    bool fresh_storage = EnvInt("PEEL_DUO_GS_FRESH", 1) != 0;
      u32 check_ninv = 0;
      u32 check_room = 0;
      bool check_serial = false;
-@@ -1002,6 +1008,10 @@
+@@ -1002,6 +1010,10 @@
  }
-
+ 
  bool RasterizerOpenGL::PeelGpuGs(bool is_indexed, int phase) {
 +    // A sampled draw follows the existing CPU comparison path (phase 2).
 +    if (phase == 4) {
@@ -376,7 +378,7 @@
      if (phase == 3) {
          // PARALLEL-20261212: after a phase 0 draw: true once if it was a parallel program's
          // (no unit state on the GPU): PicaCore runs its last invocation on the CPU
-@@ -1078,6 +1088,9 @@
+@@ -1078,6 +1090,9 @@
      }
      d.tried++;
      const bool ok = PeelGpuGsRun(is_indexed, phase);
@@ -386,7 +388,7 @@
      if (!ok) {
          d.MaybeLog(mode);
      }
-@@ -1350,6 +1363,15 @@
+@@ -1350,6 +1365,15 @@
          d.Refuse(entry.why);
          return false;
      }
@@ -402,16 +404,32 @@
      u32 counts_key = 0;
      for (u32 i = 0; i < 4; ++i) {
          counts_key |= static_cast<u32>(pica.gs_setup.uniforms.i[i].x) << (i * 8);
-@@ -1678,6 +1700,8 @@
+@@ -1678,6 +1702,8 @@
      d.triangles_room += u64{ninv} * tris;
-
+ 
      if (phase == 1) {
 +        d.sample = sample ? &entry : nullptr;
 +        d.sample_errors = d.cmp_gl_errors;
          if (glGetError() != GL_NO_ERROR) {
              d.cmp_gl_errors++;
          }
-@@ -1808,7 +1832,7 @@
+@@ -1712,6 +1738,15 @@
+     auto& d = *peel_gpu_gs;
+     d.dispatch_pending = false;
+     const GLuint storage = d.slots[d.dispatch_slot].buffer;
++    if (d.fresh_storage) {
++        // The system driver can run this dispatch before an earlier draw has fetched its
++        // vertices, and no barrier prevents that. Give up the old contents, so that draws not
++        // yet run keep the storage they were recorded with.
++        glBindBuffer(GL_COPY_WRITE_BUFFER, storage);
++        glBufferData(GL_COPY_WRITE_BUFFER,
++                     static_cast<GLsizeiptr>(d.slots[d.dispatch_slot].capacity), nullptr,
++                     GL_DYNAMIC_COPY);
++    }
+     // Binding 0 is the stream buffer the hardware-VS draws fetch from; it is declared readonly,
+     // so Mesa's PEEL_PAN_COMPUTE_IN_BATCH tracks it as read (not written) by the dispatch
+     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, vertex_buffer.GetHandle(), d.dispatch_offset,
+@@ -1808,7 +1843,7 @@
          const double scale = std::max({1.0, std::fabs(static_cast<double>(a)), std::fabs(static_cast<double>(b))});
          // f24 keeps 16 bits of mantissa: a few of its steps per operation, over a shader's
          // operations, is what the CPU's f24 and the GPU's f32 may part by
@@ -420,11 +438,10 @@
              d.cmp_tol++;
              d.cmp_max_rel = std::max(d.cmp_max_rel, diff / scale);
          } else {
-@@ -1817,6 +1841,17 @@
-             d.cmp_max_beyond = std::max(d.cmp_max_beyond, diff);
+@@ -1818,6 +1853,17 @@
              first_beyond = std::min(first_beyond, i);
          }
-+    }
+     }
 +    if (d.sample) {
 +        const bool mismatch = structure || overflow || beyond != 0 ||
 +                              d.cmp_gl_errors != d.sample_errors;
@@ -435,9 +452,10 @@
 +                     d.cmp_draws, mismatch, d.cmp_gl_errors != d.sample_errors);
 +        }
 +        d.sample = nullptr;
-     }
++    }
      if ((structure || overflow || beyond != 0) && d.detail_lines < 20) {
          d.detail_lines++;
+         static constexpr const char* FIELDS[PG::OUT_FLOATS] = {
 --- a/src/video_core/pica/pica_core.cpp
 +++ b/src/video_core/pica/pica_core.cpp
 @@ -4653,6 +4653,8 @@

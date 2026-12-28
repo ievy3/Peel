@@ -475,19 +475,39 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned 
 // The plane rectangles that show the game frame on panel s (screen fit applied). Also used to come back from the menu.
 // The counter uses at most the bar of a centered image, even when a low image leaves twice that.
 #include PEEL_PRESENT_HEADER
+#ifdef PEEL_DUOLITE
+static int pub_repeat,ready_repeat;
+// The previous flip may still be pending when the producer publishes.
+// After both panels complete, leave the first refresh for the repeat.
+// A fresh wakeup can replace this image or stop the presenter.
+static int duo_hold_ms(double refresh, double age, double input_age) {
+    if (age<0 || input_age>refresh*2.0) return 0;
+    double left=refresh*1.01-age;
+    return left>0 ? (int)(left*1000)+1 : 0;
+}
+#endif
 static void *presenter(void *arg) {
     (void)arg;
     prctl(PR_SET_NAME, "peel:present");
     struct pollfd pf[2] = {{drm_fd, POLLIN, 0}, {wake_fd, POLLIN, 0}};
     pthread_mutex_lock(&mx);
+    int hold=0;
     while (!pres_stop) {
         int retry = pending == 0 && b_ready >= 0;       // 올릴 것이 남아 있으면(commit 이 EBUSY 였음) 곧 다시 해 본다
         pthread_mutex_unlock(&mx);
-        poll(pf, 2, retry ? 2 : 500);
+        poll(pf, 2, hold ? hold : retry ? 2 : 500);
+        hold=0;
         pthread_mutex_lock(&mx);
         if (pf[1].revents & POLLIN) { uint64_t v; if (read(wake_fd, &v, sizeof v) < 0) {} }
         if (pf[0].revents & POLLIN) { drmEventContext ev = {.version = 3, .page_flip_handler2 = on_flip}; drmHandleEvent(drm_fd, &ev); }
         if (pending == 0 && b_ready >= 0 && !pres_stop) {
+#ifdef PEEL_DUOLITE
+            if (ready_repeat && top_flip_frame>0 && top_flip_frame==ready_frame-2) {
+                const double stamp=now();
+                hold=duo_hold_ms(period,stamp-flip_ts,stamp-ready_t0);
+                if (hold) continue;
+            }
+#endif
             int e = present(b_ready);
             if (e == 0) { queued_t0 = ready_t0; shown_frame = ready_frame; b_ready = -1; shown++; pthread_cond_broadcast(&cv); }
             else if (e != -EBUSY) { say("commit 실패: %s", strerror(-e)); b_ready = -1; pthread_cond_broadcast(&cv); }
@@ -544,6 +564,16 @@ static long ready_attempts, ready_taken;
 static long pub_frame;
 static void publish(double t0, double deadline) {
     pthread_mutex_lock(&mx);
+#ifdef PEEL_DUOLITE
+    // Asynchronous composition can finish a second submission before KMS
+    // accepts the first one. Let the presenter take it before replacement.
+    // Bound the wait in case a panel stops sending completion events.
+    if (b_ready>=0 && vk_direct && duo_gpu && !ff_active) {
+        ++ready_attempts;
+        wait_taken_locked(2*period);
+        if (b_ready<0) ++ready_taken;
+    }
+#endif
     if (b_ready >= 0 && deadline > 0) {
         double spare = ready_budget(period, deadline - now());
         if (spare > 0) {
@@ -553,6 +583,9 @@ static void publish(double t0, double deadline) {
         }
     }
     if (b_ready >= 0) dropped++;                        // 차례를 기다리던 그림이 아직 못 나갔다: 더 새 그림으로 바꾼다
+#ifdef PEEL_DUOLITE
+    ready_repeat=pub_repeat;
+#endif
     b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
     for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready && i != vk_spare) { cur = i; break; }
     pthread_mutex_unlock(&mx);
@@ -574,7 +607,7 @@ static double poll_phase(double period, double lag, double last, double run) {
 // when the last top flip is known, never delay late frames or catch-up.
 static double repeat_slack(double refresh, double age, double spare) {
 #ifdef PEEL_DUOLITE
-    // Duo Lite still has to rotate and scale both panels on the GPU.
+    // Legacy Duo Lite policy when presenter pacing is disabled.
     // Starting after the skipped refresh can miss the following one.
     // Keep the renderer ahead of the flip instead of deferring a full tick.
     const double wait = refresh * 0.375 - age;
@@ -669,6 +702,11 @@ static long a_quiet, a_last_error, a_play_frames;
 static void audio_window(int ms) {
     a_target=ms*48;
     a_low=(ms==80?52:ms==64?42:32)*48;
+#ifdef PEEL_DUOLITE
+    // Leave a full extra ALSA period for a delayed callback. Do not
+    // change the short-latency mode, even during its recovery window.
+    if (ms==80 && !a_short && a_buf>=2*80*48) a_low=64*48;
+#endif
     if (a_target > (long)a_buf / 2) { a_target = a_buf / 2; a_low = a_target * 5 / 8; }
 }
 static void audio_restart(int err) {
@@ -762,6 +800,17 @@ static void audio_stretch(void) {
     a_write(g,bk,0);
     if (a_fill>before) { a_stretch+=a_fill-before; a_since=0; a_grain=bk; }
 }
+static long audio_start_threshold(int low_latency, unsigned long buffer) {
+#ifdef PEEL_DUOLITE
+    // The initial silence alone must not start playback during core
+    // startup. Start as real samples bring the queue to its target.
+    if (!low_latency && buffer>=2*80*48) return 80*48;
+#else
+    (void)low_latency;
+    (void)buffer;
+#endif
+    return 1;
+}
 static void audio_open(double rate) {
     a_in_rate = rate;
     if (getenv("PEEL_NOAUDIO")) return;
@@ -780,8 +829,11 @@ static void audio_open(double rate) {
     }
     snd_pcm_get_params(pcm, &a_buf, &per);
     snd_pcm_sw_params_t *sp; snd_pcm_sw_params_alloca(&sp);
-    if (snd_pcm_sw_params_current(pcm, sp) >= 0) { snd_pcm_sw_params_set_start_threshold(pcm, sp, 1); snd_pcm_sw_params(pcm, sp); }
     a_short=!strcmp(envs("PEEL_LOW_LATENCY","0"),"1");
+    if (snd_pcm_sw_params_current(pcm, sp) >= 0) {
+        snd_pcm_sw_params_set_start_threshold(pcm, sp, audio_start_threshold(a_short,a_buf));
+        snd_pcm_sw_params(pcm, sp);
+    }
     a_play_frames=a_quiet=a_last_error=a_strikes=0;
     audio_window(a_short?48:80);
     say("소리: 코어 %.0f Hz -> 48000 Hz, 버퍼 %lu 프레임 (%.0f ms), 주기 %lu, 목표 %ld ms", rate, (unsigned long)a_buf, a_buf / 48.0, (unsigned long)per, a_target / 48);
@@ -1052,6 +1104,9 @@ static void pad_after_state(int shortcut) {
     state_shortcut=0;
     pad_snapshot(shortcut);
 }
+#ifdef PEEL_DUOLITE
+static void idle_poll(void);
+#endif
 static void input_poll(void) {
     int refresh=0,axes_changed=0;
     pad_resynced=0;
@@ -1134,6 +1189,9 @@ static void input_poll(void) {
                 else if (ev[i].code == ABS_MT_POSITION_Y) t_y = ev[i].value;
             }
     }
+#ifdef PEEL_DUOLITE
+    idle_poll();
+#endif
 }
 // 시험용 자동 입력 (headless 와 같은 형식): PEEL_KEYS="프레임:버튼:유지;..." PEEL_AUTO_A="시작:주기". 시작할 때 한 번만 읽는다
 // PEEL_KEYS 가 "@파일" 이면 그 파일에서 읽는다(줄바꿈도 구분자). 이름 "T<x>,<y>" = 3DS 아래 화면(320x240) 터치, "FF" = 그 동안 빨리 감기.
@@ -1198,6 +1256,9 @@ static uint16_t pad_raw(void) {
 static uint16_t game_buttons(void) { return pad_raw() & ~resume_mask; }
 static long rss_kb(void);
 #include "diagnostic.h"
+#ifdef PEEL_DUOLITE
+#include "duo-swap.h"
+#endif
 static void game_input_poll(void) {
     int previous=game_buttons(),touching=game_touch();
     input_poll();
@@ -1214,6 +1275,9 @@ static void game_input_poll(void) {
         pointer_touch(&map_controls.pointer,&mapped,game_touch());
         if(diagnostic_enabled)diagnostic_axes(tilt.enabled && (buttons&tilt.button));
     }
+#ifdef PEEL_DUOLITE
+    swap_button(((mapped.buttons|(have_auto?auto_mask():0))&SWAP_BUTTON)!=0);
+#endif
     if(!f_held && !pause_active && !menu_req && ((buttons & ~previous) || (game_touch() && !touching))) {
         uint64_t ts=(uint64_t)(now()*1000000);
         pthread_mutex_lock(&mx);
@@ -1232,7 +1296,11 @@ static uint16_t pad_state(void) {
 #include PEEL_TOUCH_HEADER
 static int16_t input_state(unsigned port, unsigned dev, unsigned idx, unsigned id) {
     if (port) return 0;
-    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0); return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
+    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0);
+#ifdef PEEL_DUOLITE
+        m &= ~SWAP_BUTTON;
+#endif
+        return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
     if (dev == RETRO_DEVICE_ANALOG && idx < 2 && id < 2) { int a = have_auto && idx == 0 ? auto_stick(id) : 0; return a ? (int16_t)a : idx ? (id ? mapped.ry : mapped.rx) : id ? mapped.y : mapped.x; }
     if (dev == RETRO_DEVICE_POINTER) {
         int ax = 0, ay = 0, at = have_auto && auto_on(20, &ax, &ay);
@@ -1583,6 +1651,10 @@ static void button_text(void* ctx,int screen,int x,int y,int size,int w,uint32_t
     pm_fit(line,size,1,w);
     pm_row_text(x+w*align/2.,y,align,size,1,button_color(c),line);
 }
+// What is behind the text of the menu's top page. The page has the shape of the lower panel. Where
+// the upper panel has another one, the platform fits the paused frame to that by itself and takes
+// from the page only what differs from `plain`. No `frame`: `plain` is a blurred backdrop.
+static struct { const unsigned char *frame; const uint32_t *plain; } menu_scene;
 static uint32_t *m_px; static uint32_t m_handle, m_fb; static size_t m_size; static int m_pitch;
 static int m_make_wh(int w, int h) {
     struct drm_mode_create_dumb c = {.width = w, .height = h, .bpp = 32};
@@ -1639,6 +1711,24 @@ static void m_text(int x, int y, int k, uint32_t c, const char *s) {
 static void m_ctext(int cx, int y, int k, uint32_t c, const char *s) { m_text(cx - m_textw(s, k) / 2, y, k, c, s); }
 
 #include "panel-light.h"
+#ifdef PEEL_DUOLITE
+#include "duo-idle.h"
+static struct idle_dim idle;
+static uint16_t pad_raw(void);
+static void idle_poll(void) {
+    static int16_t seen[4];
+    static uint16_t buttons;
+    if(idle.seconds<=0) return;
+    // A held button or a tilted stick is not idle. Small stick noise is.
+    // With the screens swapped, the bottom panel shows the main image.
+    int active=screens_swapped || pad_raw() || pad_raw()!=buttons || f_held || pause_active || t_down || top_touch.down;
+    buttons=pad_raw();
+    for(int i=0;i<4;i++) {
+        if(abs(stick[i])>8000 || abs(stick[i]-seen[i])>2000) { active=1; seen[i]=stick[i]; }
+    }
+    idle_update(&idle,active,now());
+}
+#endif
 // BananaOS 의 음량 스크립트 (음량 키와 설정 화면이 쓰는 것과 같은 것). 돌려주는 값 = % (-1 = 모름)
 static int volume(int dir) {
     char cmd[96]; int v = -1;
@@ -1990,12 +2080,13 @@ static void menu_run(void) {
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
             animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
+            menu_scene.frame=pv.details?NULL:bg; menu_scene.plain=backdrop;
             int menu_result=platform_menu_present(1,shown_once,0);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
                 if (menu_result) {                   // the planes refused: classic menu from here on
                     m_free(); pm_fonts_close(); hires = 0; quick=0; sel=0;
-                    free(back); free(backdrop); back = backdrop = NULL;
+                    free(back); free(backdrop); back = backdrop = NULL; menu_scene.frame=NULL; menu_scene.plain=NULL;
                     if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                     redraw = 1; continue;
                 }
@@ -2313,6 +2404,7 @@ static void menu_run(void) {
     room_close();
     card_close();
     touch_hold();
+    menu_scene.frame=NULL; menu_scene.plain=NULL;
     free(bg); free(thumb); free(back); free(backdrop);
     if (hires && profile && pcm) snd_pcm_drop(pcm);
     if (!quit_req) {
@@ -2593,6 +2685,9 @@ int main(int argc, char **argv) {
     right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
     vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
     nearest_panel = !strcmp(envs("PEEL_NEAREST","0"),"1");
+#ifdef PEEL_DUOLITE
+    idle.seconds=atoi(envs("PEEL_IDLE_DIM","0"));
+#endif
     drm_open(); if (!vk_direct) egl_open(); input_open();
     map_controls.right_disabled=disable_right_binding();
     if(map_controls.right_disabled)say("Physical right stick disabled (%s)",right_off?"setting":"single-stick board");
@@ -2740,6 +2835,11 @@ int main(int argc, char **argv) {
     // debt = 60Hz 일정보다 밀린 시간. 반 프레임 넘게 밀렸으면 기다리지 않고 바로 다음 프레임을 돌린다 (그림은 화면 스레드가 되는 대로 올림).
     double prev_run = period;
     long repeat_at = -1;
+#ifdef PEEL_DUOLITE
+    const int duo_cadence = vk_direct && !strcmp(envs("PEEL_DUO_CADENCE","1"),"1");
+#else
+    const int duo_cadence = 0;
+#endif
     double t_prev = now(), debt = 0, seg_t0 = t_prev, seg_cpu0 = tcpu(), seg_run = 0, seg_max = 0, first_frame = 0;
     long seg_over = 0, resync = 0, seg_shown0 = 0, seg_drop0 = 0, seg_dupe0 = 0, seg_miss0 = 0, seg_flip0 = 0;
     long seg_over33 = 0, tot_over33 = 0, seg_hitch0 = 0, seg_str0 = 0;
@@ -2970,9 +3070,9 @@ int main(int argc, char **argv) {
         if (ff_active || first_fps!=fps_on) {
             pthread_mutex_lock(&mx); meter.invalid=1; pthread_mutex_unlock(&mx);
         }
-        // Put any phase correction before input sampling. The next image
+        // The legacy policy applies phase correction before input sampling. The next image
         // still has a refresh to render after a repeated frame.
-        if (vk_direct && repeat_at == frame_no && !ff_active && !clock_pacing &&
+        if (vk_direct && !duo_cadence && repeat_at == frame_no && !ff_active && !clock_pacing &&
             !nodrop && !full_wait && !top_fg && debt <= 0.1 * period) {
             pthread_mutex_lock(&mx);
             const double last = top_flip_frame == frame_no-1 ? flip_ts : 0;
@@ -2984,6 +3084,10 @@ int main(int argc, char **argv) {
                 nanosleep(&ts, NULL);
             }
         }
+#ifdef PEEL_DUOLITE
+        // Remember repeats even on a late iteration that skipped the idle wait.
+        const int was_repeat=frame_no>0 && !got_frame;
+#endif
         got_frame = 0;
         double t0 = now();
         audio_deadline = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg
@@ -3109,7 +3213,9 @@ int main(int argc, char **argv) {
             if (vk_direct && !note.until) ov_off(1);
             if (fps_on) fps_draw(fps.game, fps.rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
+            const double w0 = trf ? now() : 0;
             platform_compose(cur);
+            const double w1 = trf ? now() : 0;
             if (!vk_direct) { glFlush(); rec_flushed(); }
             // A heavy 3D frame followed by a cheap update is the common
             // overwrite case. Give the ready buffer the *current* slack,
@@ -3117,8 +3223,13 @@ int main(int argc, char **argv) {
             // the deadline again after composition and under the lock.
             const int spare = !vk_direct && !ff_active && !clock_pacing && !nodrop && !full_wait && !top_fg &&
                               dt < period && d < 0;
+#ifdef PEEL_DUOLITE
+            pub_repeat = duo_cadence && was_repeat && !ff_active && !clock_pacing &&
+                         !nodrop && !full_wait && !top_fg && debt<period;
+#endif
             pub_frame = frame_no;
             publish(t0, spare ? t_prev + period - debt : 0);
+            const double w2 = trf ? now() : 0;
             if (!ff_active && clock_pacing) ff_wait(t_prev+period-debt);
             else if (!ff_active && (nodrop || d <= 0.5 * period)) {
                 // PEEL_PRESENT_WAIT=full restores the unbounded (250 ms) wait of v0.2.0.
@@ -3132,6 +3243,7 @@ int main(int argc, char **argv) {
                 wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }
+            if (trf) fprintf(trf, "W %ld %.2f %.2f %.2f\n", frame_no, (w1 - w0) * 1000, (w2 - w1) * 1000, (now() - w2) * 1000);
             if (waited && !nodrop && !full_wait && !top_fg) {
                 if (!vk_direct) {
                     align_next_poll(d, prev_run, dt);
@@ -3215,6 +3327,9 @@ int main(int argc, char **argv) {
     say("retro_run p50 %.2f ms p99 %.2f ms, 평균 %.1f fps, maxrss %ld MB, cpu %.1f s user %.1f s sys, 첫 화면 %.2f s", p50, p99, frame_no / (t_end - t_start - first_frame),
         ru.ru_maxrss / 1024, ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6, ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6, first_frame);
     if (stf) fclose(stf);
+#ifdef PEEL_DUOLITE
+    idle_wake(&idle);
+#endif
     alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
     const int quick_enabled=!strcmp(envs("PEEL_QUICK_SAVE","0"),"1");
     const int sleep_save=quick_enabled && !manual_quit && !restart_game && !resume_slot &&

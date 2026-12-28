@@ -208,6 +208,14 @@ inline const array<Setting,DISPLAY_END> options{{
       "减少音频缓冲。如有断音请关闭。重启游戏后生效。",
       "減少音訊緩衝。如有斷音請關閉。重啟遊戲後生效。"},
      {off,on},0},
+#ifdef PEEL_DUOLITE
+    {"peel_idle_dim", {"Dim bottom screen","하단 화면 자동 어둡게","下屏自动变暗","下螢幕自動變暗"},
+     {"Dims the bottom screen without input. Any input lights it again. Restart to apply.",
+      "조작이 없으면 아래 화면을 어둡게 합니다. 누르면 돌아옵니다. 재실행 시 적용됩니다.",
+      "无操作时调暗下屏，操作后恢复。重启游戏后生效。",
+      "無操作時調暗下螢幕，操作後恢復。重啟遊戲後生效。"},
+     {off,{"30",{"30 sec","30초","30 秒","30 秒"}},{"60",{"1 min","1분","1 分钟","1 分鐘"}},{"180",{"3 min","3분","3 分钟","3 分鐘"}}},2},
+#endif
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.

@@ -2,6 +2,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 struct duo_rect { int x,y,w,h; };
 static inline struct duo_rect duo_fit(int w,int h,int sw,int sh,int fill,int edge) {
@@ -47,6 +48,37 @@ static inline void duo_copy(uint32_t* dest,int pitch,int w,int h,int rotate,
         for(int x=r.x+r.w;x<cols;x++)row[x]=background;
     }
 }
+// The rotated upper panel: puts what the page has on top of its plain backdrop over the picture.
+static inline void duo_overlay(uint32_t *dest,int pitch,int w,const uint32_t *page,int stride,
+        const uint32_t *plain,int plain_stride,struct duo_rect from,struct duo_rect to) {
+    struct duo_rect r=duo_native(to,w,1);
+    for(int y=0;y<r.h;y++) {
+        int x=from.x+(2*(r.h-1-y)+1)*from.w/(2*r.h);
+        uint32_t *row=dest+(size_t)(r.y+y)*pitch+r.x;
+        for(int i=0;i<r.w;i++) {
+            int line=from.y+(2*i+1)*from.h/(2*r.w);
+            uint32_t px=page[(size_t)line*stride+x];
+            if(px!=plain[(size_t)line*plain_stride+x])row[i]=px;
+        }
+    }
+}
+// Carries the outer columns of the page on to the sides of the rotated panel.
+static inline void duo_sides(uint32_t *dest,int pitch,int w,int h,const uint32_t *page,int stride,
+        struct duo_rect from,struct duo_rect to) {
+    struct duo_rect r=duo_native(to,w,1);
+    uint32_t line[1920];
+    if(r.x || r.w!=h || h>1920)return;
+    for(int side=0;side<2;side++) {
+        int x=side?from.x:from.x+from.w-1;
+        for(int i=0;i<h;i++)line[i]=page[(size_t)(from.y+(2*i+1)*from.h/(2*h))*stride+x];
+        for(int y=side?r.y+r.h:0;y<(side?w:r.y);y++)
+            memcpy(dest+(size_t)y*pitch,line,(size_t)h*sizeof(*line));
+    }
+}
+int duo_sync_setup(void *display,void *(*lookup)(const char *));
+int duo_draw_fence(void *display);
+void duo_margins_reset(void);
+int duo_wait_fence(void *display,int fd);
 void *duo_import(void *(*create)(void*,void*,unsigned,void*,const int*),
                  void (*bind)(unsigned,void*),void *display,int fd,int w,int h,int stride,unsigned *tex);
 void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,

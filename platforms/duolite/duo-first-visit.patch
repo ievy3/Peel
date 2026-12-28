@@ -1,0 +1,447 @@
+First visits on Turnip: build what a draw waits for on all but one of the cores, and let
+one fragment shader stand in for the many that differ only in what makes them faster.
+
+--- a/src/video_core/rasterizer_accelerated.cpp
++++ b/src/video_core/rasterizer_accelerated.cpp
+@@ -360,7 +360,7 @@
+             const auto& config = pica_textures[tex_index].config;
+             // (With one level there is no choice. A shared program works one out all the same:
+             // far below zero it is that level, magnified, as `textureLod(.., 0.0)` has it)
+-            fs_data.tex_lod_bias[tex_index] = PeelGL::GeneralFs() && config.lod.max_level == 0
++            fs_data.tex_lod_bias[tex_index] = config.lod.max_level == 0
+                                                   ? -32.0f
+                                                   : config.lod.bias / 256.0f;
+             fs_data.tex_border_color[tex_index] = ColorRGBA8(config.border_color.raw);
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -2,6 +2,10 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <thread>
+ #include <boost/container/static_vector.hpp>
+ #ifdef __ANDROID__
+ #include <cerrno>
+@@ -93,6 +97,16 @@
+ 
+ namespace {
+ 
++/// Builds that a draw waits for, queued or under way
++std::atomic<int> urgent_builds{};
++
++/// Holds up a build that nothing waits for while there are such
++void LetWaitingBuildsPass() {
++    while (urgent_builds.load(std::memory_order_relaxed) > 0) {
++        std::this_thread::sleep_for(std::chrono::milliseconds{2});
++    }
++}
++
+ /// Puts the calling worker thread ahead of threads of ordinary priority, once. It builds
+ /// what a draw is waiting for, while the other build workers, as many as there are fast
+ /// cores, are busy with a dozen pipelines the scene just brought: sharing the cores with
+@@ -166,6 +180,9 @@
+     // starts at once (measured: 5 and 16 ms before a worker was free, with fragment stages
+     // of 14 and 16 ms to build after that)
+     const bool waited_for = wait_built && urgent_worker != worker;
++    if (waited_for) {
++        ++urgent_builds;
++    }
+     (wait_built ? urgent_worker : worker)->QueueWork([this, waited_for] {
+         if (waited_for) {
+             RunAheadOfOtherBuilds();
+@@ -173,11 +190,35 @@
+         if (!build_claimed.test_and_set()) {
+             Build();
+         }
++        if (waited_for) {
++            --urgent_builds;
++        }
+     });
+     is_pending = true;
+     return wait_built;
+ }
+ 
++bool GraphicsPipeline::BuildBehind() {
++    if (is_pending) {
++        return IsDone();
++    }
++    const bool shaders_done = std::none_of(
++        stages.begin(), stages.end(), [](Shader* shader) { return shader && !shader->IsDone(); });
++    if (shaders_done && instance.IsPipelineCreationCacheControlSupported() && Build(true)) {
++        return true;
++    }
++    is_pending = true;
++    queued = ShaderTiming::Clock::now();
++    parts->optimizer->QueueWork([this] {
++        LetWaitingBuildsPass();
++        if (!build_claimed.test_and_set()) {
++            in_one_piece = true;
++            Build();
++        }
++    });
++    return false;
++}
++
+ bool GraphicsPipeline::BuildNowOrWait() {
+     if (IsDone()) {
+         return false;
+@@ -192,6 +233,7 @@
+ 
+ bool GraphicsPipeline::Build(bool fail_on_compile_required, bool for_waiting_draw, bool optimize) {
+     MICROPROFILE_SCOPE(Vulkan_Pipeline);
++    const bool use_parts = parts != nullptr && !optimize && !in_one_piece;
+     CITRA_HITCH_SCOPE(ShaderCompile);
+     // The fail_on_compile_required variant only asks the driver for an already-cached pipeline.
+     CITRA_TRACE_SCOPE(fail_on_compile_required ? "Vulkan::BuildPipeline (cache probe)"
+@@ -425,7 +467,7 @@
+         .pPipelineStageCreationFeedbacks = stage_feedbacks.data(),
+     };
+     if (instance.IsPipelineCreationFeedbackSupported() && !fail_on_compile_required &&
+-        (!parts || optimize)) {
++        !use_parts) {
+         pipeline_info.pNext = &feedback_info;
+     }
+ 
+@@ -439,7 +481,7 @@
+     // the driver has in its cache in one piece is taken from there.
+     bool from_parts = false;
+     bool found_whole = false;
+-    if (parts && !optimize && instance.IsPipelineCreationCacheControlSupported()) {
++    if (use_parts && instance.IsPipelineCreationCacheControlSupported()) {
+         vk::GraphicsPipelineCreateInfo whole_info = pipeline_info;
+         whole_info.flags |= vk::PipelineCreateFlagBits::eFailOnPipelineCompileRequiredEXT;
+         auto whole = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, whole_info);
+@@ -450,7 +492,7 @@
+     }
+     if (found_whole) {
+         // Nothing left to do
+-    } else if (parts && !optimize) {
++    } else if (use_parts) {
+         from_parts = true;
+         // The four parts, each with the state that is its own and nothing else. What the
+         // parts are told apart by: the shader modules themselves (several shader ids can
+@@ -629,7 +671,7 @@
+     }
+     current.store(optimize ? *optimized : *pipeline, std::memory_order_release);
+ 
+-    if (optimize) {
++    if (optimize || in_one_piece) {
+         LOG_SHADER_TIMING("Pipeline built in one piece after its parts: {:.1f} ms on core {}",
+                           ShaderTiming::MsSince(create_start), ShaderTiming::CurrentCore());
+         parts->last_optimized_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+@@ -637,6 +679,9 @@
+                                            .count(),
+                                        std::memory_order_relaxed);
+         parts->optimized_unsaved.fetch_add(1, std::memory_order_relaxed);
++        if (in_one_piece) {
++            MarkDone();
++        }
+         return true;
+     }
+ 
+@@ -660,9 +705,12 @@
+     }
+ 
+     MarkDone();
+-    if (from_parts && parts->optimizer &&
++    if (from_parts && parts->optimizer && !keep_from_parts &&
+         !(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::KeepPipelinesFromParts)) {
+-        parts->optimizer->QueueWork([this] { Build(false, false, true); });
++        parts->optimizer->QueueWork([this] {
++            LetWaitingBuildsPass();
++            Build(false, false, true);
++        });
+     }
+     return true;
+ }
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -15,6 +15,7 @@
+ #include "video_core/pica/regs_rasterizer.h"
+ #include "video_core/rasterizer_cache/pixel_format.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
++#include "video_core/shader/generator/pica_fs_config.h"
+ 
+ #define LAYOUT_HASH static_cast<u64>(sizeof(T)), static_cast<u64>(alignof(T))
+ #define FIELD_HASH(x) static_cast<u64>(offsetof(T, x)), static_cast<u64>(sizeof(x))
+@@ -320,6 +321,10 @@
+     vk::ShaderModule module;
+     vk::Device device;
+     std::string program;
++    /// Of a fragment shader: the configuration of the one that can stand in for it while it is
++    /// built (Pica::Shader::FSConfig::Generalize). Nothing if that is this one.
++    std::unique_ptr<Pica::Shader::FSConfig> general;
++    bool general_known{};
+ };
+ 
+ /// A part of a pipeline that the driver builds and keeps on its own where it can
+@@ -372,6 +377,15 @@
+     /// `for_draw` is false when the pipeline is built ahead of any draw, from the disk cache
+     bool TryBuild(bool wait_built, bool for_draw = true);
+ 
++    /// For a pipeline that another stands in for: has it built in one piece when no draw waits
++    /// for a pipeline. True if it is there already.
++    bool BuildBehind();
++
++    /// For a pipeline that stands in for others: it is not built in one piece after its parts
++    void KeepFromParts() {
++        keep_from_parts = true;
++    }
++
+     /// With `optimize` the pipeline, already put together from parts, is built in one piece
+     bool Build(bool fail_on_compile_required = false, bool for_waiting_draw = false,
+                bool optimize = false);
+@@ -406,6 +420,9 @@
+     PipelineInfo info;
+     std::array<Shader*, 3> stages;
+     bool is_pending{};
++    /// Built without the parts, by BuildBehind
++    bool in_one_piece{};
++    bool keep_from_parts{};
+     /// Set by whoever builds the pipeline after it was queued: a worker, or a thread waiting
+     std::atomic_flag build_claimed;
+ 
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -10,6 +10,10 @@
+ #include <sys/resource.h>
+ #include <unistd.h>
+ #endif
++#if defined(__linux__) && !defined(__ANDROID__)
++#include <sys/resource.h>
++#include <unistd.h>
++#endif
+ 
+ #include "common/common_paths.h"
+ #include "common/file_util.h"
+@@ -97,7 +101,10 @@
+       update_queue{update_queue_},
+       num_worker_threads{std::max(std::thread::hardware_concurrency(), 2U) / 2},
+       pipeline_workers{num_worker_threads, "Pipeline workers"},
+-      urgent_pipeline_workers{2, "Pipeline urgent"},
++      // Turnip takes some 70 ms for a fragment shader, and a new scene brings dozens at once.
++      // The threads that would use the cores stand still until they are built.
++      urgent_pipeline_workers{std::max(num_worker_threads * 2, std::size_t{3}) - 1,
++                              "Pipeline urgent"},
+       shader_workers{num_worker_threads, "Shader workers"},
+       pipeline_optimizer{1, "Pipeline optimizer"},
+       descriptor_heaps{
+@@ -114,8 +121,8 @@
+     // Nothing waits for what the optimizer builds, so it gives way to everything else. It is
+     // one thread, which this therefore runs on.
+     pipeline_optimizer.QueueWork([] {
+-#ifdef __ANDROID__
+-        setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 10);
++#ifdef __linux__
++        setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 19);
+ #endif
+     });
+     profile = Pica::Shader::Profile{
+@@ -517,15 +524,27 @@
+     // comparing with it is less than hashing all of this one's and looking that up. Only a
+     // pipeline that is built: one that is not has to be asked for, to get on with it.
+     const bool same_as_before =
+-        current_pipeline != nullptr && current_pipeline_cache == curr_disk_cache.get() &&
+-        current_pipeline->IsDone() &&
++        current_pipeline != nullptr && !current_stands_in &&
++        current_pipeline_cache == curr_disk_cache.get() && current_pipeline->IsDone() &&
+         std::memcmp(&info.state, &current_info.state, sizeof(info.state)) == 0 &&
+         (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyPipelineLookup) == 0;
+-    GraphicsPipeline* const pipeline =
++    GraphicsPipeline* pipeline =
+         same_as_before ? current_pipeline : curr_disk_cache->GetPipeline(info);
+     SaveDriverPipelineDiskCacheWhenDue();
+-    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
+-        return false;
++    current_stands_in = false;
++    const Shader* const fs = current_shaders[ProgramType::FS];
++    if (!pipeline->IsDone() || (stand_ins == '2' && fs && fs->general && wait_built)) {
++        // Most of the fragment shaders a new scene brings differ only in what makes them faster.
++        // The draw does not wait for each of them: one that serves them all gives the same
++        // picture, and this one is built behind.
++        if (wait_built && stand_ins != '0' && fs && fs->general && curr_disk_cache->HasParts() &&
++            (!pipeline->BuildBehind() || stand_ins == '2')) {
++            pipeline = curr_disk_cache->GetGeneralPipeline(info);
++            current_stands_in = true;
++        }
++        if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
++            return false;
++        }
+     }
+ 
+     const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -7,6 +7,7 @@
+ #include <atomic>
+ #include <bitset>
+ #include <chrono>
++#include <cstdlib>
+ #include <mutex>
+ #include <unordered_set>
+ 
+@@ -218,6 +219,11 @@
+     Common::ThreadWorker pipeline_optimizer;
+     PipelineInfo current_info{};
+     GraphicsPipeline* current_pipeline{};
++    /// current_pipeline is there in place of the one asked for, which is still being built
++    bool current_stands_in{};
++    /// 1: another pipeline may stand in for one that is being built (see BindPipeline). For
++    /// comparisons PEEL_VK_STANDIN sets 0, never, or 2, always, built or not.
++    const char stand_ins = std::getenv("PEEL_VK_STANDIN") ? *std::getenv("PEEL_VK_STANDIN") : '1';
+     /// The cache current_pipeline is from: it is only good for another draw while that is
+     /// still the one in use
+     const ShaderDiskCache* current_pipeline_cache{};
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -2,6 +2,9 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <memory>
++#include <utility>
++
+ #include "common/common_paths.h"
+ #include "common/file_util.h"
+ #include "common/hash.h"
+@@ -361,9 +364,47 @@
+         });
+     }
+ 
++    if (!shader.general_known) {
++        shader.general_known = true;
++        if (user.IsCacheable() && variant == 0 && !legacy_rounding && !full_combiners) {
++            FSConfig general = fs_config;
++            general.Generalize(parent.profile);
++            if (!(general == fs_config)) {
++                shader.general = std::make_unique<FSConfig>(general);
++            }
++        }
++    }
++
+     return std::make_pair(fs_config_hash, &shader);
+ }
+ 
++GraphicsPipeline* ShaderDiskCache::GetGeneralPipeline(PipelineInfo info) {
++    const FSConfig& config = *parent.current_shaders[ProgramType::FS]->general;
++    // Apart from the shaders that are what they are for: nothing of these is stored
++    const u64 id = Common::HashCombine(static_cast<u64>(config.Hash()), u64{1} << 42);
++    const auto [it, new_shader] = fragment_shaders.try_emplace(id, parent.instance);
++    Shader& shader = it->second;
++    if (new_shader) {
++        shader.general_known = true;
++        parent.shader_workers.QueueWork([this, config, &shader] {
++            std::vector<u32> spirv;
++            if (parent.profile.vk_use_spirv_generator && !config.UsesSpirvIncompatibleConfig()) {
++                spirv = SPIRV::GenerateFragmentShader(config, parent.profile, true);
++            } else {
++                spirv = CompileGLSL(GLSL::GenerateFragmentShader(config, {}, parent.profile),
++                                    vk::ShaderStageFlagBits::eFragment);
++            }
++            shader.module = CompileSPV(spirv, parent.instance.GetDevice());
++            shader.MarkDone();
++        });
++    }
++    info.state.shader_ids[ProgramType::FS] = id;
++    Shader* const own = std::exchange(parent.current_shaders[ProgramType::FS], &shader);
++    GraphicsPipeline* const pipeline = GetPipeline(info, false);
++    parent.current_shaders[ProgramType::FS] = own;
++    return pipeline;
++}
++
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFixedGeometryShader(
+     const Pica::RegsInternal& regs) {
+ 
+@@ -418,7 +459,7 @@
+     }
+ }
+ 
+-GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
++GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info, bool stored) {
+ 
+     u64 hash = info.Hash();
+     u64 optimized_hash = info.state.OptimizedHash(parent.instance);
+@@ -437,9 +478,12 @@
+             parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+             *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers, Parts(),
+             &parent.urgent_pipeline_workers);
++        if (!stored) {
++            it.value()->KeepFromParts();
++        }
+     }
+ 
+-    if (known_graphic_pipelines.emplace(hash).second) {
++    if (stored && known_graphic_pipelines.emplace(hash).second) {
+         LOG_NEW_OBJECT(Render_Vulkan, "New Pipeline {:016X}", hash);
+         parent.NoteNewPipeline();
+ 
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -40,7 +40,16 @@
+     std::optional<std::pair<u64, Shader* const>> UseFixedGeometryShader(
+         const Pica::RegsInternal& regs);
+ 
+-    GraphicsPipeline* GetPipeline(const PipelineInfo& info);
++    /// With `stored` false the pipeline is not noted for the sessions to come
++    GraphicsPipeline* GetPipeline(const PipelineInfo& info, bool stored = true);
++
++    /// Returns the pipeline with the fragment shader that stands in for the current one
++    GraphicsPipeline* GetGeneralPipeline(PipelineInfo info);
++
++    /// Whether pipelines are built from parts, so that others can stand in for them meanwhile
++    [[nodiscard]] bool HasParts() {
++        return Parts() != nullptr;
++    }
+ 
+     /// Waits until the pipelines queued while loading the cache are built
+     void WaitLoadCachedPipelines();
+--- a/src/video_core/shader/generator/pica_fs_config.cpp
++++ b/src/video_core/shader/generator/pica_fs_config.cpp
+@@ -289,4 +289,30 @@
+     framebuffer.color_unused.Assign(1);
+ }
+ 
++void FSConfig::Generalize(const Profile& profile) {
++    // The level bias in the uniforms keeps a texture of one level at that level
++    texture.single_level.Assign(0);
++    if (texture.fog_mode != Pica::TexturingRegs::FogMode::Fog) {
++        texture.fog_flip.Assign(0);
++    }
++    if (profile.has_custom_border_color) {
++        texture.requested_wrap = {};
++    }
++    // The colours in the uniforms are black
++    for (Light& light : lighting.lights) {
++        light.specular_0_zero.Assign(0);
++        light.specular_1_zero.Assign(0);
++        light.diffuse_zero.Assign(0);
++        light.ambient_zero.Assign(0);
++    }
++    if (!framebuffer.requested_rgb_blend.RequiresMinMaxEmulation() &&
++        !framebuffer.requested_alpha_blend.RequiresMinMaxEmulation()) {
++        framebuffer.requested_rgb_blend = {};
++        framebuffer.requested_alpha_blend = {};
++    }
++    if (profile.has_logic_op) {
++        framebuffer.requested_logic_op = Pica::FramebufferRegs::LogicOp::Copy;
++    }
++}
++
+ } // namespace Pica::Shader
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -466,6 +466,11 @@
+     /// result is unused runs that whole program for every pixel of the mask.
+     void KeepDepthOnly();
+ 
++    /// Drops what only makes the shader faster, and what it does not use at all: which textures
++    /// have one level, which colours of the lights are black. A shader without it gives the same
++    /// picture, and stands in for many that differ in nothing else while those are being built.
++    void Generalize(const Profile& profile);
++
+     bool operator==(const FSConfig& other) const noexcept {
+         return std::memcmp(this, &other, sizeof(FSConfig)) == 0;
+     }
