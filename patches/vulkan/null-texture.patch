@@ -14,3 +14,24 @@
      const bool has_fragment_shader_interlock =
          add_extension(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, is_nvidia,
                        "it is broken on Nvidia drivers");
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -225,7 +225,17 @@
+             enable(index_uint8);
+         if (offered(VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME))
+             enable(cache_control);
+-        if (offered(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
++        // Vulkan::Instance has no use for null descriptors with ARM's driver, and with the
++        // feature on its shader compiler reads through a null pointer for some shader pairs
++        VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
++        VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
++        properties.pNext = &driver;
++        if (auto properties2 = (PFN_vkGetPhysicalDeviceProperties2)get_instance_proc_addr(
++                instance, "vkGetPhysicalDeviceProperties2")) {
++            properties2(gpu, &properties);
++        }
++        if (driver.driverID != VK_DRIVER_ID_ARM_PROPRIETARY &&
++            offered(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME)) {
+             enable(robustness2);
+             robustness2.robustBufferAccess2 = VK_FALSE;
+             robustness2.robustImageAccess2 = VK_FALSE;

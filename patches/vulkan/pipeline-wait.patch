@@ -1,0 +1,139 @@
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -84,9 +84,10 @@
+                                    const PipelineInfo& info_, vk::PipelineCache pipeline_cache_,
+                                    vk::PipelineLayout layout_, std::array<Shader*, 3> stages_,
+                                    Common::ThreadWorker* worker_, PipelineParts* parts_,
+-                                   Common::ThreadWorker* urgent_worker_)
++                                   Common::ThreadWorker* urgent_worker_,
++                                   const std::atomic_bool* closing_)
+     : instance{instance_}, renderpass_cache{renderpass_cache_}, worker{worker_},
+-      urgent_worker{urgent_worker_ ? urgent_worker_ : worker_}, parts{parts_},
++      urgent_worker{urgent_worker_ ? urgent_worker_ : worker_}, closing{closing_}, parts{parts_},
+       pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_} {}
+ 
+ GraphicsPipeline::~GraphicsPipeline() = default;
+@@ -170,9 +171,15 @@
+         if (waited_for) {
+             RunAheadOfOtherBuilds();
+         }
+-        if (!build_claimed.test_and_set()) {
+-            Build();
++        if (build_claimed.test_and_set()) {
++            return;
+         }
++        if (closing && closing->load(std::memory_order_relaxed)) {
++            // Nothing draws with it any more. What waits for the stored pipelines goes on.
++            MarkDone();
++            return;
++        }
++        Build();
+     });
+     is_pending = true;
+     return wait_built;
+@@ -662,7 +669,11 @@
+     MarkDone();
+     if (from_parts && parts->optimizer &&
+         !(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::KeepPipelinesFromParts)) {
+-        parts->optimizer->QueueWork([this] { Build(false, false, true); });
++        parts->optimizer->QueueWork([this] {
++            if (!closing || !closing->load(std::memory_order_relaxed)) {
++                Build(false, false, true);
++            }
++        });
+     }
+     return true;
+ }
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -366,7 +366,8 @@
+                               const PipelineInfo& info, vk::PipelineCache pipeline_cache,
+                               vk::PipelineLayout layout, std::array<Shader*, 3> stages,
+                               Common::ThreadWorker* worker, PipelineParts* parts = nullptr,
+-                              Common::ThreadWorker* urgent_worker = nullptr);
++                              Common::ThreadWorker* urgent_worker = nullptr,
++                              const std::atomic_bool* closing = nullptr);
+     ~GraphicsPipeline();
+ 
+     /// `for_draw` is false when the pipeline is built ahead of any draw, from the disk cache
+@@ -392,6 +393,8 @@
+     /// Builds what a draw waits for, apart from the workers that have the pipelines of
+     /// draws that can go without on their lists
+     Common::ThreadWorker* urgent_worker;
++    /// Set once the cache that owns this goes: builds not started by then are left out
++    const std::atomic_bool* closing;
+     PipelineParts* parts;
+ 
+     vk::UniquePipeline pipeline;
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -167,6 +167,7 @@
+ }
+ 
+ PipelineCache::~PipelineCache() {
++    closing = true;
+     pipeline_workers.WaitForRequests();
+     urgent_pipeline_workers.WaitForRequests();
+     pipeline_optimizer.WaitForRequests();
+@@ -445,6 +446,14 @@
+         return;
+     }
+ 
++    // Caches may be dropped below, and with them their pipelines, which the workers may still
++    // have on their lists: built in one piece after their parts, a pipeline is on the
++    // optimizer's for seconds. Before the new cache puts its own there: those stay, and waiting
++    // for all of them held up loading a save state
++    pipeline_workers.WaitForRequests();
++    urgent_pipeline_workers.WaitForRequests();
++    pipeline_optimizer.WaitForRequests();
++
+     // Search for an existing manager
+     size_t new_pos = 0;
+     for (new_pos = 0; new_pos < disk_caches.size(); new_pos++) {
+@@ -466,13 +475,6 @@
+         return static_cast<u32>(tid >> 32) == APPLET_TID_HIGH;
+     };
+ 
+-    // Caches are dropped below, and with them their pipelines, which the workers may still
+-    // have on their lists: built in one piece after their parts, a pipeline is on the
+-    // optimizer's for seconds
+-    pipeline_workers.WaitForRequests();
+-    urgent_pipeline_workers.WaitForRequests();
+-    pipeline_optimizer.WaitForRequests();
+-
+     bool prev_applet = curr_disk_cache ? is_applet(curr_disk_cache->GetProgramID()) : false;
+     bool new_applet = is_applet(disk_caches[new_pos]->GetProgramID());
+     curr_disk_cache = disk_caches[new_pos];
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -210,6 +210,10 @@
+     std::chrono::steady_clock::time_point first_unsaved_pipeline{};
+     vk::UniquePipelineLayout pipeline_layout;
+     std::size_t num_worker_threads;
++    /// The pipelines still on the workers' lists are not built once this is set. They are stored,
++    /// and the next cache to load them puts them on its own list. Finishing them first held up
++    /// loading a save state for as long as the driver took over all of them.
++    std::atomic_bool closing{false};
+     Common::ThreadWorker pipeline_workers;
+     /// Build the pipelines that a draw waits for, so that those never queue behind the rest
+     Common::ThreadWorker urgent_pipeline_workers;
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -436,7 +436,7 @@
+         it.value() = std::make_unique<GraphicsPipeline>(
+             parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+             *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers, Parts(),
+-            &parent.urgent_pipeline_workers);
++            &parent.urgent_pipeline_workers, &parent.closing);
+     }
+ 
+     if (known_graphic_pipelines.emplace(hash).second) {
+@@ -1784,7 +1784,7 @@
+             it_pl.value() = std::make_unique<GraphicsPipeline>(
+                 parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+                 *parent.pipeline_layout, shaders, &parent.pipeline_workers, Parts(),
+-                &parent.urgent_pipeline_workers);
++                &parent.urgent_pipeline_workers, &parent.closing);
+ 
+             // The cached shaders are compiled above, so a pipeline that is not built yet was queued
+             if (!it_pl.value()->TryBuild(false, false)) {

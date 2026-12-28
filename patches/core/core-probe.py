@@ -28,6 +28,12 @@ rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
 vertex = 'video_core/pica/vertex_loader.cpp'
 pieces = {
+    'vm_reset': extract('core/hle/kernel/vm_manager.cpp', 'void VMManager::Reset()',
+                        'VMManager::VMAHandle VMManager::FindVMA'),
+    'own_clock': extract('video_core/gpu.h', '    struct OwnClock {',
+                         '    /// Whether an image copied to "target"'),
+    'ahead': extract('video_core/gpu.cpp', 'bool GPU::AheadOfDisplay(',
+                     'void GPU::SetInterruptHandler('),
     'vertex_span': extract(vertex, '    // Recognize consecutive full vectors', '\n}\n\nVertexLoader::~VertexLoader'),
     'vertex_read': extract(vertex, '    if (packed_bytes != 0)', '    for (s32 i = 0; i < num_total_attributes;'),
     'uniform_rows': extract('video_core/work_rules.h', 'class UniformRows {',
@@ -78,6 +84,13 @@ pieces['stream_wrap'] = ''
 pieces['vk_copy_wait'] = ''
 pieces['vk_copy_finish'] = ''
 if args.vulkan_tree:
+    # The checks of the file reads run on the OpenGL tree. The Vulkan core must have the same code.
+    for name, first, last in (('gpu.h', '    struct OwnClock {', '    /// Whether an image copied to'),
+                              ('gpu.cpp', 'bool GPU::AheadOfDisplay(', 'void GPU::SetInterruptHandler(')):
+        name = 'video_core/' + name
+        assert extract(name, first, last) == extract(name, first, last, args.vulkan_tree), name
+    for name in (rom+'.h', rom+'.cpp', 'common/static_lru_cache.h', 'common/file_derived.cpp'):
+        assert (root/'src'/name).read_bytes() == (args.vulkan_tree/'src'/name).read_bytes(), name
     stream = 'video_core/renderer_vulkan/vk_stream_buffer.cpp'
     pieces['stream_commit'] = extract(stream, '    offset += size;', '\n}', args.vulkan_tree)
     pieces['stream_wait'] = extract(stream, '    if (!invalidation_mark)', '\n}', args.vulkan_tree)

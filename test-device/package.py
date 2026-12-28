@@ -192,7 +192,9 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/scanout-submit.patch",
                                            "standalone/vulkan/stream-watches.patch",
                                            "standalone/vulkan/kept-vertices.patch",
-                                           "standalone/vulkan/null-texture.patch"],
+                                           "standalone/vulkan/null-texture.patch",
+                                           "standalone/vulkan/pipeline-wait.patch",
+                                           "standalone/patches/core/opengl/16-romfs-reads.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
                                "fallback": "opengl"}

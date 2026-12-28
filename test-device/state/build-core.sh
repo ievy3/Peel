@@ -58,6 +58,9 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$vk/stream-watches.patch"
     patch --batch --fuzz=0 -p1 < "$vk/kept-vertices.patch"
     patch --batch --fuzz=0 -p1 < "$vk/null-texture.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/pipeline-wait.patch"
+    # The file reads are renderer independent. The OpenGL series applies the same patch.
+    patch --batch --fuzz=0 -p1 < "$patches/opengl/16-romfs-reads.patch"
     cp "$vk/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.
