@@ -561,6 +561,41 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(m.session_summary(s)["termination"],"core_assert")
         self.assertEqual(m.session_summary(s+"[launcher] exit=1 memory_guard=1")["termination"],"memory_guard")
 
+    def test_assert_place(self):
+        from urllib.parse import unquote_plus
+        p=Path("record")
+        def run(name,line=321,category=6,size=504,cut=504):
+            data=struct.pack("<6IiI3QII96s96s248s",size,1,0x584c4550,42,3,category,0,0,
+                             0x0004000000055E00,1,2,line,0,name,b"secret_function",b"private text")
+            p.write_bytes(data[:cut])
+            out=io.StringIO()
+            with contextlib.redirect_stdout(out):
+                m.exit_summary(p,42)
+            return out.getvalue()
+        name="video_core/renderer_vulkan/vk_graphics_pipeline.cpp"
+        log=run(name.encode())
+        self.assertEqual(log,"[core-exit] phase=3 category=6 status=0 events=0\n"
+                             f"[core-assert] file={name} line=321\n")
+        info=m.capture_metrics(log+"[launcher] exit=133 memory_guard=0\n")
+        self.assertEqual((info["core_exit"]["file"],info["core_exit"]["line"]),(name,321))
+        self.assertEqual(info["termination"],"core_assert")
+        link=m.issue_link("0.3.4-dev",{"runtime":info})
+        self.assertIn(f"Assert {name}:321\n",unquote_plus(link))
+        for word in ("secret","private","55E00"):
+            self.assertNotIn(word,log+link)
+        self.assertLessEqual(int(m.qr_bits(link).split()[0]),110)
+        # Only a source file of the core, whole, and only for an assertion
+        for bad in (b"",b"/data/roms/private.3ds",b"../private/x.cpp",b"/root/private/x.cpp",
+                    b"video_core/x y.cpp",b"video_core/x.3ds",b"x.cpp",b"video_core/"+b"x"*85,"게임/x.cpp".encode()):
+            self.assertNotIn("core-assert",run(bad))
+        self.assertNotIn("core-assert",run(name.encode(),line=0))
+        self.assertNotIn("core-assert",run(name.encode(),category=5))
+        self.assertNotIn("core-assert",run(name.encode(),size=32))
+        self.assertNotIn("core-assert",run(name.encode(),cut=100))
+        # Old logs have no place, and a line of another category is not used
+        self.assertNotIn("file",m.session_summary("[core-exit] phase=3 category=6 status=0 events=0\n")["core_exit"])
+        self.assertNotIn("file",m.session_summary(log.replace("category=6","category=5"))["core_exit"])
+
     def test_load_diagnosis(self):
         p=Path("record")
         for code,name in [(0,None),(3,"unknown_format"),(4,"partition"),(5,"crypto_flag"),

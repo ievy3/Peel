@@ -939,6 +939,8 @@ def issue_link(version, report):
         diag = detail.get("load_diag")
         if category == 2 and type(diag) is int and 0 < diag <= 0xffffffff:
             facts.append(f"Load check 0x{diag:x}")
+        if category == 6 and detail.get("file"):
+            facts.append(f"Assert {detail['file']}:{detail['line']}")
     if runtime.get("exit_code"):
         facts.append(f"Exit {runtime['exit_code']}")
     if detail.get("reason"):
@@ -1264,6 +1266,10 @@ def session_summary(text):
                 detail["errno"]=err
             if not guard and end=="frontend_fatal":
                 end="load_failed"
+    if detail.get("category")==6:
+        places=re.findall(rf"^\[core-assert\] file=({SOURCE_FILE}) line=([1-9]\d{{0,5}})$",text,re.M)
+        if places:
+            detail.update(file=places[-1][0], line=int(places[-1][1]))
     if detail and not guard and end not in ("restore_failed", "frontend_fatal"):
         end = {2:"load_failed",4:"guest_exception",5:"core_fatal",6:"core_assert"}.get(detail["category"],end)
     extra=runtime_samples(text)
@@ -2135,10 +2141,14 @@ def cheat_action(op, title, index, expected):
         adopted_note(note)
 
 
+# Relative to the core's src folder, as the build writes it into the core
+SOURCE_FILE = r"[A-Za-z0-9_-]{1,40}(?:/[A-Za-z0-9_-]{1,40}){1,6}\.(?:cpp|cc|hpp|h|inc)"
+
+
 def exit_summary(path, pid):
-    # Never include the path, title ID or untrusted strings from the record.
+    # Never include the title ID, the message or the path of any user file from the record.
     with Path(path).open("rb") as f:
-        head = f.read(64)
+        head = f.read(160)
     if len(head) < 32:
         return
     size, v, magic, owner, phase, category, status, count = struct.unpack_from("<6IiI", head)
@@ -2146,11 +2156,17 @@ def exit_summary(path, pid):
             1<=phase<=5 and category<=6):
         emit(f"[core-exit] phase={phase} category={category} status={status} events={count}")
         # r30 reuses the reserved word at byte 60. Ignore old and unknown records.
-        if category==2 and size>=64 and len(head)==64:
+        if category==2 and size>=64 and len(head)>=64:
             diag=struct.unpack_from("<I",head,60)[0]
             stage=diag&255
             if 1<=stage<=8:
                 emit(f"[load-check] stage={stage} plain={(diag>>8)&1} errno={(diag>>16)&255}")
+        # Where an assertion stopped the core: a source file of the core itself and its line.
+        if category==6 and size>=160 and len(head)==160:
+            line = struct.unpack_from("<I",head,56)[0]
+            name = head[64:].split(b"\0",1)[0].decode("ascii","replace")
+            if re.fullmatch(SOURCE_FILE,name) and 0<line<1000000:
+                emit(f"[core-assert] file={name} line={line}")
 
 
 def main(args):
