@@ -83,7 +83,7 @@
 
 首次启动后，刷新启动器即可在 **Apps → Peel** 中找到应用。自定义名称保持不变。
 
-<details><summary>验证安装包 · SHA-256</summary><code>a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c</code></details>
+<details><summary>验证安装包 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
 
 ## Mii 设置（v0.3.2）
 

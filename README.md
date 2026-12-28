@@ -83,7 +83,7 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 After the first launch, refresh the launcher to see **Apps → Peel**. Custom names are preserved.
 
-<details><summary>Verify the installation ZIP · SHA-256</summary><code>a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c</code></details>
+<details><summary>Verify the installation ZIP · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
 
 ## Mii setup (v0.3.2)
 

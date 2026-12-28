@@ -83,7 +83,7 @@
 
 처음 실행한 뒤 런처를 다시 시작하면 **앱 → Peel**로 표시됩니다. 직접 지정한 이름은 유지됩니다.
 
-<details><summary>설치 파일 확인 · SHA-256</summary><code>a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c</code></details>
+<details><summary>설치 파일 확인 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
 
 ## Mii 설정 (v0.3.2)
 
