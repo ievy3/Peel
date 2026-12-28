@@ -76,10 +76,10 @@ void sessionView(const Labels& words,const Catalog& m) {
             textAt(1,"‹    "+std::to_string(s.row/5+1)+" / "+std::to_string((s.count()+4)/5)+"    ›",432,21,20,gold,186,1);
             label(0,item.label,0,151,21,muted,582,true);
             for(int i=0;i<2;i++){
-                int x=22+306*i;
-                box(0,x,210,290,112,15,0x24252d);
-                textAt(0,i && s.review?tr({"Last working","마지막 정상 실행","上次正常运行","上次正常執行"}):i?tr({"Default","기본값","默认值","預設值"}):tr({"This game","이 게임","当前游戏","目前遊戲"}),x+8,225,16,muted,274,1);
-                textAt(0,i?item.base:item.value,x+8,260,22,i?paper:gold,274,1);
+                int x=i?328:22-side();
+                box(0,x,210,290+side(),112,15,0x24252d);
+                textAt(0,i && s.review?tr({"Last working","마지막 정상 실행","上次正常运行","上次正常執行"}):i?tr({"Default","기본값","默认值","預設值"}):tr({"This game","이 게임","当前游戏","目前遊戲"}),x+8,225,16,muted,274+side(),1);
+                textAt(0,i?item.base:item.value,x+8,260,22,i?paper:gold,274+side(),1);
             }
             for(int i=s.row/5*5;i<std::min(s.count(),s.row/5*5+5);i++){
                 int y=79+i%5*58;

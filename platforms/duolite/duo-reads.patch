@@ -1,0 +1,373 @@
+Both cores: a sum of two registers that reaches the game's memory stays 32 bits wide, code whose
+fast accesses keep failing is left sooner and rewritten in one go, the tables for translated code
+have their size from the start, and a compressed game file of one large piece is read from memory.
+
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -1136,14 +1136,41 @@
+         if (conf.translated_ahead) {
+             conf.translated_ahead->GetImpl().faults++;
+         }
+-        if (++faults.count >= conf.direct_faults_before_check && direct_checked.insert(pc).second) {
+-            if (conf.translated_ahead) {
+-                conf.translated_ahead->GetImpl().checked++;
+-            }
++        if (++faults.count >= conf.direct_faults_before_check) {
++            const auto check = [&](u32 at_pc) {
++                if (!direct_checked.insert(at_pc).second) {
++                    return false;
++                }
++                direct_checked_after[at_pc] = placed_code.back().start;
++                if (conf.translated_ahead) {
++                    conf.translated_ahead->GetImpl().checked++;
++                }
++                return true;
++            };
++            // Whether this code is still what the guest would get here. It is made again once,
++            // and with a look at the page for all in it that has faulted lately: these would
++            // each have it made again a little later.
+             const PlacedCode& placed = *FindPlaced(block_info.entry_point);
+             const CodePtr current = Get(placed.location);
+-            if (current && block_info.Holds(current)) {
+-                InvalidateBasicBlocks({placed.location});
++            const bool is_current = current && block_info.Holds(current);
++            if (check(pc)) {
++                for (const auto& [from, location] : block_info.instruction_offsets) {
++                    const auto other = direct_faults.find(location & ~u32{3});
++                    if (other != direct_faults.end() && at - other->second.since <= WINDOW) {
++                        check(other->first);
++                    }
++                }
++                if (is_current) {
++                    InvalidateBasicBlocks({placed.location});
++                }
++                direct_leave = true;
++            } else {
++                if (is_current && block_info.entry_point <= direct_checked_after[pc]) {
++                    InvalidateBasicBlocks({placed.location});
++                    direct_leave = true;
++                } else {
++                    direct_leave = !is_current;
++                }
+             }
+         }
+     }
+@@ -1167,6 +1194,17 @@
+         return SlowJump(registers);
+     }
+     EmulateAccess(registers, first);
++    if (std::exchange(direct_leave, false)) {
++        // A loop goes round in the code it is in, however often that has been made again, for as
++        // long as it has time left. So its time is over, by as much less to run as there was
++        // left: what is counted of the time that has passed stays right.
++        u64& ticks = registers.x[Xticks.index()];
++        if (static_cast<s64>(ticks) >= 0) {
++            auto& stack = *reinterpret_cast<StackLayout*>(reinterpret_cast<u8*>(&registers) + sizeof(HostRegisters));
++            stack.cycles_to_run -= ticks + 1;
++            ticks = ~u64{0};
++        }
++    }
+ 
+     // What is next to it and by the same register is of the same instruction, as a rule (of one
+     // that moves several registers), and would fault too
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.h
+@@ -42,6 +42,7 @@
+         block_ranges.Clear();
+         direct_faults.clear();
+         direct_checked.clear();
++        direct_checked_after.clear();
+         AddressSpace::ClearCache();
+     }
+ 
+@@ -128,6 +129,12 @@
+     };
+     tsl::robin_map<u32, Faults> direct_faults;
+     tsl::robin_set<u32> direct_checked;
++    /// Where the last code was put when that was decided. An instruction can be in several
++    /// pieces of code, and those from before have no look at the page yet.
++    tsl::robin_map<u32, CodePtr> direct_checked_after;
++    /// The access that has faulted is in code that has been made again since, but was still
++    /// running: out of it at its next jump back, see SlowAccess
++    bool direct_leave = false;
+     /// Only where there are tables of code
+     std::unique_ptr<RunWatchdog> watchdog;
+     /// Of the tables there are, for the watchdog's thread
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_direct_translator.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_direct_translator.cpp
+@@ -2067,6 +2067,14 @@
+     }
+     if (AccessTagsBase(inst)) {
+         EnsureTagged(inst.rn);
++        if (check_access) {
++            // An index that is the address, with a small negative number as the base, goes past
++            // the end of the guest's address space as a host address and faults every time. With
++            // the look at the page there is the sum of 32 bits at hand, which does not.
++            code.AddSubReg(false, false, false, T0, rn, G(inst.rm), HLSL, inst.shift_amount);
++            EmitAccessIndexed(load, size, sign, false, rt, T0, HOST_FASTMEM);
++            return;
++        }
+         EmitCheck(load, rn, 0, G(inst.rm), inst.shift_amount);
+         code.MemRegister(load, size, sign, false, rt, rn, G(inst.rm), HSXTW, inst.shift_amount != 0);
+         return;
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_translated_ahead.cpp
+@@ -140,7 +140,10 @@
+ }
+ 
+ TranslatedAhead::TranslatedAhead()
+-        : impl(std::make_unique<Impl>()) {}
++        : impl(std::make_unique<Impl>()) {
++    // (Growing moves everything in it, with every JIT waiting for the mutex)
++    impl->regions.reserve(MAX_AHEAD_LOCATIONS);
++}
+ 
+ TranslatedAhead::~TranslatedAhead() = default;
+ 
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/address_space.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/address_space.cpp
+@@ -31,6 +31,14 @@
+         , fastmem_manager(exception_handler) {
+     ASSERT_MSG(code_cache_size <= 128 * 1024 * 1024, "code_cache_size > 128 MiB not currently supported");
+ 
++    // These grow by being made anew in twice the size, with everything in them moved: with tens
++    // of thousands of locations, as games have them, that took up to 70 ms in the middle of a
++    // game. So they have room for most games from the start.
++    constexpr size_t LOCATIONS = size_t{1} << 17;
++    block_entries.reserve(LOCATIONS);
++    block_references.reserve(LOCATIONS);
++    placed_code.reserve(LOCATIONS / 4);
++
+     fast_dispatch_table.resize(size_t{1} << FastDispatchBits);
+     ClearFastDispatchTable();
+ 
+--- a/externals/dynarmic/src/dynarmic/interface/A32/config.h
++++ b/externals/dynarmic/src/dynarmic/interface/A32/config.h
+@@ -218,7 +218,7 @@
+     /// microseconds, and the look costs every run of the access a little: one that is run a
+     /// hundred thousand times for each time it faults is to be left as it is, however often it
+     /// has faulted in all.
+-    std::uint32_t direct_faults_before_check = 16;
++    std::uint32_t direct_faults_before_check = 4;
+ 
+     /// For each page of 4 KiB at fastmem_pointer what an access there may do: bit 0 read, bit 1
+     /// write. With this, an access of directly translated code that has faulted that often looks
+--- a/src/common/file_derived.cpp
++++ b/src/common/file_derived.cpp
+@@ -2,6 +2,9 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <cstring>
++#include <list>
+ #include <cryptopp/aes.h>
+ #include <cryptopp/modes.h>
+ #include <cryptopp/sha.h>
+@@ -729,6 +732,159 @@
+     is_serializing = false;
+ }
+ 
++namespace {
++
++// Keeps what was decompressed of the large frames of a Z3DS file. Only a frame's start can be
++// decompressed directly. Files written with small frames (256 KiB) are read well as they are, but
++// some hold frames of 32 MiB, or one frame for everything, and there each read of a few KiB away
++// from the last one took all the data before it through the decompressor again: some 100 ms.
++// A frame is decompressed once here, no further than was asked for so far, and goes on from there.
++// Not thread safe: the owner holds its read lock.
++class Z3DSLargeFrames {
++public:
++    static constexpr std::size_t SmallFrame = 1024 * 1024;
++    static constexpr std::size_t Budget = 512 * 1024 * 1024;
++
++    explicit Z3DSLargeFrames(IOFileBase* file_, const ZSTD_seekable* seekable_, u64 data_offset_)
++        : file(file_), seekable(seekable_), data_offset(data_offset_) {}
++
++    static bool Wanted(const ZSTD_seekable* seekable) {
++        const unsigned count = ZSTD_seekable_getNumFrames(seekable);
++        for (unsigned i = 0; i < count; i++) {
++            const std::size_t size = ZSTD_seekable_getFrameDecompressedSize(seekable, i);
++            if (!ZSTD_isError(size) && size > SmallFrame) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /// Reads up to `length` bytes at `pos`; less at the end of the file or after an error.
++    std::size_t Read(u8* out, std::size_t length, u64 pos) {
++        std::size_t total = 0;
++        const unsigned count = ZSTD_seekable_getNumFrames(seekable);
++        while (total < length) {
++            const unsigned index = ZSTD_seekable_offsetToFrameIndex(seekable, pos + total);
++            if (index >= count) {
++                break;
++            }
++            const u64 start = ZSTD_seekable_getFrameDecompressedOffset(seekable, index);
++            const std::size_t at = static_cast<std::size_t>(pos + total - start);
++            Frame* const frame = Find(index);
++            if (!frame || at >= frame->size) {
++                break;
++            }
++            const std::size_t want = std::min(length - total, frame->size - at);
++            if (!Extend(*frame, at + want)) {
++                frames.pop_front();
++                break;
++            }
++            std::memcpy(out + total, frame->data.get() + at, want);
++            total += want;
++        }
++        return total;
++    }
++
++private:
++    struct FreeStream {
++        void operator()(ZSTD_DStream* stream) const {
++            ZSTD_freeDStream(stream);
++        }
++    };
++
++    struct Frame {
++        unsigned index;
++        std::size_t size;
++        std::size_t done = 0;
++        u64 source;
++        std::size_t source_left;
++        std::unique_ptr<u8[]> data; // Its pages take memory only once they are written
++        std::unique_ptr<ZSTD_DStream, FreeStream> stream;
++        std::vector<u8> input;
++        std::size_t input_pos = 0;
++    };
++
++    /// The frame, moved to the front of the list; nullptr if it cannot be set up.
++    Frame* Find(unsigned index) {
++        for (auto it = frames.begin(); it != frames.end(); ++it) {
++            if (it->index == index) {
++                frames.splice(frames.begin(), frames, it);
++                return &frames.front();
++            }
++        }
++        const std::size_t size = ZSTD_seekable_getFrameDecompressedSize(seekable, index);
++        const std::size_t source_size = ZSTD_seekable_getFrameCompressedSize(seekable, index);
++        if (ZSTD_isError(size) || ZSTD_isError(source_size)) {
++            return nullptr;
++        }
++        std::size_t held = size;
++        for (const Frame& frame : frames) {
++            held += frame.size;
++        }
++        while (held > Budget && !frames.empty()) {
++            held -= frames.back().size;
++            frames.pop_back();
++        }
++        Frame frame{};
++        frame.index = index;
++        frame.size = size;
++        frame.source = data_offset + ZSTD_seekable_getFrameCompressedOffset(seekable, index);
++        frame.source_left = source_size;
++        frame.data.reset(new (std::nothrow) u8[size]);
++        frame.stream.reset(ZSTD_createDStream());
++        if (!frame.data || !frame.stream || ZSTD_isError(ZSTD_initDStream(frame.stream.get()))) {
++            return nullptr;
++        }
++        frames.push_front(std::move(frame));
++        return &frames.front();
++    }
++
++    bool Extend(Frame& frame, std::size_t wanted) {
++        constexpr std::size_t InputSize = 256 * 1024;
++        while (frame.done < wanted) {
++            if (frame.input_pos == frame.input.size() && frame.source_left) {
++                frame.input.resize(std::min(InputSize, frame.source_left));
++                frame.input_pos = 0;
++                if (file->ReadAtBytes(frame.input.data(), frame.input.size(), frame.source) !=
++                    frame.input.size()) {
++                    LOG_ERROR(Common_Filesystem, "Could not read a Z3DS frame");
++                    return false;
++                }
++                frame.source += frame.input.size();
++                frame.source_left -= frame.input.size();
++            }
++            ZSTD_inBuffer in{frame.input.data(), frame.input.size(), frame.input_pos};
++            // To the end of what is wanted only, so that a small read near the start stays small
++            ZSTD_outBuffer to{frame.data.get(), wanted, frame.done};
++            const std::size_t result = ZSTD_decompressStream(frame.stream.get(), &to, &in);
++            if (ZSTD_isError(result)) {
++                LOG_ERROR(Common_Filesystem, "ZSTD_decompressStream() error : {}",
++                          ZSTD_getErrorName(result));
++                return false;
++            }
++            if (to.pos == frame.done && in.pos == frame.input_pos && !frame.source_left) {
++                LOG_ERROR(Common_Filesystem, "A Z3DS frame is shorter than its size");
++                return false;
++            }
++            frame.done = to.pos;
++            frame.input_pos = in.pos;
++        }
++        if (frame.done == frame.size) {
++            frame.stream.reset();
++            frame.input = {};
++            frame.input_pos = 0;
++        }
++        return true;
++    }
++
++    IOFileBase* file;
++    const ZSTD_seekable* seekable;
++    u64 data_offset;
++    std::list<Frame> frames; // Last used first
++};
++
++} // namespace
++
+ struct Z3DSReadIOFile::Z3DSReadIOFileImpl {
+     Z3DSReadIOFileImpl() {}
+     Z3DSReadIOFileImpl(IOFileBase* file, bool load_metadata = true) {
+@@ -775,6 +931,9 @@
+             LOG_ERROR(Common_Filesystem, "ZSTD_seekable_initCStream() error : {}",
+                       ZSTD_getErrorName(init_result));
+             m_good = false;
++        } else if (Z3DSLargeFrames::Wanted(seekable)) {
++            large_frames = std::make_unique<Z3DSLargeFrames>(
++                file, seekable, static_cast<u64>(header.metadata_size) + header.header_size);
+         }
+     }
+ 
+@@ -798,6 +957,12 @@
+         if (!m_good)
+             return 0;
+         std::scoped_lock lock(read_mutex);
++        if (large_frames) {
++            const size_t read =
++                large_frames->Read(static_cast<u8*>(data), length, uncompressed_pos);
++            uncompressed_pos += read;
++            return read;
++        }
+         size_t result = ZSTD_seekable_decompress(seekable, data, length, uncompressed_pos);
+         if (ZSTD_isError(result)) {
+             LOG_ERROR(Common_Filesystem, "ZSTD_seekable_decompress() error : {}",
+@@ -814,6 +979,9 @@
+         // ReadAt should be thread safe, but seekable compression is not,
+         // so we are forced to use a lock.
+         std::scoped_lock lock(read_mutex);
++        if (large_frames) {
++            return large_frames->Read(static_cast<u8*>(data), length, pos);
++        }
+ 
+         size_t result = ZSTD_seekable_decompress(seekable, data, length, pos);
+         if (ZSTD_isError(result)) {
+@@ -848,11 +1016,13 @@
+     }
+ 
+     void Close() {
++        large_frames.reset();
+         ZSTD_seekable_free(seekable);
+     }
+ 
+     Z3DSFileHeader header{};
+     ZSTD_seekable* seekable = nullptr;
++    std::unique_ptr<Z3DSLargeFrames> large_frames;
+     bool m_good = true;
+     IOFileBase* curr_file = nullptr;
+     std::mutex read_mutex;

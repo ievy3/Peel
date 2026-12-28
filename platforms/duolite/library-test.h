@@ -10,14 +10,16 @@ static int duo_test(bool panels=false) {
     Catalog model(items);
     model.welcome=false;
     model.updates.open=false;
-    View v(1280,960,peel::KO);
+    View v(1280,960,peel::KO,1707);
+    model.columns=v.gridColumns();
+    require(model.columns==6 && model.page()==12,"Wide library grid");
     // Optional on-device smoke test. Only use it from a launcher that has
     // already released both panels. No evdev events or profile changes.
     banana::Display display;
     auto show=[&] {
         if(!panels)return;
         const uint32_t* screens[]={v.panels[0].data(),v.panels[1].data()};
-        banana::Damage damage[]={{0,0,v.w,v.h},{0,0,v.w,v.h}};
+        banana::Damage damage[]={{0,0,v.topW,v.h},{0,0,v.w,v.h}};
         require(display.present(screens,damage),"Duo Lite panel commit");
         for(int tries=0;display.flipPending() && tries<10;++tries) {
             pollfd fd={display.pollFd(),POLLIN,0};
@@ -29,17 +31,21 @@ static int duo_test(bool panels=false) {
     if(panels) {
         string error;
         if(!display.open(env("BANANA_TOP","DSI-1"),error))throw std::runtime_error(error);
-        require(display.width()==v.w && display.height()==v.h,"Duo Lite panel dimensions");
+        require(display.width(0)==v.topW && display.width()==v.w && display.height()==v.h,"Duo Lite panel dimensions");
     }
     v.render(words,model);
     show();
     const int width=1080,height=1920,pitch=1088;
     vector<uint32_t> rotated(pitch*height,0xfefefefe);
     banana::fitScanout((uint8_t*)rotated.data(),pitch*4,width,height,270,
-                       v.panels[0].data(),v.w,v.h);
-    require(rotated[0]==0 && rotated[width]==0xfefefefe &&
+                       v.panels[0].data(),v.topW,v.h);
+    require(rotated[0]==v.ui(ink) && rotated[width-1]==v.ui(ink) && rotated[width]==0xfefefefe &&
             rotated[height*pitch-1]==0xfefefefe,"Upper panel pitch");
-    require(rotated[960*pitch+540]==v.panels[0][480*1280+639],"Upper panel rotation");
+    require(rotated[960*pitch+540]==v.panels[0][480*v.topW+852],"Upper panel rotation");
+    // The rule under the heading reaches the same margin on both sides.
+    const auto* rule=v.panels[0].data()+v.px(116)*v.topW;
+    require(rule[v.origin(0)+v.px(320)]!=v.ui(ink) && rule[v.topW-60]!=v.ui(ink) && rule[v.topW-20]==v.ui(ink) &&
+            rule[60]!=v.ui(ink) && rule[20]==v.ui(ink),"Upper panel margins");
     auto saved=v.panels[1];
     model.key(Key::X);
     require(model.editing,"Open settings");

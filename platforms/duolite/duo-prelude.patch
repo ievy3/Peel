@@ -1,0 +1,14 @@
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -804,8 +804,10 @@
+
+     prelude_info.end_of_prelude = code.offset();
+
+-    mem.invalidate_all();
++    // The prelude occupies [mem.ptr(), code.xptr()). Oaknut offsets are bytes.
++    // Later translations and link patches synchronize their own ranges.
++    mem.invalidate(mem.ptr(), static_cast<size_t>(prelude_info.end_of_prelude));
+     ProtectCodeMemory();
+ }
+
+ bool A32AddressSpace::TranslatesDirectly() const {

@@ -1,0 +1,54 @@
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+@@ -1176,6 +1176,10 @@
+
+                 // With straight_jumps: each case's code and where it goes when it is done
+                 bool straight = straight_jumps;
++                // A forward-only dispatcher visits each case at most once. Avoid a loop
++                // over a large switch on Adreno. Keep the original text for all other graphs.
++                bool forward = !geometry && labels.size() <= 32;
++                std::map<u32, std::string> cases;
+                 std::map<u32, StraightBlock> blocks;
+                 blocks_written.clear();
+
+@@ -1194,6 +1198,18 @@
+                         shader.AddLine("{{ jmp_to = {}u; break; }}", compile_end);
+                         labels.emplace(compile_end);
+                         straight = false;
++                        forward = false;
++                    }
++                    if (forward) {
++                        for (const auto& jump : jumps_written) {
++                            if (jump.target <= label || !labels.contains(jump.target)) {
++                                forward = false;
++                                break;
++                            }
++                        }
++                        if (forward) {
++                            cases.emplace(label, shader.Slice(case_begin, shader.Size()));
++                        }
+                     }
+                     if (straight) {
+                         straight = RecordStraightBlock(label, case_begin, blocks);
+@@ -1222,8 +1238,21 @@
+                     if (auto code = StraightCode(subroutine.begin, labels, blocks)) {
+                         shader.Truncate(dispatcher_begin);
+                         shader.AddRaw(*code);
++                        forward = false;
++                    }
++                }
++                if (forward) {
++                    shader.Truncate(dispatcher_begin);
++                    shader.AddLine("uint jmp_to = {}u;", subroutine.begin);
++                    // Fall through until a jump raises the next eligible label. The
++                    // single-pass block keeps the original jump's break local to this case.
++                    for (const auto& [label, text] : cases) {
++                        shader.AddLine("if (jmp_to <= {}u) {{ do {{", label);
++                        shader.AddRaw(text);
++                        shader.AddLine("}} while (false); }}");
+                     }
++                    shader.AddLine("return false;");
+                 }
+             }
+
+             --shader.scope;

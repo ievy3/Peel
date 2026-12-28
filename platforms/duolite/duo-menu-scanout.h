@@ -21,6 +21,24 @@ static int platform_menu_present(int hires,int shown,int cursor_only) {
         if(!hires)screen_rect(s,&from.x,&from.y,&from.w,&from.h);
         int flip=!hires && !vk_direct;
         int w=duo_width(s),h=duo_height(s);
+        if(hires && menu_scene.plain) {
+            // The page is 4:3 and this panel is not: the paused game stays where it was, and
+            // the text of the page goes over it.
+            struct duo_rect to=duo_fit(w,h,from.w,from.h,0,0);
+            uint32_t *map=(uint32_t*)b->map;
+            if(menu_scene.frame) {
+                struct duo_rect game,at;
+                duo_source_rect(0,s,&game,&at);
+                duo_copy(map,b->stride/4,w,h,1,
+                         (const uint32_t*)menu_scene.frame+(size_t)(FH-1)*FW,-FW,
+                         game,at,1,duo_background(0));
+                duo_overlay(map,b->stride/4,w,m_px,m_pitch,menu_scene.plain,PW,from,to);
+            } else {
+                duo_copy(map,b->stride/4,w,h,1,m_px,m_pitch,from,to,0,0);
+                duo_sides(map,b->stride/4,w,h,m_px,m_pitch,from,to);
+            }
+            continue;
+        }
         duo_copy((uint32_t*)b->map,b->stride/4,w,h,!s,
                  flip?m_px+(size_t)(FH-1)*m_pitch:m_px,flip?-m_pitch:m_pitch,
                  from,duo_fit(w,h,from.w,from.h,0,0),0,0);

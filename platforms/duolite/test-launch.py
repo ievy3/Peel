@@ -37,6 +37,10 @@ test "$PEEL_SYSTEM" = "$PWD/data/peel-duolite/system"
 cp "$PEEL_OPTS" selected.cfg
 env -0 > child.env
 echo "${1##*/} ${PEEL_VK_DIRECT:-0}" >> calls
+case "${1##*/}" in
+    azahar_vulkan_libretro.so) test "$MESA_SHADER_CACHE_DISABLE $MALLOC_TRIM_THRESHOLD_" = "true 536870912" ;;
+    *) test -z "${MESA_SHADER_CACHE_DISABLE:-}${MALLOC_TRIM_THRESHOLD_:-}" ;;
+esac
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ] && [ "$simulate" = fail ]; then exit 1; fi
 if [ -n "${PEEL_RENDERER_MARK:-}" ]; then unlink "$PEEL_RENDERER_MARK"; fi
 exit 0
@@ -67,6 +71,14 @@ exit 0
     child=(root/'child.env').read_bytes().split(b'\0')
     assert b'PEEL_NEAREST=1' in child and b'PEEL_LOW_LATENCY=1' in child
     assert not (root/'data/peel').exists() and not (root/'data/3ds-dev').exists()
+    for value, expected_dim in (('', b'60'), ('off', None), ('30', b'30'), ('180', b'180'), ('7', b'60')):
+        (state/'settings.conf').write_text('peel_idle_dim = '+value+'\n' if value else '')
+        subprocess.run(['sh','./run-peel',str((src/'assets/files/probe.3dsx').resolve())],
+                       cwd=root,env=env,check=True,timeout=45)
+        dims=[x[14:] for x in (root/'child.env').read_bytes().split(b'\0') if x.startswith(b'PEEL_IDLE_DIM=')]
+        assert dims==([expected_dim] if expected_dim else []), (value,dims)
+        child=(root/'child.env').read_bytes().split(b'\0')
+        assert b'FD_MESA_DEBUG=sysmem' in child and b'TU_DEBUG=sysmem' in child
     for scale, expected_scale in (('1','1'),('2','2'),('3','3'),('4','1')):
         (state/'settings.conf').write_text('peel_resolution = '+scale+'\n')
         subprocess.run(['sh','./run-peel',str((src/'assets/files/probe.3dsx').resolve())],

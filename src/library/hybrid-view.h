@@ -19,14 +19,16 @@ void stickPanel(const Labels& words,const StickWizard& c) {
     if(c.connected)for(int i=0;i<2;i++)v[i]=stick_scale(c.axes[i],c.raw[i],corrected)/32767.;
     double length=std::hypot(v[0],v[1]);
     int power=int(std::min(1.,length)*100+.5);
-    int x=481,y=205;
+    int x=481+side(),y=205;
     rowText(0,"Peel",PEEL_EDGE,12,44,PEEL_HEADING,gold,225);
     rowText(0,tr({"Controls  /  All games","입력  /  전체 게임","输入  /  所有游戏","輸入  /  所有遊戲"}),252,12,44,17,muted,354,2);
     textAt(0,c.measuring?tr({"Measuring","측정 중","测量中","測量中"}):corrected?tr({"Calibrated","보정 적용","已校准","已校準"}):tr({"Default range","기본 범위","默认范围","預設範圍"}),30,109,18,gold,306);
     textAt(0,tr({"Left stick calibration","왼쪽 스틱 보정","左摇杆校准","左搖桿校準"}),28,148,27,paper,324);
     textAt(0,tr({"Check travel in each direction.","방향별 입력 범위를 확인하세요.","检查每个方向的行程。","檢查每個方向的行程。"}),30,213,18,muted,315);
-    for(int i=0;i<2;i++)
+    for(int i=0;i<2;i++) {
+        Nudge left(*this,-side());
         textAt(0,string(i?"Y   ":"X   ")+(c.connected?std::to_string(c.raw[i]):"—"),30+i*145,267,18,paper,143);
+    }
     auto disc=[&](int a,int b,int r,uint32_t col){box(0,a-r,b-r,2*r,2*r,r,col);};
     disc(x,y,124,0x493322);disc(x,y,121,0x191a20);
     for(int i=0;i<60;i++){
@@ -46,8 +48,9 @@ void stickPanel(const Labels& words,const StickWizard& c) {
     int d=power<4?4:abs(v[0])>abs(v[1])?(v[0]<0?0:1):(v[1]<0?2:3);
     textAt(0,c.connected?directions[d].get(words.lang):tr({"Waiting for gamepad","게임패드 대기 중","等待手柄","等待控制器"}),43,373,20,paper,396);
     textAt(0,c.connected?std::to_string(power)+"%":"—",436,372,22,0x79dfc2,157,2);
-    box(0,44,419,552,11,5,0x41434d);
-    if(power)box(0,44,419,552*power/100,11,std::min(5,power*2),0x79dfc2);
+    const int bar=552+2*side();
+    box(0,44-side(),419,bar,11,5,0x41434d);
+    if(power)box(0,44-side(),419,bar*power/100,11,std::min(5,power*2),0x79dfc2);
 }
 void hubView(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};

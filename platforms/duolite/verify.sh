@@ -14,6 +14,10 @@ python3 "$here/test-launch.py" "$app"
 sed -n '/^static int duo_submit(/,$p' "$here/duo-output.h" >"$tests/flip.inc"
 gcc -std=c11 -Wall -Wextra -Werror -I"$tests" "$here/test-flip.c" -o "$tests/flip"
 "$tests/flip"
+sed -n '/^static int duo_width(/,/^static uint32_t duo_background(/{/^static uint32_t duo_background(/d;p}' \
+    "$here/duo-output.h" >"$tests/layout.inc"
+gcc -std=c11 -Wall -Wextra -Werror -I"$tests" "$here/test-layout.c" -lm -o "$tests/layout"
+"$tests/layout"
 sed -n -e '/^static void audio_window(/,/^}/p' -e '/^static long audio_start_threshold(/,/^}/p' \
     "$app/front/peel.c" >"$tests/audio.inc"
 cat >"$tests/audio.c" <<'EOF'
@@ -81,11 +85,31 @@ for board in rgds duolite; do
     gcc -std=c11 -Wall -Werror "${flags[@]}" "$tests/pacing.c" -o "$tests/pacing"
     "$tests/pacing"
 done
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -I"$app/standalone/play-card" -I"$here" "$here/test-idle.c" -o "$tests/idle"
+mkdir -p "$tests"/lights/{backlight,serial0-0}
+# The launcher must restore the level from before the game in both cases.
+for leave in '' 1; do (
+    cd "$tests"
+    for panel in backlight serial0-0; do echo 255 >lights/$panel/max_brightness; echo 200 >lights/$panel/brightness; done
+    export PEEL_LIGHT_RESTORE="$tests/levels"
+    LEAVE_DIM=$leave ./idle 2>&1 || exit 1
+    sed -n '/^# Only undo the last Peel/,/^fi$/p' "$app/standalone/run-peel" | sed 's|/sys/class/backlight|lights|g' | sh -eu
+    test "$(cat lights/serial0-0/brightness)" = 100
+    test "$(cat lights/backlight/brightness)" = 200
+); done
 for tree in "$cores"/{,vulkan/}core-src; do
     g++ -std=c++17 -I"$here" -DPEEL_PLATFORM_CONFIG='"platform.h"' -I"$tree/src" -I"$app/standalone/play-card" \
         "$here/test-resolution.cpp" -o "$tests/resolution"
     "$tests/resolution"
 done
+# The shader generator is shared. Exercise the exact source used by both cores.
+src="$cores/core-src"
+genpath=src/video_core/shader/generator/glsl_shader_decompiler.cpp
+cmp "$src/$genpath" "$cores/vulkan/core-src/$genpath"
+g++ -std=c++20 -DNDEBUG -DFMT_HEADER_ONLY -I"$src/src" -I"$src/externals/boost" \
+    -I"$src/externals/fmt/include" -I"$src/externals/nihstro/include" -I"$src/externals/xxHash" \
+    "$here/test-branches.cpp" "$src/$genpath" -o "$tests/branches"
+"$tests/branches"
 arm=("${QEMU:-qemu-aarch64}" -cpu cortex-a53 -L /usr/aarch64-linux-gnu
      -E LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu:"${GLES_LIBDIR:-/usr/lib/aarch64-linux-gnu}")
 (cd "$app/build" && "${arm[@]}" ./library --duo-test)

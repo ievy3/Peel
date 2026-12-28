@@ -20,6 +20,7 @@ static int has_extension(const char *list,const char *name) {
 static PFNEGLCREATESYNCKHRPROC make_sync;
 static PFNEGLDESTROYSYNCKHRPROC free_sync;
 static PFNEGLDUPNATIVEFENCEFDANDROIDPROC dup_fence;
+static PFNEGLWAITSYNCKHRPROC wait_sync;
 
 int duo_sync_setup(void *display,void *(*lookup)(const char *)) {
     PFNEGLQUERYSTRINGPROC query=(PFNEGLQUERYSTRINGPROC)lookup("eglQueryString");
@@ -28,6 +29,8 @@ int duo_sync_setup(void *display,void *(*lookup)(const char *)) {
     make_sync=(PFNEGLCREATESYNCKHRPROC)lookup("eglCreateSyncKHR");
     free_sync=(PFNEGLDESTROYSYNCKHRPROC)lookup("eglDestroySyncKHR");
     dup_fence=(PFNEGLDUPNATIVEFENCEFDANDROIDPROC)lookup("eglDupNativeFenceFDANDROID");
+    if(has_extension(extensions,"EGL_KHR_wait_sync"))
+        wait_sync=(PFNEGLWAITSYNCKHRPROC)lookup("eglWaitSyncKHR");
     return make_sync && free_sync && dup_fence;
 }
 
@@ -38,6 +41,18 @@ int duo_draw_fence(void *display) {
     int fd=dup_fence(display,sync);
     free_sync(display,sync);
     return fd;
+}
+
+// Later GL commands wait on the GPU for this fence. Takes the descriptor over on success.
+int duo_wait_fence(void *display,int fd) {
+    if(!wait_sync)return 0;
+    const EGLint attrs[]={EGL_SYNC_NATIVE_FENCE_FD_ANDROID,fd,EGL_NONE};
+    EGLSyncKHR sync=make_sync(display,EGL_SYNC_NATIVE_FENCE_ANDROID,attrs);
+    if(sync==EGL_NO_SYNC_KHR)return 0;
+    EGLint ok=wait_sync(display,sync,0);
+    free_sync(display,sync);
+    // The descriptor is gone either way. Report a failed wait to the caller.
+    return ok==EGL_TRUE?1:-1;
 }
 
 // Import the linear RGBA image once per decoder slot. GLES samples it
@@ -80,6 +95,13 @@ static GLuint shader(GLenum type,const char* source) {
 }
 static GLuint make_program(int dma) {
     GLuint vs=shader(GL_VERTEX_SHADER,
+        dma==2?
+        "#version 310 es\nout highp vec2 at; uniform vec4 source; uniform vec2 nudge; uniform int rot;\n"
+        "void main(){ vec2 t=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
+        "gl_Position=vec4(t*2.-1.,0.,1.);"
+        "if(rot!=0)t=vec2(1.-t.y,t.x);"
+        "at=source.xy+t*source.zw+nudge; }":
+
         "#version 310 es\nout highp vec2 uv; uniform vec4 source; uniform int rot;\n"
         "void main(){ vec2 t=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
         "gl_Position=vec4(t*2.-1.,0.,1.);"
@@ -87,7 +109,11 @@ static GLuint make_program(int dma) {
         "uv=source.xy+t*source.zw; uv.y=1.-uv.y; }");
     // DMA rows start at the top. Integer texel centres match duo_copy
     // even at exact half-way boundaries on the rotated panel.
-    GLuint fs=shader(GL_FRAGMENT_SHADER,dma?
+    GLuint fs=shader(GL_FRAGMENT_SHADER,dma==2?
+        "#version 310 es\nprecision highp float; in vec2 at; out vec4 color;"
+        "layout(binding=0) uniform highp sampler2D image0;"
+        "void main(){ color=texelFetch(image0,ivec2(at),0); }":
+        dma?
         "#version 310 es\nprecision highp float; precision highp int; out vec4 color;"
         "layout(binding=0) uniform highp sampler2D image0;"
         "uniform ivec4 region; uniform ivec4 target; uniform int rot;"
@@ -108,15 +134,40 @@ static GLuint make_program(int dma) {
     return p;
 }
 
+// Source positions are multiples of gcd/(2*to). Half of one step keeps exact
+// texel boundaries on the same side as the integer division in duo_copy.
+static float half_step(int from,int to) {
+    int a=from,b=2*to;
+    while(b){int r=a%b;a=b;b=r;}
+    return a/(4.f*to);
+}
+// The game image never touches the margins, so one clear per buffer is enough
+// until the layout or the colour changes.
+static struct margin { unsigned frame; struct duo_rect to; uint32_t bg; } margins[32];
+void duo_margins_reset(void) { memset(margins,0,sizeof margins); }
+static int margins_stale(unsigned frame,struct duo_rect to,uint32_t bg) {
+    struct margin *m=&margins[frame%32];
+    if(m->frame==frame && m->bg==bg && !memcmp(&m->to,&to,sizeof to))return 0;
+    *m=(struct margin){frame,to,bg};
+    return 1;
+}
+
 static void draw(int dma,unsigned texture,unsigned frame,int width,int height,int rotated,
               struct duo_rect from,struct duo_rect to,int fw,int fh,uint32_t bg) {
-    static struct program_state { GLuint id; GLint source,rot,target; } programs[2];
+    static struct program_state { GLuint id; GLint source,rot,target,nudge; } programs[3];
+    static int cheap=-1;
+    if(cheap<0) {
+        const char *v=getenv("PEEL_DUO_CHEAP");
+        cheap=v?atoi(v):3;
+    }
+    if(dma && (cheap&1))dma=2;
     struct program_state *state=&programs[dma];
     if(!state->id) {
         state->id=make_program(dma);
-        state->source=glGetUniformLocation(state->id,dma?"region":"source");
+        state->source=glGetUniformLocation(state->id,dma==1?"region":"source");
         state->rot=glGetUniformLocation(state->id,"rot");
-        if(dma)state->target=glGetUniformLocation(state->id,"target");
+        if(dma==1)state->target=glGetUniformLocation(state->id,"target");
+        if(dma==2)state->nudge=glGetUniformLocation(state->id,"nudge");
     }
     const GLenum caps[]={GL_BLEND,GL_CULL_FACE,GL_SCISSOR_TEST,GL_DEPTH_TEST,
                          GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_SAMPLE_COVERAGE,
@@ -144,13 +195,16 @@ static void draw(int dma,unsigned texture,unsigned frame,int width,int height,in
     glBindSampler(0,0);
     glBindTexture(GL_TEXTURE_2D,texture);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,frame);
-    if(to.w!=width || to.h!=height) {
+    const struct duo_rect vp=duo_native(to,width,rotated);
+    if((to.w!=width || to.h!=height) && (!(cheap&2) || margins_stale(frame,vp,bg))) {
         GLfloat clear[]={((bg>>16)&255)/255.f,((bg>>8)&255)/255.f,(bg&255)/255.f,1.f};
         glClearBufferfv(GL_COLOR,0,clear);
     }
-    struct duo_rect vp=duo_native(to,width,rotated);
     glViewport(vp.x,vp.y,vp.w,vp.h);
-    if(dma) {
+    if(dma==2) {
+        glUniform4f(state->source,(float)from.x,(float)from.y,(float)from.w,(float)from.h);
+        glUniform2f(state->nudge,half_step(from.w,to.w),half_step(from.h,to.h));
+    } else if(dma) {
         glUniform4i(state->source,from.x,from.y,from.w,from.h);
         glUniform4i(state->target,vp.x,vp.y,to.w,to.h);
     } else glUniform4f(state->source,(float)from.x/fw,(float)from.y/fh,(float)from.w/fw,(float)from.h/fh);

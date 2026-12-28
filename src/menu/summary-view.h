@@ -7,9 +7,12 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     const int effective=available?mode:0;
     const auto last=number(m.lab.data,"run.scale");
     rowText(0,m.games[m.index()].title,24,11,39,21,paper,376);
-    box(0,414,11,203,39,12,0x163831);
-    mark(0,432,20,20,MARK_AUTO,mint);
-    rowText(0,tr(modeTitles[effective]),456,11,39,17,mint,151,1);
+    {
+        Nudge right(*this,side());
+        box(0,414,11,203,39,12,0x163831);
+        mark(0,432,20,20,MARK_AUTO,mint);
+        rowText(0,tr(modeTitles[effective]),456,11,39,17,mint,151,1);
+    }
     box(0,22,64,596,269,20,tile);
     // Hinge and two LCDs in their native aspect ratios.
     box(0,68,189,161,17,6,0x555767);
@@ -121,8 +124,8 @@ void performanceSummary(const Labels& words,const Catalog& m) {
         }
     }
     for (int i=0;i<2;++i) {
-        int x=22+304*i;
-        box(0,x,260,292,103,15,tile);
+        int x=i?326:22-this->side();
+        box(0,x,260,292+this->side(),103,15,tile);
         mark(0,x+17,277,22,i?MARK_FPS:MARK_SPEED,i?gold:mint);
         string title=i?tr({"Display FPS","표시 FPS","显示帧率","顯示幀率"}):
                        tr({"Emulation speed","게임 속도","模拟速度","模擬速度"});

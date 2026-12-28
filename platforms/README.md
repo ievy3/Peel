@@ -22,6 +22,9 @@ hook detects the built-in stick layout at runtime. The RG DS build still honors
    menu and stick headers. Set the same include directory and
    `-DPEEL_PLATFORM_CONFIG='"platform.h"'` for all target translation units.
    The default header is selected in [peel_paths.h](../test-device/include/peel_paths.h).
+   `PEEL_IDLE_HEADER` (dimming the bottom panel) and `PEEL_SWAP_HEADER` (trading the panels
+   with a button) are optional. A target without them builds neither feature. Set
+   `PEEL_TOP_LIGHT` and `PEEL_BOTTOM_LIGHT` when the backlights have other names than on RG DS.
 3. Use [runtime.py](common/runtime.py) on a private staged copy of the app, as in
    [stage.py](duolite/stage.py). Shared settings in the header must be single
    JSON string or integer literals. After changing RG DS defaults, run

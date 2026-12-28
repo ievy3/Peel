@@ -163,10 +163,10 @@ void profileList(const Labels& words,const Catalog& m) {
         const char* parts[]={"Code","RomFS","exheader.bin"};
         bool found[]={list.code,list.rom,list.header};
         for(int i=0;i<3;i++) {
-            int x=44+184*i;
-            box(0,x,162,178,39,9,found[i]?0x163831:0x30313a);
+            const int more=2*side()/3, x=44-side()+(184+more)*i;
+            box(0,x,162,178+more,39,9,found[i]?0x163831:0x30313a);
             if(found[i])mark(0,x+10,173,17,MARK_CHECK,0x79dfc2);
-            textAt(0,parts[i],x+22,171,16,found[i]?0x79dfc2:muted,143,1);
+            textAt(0,parts[i],x+22,171,16,found[i]?0x79dfc2:muted,143+more,1);
         }
     }
     auto message=disabled?tr({"Launch without mods. Your files stay on the card.","모드를 끄고 실행합니다. 파일은 그대로 유지됩니다.","关闭模组启动，保留文件。","關閉模組啟動，保留檔案。"}):
