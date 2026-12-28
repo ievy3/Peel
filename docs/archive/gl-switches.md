@@ -2,7 +2,7 @@
 
 This page lists every environment variable whose name starts with `PEEL_GL_` or `AZAHAR_GL_`. It covers 100 switches: 76 `PEEL_GL_` and 24 `AZAHAR_GL_`. Nothing was changed or removed for it.
 
-The survey used the v0.2.10 sources: the core after all patches in [build-core.sh](../../test-device/state/build-core.sh), the Mesa patches, the app and [run-peel](../../test-device/run-peel). Switches added later are not covered. Related variables with other prefixes, such as `PAN_`, `PEEL_PICA_` and `MESA_`, appear only where a listed switch depends on them.
+The survey used the v0.2.10 sources: the core after all patches in [build-core.sh](../../test-device/state/build-core.sh), the Mesa patches, the app and [run-peel](../../src/runtime/run-peel). Switches added later are not covered. Related variables with other prefixes, such as `PAN_`, `PEEL_PICA_` and `MESA_`, appear only where a listed switch depends on them.
 
 ## Main results
 
@@ -59,7 +59,7 @@ The survey used the v0.2.10 sources: the core after all patches in [build-core.s
 ## How to read the entries
 
 - **Read in** gives the file and line below `src/` in the patched v0.2.10 core.
-- **First seen in** names the patch as it was in v0.2.11. The [core patches](../../test-device/patches/core/README.md) are sorted by feature since then.
+- **First seen in** names the patch as it was in v0.2.11. The [core patches](../../patches/core/README.md) are sorted by feature since then.
 - **Core default** applies when the variable is not set. **Set by the app** is what a normal launch through `run-peel` gives.
 - **Fixed** means that `run-peel` overwrites a value from outside.
 - **PC notes** refer to local engineering notes. Performance depends on the driver, rendering settings and workload.
