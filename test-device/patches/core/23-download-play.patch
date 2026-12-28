@@ -1,0 +1,240 @@
+Read bounded Download Play content and handle compact card layouts.
+
+diff --git a/src/core/hle/romfs.cpp b/src/core/hle/romfs.cpp
+--- a/src/core/hle/romfs.cpp
++++ b/src/core/hle/romfs.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <array>
+ #include <cstring>
+ #include "common/swap.h"
+ #include "core/hle/romfs.h"
+@@ -47,6 +48,58 @@ struct FileMetadata {
+ 
+ static_assert(sizeof(FileMetadata) == 0x20, "FileMetadata has incorrect size");
+ 
++Lookup FindRootFile(u64 size, const ReadExact& read, const std::u16string& lowercase_name,
++                    u64& offset, u64& length) {
++    auto fits = [](u64 limit, u64 pos, u64 bytes) {
++        return pos <= limit && bytes <= limit - pos;
++    };
++    Header h{};
++    DirectoryMetadata root{};
++    if (size < sizeof(h) || !read(0, sizeof(h), reinterpret_cast<u8*>(&h)) ||
++        h.header_length != sizeof(h) || h.data_offset > size ||
++        h.dir_table_offset < sizeof(h) || h.dir_table_length < sizeof(root) ||
++        !fits(h.file_table_offset, h.dir_table_offset, h.dir_table_length) ||
++        !fits(h.data_offset, h.file_table_offset, h.file_table_length) ||
++        !read(h.dir_table_offset, sizeof(root), reinterpret_cast<u8*>(&root))) {
++        return Lookup::Invalid;
++    }
++    std::array<u16_le, 256> name{};
++    u32 next = root.first_file_offset;
++    // Bound both the number of reads and the space spent on cyclic or corrupt lists.
++    for (unsigned count = 0; next != 0xffffffff; ++count) {
++        FileMetadata entry{};
++        const u64 pos = static_cast<u64>(h.file_table_offset) + next;
++        if (count >= 256 || !fits(h.file_table_length, next, sizeof(entry)) ||
++            !read(pos, sizeof(entry), reinterpret_cast<u8*>(&entry)) ||
++            entry.parent_dir_offset != 0 || (entry.name_length & 1) ||
++            entry.name_length > sizeof(name) ||
++            !fits(h.file_table_length, next + sizeof(entry), entry.name_length)) {
++            return Lookup::Invalid;
++        }
++        next = entry.next_file_offset;
++        if (entry.name_length / 2 != lowercase_name.size()) {
++            continue;
++        }
++        if (!read(pos + sizeof(entry), entry.name_length, reinterpret_cast<u8*>(name.data()))) {
++            return Lookup::Invalid;
++        }
++        bool match = true;
++        for (std::size_t i = 0; i < lowercase_name.size(); ++i) {
++            const u16 c = name[i];
++            match &= (c >= 'A' && c <= 'Z' ? c + 32 : c) == lowercase_name[i];
++        }
++        if (match) {
++            if (!entry.data_length || !fits(size - h.data_offset, entry.data_offset, entry.data_length)) {
++                return Lookup::Invalid;
++            }
++            offset = h.data_offset + entry.data_offset;
++            length = entry.data_length;
++            return Lookup::Found;
++        }
++    }
++    return Lookup::Missing;
++}
++
+ static bool MatchName(const u8* buffer, u32 name_length, const std::u16string& name) {
+     std::vector<char16_t> name_buffer(name_length / sizeof(char16_t));
+     std::memcpy(name_buffer.data(), buffer, name_length);
+diff --git a/src/core/hle/romfs.h b/src/core/hle/romfs.h
+--- a/src/core/hle/romfs.h
++++ b/src/core/hle/romfs.h
+@@ -4,12 +4,19 @@
+ 
+ #pragma once
+ 
++#include <functional>
+ #include <string>
+ #include <vector>
+ #include "common/common_types.h"
+ 
+ namespace RomFS {
+ 
++// Bounded lookup for a small root directory on a streaming RomFS backend.
++enum class Lookup { Missing, Invalid, Found };
++using ReadExact = std::function<bool(u64, std::size_t, u8*)>;
++Lookup FindRootFile(u64 size, const ReadExact& read, const std::u16string& lowercase_name,
++                    u64& offset, u64& length);
++
+ class RomFSFile {
+ public:
+     RomFSFile() = default;
+diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dlp_srvr.cpp
+--- a/src/core/hle/service/dlp/dlp_srvr.cpp
++++ b/src/core/hle/service/dlp/dlp_srvr.cpp
+@@ -8,6 +8,7 @@
+ #include "common/string_util.h"
+ #include "core/core.h"
+ #include "core/file_sys/archive_ncch.h"
++#include "core/file_sys/ncch_container.h"
+ #include "core/hle/ipc_helpers.h"
+ #include "core/hle/kernel/event.h"
+ #include "core/hle/kernel/shared_memory.h"
+@@ -74,6 +75,11 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
+ 
+     auto title_info = fs->GetProgramLaunchInfo(process_id);
+ 
++    if (!title_info) {
++        LOG_ERROR(Service_DLP, "DLP launch information unavailable");
++        return false;
++    }
++
+     // get special content index. could have made a new
+     // HLE func in FS, but this is so small that it
+     // doesn't matter
+@@ -95,55 +101,78 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
+     // read as ncch to find the content
+     FileSys::NCCHArchive container(title_info->program_id, title_info->media_type);
+ 
+-    std::array<char, 8> exefs_filepath{};
+-    FileSys::Path file_path =
+-        FileSys::MakeNCCHFilePath(FileSys::NCCHFileOpenType::NCCHData, *index,
+-                                  FileSys::NCCHFilePathType::RomFS, exefs_filepath);
+-    FileSys::Mode open_mode = {};
+-    open_mode.read_flag.Assign(1);
+-    const u32 open_attributes_none = 0;
+-    auto file_result = container.OpenFile(file_path, open_mode, open_attributes_none);
+-
+-    if (file_result.Failed()) {
++    const u64 dlp_child_tid = (title_info->program_id & 0xFFFFFFFF) | DLP_CHILD_TID_HIGH;
++    const auto filename = Common::UTF8ToUTF16(fmt::format("{:016x}.cia", dlp_child_tid));
++    FileSys::Mode mode{};
++    mode.read_flag.Assign(1);
++    std::vector<u8> child;
++    bool opened = false;
++    auto lookup = [&](u16 candidate) {
++        std::array<char, 8> exefs_path{};
++        const auto path = FileSys::MakeNCCHFilePath(FileSys::NCCHFileOpenType::NCCHData, candidate,
++                                                    FileSys::NCCHFilePathType::RomFS, exefs_path);
++        auto result = container.OpenFile(path, mode, 0);
++        if (result.Failed()) {
++            return RomFS::Lookup::Missing;
++        }
++        opened = true;
++        auto romfs = std::move(result).Unwrap();
++        auto read = [&](u64 pos, std::size_t length, u8* dst) {
++            const auto got = romfs->Read(pos, length, dst);
++            return got && *got == length;
++        };
++        u64 offset = 0, length = 0;
++        auto status = RomFS::FindRootFile(romfs->GetSize(), read, filename, offset, length);
++        if (status == RomFS::Lookup::Found) {
++            // Keep a single payload, never a copy of the whole partition on this device.
++            if (length > 128 * 1024 * 1024) {
++                status = RomFS::Lookup::Invalid;
++            } else {
++                child.resize(length);
++                if (!read(offset, length, child.data())) {
++                    status = RomFS::Lookup::Invalid;
++                }
++            }
++        }
++        romfs->Close();
++        return status;
++    };
++    auto status = lookup(*index);
++    // Converted cards can pack the child into slot 1 when the manual is absent.
++    // Never guess another title, scan updates, or override an installed title's TMD.
++    if (status == RomFS::Lookup::Missing && title_info->media_type == FS::MediaType::GameCard &&
++        *index == NCSDContentIndex::DLP) {
++        status = lookup(NCSDContentIndex::Manual);
++    }
++    if (!opened) {
+         LOG_ERROR(Service_DLP, "Could not open DLP child archive");
+         return false;
+     }
+-
+-    auto romfs = std::move(file_result).Unwrap();
+-
+-    std::vector<u8> romfs_buffer(romfs->GetSize());
+-    romfs->Read(0, romfs_buffer.size(), romfs_buffer.data());
+-    romfs->Close();
+-
+-    u64 dlp_child_tid = (title_info->program_id & 0xFFFFFFFF) | DLP_CHILD_TID_HIGH;
+-    auto filename = fmt::format("{:016x}.cia", dlp_child_tid);
+-
+-    LOG_INFO(Service_DLP, "Loading romfs file: {}", filename.c_str());
+-
+-    const RomFS::RomFSFile child_file =
+-        RomFS::GetFile(romfs_buffer.data(), {Common::UTF8ToUTF16(filename)});
+-
+-    if (!child_file.Length()) {
++    if (status == RomFS::Lookup::Missing) {
+         LOG_ERROR(Service_DLP, "DLP child is missing from archive");
+         return false;
+     }
+-
+-    // Keep the buffer that was read instead of a second copy: a child is tens of megabytes
+-    const u64 child_offset = child_file.Data() - romfs_buffer.data();
+-    const u64 child_length = child_file.Length();
+-    if (child_offset > romfs_buffer.size() || child_length > romfs_buffer.size() - child_offset) {
++    if (status != RomFS::Lookup::Found) {
+         LOG_ERROR(Service_DLP, "DLP child is cut off");
+         return false;
+     }
+-    romfs_buffer.resize(child_offset + child_length);
+-    romfs_buffer.erase(romfs_buffer.begin(), romfs_buffer.begin() + child_offset);
+-    distribution_content = std::move(romfs_buffer);
+ 
++    const u64 child_length = child.size();
+     FileSys::CIAContainer cia_container;
+-    if (cia_container.Load(distribution_content) != Loader::ResultStatus::Success) {
++    if (cia_container.LoadHeader(child) != Loader::ResultStatus::Success ||
++        cia_container.GetCertificateOffset() < sizeof(FileSys::CIAHeader) ||
++        cia_container.GetContentOffset() > child_length ||
++        cia_container.GetTotalContentSize() > child_length - cia_container.GetContentOffset() ||
++        cia_container.GetMetadataOffset() > child_length ||
++        cia_container.GetMetadataSize() > child_length - cia_container.GetMetadataOffset() ||
++        cia_container.Load(child) != Loader::ResultStatus::Success) {
+         LOG_ERROR(Service_DLP, "Could not load DLP child header");
+         return false;
+     }
++    if (cia_container.GetTitleMetadata().GetTitleID() != dlp_child_tid) {
++        LOG_ERROR(Service_DLP, "DLP child title mismatch");
++        return false;
++    }
+ 
+     const auto& smdh = cia_container.GetSMDH();
+ 
+@@ -152,6 +181,7 @@ bool DLP_SRVR::CacheContentFileInMemory(u32 process_id) {
+         return false;
+     }
+ 
++    distribution_content = std::move(child);
+     // load up title_broadcast_info
+     memset(&title_broadcast_info, 0, sizeof(title_broadcast_info));
+     title_broadcast_info.title_id = dlp_child_tid;

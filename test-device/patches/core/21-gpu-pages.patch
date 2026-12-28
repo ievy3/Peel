@@ -1,0 +1,109 @@
+Collect protected pages while tracking GPU writes.
+
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -504,22 +504,54 @@ public:
+     /// or by a command at hand-over). Only ever added to. For reads of what merely shares a
+     /// page with that, see ReadIsBesideGpuWritten.
+     std::vector<u64> written_cells;
+-    void NoteWrittenCells(PAddr addr, u32 size) {
++    // Record the 64-byte cells and visit each affected page once. The
++    // decoder only needs the cells. At hand-over the emulation thread also
++    // records the write and queues newly encountered pages for protection.
++    template <typename Visit>
++    void NoteWrittenCells(PAddr addr, u32 size, Visit visit) {
++        if (size == 0) {
++            return;
++        }
+         const u64 last = u64{addr} + size - 1;
+-        for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
+-            const auto page = CellPage(static_cast<PAddr>(at));
+-            if (!page) {
+-                continue;
+-            }
+-            const u32 first = at < addr ? addr & CITRA_PAGE_MASK : 0;
+-            const u32 end = at + CITRA_PAGE_SIZE - 1 > last
+-                                ? static_cast<u32>(last) & CITRA_PAGE_MASK
+-                                : CITRA_PAGE_MASK;
+-            const u64 mask = CellMask(first, end);
+-            if ((written_cells[*page] & mask) != mask) {
+-                written_cells[*page] |= mask;
++        const auto note = [&](std::size_t page, u64 mask) {
++            u64& cells = written_cells[page];
++            if ((cells & mask) != mask) {
++                cells |= mask;
+                 written_note_changes++;
+             }
++            // Even a previously seen write refreshes the page's age.
++            visit(static_cast<u32>(page));
++        };
++
++        // Within one physical bank, page numbers are consecutive. Only the
++        // first and last pages can have partial masks (possibly both).
++        const auto start = CellPage(addr);
++        if (start && last < (addr >= FCRAM_PADDR ? FCRAM_N3DS_PADDR_END : VRAM_PADDR_END)) {
++            const u32 offset = addr & CITRA_PAGE_MASK;
++            const u32 end = static_cast<u32>(last) & CITRA_PAGE_MASK;
++            const std::size_t last_page = (u64{offset} + size - 1) >> CITRA_PAGE_BITS;
++            if (last_page == 0) {
++                note(*start, CellMask(offset, end));
++                return;
++            }
++            note(*start, CellMask(offset, CITRA_PAGE_MASK));
++            for (std::size_t i = 1; i < last_page; ++i) {
++                note(*start + i, ~u64{0});
++            }
++            note(*start + last_page, CellMask(0, end));
++            return;
++        }
++
++        // A range can cross unmapped space. Keep the physical address
++        // check for every page, just as for individual references.
++        for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
++            if (const auto page = CellPage(static_cast<PAddr>(at))) {
++                const u32 first = at < addr ? addr & CITRA_PAGE_MASK : 0;
++                const u32 end = at + CITRA_PAGE_SIZE - 1 > last
++                                    ? static_cast<u32>(last) & CITRA_PAGE_MASK
++                                    : CITRA_PAGE_MASK;
++                note(*page, CellMask(first, end));
++            }
+         }
+     }
+     /// Decoder thread: counts what NoteGpuWritten newly notes (cells, pages), for
+@@ -923,7 +955,7 @@ public:
+             return;
+         }
+         if (bit == 2) {
+-            NoteWrittenCells(addr, size);
++            NoteWrittenCells(addr, size, [](u32) {});
+         }
+         if (kind == GpuReference::Surface && (bit != 1 || !NarrowSafely())) {
+             // (Only a list's reads can go without a copy: a transfer's always come with one,
+@@ -2574,21 +2606,12 @@ void MemorySystem::ArmGpuReferences(bool for_list, bool for_transfer, u64 queued
+         }
+     }
+     for (const auto& [addr, size] : written) {
+-        if (size == 0) {
+-            continue;
+-        }
+-        impl->NoteWrittenCells(addr, size);
+-        const u64 last = u64{addr} + size - 1;
+-        for (u64 at = addr & ~CITRA_PAGE_MASK; at <= last; at += CITRA_PAGE_SIZE) {
+-            const auto page = Impl::CellPage(static_cast<PAddr>(at));
+-            if (!page) {
+-                continue;
+-            }
+-            impl->gpu_wrote[*page] = impl->late_vblank;
+-            if ((impl->reference_state[*page] & 4) == 0) {
+-                fresh_written.push_back(static_cast<u32>(*page));
++        impl->NoteWrittenCells(addr, size, [&](u32 page) {
++            impl->gpu_wrote[page] = impl->late_vblank;
++            if ((impl->reference_state[page] & 4) == 0) {
++                fresh_written.push_back(page);
+             }
+-        }
++        });
+     }
+     std::vector<u8>& state = impl->reference_state;
+     const auto learn = [&](const std::vector<u32>& fresh, std::vector<u32>& waiting, u8 known) {

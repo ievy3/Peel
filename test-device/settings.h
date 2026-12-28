@@ -5,6 +5,7 @@
 #include <map>
 #include <utility>
 #include "graphics.h"
+#include "play-card/mii-profiles.h"
 #include "play-card/display-pages.h"
 #include "play-card/fit-help.h"
 
@@ -35,7 +36,11 @@ inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","�
 inline const array<Setting,DISPLAY_END> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
-     {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")}, 1},
+     {Choice("0.75","0.75×"), Choice("1","1×"), Choice("1.25","1.25×"), Choice("1.5","1.5×"), Choice("1.75","1.75×"), Choice("2","2×")
+#ifdef PEEL_DUOLITE
+      ,Choice("3","3×")
+#endif
+     }, 1},
     {"peel_screen_fit", {"Top screen fit","상단 화면 맞춤","上屏显示","上螢幕顯示"},
      {"Changes the shape of the top image. F + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 F + L3로 바꿉니다.","仅调整上屏画面。游戏中按 F + L3 切换。","只調整上螢幕畫面。遊戲中按 F + L3 切換。"},
      {{"aspect",{"Keep aspect","비율 유지","保持比例","保持比例"}}, {"stretch",{"Stretch","늘리기","拉伸","拉伸"}},
@@ -46,7 +51,7 @@ inline const array<Setting,DISPLAY_END> options{{
     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
-     {"F + Y toggles FPS. Auto scale shows top and bottom scales. Detailed adds RAM and frame times.","F + Y로 켜고 끕니다. 자동 배율은 상단과 하단 배율을, 상세는 메모리와 프레임 시간도 표시합니다.","F + Y 开关。自动倍率显示上下屏倍率。详细模式还显示内存和帧耗时。","F + Y 開關。自動倍率顯示上下螢幕倍率。詳細模式還會顯示記憶體和畫格耗時。"},
+     {"Game FPS and emulation speed (EMU). 100% is normal speed. Toggle with F + Y.","게임 FPS와 에뮬레이션 속도(EMU)를 표시합니다. 100%가 정상 속도입니다. F + Y로 켜고 끕니다.","显示游戏帧率和模拟速度 (EMU)。100% 为正常速度。按 F + Y 开关。","顯示遊戲幀率和模擬速度 (EMU)。100% 為正常速度。按 F + Y 開關。"},
      {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
@@ -105,11 +110,11 @@ inline const array<Setting,DISPLAY_END> options{{
       "实验功能。正常速度可能延迟或跳过对白。重启游戏后生效。","實驗功能。正常速度可能延遲或略過對話。重啟遊戲後生效。"},
      {{"game",{"Game speed","게임 속도","游戏速度","遊戲速度"}},{"normal",{"Normal speed","일반 속도","正常速度","正常速度"}}},0},
     {"peel_r2_tilt",{"Tilt button","기울이기 버튼","倾斜按键","傾斜按鍵"},
-     {"Hold it and move the left stick to tilt. Let go to level. R2 replaces ZR and L2 replaces ZL. F shortcuts still work.",
-      "누른 채 왼쪽 스틱으로 기울이고, 놓으면 수평으로 돌아옵니다. R2는 ZR, L2는 ZL 대신 사용하며 F 단축키는 유지됩니다.",
-      "按住并移动左摇杆来倾斜，松开回正。R2 替代 ZR，L2 替代 ZL，F 快捷键仍可使用。",
-      "按住並移動左搖桿來傾斜，放開回正。R2 取代 ZR，L2 取代 ZL，F 快捷鍵仍可使用。"},
-     {off,Choice("on","R2"),Choice("l2","L2")},0},
+     {"Hold it and move the left stick to tilt. Let go to level. Overrides the button mapping. R3 needs a second stick.",
+      "누른 채 왼쪽 스틱으로 기울이고, 놓으면 수평으로 돌아옵니다. 버튼 할당보다 우선합니다. R3는 오른쪽 스틱이 필요합니다.",
+      "按住并移动左摇杆来倾斜，松开回正。优先于按键映射。R3 需要右摇杆。",
+      "按住並移動左搖桿來傾斜，放開回正。優先於按鍵映射。R3 需要右搖桿。"},
+     {off,Choice("on","R2"),Choice("l2","L2"),Choice("l3","L3"),Choice("r3","R3")},0},
     {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
      {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
       "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
@@ -157,7 +162,7 @@ inline const array<Setting,DISPLAY_END> options{{
       "Vulkan은 호환 드라이버가 필요합니다. 자동 배율은 지정한 내부 해상도까지만 올라갑니다. 재실행 시 적용됩니다.",
       "Vulkan 需要兼容驱动。自动倍率以内部分辨率为上限。重启游戏后生效。",
       "Vulkan 需要相容驅動程式。自動倍率以內部解析度為上限。重新啟動遊戲後生效。"},
-     {Choice("opengl","OpenGL"),{"vulkan",{"Vulkan (test)","Vulkan (실험)","Vulkan (实验)","Vulkan (實驗)"}}},0},
+     {Choice("opengl","OpenGL"),Choice("vulkan","Vulkan")},0},
     {"peel_screen_filter", {"Screen filter","화면 필터","画面滤镜","畫面濾鏡"},
      {"Soft adds fine lines, Classic a grid, RGB colored stripes. Relaunch to apply.",
       "Soft는 부드러운 선, Classic은 격자, RGB는 색 줄무늬를 더합니다. 다음 실행 시 적용됩니다.",
@@ -191,6 +196,18 @@ inline const array<Setting,DISPLAY_END> options{{
       "跳过绘制时提前编译着色器。若游戏变慢，请关闭并重启游戏。",
       "略過繪製時預先編譯著色器。若遊戲變慢，請關閉並重新啟動遊戲。"},
      {off,on},0},
+    {"peel_screen_scaling", {"Screen scaling","화면 확대 방식","画面缩放","畫面縮放"},
+     {"Nearest keeps pixel edges sharp. Uses more memory. Restart to apply.",
+      "최근접은 픽셀 경계를 선명하게 합니다. 메모리를 더 사용하며 재실행 시 적용됩니다.",
+      "最近邻保留像素边缘，会使用更多内存。重启游戏后生效。",
+      "最近鄰保留像素邊緣，會使用更多記憶體。重啟遊戲後生效。"},
+     {{"default",{"Default","기본","默认","預設"}},{"nearest",{"Nearest","최근접","最近邻","最近鄰"}}},0},
+    {"peel_low_latency", {"Low latency","저지연 모드","低延迟模式","低延遲模式"},
+     {"Reduces the audio queue. Turn off if audio breaks up. Restart to apply.",
+      "오디오 대기 시간을 줄입니다. 소리가 끊기면 끄세요. 재실행 시 적용됩니다.",
+      "减少音频缓冲。如有断音请关闭。重启游戏后生效。",
+      "減少音訊緩衝。如有斷音請關閉。重啟遊戲後生效。"},
+     {off,on},0},
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -200,7 +217,7 @@ struct SettingsLayout {
     static constexpr int half=(span-gap)/2, credits=center+half+gap;
     static constexpr int top=424, height=46, list=100, scope=328;
     static constexpr int rowGap=7, footerGap=9;
-    static constexpr int pageRows=6;  // Rows per page when the System list is split.
+    static constexpr int pageRows=7;  // Rows per page when the System list is split.
     static constexpr int pitch(int rows) {
         return std::min(63,(top-list-footerGap+rowGap)/rows);
     }
@@ -345,7 +362,7 @@ inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록",
 inline constexpr Text diagnosticsHelp{"Keep local measurements and show automatic diagnoses.",
     "측정값을 기기에 기록하고 추천 화면에 자동 진단을 표시합니다.",
     "在本机记录测量值并显示自动诊断。","在本機記錄測量值並顯示自動診斷。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppRows=AppDiagnostics };
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppDiagnostics, AppMii, AppRows=AppMii };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -436,13 +453,21 @@ struct Preferences {
     }
     graphics::Shared shared;
     bool gameLookahead=false;
+    bool gameCpuGeometry=false;
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
         auto dir=fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save";
         uint64_t title=0;
+#ifdef PEEL_DUOLITE
+        // Keep explicit profiles, but don't infer Adreno settings from RG DS game defaults.
+        if(!file.empty())banana::readProductCode(file,&title);
+        gameHalf=gameLookahead=gameCpuGeometry=false;
+#else
         gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
         gameLookahead=lookaheadByDefault(title);
+        gameCpuGeometry=title==0x0004000000153200ULL;
+#endif
         shared.load(dir,title);
         row=0;
         local=failed=false;
@@ -474,12 +499,12 @@ struct Preferences {
     }
     bool gameDefault(int i) const {
         if(i==halfRow) return gameHalf;
-        return i==DISPLAY_LOOKAHEAD && gameLookahead &&
+        return ((i==DISPLAY_LOOKAHEAD && gameLookahead) || (i==gpuRow && gameCpuGeometry)) &&
                graphicsOverride(global,i)<0 && graphicsOverride(system,i)<0;
     }
     std::string value(int i,Language lang) const {
         if (local && gameDefault(i) && graphicsOverride(game,i)<0)
-            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[1].title.get(lang);
+            return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[index(i,true)].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
         if (i!=modRow) return options[i].choices[index(i,local)].title.get(lang);
@@ -507,7 +532,48 @@ struct Preferences {
         int group=section();
         return display_page(group)?display_position(group,row):row-first(group);
     }
-    int systemExtras() const { return local?1:int(AppRows); }
+    int systemExtras() const { return local?2:int(AppRows); }
+    bool isMii(int n) const {return n==(local?2:int(AppMii));}
+    mii::List miis=mii::profiles();
+    string miiValue(const char* key="peel_mii") const {
+        if(local && game.count(key))return game.at(key);
+        return global.count(key)?global.at(key):"";
+    }
+    string miiOption(const string& id,Language lang) const {
+        if(id.empty() || id=="auto")return Text{"Auto (Mii Maker)","자동 (Mii Maker)","自动 (Mii Maker)","自動 (Mii Maker)"}.get(lang);
+        if(id=="ask")return Text{"Ask each time","매번 선택","每次询问","每次詢問"}.get(lang);
+        for(auto& p:miis)if(p.id==id)return p.name;
+        auto name=miiValue("peel_mii_name");
+        return name.empty()?Text{"Default","기본","默认","預設"}.get(lang):name;
+    }
+    string miiLabel(Language lang) const {return miiOption(miiValue(),lang);}
+    vector<string> miiChoices() const {
+        vector<string> choices={"auto","default","ask"};
+        for(auto& p:miis)choices.push_back(p.id);
+        return choices;
+    }
+    void saveMii(string key,string value) {
+        auto& layer=local?game:global;
+        const auto& target=local?path:defaults;
+        auto next=layer;
+        if(value.empty())next.erase(key);else next[key]=value;
+        failed=next!=layer && (!(local?gameReadable:globalReadable) || target.empty() ||
+                               !unchanged(target,layer) || !save(target,next));
+        if(!failed)layer.swap(next);
+    }
+    void changeMii(int step) {
+        auto choices=miiChoices();
+        auto it=find(choices.begin(),choices.end(),miiValue());
+        int i=it==choices.end()?0:int(it-choices.begin());
+        saveMii("peel_mii",step?choices[(i+int(choices.size())+step)%choices.size()]:"");
+    }
+    void nameMii(string name) {
+        mii::Record check{};
+        if(!name.empty() && (!mii::setName(check,name) || name.find_first_of("\\\"'\r\n")!=string::npos)){
+            failed=true;return;
+        }
+        saveMii("peel_mii_name",name);
+    }
     // Too many rows for one screen would squeeze the text, so the list turns pages.
     int systemRows() const { return visibleCount(DISPLAY_SYSTEM)+systemExtras(); }
     bool paged() const { return section()==DISPLAY_SYSTEM && systemRows()>8; }
@@ -541,7 +607,7 @@ struct Preferences {
         path=profile(id);
         game=loadOptional(path,&gameReadable);
         row=0;
-        local=gameHalf=gameLookahead=false;
+        local=gameHalf=gameLookahead=gameCpuGeometry=false;
         failed=!gameReadable || !globalReadable;
     }
 
@@ -564,6 +630,7 @@ struct Preferences {
             // An unknown value falls through to the layer below, as in run-peel.
         }
         if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
+        if(i==gpuRow && includeGame && gameCpuGeometry) return 0;
         return o.initial;
     }
     // Preview the effective API without writing settings or clearing the failed-launch marker.

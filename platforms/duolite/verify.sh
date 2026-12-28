@@ -10,11 +10,38 @@ for file in "$app"/standalone/{play.sh,run-peel} "$here/Peel Duo Lite.sh"; do sh
 gcc -std=c11 -O2 -Wall -Wextra -Werror "$here/test-menu.c" -o "$tests/menu"
 "$tests/menu"
 python3 "$here/test-launch.py" "$app"
+# Exercise both wait policies from the production frame loop.
+sed -n '/^static double repeat_slack(/,/^}/p' "$app/front/peel.c" >"$tests/pacing.c"
+cat >>"$tests/pacing.c" <<'EOF'
+#include <assert.h>
+int main(void) {
+#ifdef PEEL_DUOLITE
+    assert(repeat_slack(16,4,12)==2);
+    assert(repeat_slack(16,15,12)==0);
+    assert(repeat_slack(16,4,5)==0);
+#else
+    assert(repeat_slack(16,15,12)==2);
+    assert(repeat_slack(16,2,20)==0);
+#endif
+    assert(repeat_slack(16,12,1)==0);
+    assert(repeat_slack(16,17,4)==0);
+}
+EOF
+for board in -DPEEL_DUOLITE -UPEEL_DUOLITE; do
+    gcc -std=c11 -Wall -Werror "$board" "$tests/pacing.c" -o "$tests/pacing"
+    "$tests/pacing"
+done
+for tree in "$cores"/{,vulkan/}core-src; do
+    g++ -std=c++17 -DPEEL_DUOLITE -I"$tree/src" -I"$app/standalone/play-card" \
+        "$here/test-resolution.cpp" -o "$tests/resolution"
+    "$tests/resolution"
+done
 arm=("${QEMU:-qemu-aarch64}" -cpu cortex-a53 -L /usr/aarch64-linux-gnu
      -E LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu:"${GLES_LIBDIR:-/usr/lib/aarch64-linux-gnu}")
 (cd "$app/build" && "${arm[@]}" ./library --duo-test)
 if "${arm[@]}" "$app/build/peel" >"$tests/usage" 2>&1; then exit 1; fi
 grep -F 'usage: peel core.so game' "$tests/usage"
+aarch64-linux-gnu-readelf --dyn-syms -W "$app/build/peel" | grep -w peel_pick_mii_v1
 gcc -I"$base/mesa/include" "$here"/{test-gl,duo-gl}.c -l:libEGL.so.1 -l:libGLESv2.so.2 -o "$tests/gl"
 LIBGL_ALWAYS_SOFTWARE=1 "$tests/gl"
 # Probe the block emitted by the actual core generator, including the non-wide vertex path.

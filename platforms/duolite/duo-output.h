@@ -37,11 +37,28 @@ static void duo_release(void) {
         drmIoctl(drm_fd,DRM_IOCTL_MODE_DESTROY_DUMB,&d);
     }
 }
+static int duo_gpu;
 static void panels_setup(void) {
+    if(vk_direct && !duo_frames[0][0].handle && strcmp(envs("PEEL_DUO_VK_GPU","1"),"0")) {
+        if(!egl_ctx)egl_open();
+        duo_gpu=1;
+        for(int i=0;i<NBUF;i++) {
+            struct buf *b=&bufs[i];
+            b->img=duo_import(eglCreateImageKHR,glEGLImageTargetTexture2DOES,
+                              egl_dpy,b->dma_fd,FW,FH,b->stride,&b->tex);
+            if(!b->img || !b->tex) {
+                if(duo_frames[0][0].gl.bo)die("Duo DMA reimport failed");
+                say("Duo DMA import failed 0x%x; using CPU",eglGetError());
+                duo_gpu=0;
+                break;
+            }
+        }
+    }
+    if(vk_direct)say("Duo Vulkan compositor=%s",duo_gpu?"dma-gles":"cpu");
     fixed_top=fixed_low=0;
     screens_swapped=!!want_swap;
     for(int s=0;s<2;s++)for(int i=0;i<NBUF;i++)
-        duo_allocate(&duo_frames[s][i],s,vk_direct);
+        duo_allocate(&duo_frames[s][i],s,vk_direct && !duo_gpu);
 }
 static void layout_apply(int b) {
     (void)b;
@@ -77,7 +94,7 @@ static void platform_compose(int b) {
     struct dma_buf_sync sync={.flags=DMA_BUF_SYNC_START|DMA_BUF_SYNC_READ};
     if(vk_direct) {
         vk_wait(b);
-        if(ioctl(in->dma_fd,DMA_BUF_IOCTL_SYNC,&sync))die("Vulkan DMA read start");
+        if(!duo_gpu && ioctl(in->dma_fd,DMA_BUF_IOCTL_SYNC,&sync))die("Vulkan DMA read start");
     }
     for(int s=0;s<2;s++) {
         int image=s^screens_swapped;
@@ -85,13 +102,19 @@ static void platform_compose(int b) {
         duo_source_rect(image,&from,&to);
         struct buf *out=&duo_frames[s][b].gl;
         uint32_t bg=(!image && top_art>BORDER_PNG && top_art<BORDER_N)?border_rgb[top_art]:0;
-        if(vk_direct)
+        if(vk_direct && !duo_gpu)
             duo_copy((uint32_t*)out->map,out->stride/4,duo_width(s),duo_height(s),!s,
                      (const uint32_t*)in->map,in->stride/4,from,to,1,bg);
+        else if(vk_direct)
+            duo_draw_dma(in->tex,out->fbo,duo_width(s),duo_height(s),!s,from,to,bg);
         else
             duo_draw(in->tex,out->fbo,duo_width(s),duo_height(s),!s,from,to,FW,FH,bg);
     }
-    if(vk_direct){
+    if(duo_gpu) {
+        // The Vulkan producer can immediately reuse an unpublished slot.
+        // Complete both reads before returning ownership to it.
+        glFinish();
+    } else if(vk_direct){
         sync.flags=DMA_BUF_SYNC_END|DMA_BUF_SYNC_READ;
         if(ioctl(in->dma_fd,DMA_BUF_IOCTL_SYNC,&sync))die("Vulkan DMA read end");
     }

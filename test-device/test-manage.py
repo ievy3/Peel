@@ -32,6 +32,117 @@ class LibraryTests(unittest.TestCase):
     def action(self, op, slot=0):
         m.save_action(op,self.title,self.key,slot)
 
+    @staticmethod
+    def mii_fixture(tid=m.MII_FACE):
+        import hashlib
+        # Synthetic IVFC with three single-block levels.
+        b = bytearray(5*512)
+        b[256:260] = b"NCCH"
+        struct.pack_into("<I", b, 260, 5)
+        for offset in (264, 280):
+            struct.pack_into("<Q", b, offset, tid)
+        b[0x18d], b[0x18f] = 1, 4
+        struct.pack_into("<III", b, 432, 1, 4, 1)
+        b[512:516] = b"IVFC"
+        struct.pack_into("<II", b, 516, 0x10000, 32)
+        for i in range(3):
+            struct.pack_into("<QQI", b, 524+24*i, 512*i, 32 if i<2 else 512, 9)
+        for dest, src in ((2048,1024),(1536,2048),(608,1536),(480,512)):
+            b[dest:dest+32] = hashlib.sha256(b[src:src+512]).digest()
+        return b
+
+    def test_duolite_mii_sources(self):
+        from zipfile import ZipFile
+        other = m.ROOT/"sd2"/"peel"/"mii"
+        other.mkdir(parents=True)
+        (other/"face.app").write_bytes(b"other")
+        with ZipFile(other/"system.zip", "w") as z:
+            z.writestr("face.app", b"other")
+        with patch.object(m, "DUOLITE", True), patch.object(m, "MII_SD2", other):
+            for direct in (True, False):
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    list(m.mii_inputs(direct))
+            local = m.ROOT/"mii"
+            local.mkdir()
+            data = self.mii_fixture()
+            (local/"face.app").write_bytes(data)
+            with ZipFile(local/"system.zip", "w") as z:
+                z.writestr("face.app", data)
+            for direct in (True, False):
+                self.assertEqual(list(m.mii_inputs(direct)), [data])
+
+    def test_mii_direct(self):
+        card = m.ROOT/"sd2"/"peel"/"mii"
+        card.mkdir(parents=True)
+        source = card/"my-face.APP"
+        target = m.mii_target(m.MII_FACE)
+        valid = self.mii_fixture()
+        def install():
+            m.main(["mii-import", "-", "-", "1", "-", "-"])
+        with patch.object(m, "MII_SD2", card):
+            self.assertEqual(m.mii_status(), "missing")
+            with self.assertRaisesRegex(ValueError, "missing"):
+                install()
+            source.write_bytes(self.mii_fixture(0x0004009b00010402))
+            with self.assertRaisesRegex(ValueError, "mii-title"):
+                install()
+            for offset in (264, 0x18f, 1024):
+                bad = valid.copy()
+                bad[offset] ^= 4
+                source.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    install()
+            source.write_bytes(valid)
+            second = card/"another.app"
+            second.write_bytes(valid)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                install()
+            self.assertFalse(target.exists())
+            second.unlink()
+            install()
+            self.assertEqual(target.read_bytes(), valid)
+            before = target.stat().st_mtime_ns
+            install()
+            self.assertEqual(target.stat().st_mtime_ns, before)
+            source.unlink()
+            self.assertEqual(m.mii_status(), "ready")
+            target.write_bytes(b"damaged")
+            self.assertEqual(m.mii_status(), "invalid")
+            source.write_bytes(valid)
+            with self.assertRaisesRegex(ValueError, "conflict"):
+                install()
+            self.assertEqual(target.read_bytes(), b"damaged")
+
+    def test_mii_archives(self):
+        import zipfile
+        fixture = self.mii_fixture
+        source = m.ROOT/"mii/system.zip"
+        source.parent.mkdir()
+        def write(data, other=None):
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("content/data.app", data)
+                z.writestr("not-for-install.cxi", b"ignored")
+                if other is not None:
+                    z.writestr("second.app", other)
+        target = m.ROOT/"save/Azahar/nand"/m.ZERO/"title/0004009b/00010202/content/00000000.app"
+        valid = fixture()
+        for bad in (fixture(0x0004001000010000), valid[:400], valid, valid[:-1]+b"x"):
+            write(valid, bad)
+            with self.assertRaises(ValueError):
+                m.import_mii()
+            self.assertFalse(target.exists())
+        write(valid)
+        m.import_mii()
+        before = target.stat().st_mtime_ns
+        m.import_mii()
+        self.assertEqual(target.stat().st_mtime_ns, before)
+        self.assertEqual(target.read_bytes(), valid)
+        self.assertFalse(list(m.ROOT.rglob("*.cxi")))
+        target.write_bytes(b"original")
+        with self.assertRaisesRegex(ValueError,"conflict"):
+            m.import_mii()
+        self.assertEqual(target.read_bytes(), b"original")
+
     def test_vault_history_and_copy(self):
         live, vault, _ = m.save_target(self.title, self.key, 0)
         data = live/"00000001"/"chapter"
@@ -564,7 +675,8 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.text.getvalue().split()[-1],"audio")  # five short hitches, no 100 ms holds
         self.assertEqual([x["end_frame"] for x in run["playback_segments"]],list(range(180,721,60)))
         self.assertEqual(run["playback_segments"][-1],dict(end_frame=720,frames=60,fps=41.2,
-            shown=59,dropped=1,dupes=0,max_run_ms=240.8,slow_frames=6,hitches=3,
+            shown=59,dropped=1,dupes=0,flips=58,vblank_gaps=15,submitted_fps=40.5,
+            max_run_ms=240.8,slow_frames=6,hitches=3,
             audio_recoveries_total=3,audio_dropped_ms_total=7,audio_stretched_ms=56))
         self.assertEqual(run["playback_totals"],dict(frames=780,shown=767,dropped=13,dupes=0,
             hitches=5,slow_frames=9,audio_recoveries=4,audio_stretched_ms=264,audio_dropped_ms=7))
@@ -729,6 +841,10 @@ class LibraryTests(unittest.TestCase):
               "[launcher] exit=139 memory_guard=0\n")
         result=m.capture_metrics(text)
         self.assertIsNone(result["health"][0]["gpu_c"])
+        self.assertNotIn("game_fps",result["health"][0])
+        for count in (0,30,60):
+            current=text.replace("free=310",f"free=310 game={count}")
+            self.assertEqual(m.capture_metrics(current)["health"][0]["game_fps"],count)
         self.assertEqual(result["ff_comparison"],[{"before_pct":99.5,"during_pct":75.0}])
         self.assertEqual(result["stick_axes"]["left.left"]["mapped"],[-32767,0])
         self.assertEqual(result["stick_inputs"],{"left_sources":2,"builtin_calibrated":True})
@@ -740,6 +856,36 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(m.capture_metrics(text*20)["health"]),10)
         self.assertEqual(m.capture_metrics("[peel] FATAL: load\n[core-exit] phase=2 category=2 status=5 events=0")["core_exit"]["reason"],"encryption_reported")
         self.assertNotIn("native_fault",result)
+
+    def test_download_play_events(self):
+        host=("[libretro ERROR] [  12.012345] Service.DLP <Error> "
+              "core/hle/service/dlp/dlp_srvr.cpp:CacheContentFileInMemory:135: ")
+        peer=("[libretro WARN] [   1.020304] Service.DLP <Warning> "
+              "core/hle/service/dlp/dlp_clt_base.cpp:Scan:573: ")
+        msg="DLP child is cut off\n"
+        text=(host+msg)*2+host+"DLP child is missing from archive\n"+peer+(
+            "Got title info, but it did not match title id filter\n")
+        self.assertEqual(m.capture_metrics(text)["download_play"],
+                         dict(child_truncated=2,child_not_found=1,discovery_filter_mismatch=1))
+        failures=host+"DLP child title mismatch\n"+host+"DLP launch information unavailable\n"
+        self.assertEqual(m.capture_metrics(failures)["download_play"],
+                         dict(child_title_mismatch=1,launch_unavailable=1))
+        for log in (msg,host+"unknown /private/name",host+msg.strip()+" /private/path",
+                    host.replace("Service.DLP","Service.FS")+msg):
+            self.assertNotIn("download_play",m.capture_metrics(log))
+
+    def test_platform_diagnostics(self):
+        text=("[platform] os=0.8.2-rc2 kernel=7.2.7-banana selected=bundled renderer=vulkan\n"
+              "[menu-trim] status=requested\n[menu-rss] before_kib=121000 after_kib=119000\n")
+        diag=m.runtime_samples(text)
+        self.assertEqual(diag["platform"],{"os":"0.8.2-rc2","kernel":"7.2.7-banana",
+                         "selected_driver":"bundled","renderer":"vulkan"})
+        self.assertEqual(diag["menu_rss_kib"],{"before":121000,"after":119000})
+        self.assertNotIn("menu_rss_kib",m.runtime_samples(text.replace("requested","off")))
+        self.assertNotIn("platform",m.runtime_samples(text.replace("bundled","/private/path")))
+        self.assertNotIn("private",str(m.runtime_samples(text.replace("-banana","-private"))))
+        report=m.runtime_samples("[renderer] requested=vulkan used=opengl reason=incomplete_driver\n")
+        self.assertEqual(report["renderer"]["reason"],"incomplete_driver")
 
     def test_menu_memory_report(self):
         record=("[menu-trim] status=unsupported_os\n[menu-trim] status=requested /private\n"

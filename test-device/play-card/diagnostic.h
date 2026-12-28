@@ -95,23 +95,25 @@ static void diagnostic_flush_axes(void) {
         s->dirty=0;
     }
 }
-struct run_window { double start; long frame; int fast; };
+struct run_window { double start; long frame; int fast; struct fps_meter meter; };
 static void diagnostic_sample(struct run_window *w,double t,long frame,double hz,int fast,
-                              struct thermal_reader *sensors,int finish) {
+                              struct panel_sampler *sampler,int finish) {
     if(!diagnostic_enabled)return;
     if(w->start && !finish && fast==w->fast && t-w->start<3)return;
+    struct peel_metrics sample=panel_read_core(sampler);
     double seconds=t-w->start;
+    fps_sample(&w->meter,t,frame,sample.version!=0,sample.game_frames);
     if(w->start && seconds>=0.5 && frame>w->frame && hz>0) {
         long available=-1;
         char line[128];
         FILE *f=fopen("/proc/meminfo","r");
         while(f && fgets(line,sizeof line,f))if(sscanf(line,"MemAvailable: %ld",&available)==1)break;
         if(f)fclose(f);
-        struct overlay_temps temp=overlay_temperatures(sensors,"/sys/class/thermal",t);
+        struct overlay_temps temp=overlay_temperatures(&sampler->sensors,"/sys/class/thermal",t);
         double fps=(frame-w->frame)/seconds;
-        say("Health fast=%d fps=%.1f speed=%.1f cpu=%d gpu=%d rss=%ld free=%ld",
-            w->fast,fps,fps*100/hz,temp.cpu,temp.gpu,rss_kb()/1024,available<0?-1:available/1024);
+        say("Health fast=%d fps=%.1f speed=%.1f cpu=%d gpu=%d rss=%ld free=%ld game=%d",
+            w->fast,fps,fps*100/hz,temp.cpu,temp.gpu,rss_kb()/1024,available<0?-1:available/1024,w->meter.game);
     }
     diagnostic_flush_axes();
-    *w=(struct run_window){t,frame,fast};
+    w->start=t; w->frame=frame; w->fast=fast;
 }

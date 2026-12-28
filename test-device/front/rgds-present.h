@@ -11,6 +11,42 @@ static int frame_margin(int b) {
 }
 #include "top-panel.h"
 #include "vk-border.h"
+static void panel_box(int s, int *box) {
+    screen_rect(s,box,box+1,box+2,box+3);
+    if (!s) { int cut=top_cut(fit_mode); box[0]+=cut; box[2]-=cut*2; }
+    panel_rect(s,box+4,box+5,box+6,box+7);
+}
+// Optional Vulkan bridge contract. Only publish a layout for a slot
+// whose native-size copy the GPU will submit with that slot's fence.
+__attribute__((visibility("default"))) int peel_vk_nearest_v1(int *layout,int commit) {
+    if(!nearest_panel || !vk_direct)return 0;
+    struct pixel_layout *slot=&pixels[pixel_index];
+    if(commit){
+        memcpy(slot->panel,layout,sizeof slot->panel);
+        slot->active=1;
+        return 1;
+    }
+    pthread_mutex_lock(&mx);
+    for(int s=0;s<2;s++) panel_box(s,layout+8*s);
+    layout[16]=PW;layout[17]=PH;
+    pthread_mutex_unlock(&mx);
+    return 1;
+}
+static void nearest_rects(drmModeAtomicReq *r,int b,int s) {
+    struct screen *c=&scr[s];
+    const int *box=pixels[b].panel[s];
+    int x=box[4],y=box[5],w=box[6],h=box[7];
+    drmModeAtomicAddProperty(r,c->plane,c->p_crtc,c->crtc);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sx,0);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sy,(uint64_t)(FH+s*PH)<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sw,(uint64_t)w<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_sh,(uint64_t)h<<16);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cx,x);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cy,y);
+    drmModeAtomicAddProperty(r,c->plane,c->p_cw,w);
+    drmModeAtomicAddProperty(r,c->plane,c->p_ch,h);
+    if(c->p_rot && c->rot_0) drmModeAtomicAddProperty(r,c->plane,c->p_rot,c->rot_0);
+}
 static void plane_rects(drmModeAtomicReq *r, struct screen *c, int s, int rows) {
     int sx, sy, sw, sh, dx, dy, dw, dh;
     screen_rect(s, &sx, &sy, &sw, &sh); panel_rect(s, &dx, &dy, &dw, &dh);
@@ -30,13 +66,48 @@ static void game_rects(drmModeAtomicReq *r, int s, int rows) {
     if (s ? fixed_low : fixed_top) native_panel_at(r,s,0);
     else plane_rects(r,&scr[s],s,rows);
 }
+// The first flip after a menu can reuse a frame prepared before a fit
+// change. Restore each panel's nearest copy only if its crop and output
+// still match. In particular the lower panel need not follow a top crop.
+static void scanout_rects(drmModeAtomicReq *r, int b, int s, int rows) {
+    if (vk_direct && pixels[b].active) {
+        int box[8];
+        panel_box(s,box);
+        if (!memcmp(box,pixels[b].panel[s],sizeof box)) {
+            nearest_rects(r,b,s);
+            return;
+        }
+    }
+    game_rects(r,s,rows);
+}
+// The presenter holds mx here. Leave unfinished copies queued for its
+// normal busy retry instead of blocking the emulation and audio threads.
+static int fence_ready(int fd) {
+    struct pollfd p={fd,POLLIN,0};
+    int n=poll(&p,1,0);
+    if (!n || (n<0 && errno==EINTR)) return -EBUSY;
+    if (n<0) return -errno;
+    if (!(p.revents&POLLIN) || (p.revents&(POLLERR|POLLHUP|POLLNVAL))) return -EIO;
+    return 0;
+}
 // 코어 버퍼 b 를 두 패널에 올린다. 0 = 됨. (mx 를 쥔 채 부른다)
 static int present(int b) {
     int rows=frame_margin(b);
     if (!fixed_top && rows!=hud_shown) need_rects=1;
+    // Some KMS drivers expose IN_FENCE_FD but reject it on a particular
+    // plane combination. Retry that frame with a completed copy before
+    // dropping the counter, changing fit or giving up the frame.
+    static int cpu_fences;
+    int fence = vk_direct ? vk_fence[b] : -1;
+    if (fence >= 0 && (cpu_fences || !(scr[0].p_in_fence && scr[1].p_in_fence))) {
+        if (modeset_done) {
+            int status=fence_ready(fence);
+            if (status) return status;
+        } else vk_wait(b);
+        fence = -1;
+    }
     drmModeAtomicReq *r = drmModeAtomicAlloc();
-    const int fence = vk_direct ? vk_fence[b] : -1;
-    if (fence >= 0 && !(scr[0].p_in_fence && scr[1].p_in_fence)) vk_wait(b);
+    if (!r) return -ENOMEM;
     // 첫 번째는 패널을 켜는 일(오래 걸릴 수 있음)이라 끝날 때까지 기다린다. 그 뒤는 기다리지 않고 플립 이벤트를 받는다
     unsigned flags = modeset_done ? DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT : DRM_MODE_ATOMIC_ALLOW_MODESET;
     for (int s = 0; s < 2; s++) {
@@ -48,13 +119,20 @@ static int present(int b) {
         }
         drmModeAtomicAddProperty(r, c->plane, c->p_fb, game_fb(b,s));
         if (fence >= 0 && c->p_in_fence) drmModeAtomicAddProperty(r, c->plane, c->p_in_fence, (uint64_t)fence);
-        if (need_rects) game_rects(r, s, rows);
+        if (need_rects || (vk_direct && nearest_panel)) scanout_rects(r,b,s,rows);
     }
     double t = now();
     int e = vk_direct ? border_commit(r,flags,1) :
             drmModeAtomicCommit(drm_fd, r, flags, NULL);
     commit_cost += now() - t;
     drmModeAtomicFree(r);
+    if (fence >= 0 && (e == -EINVAL || e == -EOPNOTSUPP)) {
+        cpu_fences=1;
+        e=present(b);
+        if (e && e!=-EBUSY) cpu_fences=0;
+        else say("Vulkan scanout: KMS rejected input fence, using completed copies");
+        return e;
+    }
     if (e && !fixed_top && e!=-EBUSY && need_rects && rows) {
         hud_refused=1;
         say("Display rejected HUD margin, keeping the in-frame counter");

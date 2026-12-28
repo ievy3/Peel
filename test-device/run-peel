@@ -67,7 +67,8 @@ async_shaders=${AZAHAR_GL_ASYNC_SHADERS:-2}
 shader_cache_size=${MESA_SHADER_CACHE_MAX_SIZE:-}
 unset PEEL_GL_FS_CONFIG_HOIST PAN_JM_OVERLAP PEEL_GL_VS_DIRECT_UNIFORMS PEEL_GL_KEEP_ATTACHMENTS
 unset PEEL_GL_VERTEX_CACHE PEEL_GL_VERTEX_CACHE_MB PEEL_GL_VERTEX_CACHE_LOG PEEL_GL_VS_STRAIGHT_JUMPS PEEL_GL_RENDER_PACE
-unset PEEL_R2_TILT PEEL_TILT_DEADZONE
+unset PEEL_MII PEEL_MII_NAME
+unset PEEL_R2_TILT PEEL_TILT_DEADZONE PEEL_NEAREST PEEL_LOW_LATENCY
 unset PEEL_FPS MESA_SHADER_CACHE_MAX_SIZE AZAHAR_GL_ASYNC_SHADERS
 
 defaults=$state/settings.conf
@@ -120,6 +121,29 @@ if [ -r "$settings" ]; then
             END { take(); print value }
         ' "$settings" "$defaults" "$profile"
     }
+    # The dynamic linker reads the symbol and relocation tables before the
+    # frontend needs the code. Hint the selected core's prefix while the
+    # remaining options and GPU are set up. Never wait for the helper.
+    requested_renderer=$(peel_setting peel_renderer '^(opengl|vulkan)$')
+    hint_core=$core
+    if [ "$requested_renderer" = vulkan ]; then hint_core=$runtime/azahar_vulkan_libretro.so; fi
+    if [ -f "$hint_core" ] && [ -s "$hint_core" ]; then
+        python3 -ISB - "$hint_core" >/dev/null 2>&1 <<'PY' &
+import os, sys, time
+# Allow for the frontend's separate 25 MiB hint and the recovery threshold.
+with open("/proc/meminfo") as mem:
+    if next((int(row.split()[1]) for row in mem if row.startswith("MemAvailable:")), 0) < 240*1024:
+        sys.exit(0)
+end = time.monotonic() + 0.6
+with open(sys.argv[1], "rb") as core:
+    limit = min(os.fstat(core.fileno()).st_size, 10*1024*1024)
+    step = 256*1024
+    for offset in range(0, limit, step):
+        if time.monotonic() >= end:
+            break
+        os.posix_fadvise(core.fileno(), offset, min(limit-offset, step), os.POSIX_FADV_WILLNEED)
+PY
+    fi
     # The pause menu follows the OS UI, independently of the emulated 3DS language.
     case $(peel_setting language) in ko) menu_language=ko ;; zh-cn) menu_language=zh-cn ;; zh-hant) menu_language=zh-hant ;; esac
     case $(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') in aspect|stretch|crop|half|16:10) screen_fit=$(peel_setting peel_screen_fit '^(aspect|stretch|crop|half|16:10)$') ;; esac
@@ -146,7 +170,9 @@ if [ -r "$settings" ]; then
     game_accmul=$(awk -v rom="${1##*/}" '{ off = 0; t = $0; while ((i = index(t, " = ")) > 0) { off += i; t = substr(t, i + 1) } if (off && substr($0, 1, off - 1) == rom) v = substr($0, off + 3) } END { gsub(/[[:space:]]/, "", v); print v }' "$(dirname "$settings")/peel-per-game-accmul.conf" 2>/dev/null)
     case "$game_accmul" in on|off) accurate_mul=$game_accmul ;; esac
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
-    resolution=$(peel_setting peel_resolution '^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$')
+    resolution_pattern='^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$'
+    if [ "$system_gpu" = 1 ]; then resolution_pattern='^(0[.]75|1|1[.]25|1[.]5|1[.]75|2|3)$'; fi
+    resolution=$(peel_setting peel_resolution "$resolution_pattern")
     upscaling=$(peel_setting peel_upscaling '^(off|sgsr1|sgsr1_edge)$')
     # Both renderers read these once when compiling the presentation shaders.
     PEEL_VERT_PLUS=$(peel_setting peel_vert_plus '^(off|auto|on)$')
@@ -168,7 +194,11 @@ if [ -r "$settings" ]; then
     right_stick=$(peel_setting peel_right_stick '^(c_stick_and_touchscreen|touchscreen_pointer|c_stick|off)$')
     deadzone=$(peel_setting peel_deadzone '^(0|5|10|15|20|25|30|35)$')
     mic=$(peel_setting peel_mic '^(none|static_noise)$')
-    case "$resolution" in 0.75|1|1.25|1.5|1.75|2) ;; *) resolution= ;; esac
+    case "$resolution" in
+        0.75|1|1.25|1.5|1.75|2) ;;
+        3) [ "$system_gpu" = 1 ] || resolution= ;;
+        *) resolution= ;;
+    esac
     case "$upscaling" in off|sgsr1|sgsr1_edge) ;; *) upscaling= ;; esac
     case "$sharpness" in 50|100|150|200) ;; *) sharpness= ;; esac
     case "$cpu_clock" in 50|75|100|125|150) ;; *) cpu_clock= ;; esac
@@ -224,10 +254,17 @@ $1 = \"$2\""
     export PEEL_TILT_DEADZONE="${deadzone:-15}"
     add_override citra_enable_motion enabled
     add_override citra_motion_sensitivity 1.0
+    PEEL_MII=$(peel_setting peel_mii '^(auto|default|ask|[0-9a-f]{8})$')
+    PEEL_MII_NAME=$(peel_setting peel_mii_name '^.{1,40}$')
+    export PEEL_MII PEEL_MII_NAME
+    if [ "$(peel_setting peel_screen_scaling '^(default|nearest)$')" = nearest ]; then export PEEL_NEAREST=1; fi
+    if [ "$(peel_setting peel_low_latency '^(on|off)$')" = on ]; then export PEEL_LOW_LATENCY=1; fi
     # The setting keeps its old name and "on" still means R2.
-    case "$(peel_setting peel_r2_tilt '^(on|l2|off)$')" in
+    case "$(peel_setting peel_r2_tilt '^(on|l2|l3|r3|off)$')" in
         on) export PEEL_R2_TILT=1 ;;
         l2) export PEEL_R2_TILT=2 ;;
+        l3) export PEEL_R2_TILT=3 ;;
+        r3) export PEEL_R2_TILT=4 ;;
     esac
     [ -z "$right_stick" ] || add_override citra_analog_function "$right_stick"
     [ -z "$deadzone" ] || add_override citra_analog_deadzone "$deadzone"
@@ -308,7 +345,9 @@ export AZAHAR_GL_ASYNC_SHADERS=$async_shaders
 # v8.6 (frame-skip rebuild): automatic frame skip (user decision 2026-12-12). When the handheld falls behind the game, every other
 # image is left out (the game itself keeps full speed); screens that keep up are not touched. Off: settings.conf
 # The core reads this once. Keep compare mode available for developer runs.
-gpu_gs=${PEEL_GL_GPU_GS:-1}
+gpu_gs=1
+if [ "${PEEL_GAME_CPU_GS:-0}" = 1 ]; then gpu_gs=0; fi
+gpu_gs=${PEEL_GL_GPU_GS:-$gpu_gs}
 case $(peel_setting peel_gpu_gs '^(on|off)$') in on) gpu_gs=1 ;; off) gpu_gs=0 ;; esac
 case "$gpu_gs" in 0|2) export PEEL_GL_GPU_GS="$gpu_gs" ;; *) unset PEEL_GL_GPU_GS ;; esac
 # peel_frameskip = off, or PEEL_GL_FRAMESKIP=0 from the environment.
@@ -320,6 +359,21 @@ export PEEL_GLTHREAD_BATCHES="${PEEL_GLTHREAD_BATCHES:-64}" PEEL_PICA_SW_VERTEX_
 # Mesa driver shader cache packed into a few files: on exFAT one small file takes 128 KB, so the multi-file
 # cache was full at 8192 entries (29 MB of data) and kept evicting. 0 from the environment = old layout.
 export MESA_DISK_CACHE_DATABASE="${MESA_DISK_CACHE_DATABASE:-1}"
+# Mesa opens every part on the first cache miss. On exFAT, each empty
+# directory, index and data file occupies a cluster. Keep existing larger
+# databases readable and respect an explicit partition count.
+if [ "$MESA_DISK_CACHE_DATABASE" = 1 ] && [ -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}" ]; then
+    db=$MESA_SHADER_CACHE_DIR/mesa_shader_cache_db
+    parts=16
+    for part in "$db"/part[0-9]*; do
+        [ -d "$part" ] || continue
+        case "${part##*/}" in
+            part[0-9]|part1[0-5]) ;;
+            *) parts=''; break ;;
+        esac
+    done
+    [ -z "$parts" ] || export MESA_DISK_CACHE_DATABASE_NUM_PARTS="$parts"
+fi
 # bundle1 (core cand4 + Peel Mesa with the glthread keep-range patch). Each can be turned off from the environment.
 # Ring fence skip: the core no longer asks the GPU about the fence of eight frames ago (user decision 2026-12-06: on).
 export PEEL_GL_RING_FENCE_SKIP="${PEEL_GL_RING_FENCE_SKIP:-1}"
@@ -370,6 +424,7 @@ case "${PEEL_INPUT_PROBE:-}" in
         exit "$code" ;;
 esac
 
+banana_version=$(cat /etc/banana/version 2>/dev/null || :)
 if [ "$system_gpu" = 1 ]; then
     menu_trim_status=unsupported_board
 else
@@ -378,7 +433,7 @@ else
     trim=$(peel_setting peel_menu_trim '^(on|off)$')
     [ "$trim" = off ] && trim=0 || trim=1
     # Report the effective policy per launch, never the contents of a stale helper log.
-    case "$(cat /etc/banana/version 2>/dev/null)" in
+    case "$banana_version" in
         0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
         *) trim_supported=0 ;;
     esac
@@ -428,11 +483,13 @@ fi
 # chosen again. The mark is written first, so a handheld that had to be switched off does not try again either.
 renderer=opengl
 renderer_reason=''
+driver_source=none
 vulkan_mark=$state/vulkan-failed
-if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
+if [ "${requested_renderer:-}" = vulkan ]; then
     if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
         renderer_reason=no_core
     elif [ "$system_gpu" = 1 ]; then
+        driver_source=system
         vulkan_key="$(uname -r) system-turnip $(cat "$runtime/../VERSION" 2>/dev/null)"
         if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
             renderer_reason=failed_before
@@ -443,6 +500,10 @@ if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
             renderer_reason=driver_error
         fi
     elif vulkan_dir=$(sh "$runtime/vulkan.sh" pick); then
+        case "$vulkan_dir" in
+            "$runtime"/vulkan/*) driver_source=bundled ;;
+            *) driver_source=easypsp ;;
+        esac
         vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
         if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
             renderer_reason=failed_before
@@ -451,7 +512,18 @@ if [ "$(peel_setting peel_renderer '^(opengl|vulkan)$')" = vulkan ]; then
             renderer_reason=ok
             setsid sh "$runtime/vulkan.sh" watch $$ </dev/null >/dev/null 2>&1 &
             echo "$vulkan_key" > "$vulkan_mark"
-            sync
+            # Persist the failure marker without waiting on every mounted
+            # filesystem. Keep the full sync fallback on older platforms.
+            python3 -ISB - "$vulkan_mark" 2>/dev/null <<'PY' || sync
+import os, sys
+with open(sys.argv[1], "rb") as marker:
+    os.fsync(marker.fileno())
+fd = os.open(os.path.dirname(sys.argv[1]), os.O_RDONLY | os.O_DIRECTORY)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PY
         else
             renderer_reason=driver_error
         fi
@@ -470,7 +542,11 @@ read -r started_at unused < /proc/uptime || started_at=''
 start_game() {
     (
         [ "$system_gpu" = 0 ] && [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
-        case "$renderer_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE="$renderer_reason" ;; esac
+        case "$renderer_reason" in
+            ''|ok) ;;
+            incomplete_driver) export PEEL_RENDERER_NOTE=no_driver ;;
+            *) export PEEL_RENDERER_NOTE="$renderer_reason" ;;
+        esac
         if [ "$renderer" = vulkan ]; then
             if [ "$system_gpu" = 0 ]; then
                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
@@ -541,7 +617,7 @@ while :; do
     status=$?
     [ "$renderer" = vulkan ] || break
     if [ "$system_gpu" = 0 ]; then
-        sh "$runtime/vulkan.sh" restore || echo "GPU driver was not restored" >&2
+        sh "$runtime/vulkan.sh" restore $$ || echo "GPU driver was not restored" >&2
     fi
     # Peel removes the mark at its first picture.
     [ -f "$vulkan_mark" ] || break
@@ -588,6 +664,14 @@ if [ -f "$PEEL_LOG" ]; then
     input_size "$1"
     if [ "$PEEL_RUN_DIAGNOSTICS" = 1 ]; then
         printf '\n[menu-trim] status=%s\n' "$menu_trim_status" >> "$PEEL_LOG" || :
+        printf '[platform] os=%s kernel=%s selected=%s renderer=%s\n' \
+            "$banana_version" "$(uname -r)" "$driver_source" "$renderer" >> "$PEEL_LOG" || :
+        if [ "$menu_trim_status" = requested ] && [ -f "$state/menu-trim.log" ]; then
+            # Keep only RSS samples, never the helper PID or free-form errors.
+            awk '/^trimmed [0-9]+: returned [01], [0-9]+ -> [0-9]+ KB in / {
+                print "[menu-rss] before_kib=" $5 " after_kib=" $7; exit
+            }' "$state/menu-trim.log" >> "$PEEL_LOG" || :
+        fi
         if [ "$guard_stop" = 1 ]; then
             printf '[memory-guard] %s\n' "$guard_sample" >> "$PEEL_LOG" || :
         fi

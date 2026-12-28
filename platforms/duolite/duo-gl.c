@@ -2,9 +2,35 @@
 // Sample the emulated image into two independently sized GBM buffers. Drawing
 // straight into scanout memory avoids needing MSM plane rotation or reflection.
 #include <GLES3/gl31.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "duo-layout.h"
+
+// Import the linear RGBA image once per decoder slot. GLES samples it
+// after the producer fence signals. No GBM ownership of the input FD.
+void *duo_import(void *(*create)(void*,void*,unsigned,void*,const int*),
+                 void (*bind)(unsigned,void*),void *display,int fd,int w,int h,int stride,unsigned *tex) {
+    const int attrs[]={
+        EGL_WIDTH,w,EGL_HEIGHT,h,EGL_LINUX_DRM_FOURCC_EXT,0x34324241, // DRM_FORMAT_ABGR8888
+        EGL_DMA_BUF_PLANE0_FD_EXT,fd,EGL_DMA_BUF_PLANE0_OFFSET_EXT,0,
+        EGL_DMA_BUF_PLANE0_PITCH_EXT,stride,EGL_NONE
+    };
+    void *image=create(display,NULL,EGL_LINUX_DMA_BUF_EXT,NULL,attrs);
+    if(!image)return NULL;
+    glGenTextures(1,tex);
+    glBindTexture(GL_TEXTURE_2D,*tex);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    bind(GL_TEXTURE_2D,image);
+    glBindTexture(GL_TEXTURE_2D,0);
+    if(glGetError()!=GL_NO_ERROR) {
+        glDeleteTextures(1,tex);
+        *tex=0;
+    }
+    return image;
+}
 
 static GLuint shader(GLenum type,const char* source) {
     GLuint sh=glCreateShader(type);
@@ -20,14 +46,24 @@ static GLuint shader(GLenum type,const char* source) {
     }
     return sh;
 }
-static GLuint make_program(void) {
+static GLuint make_program(int dma) {
     GLuint vs=shader(GL_VERTEX_SHADER,
         "#version 310 es\nout highp vec2 uv; uniform vec4 source; uniform int rot;\n"
         "void main(){ vec2 t=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
         "gl_Position=vec4(t*2.-1.,0.,1.);"
         "if(rot!=0)t=vec2(1.-t.y,t.x);"
         "uv=source.xy+t*source.zw; uv.y=1.-uv.y; }");
-    GLuint fs=shader(GL_FRAGMENT_SHADER,
+    // DMA rows start at the top. Integer texel centres match duo_copy
+    // even at exact half-way boundaries on the rotated panel.
+    GLuint fs=shader(GL_FRAGMENT_SHADER,dma?
+        "#version 310 es\nprecision highp float; precision highp int; out vec4 color;"
+        "layout(binding=0) uniform highp sampler2D image0;"
+        "uniform ivec4 region; uniform ivec4 target; uniform int rot;"
+        "void main(){ ivec2 p=ivec2(gl_FragCoord.xy)-target.xy;"
+        "if(rot!=0)p=ivec2(target.z-1-p.y,p.x);"
+        "ivec2 t=region.xy+(2*p+1)*region.zw/(2*target.zw);"
+        "color=texelFetch(image0,t,0); }":
+
         "#version 310 es\nprecision highp float; in vec2 uv; out vec4 color;"
         "layout(binding=0) uniform sampler2D image0;\n"
         "void main(){color=texture(image0,uv);}");
@@ -40,14 +76,15 @@ static GLuint make_program(void) {
     return p;
 }
 
-void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
+static void draw(int dma,unsigned texture,unsigned frame,int width,int height,int rotated,
               struct duo_rect from,struct duo_rect to,int fw,int fh,uint32_t bg) {
-    static GLuint program;
-    static GLint source,rot;
-    if(!program) {
-        program=make_program();
-        source=glGetUniformLocation(program,"source");
-        rot=glGetUniformLocation(program,"rot");
+    static struct program_state { GLuint id; GLint source,rot,target; } programs[2];
+    struct program_state *state=&programs[dma];
+    if(!state->id) {
+        state->id=make_program(dma);
+        state->source=glGetUniformLocation(state->id,dma?"region":"source");
+        state->rot=glGetUniformLocation(state->id,"rot");
+        if(dma)state->target=glGetUniformLocation(state->id,"target");
     }
     const GLenum caps[]={GL_BLEND,GL_CULL_FACE,GL_SCISSOR_TEST,GL_DEPTH_TEST,
                          GL_STENCIL_TEST,GL_RASTERIZER_DISCARD,GL_SAMPLE_COVERAGE,
@@ -71,7 +108,7 @@ void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
     glColorMask(1,1,1,1);
     glBindVertexArray(0);
     glBindProgramPipeline(0);
-    glUseProgram(program);
+    glUseProgram(state->id);
     glBindSampler(0,0);
     glBindTexture(GL_TEXTURE_2D,texture);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,frame);
@@ -81,8 +118,11 @@ void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
     }
     struct duo_rect vp=duo_native(to,width,rotated);
     glViewport(vp.x,vp.y,vp.w,vp.h);
-    glUniform4f(source,(float)from.x/fw,(float)from.y/fh,(float)from.w/fw,(float)from.h/fh);
-    glUniform1i(rot,rotated);
+    if(dma) {
+        glUniform4i(state->source,from.x,from.y,from.w,from.h);
+        glUniform4i(state->target,vp.x,vp.y,to.w,to.h);
+    } else glUniform4f(state->source,(float)from.x/fw,(float)from.y/fh,(float)from.w/fw,(float)from.h/fh);
+    glUniform1i(state->rot,rotated);
     glDrawArrays(GL_TRIANGLES,0,3);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
     glBindTexture(GL_TEXTURE_2D,tex);
@@ -94,4 +134,14 @@ void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
     glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
     glColorMask(mask[0],mask[1],mask[2],mask[3]);
     for(unsigned i=0;i<sizeof caps/sizeof *caps;i++)if(enabled[i])glEnable(caps[i]);
+}
+
+void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
+              struct duo_rect from,struct duo_rect to,int fw,int fh,uint32_t bg) {
+    draw(0,texture,frame,width,height,rotated,from,to,fw,fh,bg);
+}
+
+void duo_draw_dma(unsigned texture,unsigned frame,int width,int height,int rotated,
+                  struct duo_rect from,struct duo_rect to,uint32_t bg) {
+    draw(1,texture,frame,width,height,rotated,from,to,0,0,bg);
 }

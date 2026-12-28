@@ -5,6 +5,7 @@ static void tilt_event(int fd,int key,int down) {
     game_input_poll();
 }
 static void test_tilt(void) {
+    int old_fit=fit_mode,old_pick=fit_pick,old_notice=fit_notice_pending,old_dirty=need_rects;
     int fds[2];
     assert(!pipe2(fds,O_NONBLOCK));
     pad_fd[0]=fds[0];n_pad=1;
@@ -13,8 +14,9 @@ static void test_tilt(void) {
     assert(env_cb(RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE,&api));
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60));
     assert(api.set_sensor_state(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60));
-    for(int mode=1;mode<3;mode++) {
-    int key=mode==1?BTN_TR2:BTN_TL2,id=mode==1?13:12;
+    for(int mode=1;mode<=4;mode++) {
+    const int keys[]={0,BTN_TR2,BTN_TL2,BTN_THUMBL,BTN_THUMBR};
+    int key=keys[mode],id=mode==1?13:mode==2?12:mode+11;
     tilt_choose(0,0);
     stick[0]=32767;
     tilt_event(fds[1],key,1);
@@ -36,7 +38,7 @@ static void test_tilt(void) {
     assert(!input_state(0,RETRO_DEVICE_ANALOG,0,0));
     // The other trigger is still an ordinary button.
     tilt_event(fds[1],mode==1?BTN_TL2:BTN_TR2,1);
-    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,25-id)==1);
+    assert(input_state(0,RETRO_DEVICE_JOYPAD,0,mode==1?12:13)==1);
     tilt_event(fds[1],mode==1?BTN_TL2:BTN_TR2,0);
     assert(api.get_sensor_input(0,0)<0 && api.get_sensor_input(0,5)>0);
     tilt_event(fds[1],key,0);
@@ -52,10 +54,13 @@ static void test_tilt(void) {
     tilt_event(fds[1],BTN_MODE,1);tilt_event(fds[1],key,1);
     assert(ff_on==(mode==1) && !api.get_sensor_input(0,0));
     tilt_event(fds[1],BTN_MODE,0);game_input_poll();
-    assert(!menu_req && !api.get_sensor_input(0,0) && (tilt.blocked || (resume_mask&tilt.button)));
+    assert(!menu_req && !api.get_sensor_input(0,0));
+    // F+L3 is consumed by screen fit, so the button may already be cleared.
+    assert(tilt.blocked || (resume_mask&tilt.button) || (mode==3 && !(pad&tilt.button)));
+    assert(!(input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)&tilt.button));
     tilt_event(fds[1],key,0);
     assert(!tilt.blocked && !api.get_sensor_input(0,0));
-    ff_on=0;dev_req=0;resume_mask=0;
+    ff_on=0;dev_req=rec_req=0;resume_mask=0;
     }
     stick[0]=0;
     close(fds[0]);close(fds[1]);n_pad=0;pad_hit=0;f_combo=0;
@@ -79,5 +84,6 @@ static void test_tilt(void) {
     assert(api.set_sensor_state(0,RETRO_SENSOR_ACCELEROMETER_DISABLE,60));
     assert(!api.get_sensor_input(0,1));
     tilt_init(false,15);tilt_choose(0,0);
-    puts("PASS tilt on R2 or L2, directions, gravity, dead zone, sensor states, F shortcut isolation and ZL/ZR passthrough");
+    fit_mode=old_fit;fit_pick=old_pick;fit_notice_pending=old_notice;need_rects=old_dirty;
+    puts("PASS tilt on R2, L2, L3 and R3, directions, gravity, dead zone, sensor states, F shortcut isolation and ZL/ZR passthrough");
 }

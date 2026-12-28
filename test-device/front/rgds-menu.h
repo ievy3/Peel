@@ -2,7 +2,7 @@
 static void commit_fb(uint32_t fb) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     for (int s = 0; s < 2; s++) {
-        if (fixed_low) {
+        if (fixed_low && screens_swapped) {
             // Swapped RG DS: put the controls on the lower panel and leave the prepared copy above.
             drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,s ? game_fb(b_front,1) : fb);
             if (s) game_rects(r,1,0);
@@ -13,7 +13,8 @@ static void commit_fb(uint32_t fb) {
         // prepared top image instead of scanning a core-sized buffer 1:1.
         drmModeAtomicAddProperty(r,scr[s].plane,scr[s].p_fb,
                                  fixed_top && !s ? game_fb(b_front,0) : fb);
-        game_rects(r,s,0);
+        if (fixed_low && s) plane_rects(r,&scr[s],s,0);
+        else game_rects(r,s,0);
     }
     int e = border_commit(r,0,0);
     if (e) say("메뉴 commit 실패: %s", strerror(-e));
@@ -36,7 +37,7 @@ static int commit_menu_hires(uint32_t fb) {
 static void commit_game(int b) {
     drmModeAtomicReq *r = drmModeAtomicAlloc();
     int rows=frame_margin(b);
-    for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); game_rects(r, s, rows); }
+    for (int s = 0; s < 2; s++) { drmModeAtomicAddProperty(r, scr[s].plane, scr[s].p_fb, game_fb(b,s)); scanout_rects(r,b,s,rows); }
     int e = border_commit(r,0,1);
     if (e) { need_rects=1; say("game commit after menu failed: %s", strerror(-e)); }
     else {

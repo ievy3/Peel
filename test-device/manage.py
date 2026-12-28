@@ -16,7 +16,8 @@ import select
 import time
 import zlib
 
-if (Path(__file__).resolve().parent / "runtime/duolite").is_file():
+DUOLITE = (Path(__file__).resolve().parent / "runtime/duolite").is_file()
+if DUOLITE:
     ROOT = Path("/data/peel-duolite")
     LEGACY = ROOT / "legacy/save"
 else:
@@ -74,6 +75,137 @@ def publish_dsp(staged, path):
         if exc.errno not in (errno.EOPNOTSUPP, errno.EPERM, errno.ENOSYS):
             raise
         rename_new(staged, path)
+
+
+# Only install data archives. Never extract archive paths, scripts or executable titles.
+MII_FACE = 0x0004009B00010202
+MII_SD2 = Path("/run/sd2/peel/mii")
+MII_TITLES = {MII_FACE, 0x0004009B00010402, 0x000400DB00010302,
+              *range(0x0004009B00014002, 0x0004009B00014402, 0x100)}
+MII_LIMIT = 16 * 1024 * 1024
+
+
+def mii_archive(data, face_only=False):
+    def u32(pos):
+        return struct.unpack_from("<I", data, pos)[0]
+    require(512 <= len(data) <= MII_LIMIT and data[256:260] == b"NCCH")
+    title = int.from_bytes(data[280:288], "little")
+    if face_only:
+        require(title == MII_FACE, "mii-title")
+    require(data[264:272] == data[280:288])
+    require(title in MII_TITLES and u32(260)*512 == len(data))
+    require(data[0x18d] == 1 and data[0x18e] == 0 and data[0x18f] & 4)
+    require(not u32(0x180) and not u32(0x1a0) and not u32(0x1a4))
+    start, size, covered = (u32(i)*512 for i in (432, 436, 440))
+    require(start >= 512 and 512 <= covered <= size and start+size <= len(data))
+    rom = memoryview(data)[start:start+size]
+    require(rom[:4] == b"IVFC" and hashlib.sha256(rom[:covered]).digest() == data[480:512])
+    # RomFS layout on disk is master, file data, L1 and L2.
+    master = u32(start+8)
+    require(0 < master <= covered-0x60)
+    levels = [struct.unpack_from("<QQI", rom, 12+i*24) for i in range(3)]
+    require(all(9 <= bits <= 16 and 0 < length <= size for _, length, bits in levels))
+    def align(n, b):
+        return (n+b-1)//b*b
+    block = 1 << levels[2][2]
+    pos = align(0x60+master, block)
+    tree = align(pos+levels[2][1], block)
+    hashes = rom[0x60:0x60+master]
+    for i, (off, length, bits) in enumerate(levels):
+        at = pos if i == 2 else tree+off
+        step = 1 << bits
+        require(len(hashes) == align(length, step)//step*32 and at+align(length, step) <= size)
+        for j in range(0, length, step):
+            k = j//step*32
+            require(hashlib.sha256(rom[at+j:at+j+step]).digest() == hashes[k:k+32])
+        hashes = rom[at:at+length]
+    return title
+
+
+def mii_target(tid):
+    nand = (LEGACY if LEGACY.is_dir() else ROOT/"save")/"Azahar/nand"/ZERO/"title"
+    return checked(nand/f"{tid >> 32:08x}"/f"{tid & 0xffffffff:08x}"/"content/00000000.app")
+
+
+def mii_file(path):
+    require(checked(path).is_file() and 512 <= path.stat().st_size <= MII_LIMIT)
+    with path.open("rb") as f:
+        return f.read(MII_LIMIT+1)
+
+
+def mii_status():
+    try:
+        path = mii_target(MII_FACE)
+        if not path.exists():
+            return "missing"
+        mii_archive(mii_file(path), face_only=True)
+    except (ValueError, struct.error):
+        return "invalid"
+    return "ready"
+
+
+def mii_inputs(direct):
+    if direct:
+        # SD2 first for loose files. Never pick an arbitrary file by directory order.
+        folders = (ROOT/"mii",) if DUOLITE else (MII_SD2, ROOT/"mii")
+        for folder in folders:
+            if not checked(folder).is_dir():
+                continue
+            source = None
+            for path in folder.iterdir():
+                if path.suffix.lower() == ".app":
+                    require(source is None, "duplicate")
+                    source = path
+            if source is not None:
+                yield mii_file(source)
+                return
+        raise ValueError("missing")
+
+    import zipfile
+    source = checked(ROOT/"mii/system.zip")
+    if not DUOLITE and not source.exists():
+        source = checked(MII_SD2/"system.zip")
+    require(source.is_file() and source.stat().st_size <= 64*1024*1024, "missing")
+    try:
+        with zipfile.ZipFile(source) as z:
+            require(len(z.infolist()) <= 256)
+            for info in z.infolist():
+                if not info.filename.lower().endswith(".app"):
+                    continue
+                require(0 < info.file_size <= MII_LIMIT)
+                require(info.compress_type in (0, 8) and not info.flag_bits & 1)
+                yield z.read(info)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
+        raise ValueError("invalid") from exc
+
+
+def import_mii(direct=False):
+    plan = {}
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        for data in mii_inputs(direct):
+            tid = mii_archive(data, face_only=direct)
+            require(tid not in plan)
+            target = mii_target(tid)
+            if target.exists():
+                require(target.is_file() and target.stat().st_size == len(data) and
+                        target.read_bytes() == data, "conflict")
+                plan[tid] = None
+                continue
+            # Do not shadow a different installed version.
+            require(not target.parent.exists() or not any(target.parent.iterdir()), "conflict")
+            path = Path(tmp)/str(tid)
+            with path.open("xb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            plan[tid] = (path, target)
+        require(MII_FACE in plan, "missing")
+        for pair in plan.values():
+            if pair:
+                path, target = pair
+                checked(target.parent).mkdir(parents=True, exist_ok=True)
+                publish_dsp(path, checked(target))
+    emit("mii", len(plan))
 
 
 def install_dsp():
@@ -203,7 +335,7 @@ def installed(title):
 CIA_ERRORS = {5: "encrypted_tmd", 6: "encrypted_ncch", 7: "unsupported",
               8: "space", 9: "busy"}
 REASONS = {*CIA_ERRORS.values(), "invalid", "empty", "install", "missing", "changed", "hash", "duplicate",
-           "limit", "managed", "db", "inmine", "exists", "readonly"}
+           "limit", "managed", "db", "inmine", "exists", "readonly", "conflict", "mii-title"}
 
 
 def describe(path, install=False, expected=""):
@@ -903,7 +1035,7 @@ def native_fault(ranges, pid):
 _PLAYBACK_SEGMENT = re.compile(
     r"seg +(?P<end_frame>[0-9]{1,10}) +emu +(?P<fps>[0-9]{1,5}\.[0-9]) fps"
     r" +shown +(?P<shown>[0-9]{1,10}) drop +(?P<dropped>[0-9]{1,10})"
-    r" dupe +(?P<dupes>[0-9]{1,10}) missvbl +[0-9]{1,10} flips +[0-9]{1,10}"
+    r" dupe +(?P<dupes>[0-9]{1,10}) missvbl +(?P<vblank_gaps>[0-9]{1,10}) flips +(?P<flips>[0-9]{1,10})"
     r" +run avg +[0-9]{1,8}\.[0-9]{2} max +(?P<max_run_ms>[0-9]{1,8}\.[0-9]) ms"
     r" +over +[0-9]{1,10}/(?P<frames>[0-9]{1,10}) +maincpu +[0-9]{1,6}\.[0-9]%"
     r" +commit [0-9]{1,8}\.[0-9]{3} ms +rss [0-9]{1,6} MB"
@@ -935,10 +1067,32 @@ _GRAPHICS_VALUES = {
     **dict.fromkeys(("skip","half","reuse","dedup","depth","ahead"),"0 1")
 }
 
+# Only classify known service messages. Never retain paths, IDs, peers or
+# arbitrary log text. A client can ignore an unrelated broadcast normally.
+_DLP_EVENTS = {
+    "DLP launch information unavailable":"launch_unavailable",
+    "DLP child title mismatch":"child_title_mismatch",
+    "Could not open DLP child archive":"archive_unavailable",
+    "DLP child is missing from archive":"child_not_found",
+    "DLP child is cut off":"child_truncated",
+    "Could not load DLP child header":"child_header_error",
+    "Failed to load DLP child SMDH":"child_metadata_error",
+    "Got title info, but it did not match title id filter":"discovery_filter_mismatch",
+    "Could not validate DLP packet header":"transfer_header_error",
+    "Could not install DLP encrypted content":"install_error",
+    "Client was not ready start distribution":"client_not_ready",
+}
+_DLP_LINE = re.compile(
+    r"\[libretro (?:WARN|ERROR)\] \[ *[0-9.]{1,24}\] Service\.DLP <(?:Warning|Error)> "
+    r"core/hle/service/dlp/dlp_(?:srvr|clt_base)\.cpp:[^:\n]{1,128}:\d{1,6}: (.+)"
+)
+
+
 def runtime_samples(text):
     graphics={}
     checkpoints=[]
     health=[]
+    dlp={}
     segments=[]
     totals=None
     diagnosis=None
@@ -951,6 +1105,12 @@ def runtime_samples(text):
     normal=None
     for line in text.splitlines():
         line=re.sub(r"^\[peel +[\d.]+\] ","",line)
+        if line.startswith("[libretro "):
+            event=_DLP_LINE.fullmatch(line)
+            if event and event[1] in _DLP_EVENTS:
+                key=_DLP_EVENTS[event[1]]
+                dlp[key]=dlp.get(key,0)+1
+            continue
         if line.startswith("Graphics v1 "):
             for field in line[12:].split():
                 key,_,value=field.partition("=")
@@ -979,7 +1139,12 @@ def runtime_samples(text):
         if line.startswith("seg "):
             seg=_PLAYBACK_SEGMENT.fullmatch(line)
             if seg:
-                segments.append({k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()})
+                row={k:float(v) if "." in v else int(v) for k,v in seg.groupdict().items()}
+                # KMS submissions can repeat pixels. A gap between flips does not
+                # necessarily mean a lost frame (the core can reuse an image).
+                if row["frames"]:
+                    row["submitted_fps"]=round(row["fps"]*row["shown"]/row["frames"],1)
+                segments.append(row)
                 if len(segments)>10: segments.pop(0)
             continue
         if line.startswith("Diagnosis v1 "):
@@ -992,12 +1157,14 @@ def runtime_samples(text):
             if summary:
                 totals={k:int(v) for k,v in summary.groupdict().items()}
             continue
-        h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})",line)
+        h=re.fullmatch(r"Health fast=([01]) fps=(\d{1,4}\.\d) speed=(\d{1,5}\.\d) cpu=(-?\d{1,3}) gpu=(-?\d{1,3}) rss=(\d{1,5}) free=(-?\d{1,5})(?: game=(-1|\d{1,3}))?",line)
         if h:
             fast=h[1]=="1"
             item=dict(fast=fast,fps=float(h[2]),speed_pct=float(h[3]))
             for name,value in zip(("cpu_c","gpu_c","rss_mb","available_mb"),h.groups()[3:]):
                 item[name]=int(value) if int(value)>=0 else None
+            if h[8] is not None and h[8]!="-1":
+                item["game_fps"]=int(h[8])
             health.append(item)
             if not fast:
                 normal=item["speed_pct"]
@@ -1030,13 +1197,22 @@ def runtime_samples(text):
     info={}
     if graphics: info["launch_graphics"]=graphics
     if checkpoints: info["emergency_saves"]=checkpoints
+    if dlp: info["download_play"]=dlp
     if segments: info["playback_segments"]=segments
     if totals: info["playback_totals"]=totals
     if diagnosis: info["diagnosis"]=diagnosis
     if health: info["health"]=health[-10:]
     trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]
-    renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
+    rss=re.findall(r"^\[menu-rss\] before_kib=(\d{1,8}) after_kib=(\d{1,8})$",text,re.M)
+    if rss and trim and trim[-1]=="requested":
+        info["menu_rss_kib"]=dict(zip(("before","after"),map(int,rss[-1])))
+    platform=re.findall(r"^\[platform\] os=(\d{1,3}(?:\.\d{1,3}){2}(?:-rc\d{1,3})?) "
+                        r"kernel=(\d{1,3}(?:\.\d{1,3}){2}(?:-banana)?)(?:[-+._a-zA-Z0-9]{0,48}) "
+                        r"selected=(none|bundled|easypsp) renderer=(opengl|vulkan)$",text,re.M)
+    if platform:
+        info["platform"]=dict(zip(("os","kernel","selected_driver","renderer"),platform[-1]))
+    renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|incomplete_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
     if renderer: info["renderer"]=dict(zip(("used","reason"),renderer[-1]))
     guard=re.findall(r"^\[memory-guard\] available_kib=(\d{1,9}) swap_free_kib=(\d{1,9})$",text,re.M)
     if guard and re.search(r"^\[launcher\] exit=\d{1,3} memory_guard=1$",text,re.M):
@@ -2005,6 +2181,11 @@ def main(args):
         cheat_open(title, key)
     elif op in ("dbcheats", "dbcheat-toggle", "dbcheat-ack", "dbcheats-off", "dbkeys", "cheat-sync"):
         db_action(op, title, key, int(slot), path, expected)
+    elif op == "mii-status":
+        emit("face", mii_status())
+    elif op == "mii-import":
+        require(slot in ("0", "1"))
+        import_mii(direct=slot=="1")
     elif op == "opendsp":
         install_dsp()
     elif op == "export":

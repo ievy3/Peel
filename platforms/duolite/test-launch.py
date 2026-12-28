@@ -28,6 +28,7 @@ test -z "${VK_ICD_FILENAMES:-}${GBM_BACKENDS_PATH:-}${VK_DRIVER_FILES:-}"
 test -z "${PAN_JM_OVERLAP:-}${PAN_GLTHREAD_SAFE:-}${LD_LIBRARY_PATH:-}"
 test "$PEEL_SAVE" = "$PWD/data/peel-duolite/save"
 test "$PEEL_SYSTEM" = "$PWD/data/peel-duolite/system"
+cp "$PEEL_OPTS" selected.cfg
 env -0 > child.env
 echo "${1##*/} ${PEEL_VK_DIRECT:-0}" >> calls
 if [ "${PEEL_VK_DIRECT:-0}" = 1 ] && [ "$simulate" = fail ]; then exit 1; fi
@@ -54,4 +55,16 @@ exit 0
                 for pair in settings:
                     if pair.startswith((b'AZAHAR_',b'PEEL_',b'MESA_')) and b'/' not in pair:
                         out.write(pair+b'\0')
-    print('PASS launcher: default GLES, Vulkan, no-picture retry and remembered failure')
+    (state/'settings.conf').write_text('peel_screen_scaling = nearest\npeel_low_latency = on\n')
+    subprocess.run(['sh','./run-peel',str((src/'assets/files/probe.3dsx').resolve())],
+                   cwd=root, env=env, check=True,timeout=45)
+    child=(root/'child.env').read_bytes().split(b'\0')
+    assert b'PEEL_NEAREST=1' in child and b'PEEL_LOW_LATENCY=1' in child
+    assert not (root/'data/peel').exists() and not (root/'data/3ds-dev').exists()
+    for scale, expected_scale in (('1','1'),('2','2'),('3','3'),('4','1')):
+        (state/'settings.conf').write_text('peel_resolution = '+scale+'\n')
+        subprocess.run(['sh','./run-peel',str((src/'assets/files/probe.3dsx').resolve())],
+                       cwd=root,env=env,check=True,timeout=45)
+        cfg = dict(line.split(' = ', 1) for line in (root/'selected.cfg').read_text().splitlines() if ' = ' in line)
+        assert cfg['citra_resolution_factor']=='"'+expected_scale+'"', (scale,cfg)
+    print('PASS launcher: default GLES, Vulkan, no-picture retry, scaling, latency and private paths')

@@ -47,5 +47,10 @@ static inline void duo_copy(uint32_t* dest,int pitch,int w,int h,int rotate,
         for(int x=r.x+r.w;x<cols;x++)row[x]=background;
     }
 }
+void *duo_import(void *(*create)(void*,void*,unsigned,void*,const int*),
+                 void (*bind)(unsigned,void*),void *display,int fd,int w,int h,int stride,unsigned *tex);
 void duo_draw(unsigned texture,unsigned frame,int width,int height,int rotated,
               struct duo_rect from,struct duo_rect to,int fw,int fh,uint32_t bg);
+
+void duo_draw_dma(unsigned texture,unsigned frame,int width,int height,int rotated,
+                  struct duo_rect from,struct duo_rect to,uint32_t bg);

@@ -37,6 +37,7 @@ aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
     -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined \
     -Wl,--export-dynamic-symbol=peel_vk_scanout_acquire_v2,--export-dynamic-symbol=peel_vk_scanout_submit_v2 \
+    -Wl,--export-dynamic-symbol=peel_pick_mii_v1,--export-dynamic-symbol=peel_vk_nearest_v1 \
     -Wl,--export-dynamic-symbol=peel_vk_overlay_v1,--export-dynamic-symbol=peel_vk_failed_v1 \
     -l:libGLESv2.so.2 -l:libpng16.so.16 -ldrm -lasound -ldl -lm -lpthread -lstdc++
 aarch64-linux-gnu-strip build/peel

@@ -1,0 +1,167 @@
+--- a/src/video_core/peel_vert.h
++++ b/src/video_core/peel_vert.h
+@@ -22,6 +22,10 @@
+ }
+ 
+ inline bool TopViewport(unsigned w, unsigned h, int x, int y, int right, int top) {
++    // A horizontal 2:1 display transfer resolves a full 480x400 pass
++    // to the rotated upper LCD. VertTarget still requires a known top source.
++    if (w == 480 && h == 400)
++        return x == 0 && y == 0 && right == 480 && top == 400;
+     return (w == 240 || w == 256) && (h == 400 || h == 416 || (w == 256 && h == 512)) &&
+            x >= 0 && x <= 16 && y >= 0 && y <= 16 &&
+            right - x == 240 && top - y == 400;
+@@ -78,17 +82,27 @@
+ 
+ // Decide once per frame. A single transient pass is not a scene, and
+ // alternating 30 Hz draws or a short fade should not switch the panel.
++enum class VertLayout { Standard, Doubled, Inset };
+ struct VertScene {
+     bool active{};
+     FlatLayer layer{};
+     bool flat{}, layered{};
+     unsigned shield{};
+     unsigned vertices{}, history{}, quiet{}, menu{};
+-    void observe(unsigned count) {
++    unsigned doubled_draws{}, inset_draws{};
++    void observe(unsigned count, VertLayout layout = VertLayout::Standard) {
++        // A menu preview can have thousands of vertices in only a few
++        // batches. On the new layouts require a sustained set of depth
++        // draws within one frame before voting for the whole panel.
++        if (layout == VertLayout::Doubled && ++doubled_draws < 32) return;
++        // Inset panels also carry complex previews. Require a dense
++        // scene for entry but keep sparse views in the same world.
++        if (!active && layout == VertLayout::Inset && ++inset_draws < 128) return;
+         if (layer.count) layer = {};
+         vertices += std::min(count, 24u - vertices);
+     }
+     void tick(int mode) {
++        doubled_draws = inset_draws = 0;
+         // Keep labels and their background in the same coordinate space
+         // while Auto confirms the change, including held 30 Hz frames.
+         const bool covered = layer.menu();
+--- a/src/video_core/rasterizer_cache/peel_bottom.h
++++ b/src/video_core/rasterizer_cache/peel_bottom.h
+@@ -45,7 +45,7 @@
+ class BottomTargets {
+     struct Target {
+         u32 addr{}, stride{}, height{}, format{}, age{};
+-        bool shared{}, upper_only{}, depth_seen{};
++        bool shared{}, upper_only{}, depth_seen{}, inset{};
+     };
+     std::array<Target, 12> recent{};
+     std::array<u32, 4> upper{};
+@@ -147,7 +147,7 @@
+         return changed;
+     }
+     template <typename Params, typename Output>
+-    bool Transfer(const Params& src, const Output& dst, bool& changed) {
++    bool Transfer(const Params& src, const Output& dst, bool& changed, bool inset = false) {
+         if (!dst.addr || !src.addr || !src.is_tiled || dst.is_tiled) return false;
+         const auto screen = Screen(dst.addr);
+         const bool top = (screen & 1) != 0;
+@@ -166,19 +166,39 @@
+                 changed |= !item.shared;
+                 item.shared = true;
+             }
++            item.inset = inset;
+             item.age = 0;
+             return bottom;
+         }
+         if (free_slot) {
+             *free_slot = {src.addr, src.stride, src.height, static_cast<u32>(src.pixel_format),
+-                          0, overlap, top};
++                          0, overlap, top, false, inset};
+             changed = true;
+         }
+         return bottom;
+     }
++    // Some full upper copies include 16 rows before the LCD's first row.
++    // Resolve only the tracking address. Leave the actual copy and the
++    // independent bottom-resolution tracker untouched.
++    template <typename Params>
++    void VertTransfer(const Params& src, const Params& dst, bool& changed) {
++        if (dst.width == 256 && dst.height == 416 && dst.stride == 256 &&
++            src.width == 256 && src.height == 416 && src.stride == 256 &&
++            top_width == 240 && top_height == 400 && dst.addr && !dst.is_tiled &&
++            !Screen(dst.addr)) {
++            const u32 first = dst.addr + dst.BytesInPixels(16 * dst.stride);
++            if (first > dst.addr && Screen(first) == 1) {
++                auto visible = dst;
++                visible.addr = first;
++                Transfer(src, visible, changed, true);
++                return;
++            }
++        }
++        Transfer(src, dst, changed);
++    }
+     // A later UI pass without depth must keep the 3D target's scale.
+     template <typename Params>
+-    bool Upper3D(const Params& color, bool depth) {
++    bool Upper3D(const Params& color, bool depth, bool* inset = nullptr) {
+         if (!color.addr || !color.is_tiled) return false;
+         Target* available = nullptr;
+         bool separate_map = false;
+@@ -191,6 +211,7 @@
+                 continue;
+             }
+             if (t.shared || !t.upper_only) return false;
++            if (inset) *inset = t.inset;
+             t.depth_seen |= depth;
+             return t.depth_seen;
+         }
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -564,7 +564,7 @@
+     if (PeelGL::VertMode() && sample_count == 1) {
+         bool ignored = false;
+         if (!cropped) {
+-            vert_targets.Transfer(src_params, dst_params, ignored);
++            vert_targets.VertTransfer(src_params, dst_params, ignored);
+         } else if (vert_targets.UpperOutput(dst_params) && input.is_tiled && !input.IsCustom()) {
+             // A bottom crop can use a 320-row window inside the same
+             // allocation. Its parent is not a full lower-screen target.
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -89,7 +89,7 @@
+ 
+     /// Notify the cache that a new frame has been queued
+     void TickFrame();
+-    bool VertTarget(bool depth) {
++    bool VertTarget(bool depth, PeelGL::VertLayout& layout) {
+         const auto& fb = regs.framebuffer.framebuffer;
+         // The game draws the top panel sideways. Include a one-tile border,
+         // but reject partial viewports, shadow maps and shared addresses.
+@@ -102,7 +102,12 @@
+         color.height = fb.GetHeight();
+         color.pixel_format = PixelFormatFromColorFormat(fb.color_format);
+         color.is_tiled = true;
+-        return vert_targets.Upper3D(color, depth) || vert_targets.Matches(color, true);
++        bool inset = false;
++        const bool known = vert_targets.Upper3D(color, depth, &inset) ||
++                           vert_targets.Matches(color, true);
++        if (inset) layout = PeelGL::VertLayout::Inset;
++        else if (color.width == 480) layout = PeelGL::VertLayout::Doubled;
++        return known;
+     }
+ 
+     bool ScaleSupported() const {
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -2150,13 +2150,14 @@
+ 
+     if (PeelGL::VertMode()) {
+         Common::Vec4f scales{1.f, 1.f, 1.f, 0.f};
++        auto layout = PeelGL::VertLayout::Standard;
+         if (!shadow_rendering && (using_color_fb || using_depth_fb) &&
+-            res_cache.VertTarget(using_depth_fb)) {
++            res_cache.VertTarget(using_depth_fb, layout)) {
+             // Games that precompose the view and projection can still be
+             // recognized by depth-tested, lit geometry on the top target.
+             const bool perspective = using_depth_fb &&
+                                      (pica.TopProjectionAxis() == 1 || !regs.lighting.disable);
+-            if (perspective) vert.observe(regs.pipeline.num_vertices);
++            if (perspective) vert.observe(regs.pipeline.num_vertices, layout);
+             bool overlay = false;
+             if (using_color_fb && !using_depth_fb && regs.lighting.disable) {
+                 vert.flat = true;

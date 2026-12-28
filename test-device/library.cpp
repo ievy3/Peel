@@ -339,7 +339,7 @@ static Launch choose(int argc, char** argv) {
                 view.whatsNew(words,updates);
             } else if (updates.open) {
                 view.software(words,updates);
-            } else if (model.welcome) {
+            } else if (model.welcome || model.mi.page) {
                 view.render(words,model);
             } else if (model.credits) {
                 view.showCredits(words,updates.current);
@@ -515,12 +515,14 @@ static Launch choose(int argc, char** argv) {
     }
     unsetenv("PEEL_LAB_CONTEXT");unsetenv("PEEL_LEARN_CONTEXT");
     unsetenv("PEEL_GAME_HALF");
+    unsetenv("PEEL_GAME_CPU_GS");
     unsetenv("PEEL_GAME_LOOKAHEAD");
     try {
         peel::ConsoleInfo::apply();
         model.prefs.prepare(chosen.file);
         if(model.prefs.gameLookahead)setenv("PEEL_GAME_LOOKAHEAD","1",1);
         if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
+        if(model.prefs.gameCpuGeometry)setenv("PEEL_GAME_CPU_GS","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);
         if (!model.session.retry && !ctx.empty() &&
             (model.session.restoreMode<0 || model.session.restoreMode==SessionTools::currentMode(model.prefs))) {
@@ -557,6 +559,7 @@ static Launch choose(int argc, char** argv) {
 int main(int argc, char** argv) try {
 #ifdef PEEL_DUOLITE
     if (argc==2 && string(argv[1])=="--duo-test") return duo_test();
+    if (argc==2 && string(argv[1])=="--duo-panel-test") return duo_test(true);
 #endif
     // The 0.1.4 updater only restores execute bits for files it already knows.
     // This also runs in the candidate directory before the first switch.

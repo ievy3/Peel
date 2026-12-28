@@ -2,7 +2,7 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch and `auto-scale.patch` in that order.
+[build-core.sh](../../state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../state), [shared-font.h](../../r29/shared-font.h) and [peel_lcd.h](../../lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch` and `kept-vertices.patch` in that order.
 
 ## Patches
 
@@ -21,6 +21,26 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [11-system-services](11-system-services.patch) | Image camera, amiibo, language, shared fonts, sockets, HTTP |
 | [12-stability](12-stability.patch) | Stall watch, synced save writes, checks of game files, a limit on repeated error reports |
 | [13-lcd-filters](13-lcd-filters.patch) | LCD filters and color correction in the OpenGL and Vulkan presentation shaders |
+| [14-mii](14-mii.patch) | The optional Mii selector callback for both renderers |
+| [15-auto-region](15-auto-region.patch) | Use Korean retail metadata to resolve ambiguous region masks in Auto mode |
+| [16-ahead-index](16-ahead-index.patch) | Bound the ARM64 translation lookup table independently of generated code size |
+| [17-shader-jit-cache](17-shader-jit-cache.patch) | Limit compiled PICA shaders and keep prepared batches valid across eviction |
+| [18-video-audio](18-video-audio.patch) | Keep audio on the emulated clock during governed video playback at normal speed |
+| [19-video-entry](19-video-entry.patch) | Vectorize planar Y2R conversion on ARM64 and expose governed video playback to the audio frontend |
+| [20-command-scan](20-command-scan.patch) | Skip unrelated registers and avoid repeated render target checks when scanning GPU command lists |
+| [21-gpu-pages](21-gpu-pages.patch) | Track GPU-written cells and collect pages for protection in one pass |
+| [22-startup-sync](22-startup-sync.patch) | Start syncing pending system files when the core finishes loading |
+| [23-download-play](23-download-play.patch) | Bounded root directory lookup, compact game card layouts and child title checks |
+| [24-video-transfer](24-video-transfer.patch) | Planar input copies, linear tiles and NEON output packing for Y2R |
+| [25-save-wakes](25-save-wakes.patch) | Coalesce save worker wakeups and include failed directory syncs |
+| [26-draw-commands](26-draw-commands.patch) | Reuse shader analysis within a draw, compare active uniform rows and consume consecutive PICA register writes directly |
+| [27-vertex-stream](27-vertex-stream.patch) | Fetch adjacent four-component attributes together when all reads share a memory page |
+| [28-video-formats](28-video-formats.patch) | NEON conversion of interleaved YUYV input and packing of RGB565 and RGB5A1 output for Y2R |
+| [29-second-pass](29-second-pass.patch) | Compare a second scene pass by the registers and float uniforms that changed since the draw before, instead of a hash and a copy of all of them for each draw |
+| [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
+| [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
+| [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |
+| [30-scene-pressure](opengl/30-scene-pressure.patch) | Stabilize doubled Vert+ transitions and retire cold GL programs under memory pressure in skip mode |
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
 | [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |

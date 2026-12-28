@@ -33,7 +33,7 @@ static void compose_top(int b) {
     if (fixed_low) {
         int sx,sy,sw,sh; screen_rect(1,&sx,&sy,&sw,&sh);
         glBindFramebuffer(0x8CA9,low_panel[b].fbo);
-        glBlitFramebuffer(sx,FH-sy,sx+sw,FH-sy-sh,0,0,PW,PH,0x4000,0x2601);
+        glBlitFramebuffer(sx,FH-sy,sx+sw,FH-sy-sh,0,0,PW,PH,0x4000,nearest_panel?0x2600:0x2601);
     }
     if (!fixed_top) goto done;
     glBindFramebuffer(0x8CA9,top_panel[b].fbo);
@@ -53,9 +53,9 @@ static void compose_top(int b) {
     if (border && rows) {
         // Keep the border around the counter: copy only its own box from the margin rows.
         int box=bufs[b].hud_width<FW-2*cut?bufs[b].hud_width:FW-2*cut;
-        glBlitFramebuffer(cut,FH+rows,cut+box,FH,x,y-band,x+box*w/(FW-2*cut),y,0x4000,0x2601);
-        glBlitFramebuffer(cut,FH,FW-cut,FH-height,x,y,x+w,y+h,0x4000,0x2601);
-    } else glBlitFramebuffer(cut,FH+rows,FW-cut,FH-height,x,y-band,x+w,y+h,0x4000,0x2601);
+        glBlitFramebuffer(cut,FH+rows,cut+box,FH,x,y-band,x+box*w/(FW-2*cut),y,0x4000,nearest_panel?0x2600:0x2601);
+        glBlitFramebuffer(cut,FH,FW-cut,FH-height,x,y,x+w,y+h,0x4000,nearest_panel?0x2600:0x2601);
+    } else glBlitFramebuffer(cut,FH+rows,FW-cut,FH-height,x,y-band,x+w,y+h,0x4000,nearest_panel?0x2600:0x2601);
 done:
     glBindFramebuffer(0x8CA8,read_fb);
     glBindFramebuffer(0x8CA9,draw_fb);

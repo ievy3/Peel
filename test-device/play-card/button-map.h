@@ -7,9 +7,9 @@
 
 // The first two entries are axis pairs. Others are libretro joypad bits.
 // Store a fresh sample for all callbacks, including the combined bitmask.
-enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_CSTICK, MAP_CAMERA, MAP_ROWS=12,
+enum { MAP_STICK=16, MAP_DPAD, MAP_OFF, MAP_RIGHT, MAP_CSTICK, MAP_CAMERA, MAP_L3_ROW=12, MAP_R3_ROW=13, MAP_ROWS=14,
        MAP_L2_ROW=8, MAP_R2_ROW=9 };
-static const uint8_t map_sources[MAP_ROWS]={MAP_STICK,MAP_DPAD,8,0,9,1,10,11,12,13,3,2};
+static const uint8_t map_sources[MAP_ROWS]={MAP_STICK,MAP_DPAD,8,0,9,1,10,11,12,13,3,2,14,15};
 struct button_map { uint8_t target[MAP_ROWS]; };
 // L2 or R2 can be a modifier: while it is held, the face buttons move the C-Stick (#57).
 enum { MAP_FACE=1|2|256|512 }; // physical B, Y, A, X
@@ -116,7 +116,7 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
         out.x=dx*mag; out.y=dy*mag;
     } else if(dpad==MAP_DPAD)out.buttons|=raw&240;
     int modifier=(dst[MAP_L2_ROW]==MAP_CAMERA && (raw&(1u<<12))) || (dst[MAP_R2_ROW]==MAP_CAMERA && (raw&MAP_R2_BIT));
-    s->camera=raw&MAP_FACE&(modifier?MAP_FACE:s->camera);
+    s->camera=raw&MAP_FACE&(modifier?(uint16_t)MAP_FACE:s->camera);
     if(modifier) {
         int cx=((raw>>8)&1)-((raw>>1)&1),cy=(raw&1)-((raw>>9)&1); // A/Y and B/X
         int strength=cx&&cy?23169:32767;
@@ -125,7 +125,6 @@ static inline struct mapped_input map_sticks(struct map_state *s,uint16_t raw,in
     raw&=~s->camera;
     for(int i=2;i<MAP_ROWS;i++)if((raw&(1u<<map_sources[i])) && dst[i]<16)
         out.buttons|=1u<<dst[i];
-    out.buttons|=raw&0xc000;
     if((out.buttons&48)==48)out.buttons&=~48;
     if((out.buttons&192)==192)out.buttons&=~192;
     return out;

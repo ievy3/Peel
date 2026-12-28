@@ -18,10 +18,10 @@ static inline int vulkan_answer(unsigned buttons,int x,int y) {
 enum vulkan_scope { VULKAN_GLOBAL, VULKAN_GAME, VULKAN_NO_GAME };
 static inline void vulkan_draw(struct map_painter p,int lang,enum vulkan_scope scope,uint32_t *lower,int height) {
     static const char *const lines[][4]={
-        {"Vulkan is experimental","Vulkan 실험 기능","Vulkan 实验功能","Vulkan 實驗功能"},
-        {"Some games may run slower with Vulkan.","게임에 따라 성능이 떨어질 수 있습니다.","部分游戏使用 Vulkan 时可能变慢。","部分遊戲使用 Vulkan 時可能變慢。"},
-        {"Graphics may glitch or a game may fail to start.","화면이 깨지거나 게임이 실행되지 않을 수 있습니다.","画面可能异常，游戏也可能无法启动。","畫面可能異常，遊戲也可能無法啟動。"},
-        {"If this happens, switch back to OpenGL.","문제가 생기면 OpenGL로 돌아가세요.","如遇问题，请切换回 OpenGL。","如遇問題，請切換回 OpenGL。"},
+        {"Use Vulkan","Vulkan 사용","使用 Vulkan","使用 Vulkan"},
+        {"Speed depends on the game.","게임에 따라 더 빠르거나 느릴 수 있습니다.","速度因游戏而异。","速度因遊戲而異。"},
+        {"Recording and 4:3 Vert+ need OpenGL.","녹화와 4:3 시야 확장은 OpenGL에서만 됩니다.","录制和 4:3 视野扩展仅支持 OpenGL。","錄製和 4:3 視野擴展僅支援 OpenGL。"},
+        {"If you have a problem, switch back to OpenGL.","문제가 생기면 OpenGL로 돌아가세요.","如遇问题，请切换回 OpenGL。","如遇問題，請切換回 OpenGL。"},
         {"To try one game first, cancel with B, then press Y.","한 게임만 먼저 시험하려면 B로 취소한 뒤 Y를 누르세요.","建议先按 B 取消，再按 Y 为单个游戏试用。","建議先按 B 取消，再按 Y 為單一遊戲試用。"},
         {"Applies to this game on its next launch.","다음 실행부터 이 게임에 적용됩니다.","下次启动此游戏时生效。","下次啟動此遊戲時生效。"},
         {"Vulkan will be the default for games.","Vulkan이 게임의 기본 설정이 됩니다.","Vulkan 将成为游戏的默认选项。","Vulkan 將成為遊戲的預設選項。"},

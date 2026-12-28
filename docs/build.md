@@ -60,7 +60,7 @@ The same commit and tool versions give the same files in any directory, also ins
 - Text files have LF line ends in every checkout, also with Git for Windows.
 - The PGO profile, the source archive, the Mesa sources, Meson and the assets are pinned by SHA-256 or commit.
 
-The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.1+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.1. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
+The v0.2.10 archive supplies the base sources. This checkout adds the [core patches](../test-device/patches/core/README.md) before building any of the cores. [`tree.lock`](../test-device/patches/core/tree.lock) pins the common sources and the complete OpenGL and Vulkan trees. Both renderers include automatic scaling. The [Vulkan patches](../test-device/vulkan/BUILD.md) must apply without fuzz. The [Core sources](ci.md) workflow, which runs when the comparison itself changes or when started by hand, compares the resulting sources with a reference commit. The game frontend is compiled from [test-device/front](../test-device/front/README.md), not from the archive. A local package reports `v0.3.3+local`. The [runtime checksums](../test-device/r35net/SHA256SUMS) pin both release cores and Mesa for v0.3.3. The earlier v0.2.10 binaries predate edits to the published sources and have their own [checksums](https://github.com/ievy3/Peel-3DS/blob/v0.2.10/test-device/r35net/SHA256SUMS).
 
 Ubuntu updates its packages. With another compiler version the files can differ. `build.sh` then names each package that differs from the lock and notes it in `build.json`. Change the lock only together with a comparison of the results.
 
@@ -79,6 +79,12 @@ The output contains `Peel-DuoLite-local.zip` and `SHA256SUMS`. It uses the insta
 Mesa stack. Do not set `MESA_DRIVER` or `GPU_DRIVER` for this target. Both cores use the
 shared patch series, ARMv8-A and no PGO or LTO. The package contains a board marker for
 the launcher and Python tools. Saves stay under `/data/peel-duolite`. RG DS updates are disabled.
+
+The tile launches Peel’s own library. The library, pause menu, settings and game frontend
+ship together. Firmware maintainers can provide their own menu integration separately.
+The app does not require a particular firmware fork or call a system Peel launcher.
+A firmware copy that also uses `/data/peel-duolite` will share the same profile.
+Use a private data mount for comparisons.
 
 The common frontend selects the display hooks through
 [`peel-display.h`](../test-device/front/peel-display.h). The RG DS implementation is the

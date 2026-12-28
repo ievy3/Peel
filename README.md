@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel is independent of Nintendo. Nintendo 3DS is a trademark of Nintendo.</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.1"><strong>v0.3.1 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.2"><strong>v0.3.2 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.2/Peel-3DS-v0.3.2-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## New in v0.3.1
+## New in v0.3.3
 
-- **Quick resume** can now load automatically per game. Restart from the pause menu after saving your progress.
-- **OpenGL ES** can prepare shaders early in Skip draws mode. Both renderers avoid some unnecessary texture work.
-- **Emergency recovery** filters short memory dips and spaces out saves. Diagnostics include graphics and recovery details.
-- **Vulkan** remains experimental. Its FPS counter moves above the picture when space and hardware allow.
+- **Vulkan** is no longer marked experimental, and its images reach the screen more evenly. OpenGL ES stays the default. Recording and Vert+ still need it.
+- Both renderers do less repeated work in scenes with many objects. The gain depends on the game.
+- The FPS counter shows game FPS and emulation speed (**EMU**) separately. EMU 100% is normal speed.
+- Video color conversion, Download Play checks and storage writes have been improved.
 
-[Full 0.3.1 notes and credits](https://github.com/ievy3/Peel/releases/tag/v0.3.1) · [Previous preview · v0.3.0](https://github.com/ievy3/Peel/releases/tag/v0.3.0)
+[Full 0.3.3 notes and credits](docs/releases/v0.3.3.md) · [Previous release · v0.3.2](https://github.com/ievy3/Peel/releases/tag/v0.3.2)
 
 ## Features
 
@@ -76,14 +76,24 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 **Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START** and [check for updates](docs/guide.md#in-app-updates). To include pre-releases, choose **Update channel → Beta** or enable **Include pre-releases** in older versions.
 
-1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.1). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
+1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.2). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Keep the original launcher filename in `store/tiles/`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel**](test-device/tile.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
 
 After the first launch, refresh the launcher to see **Apps → Peel**. Custom names are preserved.
 
-<details><summary>Verify the installation ZIP · SHA-256</summary><code>ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226</code></details>
+<details><summary>Verify the installation ZIP · SHA-256</summary><code>2431715c63ea882494a76aac51bb381daed84879383d97e55b13204996b91be7</code></details>
+
+## Mii setup (v0.3.2)
+
+Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+
+1. To display Mii faces, put one unencrypted `.app` file with Title ID `0004009B00010202` (for example, `00000000.app`) in `peel/mii/` on SD2.
+2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**. Check for **Installed**.
+3. To create or edit Miis, also put your decrypted `MiiMaker.cxi` in `roms/3ds/` on either card. Reopen Peel and choose **System → Mii → Mii Maker**.
+
+See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 
 ## Quick controls
 
@@ -104,4 +114,4 @@ After the first launch, refresh the launcher to see **Apps → Peel**. Custom na
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.1/Peel-3DS-v0.3.1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.2/Peel-3DS-v0.3.2-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](test-device/vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)

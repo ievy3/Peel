@@ -1,0 +1,126 @@
+--- a/src/video_core/peel_vert.h
++++ b/src/video_core/peel_vert.h
+@@ -90,11 +90,19 @@
+     unsigned shield{};
+     unsigned vertices{}, history{}, quiet{}, menu{};
+     unsigned doubled_draws{}, inset_draws{};
++    bool doubled_scene{};
++    unsigned settle{}, preview_frames{}, gap{};
++    unsigned sustained{};
+     void observe(unsigned count, VertLayout layout = VertLayout::Standard) {
+         // A menu preview can have thousands of vertices in only a few
+         // batches. On the new layouts require a sustained set of depth
+         // draws within one frame before voting for the whole panel.
+-        if (layout == VertLayout::Doubled && ++doubled_draws < 32) return;
++        if (layout == VertLayout::Doubled) {
++            // A sparse view can sustain an established scene. Require
++            // stronger evidence to enter, or after a flat interlude.
++            const unsigned threshold = active && doubled_scene ? 17u : 32u;
++            if (++doubled_draws < threshold) return;
++        }
+         // Inset panels also carry complex previews. Require a dense
+         // scene for entry but keep sparse views in the same world.
+         if (!active && layout == VertLayout::Inset && ++inset_draws < 128) return;
+@@ -102,7 +110,27 @@
+         vertices += std::min(count, 24u - vertices);
+     }
+     void tick(int mode) {
++        const bool doubled = doubled_draws != 0;
+         doubled_draws = inset_draws = 0;
++        if (settle && !doubled && flat && ++gap >= 18) {
++            // Do not add votes across separate animated panels.
++            if (settle > 24) settle = 180;
++            gap = 0;
++        } else if (settle && doubled) {
++            gap = 0;
++            // After a long flat sequence, a short animated preview can
++            // look as dense as gameplay. Let a stable selector end the
++            // hold early, or wait for sustained perspective frames.
++            if (vertices) {
++                --settle;
++                vertices = 0;
++                preview_frames = 0;
++            } else if (++preview_frames >= 60) {
++                // Require a short run of dense frames after a selector.
++                // A loading flash alone must not start a new scene.
++                settle = 24;
++            }
++        }
+         // Keep labels and their background in the same coordinate space
+         // while Auto confirms the change, including held 30 Hz frames.
+         const bool covered = layer.menu();
+@@ -111,7 +139,8 @@
+         layered = shield != 0;
+         layer = {};
+         if (mode != 1) {
+-            vertices = history = menu = quiet = 0;
++            vertices = history = menu = quiet = settle = preview_frames = gap = sustained = 0;
++            doubled_scene = false;
+             flat = false;
+             active = mode == 2;
+             return;
+@@ -123,18 +152,40 @@
+         // accumulating unrelated 3D flashes across a long 2D menu.
+         const bool world = vertices >= 24;
+         history = ((history << 1) | unsigned(world)) & 0xfffu;
++        const unsigned menu_limit = doubled_scene && !layered ? 48u : 18u;
++        // Long effects can replace the world pass while its HUD keeps
++        // drawing. Extend the grace period only after sustained evidence
++        // of both layers. A selector or a covered menu still exits early.
++        constexpr unsigned established = 240;
++        const unsigned quiet_limit = !doubled_scene ? 90u :
++            sustained == established && flat && !layered ? 480u : 180u;
+         if (world) {
++            if (!doubled) sustained = 0;
++            else if (flat && sustained < established) ++sustained;
++            doubled_scene = doubled;
+             quiet = menu = 0;
+         } else {
+-            if (quiet < 90) ++quiet;
++            if (quiet < quiet_limit) ++quiet;
+             // An actual flat top pass is stronger evidence than a blank
+             // frame, a held frame or a shader stall. Ignore short fades.
+-            if (flat && !vertices && menu < 18) ++menu;
++            if (flat && !vertices && menu < menu_limit &&
++                (!doubled_scene || doubled || layered)) ++menu;
+             if (vertices) menu = 0;
+         }
+         vertices = 0;
+         flat = false;
+-        active = active ? quiet < 90 && menu < 18 : std::popcount(history) >= 6;
++        // Allow a blank transition between adjacent 3D passes. After
++        // returning to a flat panel, ignore brief doubled previews.
++        if (active && (quiet >= quiet_limit || menu >= menu_limit)) {
++            if (doubled_scene) {
++                settle = 180;
++                preview_frames = gap = 0;
++            }
++            doubled_scene = active = false;
++            history = sustained = 0;
++        } else if (!active && std::popcount(history) >= 6) {
++            active = true;
++        }
+     }
+ };
+ } // namespace PeelGL
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -2785,7 +2785,18 @@
+         return there;
+     }
+ 
++    unsigned pressure_tick = 0;
+     void BeginFrame() {
++        // Skip-draw compilation can finish entire bursts without idle
++        // callbacks. Retire only cold, restorable programs in small batches
++        // before the launcher needs space for a recovery state.
++        if (++pressure_tick >= 60) {
++            pressure_tick = 0;
++            if (mem_floor_kb && program_cap && programs_live > KEPT_WHEN_SHORT &&
++                MemAvailableKb() < mem_floor_kb) {
++                DeleteLongUnused();
++            }
++        }
+         async_wait_spent_us.store(0, std::memory_order_relaxed);
+         async_frame_start_ns.store(SteadyNs(), std::memory_order_relaxed);
+     }

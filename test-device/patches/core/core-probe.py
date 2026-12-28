@@ -26,7 +26,19 @@ def extract(path, start, end, tree=root):
 # IPC file handle and GL job queue so the test can also run on the handheld.
 rom = 'core/file_sys/romfs_reader'
 pica = 'video_core/pica/pica_core.cpp'
+vertex = 'video_core/pica/vertex_loader.cpp'
 pieces = {
+    'vertex_span': extract(vertex, '    // Recognize consecutive full vectors', '\n}\n\nVertexLoader::~VertexLoader'),
+    'vertex_read': extract(vertex, '    if (packed_bytes != 0)', '    for (s32 i = 0; i < num_total_attributes;'),
+    'uniform_rows': extract('video_core/work_rules.h', 'class UniformRows {',
+                            '} // namespace VideoCore'),
+    'plain_writes': extract(pica, '        // Consume consecutive plain writes',
+                           '        // Read the header and the value to write.'),
+    'packed_words': extract('video_core/pica/shader_setup.cpp',
+                            '    const u32 stride = is_float32 ? 4 : 3;',
+                            '        const auto uniform = uniform_queue.Get(is_float32);'),
+    'y2r_transfer': extract('core/hw/y2r.cpp', 'template <std::size_t N>\nstatic void ReceiveData',
+                            'static const u8 linear_lut'),
     'depth': extract('video_core/renderer_opengl/gl_rasterizer.cpp',
                      '        using Stage = Pica::TexturingRegs::TevStageConfig;',
                      '        if (!texture.enabled || unused_depth)'),
@@ -59,7 +71,61 @@ pieces = {
                      '    bool Seek(s64 off, int origin) {'),
 }
 pieces['vk_depth_check'] = ''
+pieces['vk_screen_probe'] = 'static void CheckDisplayTransfer() {}'
+pieces['stream_commit'] = ''
+pieces['stream_wait'] = ''
+pieces['stream_wrap'] = ''
+pieces['vk_copy_wait'] = ''
+pieces['vk_copy_finish'] = ''
 if args.vulkan_tree:
+    stream = 'video_core/renderer_vulkan/vk_stream_buffer.cpp'
+    pieces['stream_commit'] = extract(stream, '    offset += size;', '\n}', args.vulkan_tree)
+    pieces['stream_wait'] = extract(stream, '    if (!invalidation_mark)', '\n}', args.vulkan_tree)
+    pieces['stream_wrap'] = extract(stream, '        invalidation_mark = current_watch_cursor;',
+                                    '\n    }', args.vulkan_tree)
+    vk = 'citra_libretro/libretro_vk.cpp'
+    pieces['vk_copy_wait'] = '#define CHECK_SCANOUT_SUBMIT 1\n' + extract(
+        vk, 'bool MasterSemaphoreLibRetro::WaitForCopySubmit(',
+        'void MasterSemaphoreLibRetro::Wait(', args.vulkan_tree)
+    pieces['vk_copy_finish'] = extract(vk, 'void PresentWindow::FinishPendingCopy()',
+                                       'Frame* PresentWindow::GetRenderFrame()', args.vulkan_tree)
+
+    # Exercise the renderer entry point too. Testing BottomTargets alone
+    # cannot tell if fixed mode ever supplies its screen addresses.
+    vk_transfer = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
+                          '    CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");',
+                          '    const bool done = res_cache.AccelerateDisplayTransfer(config);',
+                          args.vulkan_tree).split('\n', 1)[1]
+    pieces['vk_screen_probe'] = """
+namespace PeelGL {
+    static struct { int mode; } dynamicScale;
+    static float fixed;
+    static float BottomScale() { return dynamicScale.mode ? 1.f : fixed; }
+}
+static void CheckDisplayTransfer() {
+    struct { struct { int framebuffer_config[2]; } regs; } pica{{{7, 9}}};
+    struct {
+        int calls{};
+        void SetScreens(int upper, int lower) {
+            assert(upper == 7 && lower == 9);
+            ++calls;
+        }
+    } res_cache;
+    auto transfer = [&] {
+""" + vk_transfer + """
+    };
+    transfer();
+    assert(res_cache.calls == 0);
+    PeelGL::fixed = 1.f;
+    transfer();
+    assert(res_cache.calls == 1);
+    PeelGL::fixed = 0.f;
+    PeelGL::dynamicScale.mode = 2;
+    transfer();
+    assert(res_cache.calls == 2);
+    std::cout << "PASS Vulkan display transfer screen tracking in fixed and automatic modes\\n";
+}
+"""
     vk_guard = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
                        '        using Stage = Pica::TexturingRegs::TevStageConfig;',
                        '        if (!texture.enabled || unused_depth)', args.vulkan_tree)
@@ -88,5 +154,5 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run([prefix+'gcc', *opts, '-c', seek/(stem+'.c'), '-o', obj], check=True)
         objects.append(obj)
     libs = ['-static', args.arm_zstd] if args.arm_zstd else ['-Wl,-Bstatic', '-lzstd', '-Wl,-Bdynamic']
-    subprocess.run([prefix+'g++', '-std=c++20', '-pthread', *opts, cpp, *objects,
+    subprocess.run([prefix+'g++', '-std=c++20', '-pthread', *opts, cpp, root/'src/core/hle/romfs.cpp', *objects,
                     *libs, '-o', args.output], check=True)

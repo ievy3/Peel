@@ -3,13 +3,23 @@ void renameView(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     const auto* v=keyboard_display(words.lang);
     if(!v)return;
-    auto titleText=m.typing==1?tr({"Console name","본체 이름","主机名称","主機名稱"}):
+    const bool numeric=m.typing==2 || m.typing==4;
+    auto titleText=m.typing==4?tr({"Subregion ID","지역 번호","地区编号","地區編號"}):
+        m.typing==3?"Mii":m.typing==1?tr({"Console name","본체 이름","主机名称","主機名稱"}):
         m.typing==2?tr({"Play Coins","플레이 코인","游戏币","遊戲幣"}):tr({"Rename game","게임 이름 변경","重命名游戏","重新命名遊戲"});
     for(auto& p:panels)std::fill(p.begin(),p.end(),ui(ink));
     resetTitles(-1);
     textAt(0,titleText,PEEL_EDGE,20,PEEL_HEADING,gold,PEEL_INNER);
     box(0,20,76,600,235,18,0x222328);
-    if(m.typing) {
+    if(m.typing==4) {
+        mark(0,272,106,96,MARK_CONSOLE,gold);
+        titleBlock(std::to_string(m.mi.region),218,572,PEEL_HEADING);
+        textAt(0,tr({"0 to 255","0부터 255까지","0 到 255","0 到 255"}),30,344,19,paper,580,1);
+    } else if(m.typing==3) {
+        mark(0,272,106,96,MARK_LIBRARY,gold);
+        titleBlock(m.prefs.miiOption("default",words.lang),218,572,PEEL_HEADING);
+        textAt(0,tr({"Up to 10 characters","최대 10글자","最多 10 个字符","最多 10 個字元"}),30,344,19,paper,580,1);
+    } else if(m.typing) {
         const auto& c=m.tools.console;
         mark(0,272,106,96,m.typing==1?MARK_CONSOLE:MARK_COIN,gold);
         titleBlock(m.typing==1?c.name:std::to_string(c.coins),218,572,PEEL_HEADING);
@@ -39,8 +49,8 @@ void renameView(const Labels& words,const Catalog& m) {
     auto keycap=[&](const keyboard_key& k,bool active){
         box(1,k.x,k.y,k.w,k.h,9,active?gold:0x292a33);
         const char* caption=k.label;
-        if(k.action==KB_BUTTON && k.value==1 && m.typing!=2)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
-        if(k.action==KB_BUTTON && k.value==(m.typing==2?1:2))caption=tr({"Save","저장","保存","儲存"});
+        if(k.action==KB_BUTTON && k.value==1 && !numeric)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
+        if(k.action==KB_BUTTON && k.value==(numeric?1:2))caption=tr({"Save","저장","保存","儲存"});
         textAt(1,caption,k.x+3,k.y+(k.h-28)/2,19,active?ink:k.action==KB_BUTTON?gold:paper,k.w-6,1);
     };
     if(v->picker){

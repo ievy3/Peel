@@ -46,10 +46,10 @@ static void test_live_scale(void) {
         struct overlay_text t=overlay_glyphs(60,100,none,hud_status,0);
         assert(ov_layer[0].w==(4*t.count+1)*2);
         if (!(hud_status&1)) {
-            assert(t.count==7 && t.top_at<0 && t.bottom_at<0);
+            assert(t.count==13 && t.top_at<0 && t.bottom_at<0);
             continue;
         }
-        assert(t.count==21 && t.top_at==8 && t.bottom_at==15);
+        assert(t.count==27 && t.top_at==14 && t.bottom_at==21);
         for (int bottom=0;bottom<2;++bottom) {
             int pos=bottom?t.bottom_at:t.top_at;
             int reduced=hud_status&(bottom?4u:8u);
@@ -110,7 +110,41 @@ static void test_live_scale(void) {
     puts("PASS live upper/lower scale, reduction and recovery, inactive status, Vulkan pixels");
 }
 
+static void test_fps_meter(void) {
+    struct fps_meter m={0};
+    fps_sample(&m,1,60,1,30);
+    assert(m.game<0 && m.rate<0);
+    fps_sample(&m,2,120,1,60);
+    assert(m.game==30 && m.rate==60);
+    struct overlay_temps none={-1,-1};
+    struct overlay_text t=overlay_glyphs(m.game,100,none,0,0);
+    const uint16_t expected[]={071717,075557,074744,075744,074717,0,
+                               074747,057755,055557,022222,075557,075557,051245};
+    assert(t.count==13 && t.speed_at==6 && !memcmp(t.glyph,expected,sizeof expected));
+    fps_sample(&m,3,180,1,120);
+    assert(m.game==60 && m.rate==60);
+    fps_sample(&m,5,240,1,150);
+    assert(m.game==15 && m.rate==30);
+    fps_sample(&m,6,300,1,150);
+    assert(m.game==0 && m.rate==60);
+    fps_sample(&m,7,360,1,2); // reset
+    assert(m.game<0 && m.rate==60);
+    fps_sample(&m,8,420,0,0); // unavailable
+    assert(m.game<0 && m.rate==60);
+    t=overlay_glyphs(m.game,100,none,0,0);
+    assert(t.glyph[0]==000700 && t.glyph[1]==000700);
+    fps_sample(&m,9,480,1,62);
+    assert(m.game<0 && m.rate==60);
+    m.frame=0; // paused or toggled
+    fps_sample(&m,99,540,1,92);
+    assert(m.game<0 && m.rate<0);
+    fps_sample(&m,100,660,1,152);
+    assert(m.game==60 && m.rate==120);
+    puts("PASS game FPS, emulation speed, unavailable counters, pause and fast-forward");
+}
+
 static void test_hud(void) {
+    test_fps_meter();
     unsetenv("PEEL_3GX");assert(!plugin_start_status());
     setenv("PEEL_3GX","/tmp/demo.3gx",1);
     assert(plugin_start_status()==14);
@@ -580,7 +614,7 @@ static void test_pad_recovery(void) {
     struct axis_example ex=axes_seen[0][0];
     assert(ex.dirty && ex.raw[0]==-30000 && ex.cal[0]==ex.out[0] && ex.out[1]==0);
     struct run_window window={0};
-    struct thermal_reader sensors={0};
+    struct panel_sampler sensors={0};
     diagnostic_sample(&window,10,0,60,0,&sensors,0);
     diagnostic_sample(&window,13,180,60,0,&sensors,0);
     diagnostic_sample(&window,14,240,60,1,&sensors,0);
@@ -688,14 +722,14 @@ static void test_session(void) {
     assert(!ff_deadline(&clock,1,0,0,0));
     struct overlay_temps both={100,150};
     struct overlay_text label=overlay_glyphs(120,200,both,0,0);
-    assert(label.count==28 && label.glyph[0]==022222);
-    for (int compact=0;compact<2;++compact) {
+    assert(label.count==34 && label.glyph[0]==022222);
+    for (int compact=0;compact<3;++compact) {
         struct overlay_text scaled=overlay_glyphs(999,999,both,15,compact);
-        assert(scaled.count==(compact?36:42));
+        assert(scaled.count==(compact==2?37:compact?42:48));
         assert(scaled.glyph[scaled.cpu_at]==074447 && scaled.glyph[scaled.gpu_at]==034557);
         hud_detail(&scaled,&(struct hud_stats){.ram=999,.last_peak=999,.hint=072222});
-        assert(scaled.count==(compact?49:55) && scaled.count<=OVERLAY_CAPACITY);
-        assert(!compact || (4*scaled.count+34+4)<=240);
+        assert(scaled.count==(compact==2?50:compact?55:61) && scaled.count<=OVERLAY_CAPACITY);
+        assert(compact!=2 || (4*scaled.count+34+4)<=240);
     }
     struct overlay_text detail=label;
     struct hud_stats sample={.ram=913,.last_peak=150,.hint=hud_hint(0,20000,0,0)};
@@ -703,14 +737,14 @@ static void test_session(void) {
     assert(detail.count>label.count && detail.count<=OVERLAY_CAPACITY && sample.hint==074717);
     assert(hud_hint(0,0,16000,0)==034557 && hud_hint(0,0,0,0.91)==074447);
     assert(hud_hint(0,0,0,0)==0 && hud_hint(1,0,0,0)==072222);
-    assert(label.cpu_at==9 && label.gpu_at==19);
+    assert(label.cpu_at==15 && label.gpu_at==25);
     assert(label.glyph[label.cpu_at]==074447 && label.glyph[label.gpu_at]==034557);
     label=overlay_glyphs(60,100,(struct overlay_temps){-1,-1},0,0);
-    assert(label.count==7 && label.cpu_at<0 && label.gpu_at<0);
+    assert(label.count==13 && label.cpu_at<0 && label.gpu_at<0);
     label=overlay_glyphs(60,100,(struct overlay_temps){-1,47},0,0);
-    assert(label.count==16 && label.cpu_at<0 && label.gpu_at==8);
+    assert(label.count==22 && label.cpu_at<0 && label.gpu_at==14);
     label=overlay_glyphs(60,100,(struct overlay_temps){42,-1},0,0);
-    assert(label.count==16 && label.cpu_at==8 && label.gpu_at<0);
+    assert(label.count==22 && label.cpu_at==14 && label.gpu_at<0);
     struct thermal_reader reader={0};
     mkdir("thermal_zone0",0700); mkdir("thermal_zone1",0700);
     const char *sensor_paths[]={"thermal_zone0/type","thermal_zone1/type","thermal_zone0/temp","thermal_zone1/temp","thermal_zone0/temp"};
@@ -881,10 +915,10 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY}};
+    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,2};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
-    assert(display_advanced_count()==3 && card_fallback()==PAGE_GRAPHICS);
+    assert(display_advanced_count()==4 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
     for(int p=0;p<PAGE_DETAIL+display_advanced_count();p++) {
@@ -917,7 +951,7 @@ static void test_menu_icons(void) {
     // The API row is an ordinary per-game setting, not one of the stored GLES switches.
     assert(card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
     setenv("PEEL_VK_DIRECT","1",1);
-    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==2 && card_count(PAGE_DETAIL)==5);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==3 && card_count(PAGE_DETAIL)==5);
     assert(display_has_pager(1) && card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL+1,3)==GFX_HALF);
     for (int id=FILTER_MODE; id<FILTER_END; ++id) {
         int row=1+id-FILTER_MODE;
@@ -925,7 +959,7 @@ static void test_menu_icons(void) {
         assert(card_mark(PAGE_VIDEO,row)==peel_setting_marks[id]);
     }
     unsetenv("PEEL_VK_DIRECT");
-    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==3);
+    assert(!strcmp(display_renderer()->name,"OpenGL ES") && display_advanced_count()==4);
     puts("PASS pause icons, five tabs, advanced navigation, settings parity and bounds");
 }
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
@@ -1081,6 +1115,14 @@ int main(int argc,char** argv) {
     card_close();
     assert(card_open(profile) && !card_gpu_mode(&inherited) && !inherited);
     assert(!card_graphics_change(GFX_GPU,0) && card_gpu_mode(&inherited) && inherited);
+    card_close();
+    setenv("PEEL_GAME_CPU_GS","1",1);
+    assert(card_open(profile) && !card_gpu_mode(&inherited) && inherited==2);
+    assert(!card_graphics_change(GFX_GPU,1) && card_gpu_mode(&inherited) && !inherited);
+    assert(!card_graphics_change(GFX_GPU,0) && !card_gpu_mode(&inherited) && inherited==2);
+    unsetenv("PEEL_GAME_CPU_GS");
+    card_close();
+    assert(card_open(profile) && card_gpu_mode(&inherited) && inherited==1);
     assert(card_graphics_change(GFX_HALF,1)==0 && card_half_override(profile)==1);
     setenv("PEEL_GAME_SETTINGS",profile,1);
     unsetenv(gl_names[GFX_HALF]); gl_options_load(".");

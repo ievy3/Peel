@@ -35,6 +35,19 @@ if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$her
     echo "Rebuild the Duo Lite OpenGL core for the current worker and geometry checks." >&2
     exit 1
 fi
+# Older Lite builds clamp 3x to 2x even when the frontend requests 3x.
+for tree in cores/core-src cores/vulkan/core-src; do
+    patch --reverse --force --dry-run --fuzz=0 -s -p1 -d "$tree" < "$here/duo-resolution.patch" ||
+        { echo "Rebuild both Duo Lite cores for 3x support." >&2; exit 1; }
+done
+# Both 0.3.3 cores use the frontend's profile chooser. Alpha 04 also
+# passes the GLES overlay checks, so reject that older pair explicitly.
+for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
+    if ! aarch64-linux-gnu-readelf --dyn-syms -W "$lib" | grep -w peel_pick_mii_v1 >/dev/null; then
+        echo "Rebuild the Duo Lite cores for 0.3.3 (missing profile hook in $lib)." >&2
+        exit 1
+    fi
+done
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
 (cd "$ui/app" && bash "$here/frontend.sh")

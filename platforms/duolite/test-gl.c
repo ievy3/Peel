@@ -8,15 +8,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void native_modes(GLuint input,GLuint fbo) {
+static void native_modes(GLuint input,GLuint fbo,int top_down) {
     static uint32_t src[480][400], flipped[480][400];
     for(int y=0;y<480;y++)for(int x=0;x<400;x++) {
         unsigned px=0xff000000u | (y>=240?0x450000:0x250000) |
                     (y%240>=120?0xab00:0x3b00) | (x>=200?0x87:0xf6);
+        if(top_down)px=0xff000000u | ((x+400*y)*0x2375u & 0xffffffu);
         flipped[479-y][x]=src[y][x]=px;
     }
     glBindTexture(GL_TEXTURE_2D,input);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,400,480,0,GL_RGBA,GL_UNSIGNED_BYTE,flipped);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,400,480,0,GL_RGBA,GL_UNSIGNED_BYTE,top_down?src:flipped);
     for(int upper=0;upper<=1;upper++) {
         int w=upper?1920:1280,h=upper?1080:960,cols=upper?h:w,rows=upper?w:h;
         GLuint out;
@@ -33,7 +34,8 @@ static void native_modes(GLuint input,GLuint fbo) {
             struct duo_rect t=duo_fit(w,h,s.w,s.h,0,0);
             if(upper)assert(t.y==0 && t.h==1080 && t.x==(lower?240:60));
             else assert(t.x==0 && t.w==1280 && t.y==(lower?0:96));
-            duo_draw(input,fbo,w,h,upper,s,t,400,480,0);
+            if(top_down)duo_draw_dma(input,fbo,w,h,upper,s,t,0);
+            else duo_draw(input,fbo,w,h,upper,s,t,400,480,0);
             glReadPixels(0,0,cols,rows,GL_RGBA,GL_UNSIGNED_BYTE,seen);
             assert(glGetError()==GL_NO_ERROR);
             duo_copy(want,cols,w,h,upper,&src[0][0],400,s,t,0,0xff000000);
@@ -86,7 +88,8 @@ int main(void) {
     duo_copy(padded,5,4,4,0,upright,4,(struct duo_rect){0,0,4,4},
              (struct duo_rect){0,0,4,4},1,0);
     assert(padded[0]==(18<<16|13) && padded[4]==0 && padded[19]==0);
-    native_modes(textures[0],fbo);
+    native_modes(textures[0],fbo,0);
+    native_modes(textures[0],fbo,1);
     printf("PASS %s: GLES vs CPU, 4 layouts, crop rows, 270 rotation, pitch, channel order, GL state\n",glGetString(GL_RENDERER));
     eglTerminate(d);
 }

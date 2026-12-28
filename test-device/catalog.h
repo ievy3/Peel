@@ -4,6 +4,7 @@
 #include "updates.h"
 #include "state/slots.h"
 #include "library-tools.h"
+#include "mii-country.h"
 #include "font-library.h"
 #include "session-tools.h"
 #include "install-index.h"
@@ -28,7 +29,7 @@ static uint16_t physicalButton(Key k) {
 struct Catalog {
     peel::ButtonEditor mapping;
     bool mapFocus=false,renaming=false,namesChanged=false;
-    int typing=0; // what the keyboard edits: 0 game title, 1 console name, 2 Play Coins
+    int typing=0; // what the keyboard edits: 0 game title, 1 console name, 2 Play Coins, 3 default Mii, 4 subregion
     void startTyping() {
         if(!tools.typing)return;
         typing=tools.typing;tools.typing=0;
@@ -47,6 +48,12 @@ struct Catalog {
         typing=0;
         if(target)++tools.revision;
         if(button<1)return;
+        if(target==4){
+            if(name && *name && strspn(name,"0123456789")==strlen(name) && atoi(name)<=255)mi.region=atoi(name);
+            else mi.status="range";
+            return;
+        }
+        if(target==3){prefs.nameMii(button==1?"":name);mi.status=prefs.failed?"error":"saved";return;}
         if(target==1){tools.consoleDone(tools.console.setName(name,button==1));return;}
         if(target==2){tools.consoleDone(tools.console.setCoins(std::min(atoi(name),peel::ConsoleInfo::coinLimit)));return;}
         namesChanged=peel::saveName(keys[index()],name,button==1);
@@ -172,6 +179,7 @@ struct Catalog {
     peel::GameFonts fonts;
     int appRow=0; // Additional System rows depend on the active scope.
     void appChange(int step) {
+        if(prefs.isMii(appRow)){prefs.changeMii(step);return;}
         if(prefs.local){fonts.change(prefs,step);return;}
         if(prefs.changeApp(appRow,step) && appRow==peel::AppOrder)orderShelf();
     }
@@ -489,6 +497,16 @@ struct Catalog {
     string reloadKey() const {return !returnKey.empty()?returnKey:empty()?string():keys[index()];}
     // The game list is fixed while the library runs. Reload it after a file moved.
     void toolsDone() {
+        if(mi.page==MiiMenu::Import && !tools.busy()){
+            if(tools.job=="mii-status"){
+                mi.face=tools.notice;
+                tools.notice.clear(); // A read-only check should not play the saved cue.
+            }else if(tools.job=="mii-import"){
+                if(tools.notice=="mii"){mi.face="ready";mi.home();mi.status="imported";}
+                else mi.status=tools.reason.empty()?"error":tools.reason;
+            }
+            return;
+        }
         if(!tools.removed)return;
         const int n=int(visible.size());
         returnKey=n>1?keys[visible[cursor+1<n?cursor+1:cursor-1]]:"-";
@@ -516,12 +534,14 @@ struct Catalog {
         }
     }
     #include "session-actions.h"
+    #include "mii-menu.h"
     void key(Key k) {
         if(vulkan.open) {
             answerVulkan(k==Key::MENU?-1:vulkan_answer(physicalButton(k),-1,-1));
             return;
         }
         if(renaming){renameEvent(k==Key::MENU?4:physicalButton(k));return;}
+        if(mi.page){miiKey(k);return;}
         if(mapping.open){mapping.event(prefs,physicalButton(k));return;}
         if(learning.open){learningInput(k);return;}
         if(session.page){sessionKey(k);return;}
@@ -633,6 +653,7 @@ struct Catalog {
                 return;
             }
             if(appRow && (k==Key::LEFT || k==Key::RIGHT || k==Key::A || k==Key::X)){
+                if(prefs.isMii(appRow) && k==Key::A){openMiis();return;}
                 appChange(k==Key::LEFT?-1:k==Key::X?0:1);return;
             }
             if(k==Key::Y || k==Key::B)appRow=0;
@@ -714,6 +735,7 @@ struct Catalog {
     void tap(int x,int y) {
         if(vulkan.open) {answerVulkan(vulkan_answer(0,x,y));return;}
         if(renaming){renameEvent(0,x,y);return;}
+        if(mi.page){miiTap(x,y);return;}
         if(mapping.open){mapping.event(prefs,0,x,y);return;}
         if(learning.open){learningInput(Key::A,x,y);return;}
         if(session.page){sessionTap(x,y);return;}
@@ -855,8 +877,10 @@ struct Catalog {
                 int next=prefs.first(section)+line-(section==3?2:0);
                 if (next>=peel::sections[section+1]) {
                     if(section==2 && next<peel::sections[3]+prefs.systemExtras()){
+                        bool miiFocused=appRow==next-peel::sections[3]+1;
                         appRow=next-peel::sections[3]+1;prefs.row=peel::sections[3]-1;
-                        if(x>=348)appChange(x<475?-1:1);
+                        if(prefs.isMii(appRow) && x<348 && miiFocused)openMiis();
+                        else if(x>=348)appChange(x<475?-1:1);
                     }
                     return;
                 }

@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <barrier>
+#include <bit>
 #include <cassert>
 #include <chrono>
 #include <cstdint>
@@ -21,6 +22,10 @@
 #include <utility>
 #include <vector>
 #include "common/static_lru_cache.h"
+#include "core/hle/romfs.h"
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include <zstd.h>
 #include <zstd_seekable.h>
 
@@ -436,7 +441,408 @@ void test() {
 }
 } // namespace PresentProbe
 
+@vk_screen_probe@
+
+namespace ScanoutProbe {
+struct MasterSemaphoreLibRetro {
+    std::mutex wait_mutex;
+    std::condition_variable copy_cv;
+    u64 copy_submitted{}, waited{};
+    bool submit_failed{};
+    bool WaitForCopySubmit(u64 tick);
+    void Wait(u64 tick) { waited = tick; }
+};
+@vk_copy_wait@
+#ifdef CHECK_SCANOUT_SUBMIT
+struct Stream {
+    struct Watch { u64 tick, upper_bound; };
+    struct {
+        u64 tick{1}, finished{};
+        std::vector<u64> waits;
+        u64 CurrentTick() const { return tick; }
+        bool IsFree(u64 t) const { return t <= finished; }
+        void Wait(u64 t) {
+            assert(t <= tick);
+            if (t == tick)
+                ++tick;
+            waits.push_back(t);
+            finished = t;
+        }
+    } scheduler;
+    std::vector<Watch> current_watches, previous_watches;
+    std::size_t current_watch_cursor{}, wait_cursor{};
+    std::optional<std::size_t> invalidation_mark;
+    u64 offset{}, wait_bound{};
+    static constexpr std::size_t WATCHES_RESERVE_CHUNK = 2;
+    void ReserveWatches(std::vector<Watch>& watches, std::size_t n) {
+        watches.resize(watches.size() + n);
+    }
+    void Commit(u32 size) {
+@stream_commit@
+    }
+    void Wrap() {
+@stream_wrap@
+    }
+    void Access(u64 requested_upper_bound) {
+@stream_wait@
+    }
+};
+void CheckStream() {
+    Stream s;
+    s.Commit(16);
+    s.Commit(0);
+    s.Commit(8);
+    assert(s.current_watch_cursor == 1 && s.current_watches[0].upper_bound == 24);
+    ++s.scheduler.tick;
+    s.Commit(8);
+    ++s.scheduler.tick;
+    s.Commit(32);
+    s.Wrap();
+    s.scheduler.finished = 1;
+    s.Access(24);
+    assert(s.scheduler.waits.empty() && s.wait_bound == 24);
+    s.Commit(24);
+    s.Access(25);
+    s.Access(32);
+    assert(s.scheduler.waits.size() == 1 && s.scheduler.waits.front() == 2);
+    s.Commit(8);
+    assert(s.current_watch_cursor == 1 && s.current_watches[0].tick == 3);
+    s.Access(64);
+    assert(s.scheduler.waits.size() == 2 && s.scheduler.waits.back() == 3);
+    s.Commit(32);
+    s.Wrap();
+    s.Access(33);
+    assert(s.scheduler.waits.size() == 3 && s.scheduler.waits.back() == 4);
+    std::cout << "PASS Vulkan stream ranges and submission boundaries\n";
+}
+namespace LibRetro::VkBridge {
+bool success = true;
+int exports{}, failures{};
+bool ExportCopyDone() { ++exports; return success; }
+void ReportFailure(const char*) { ++failures; }
+}
+struct PresentWindow {
+    struct {
+        MasterSemaphoreLibRetro master;
+        auto* GetMasterSemaphore() { return &master; }
+    } scheduler;
+    u64 pending_copy{};
+    void FinishPendingCopy();
+};
+@vk_copy_finish@
+void Check() {
+    using namespace LibRetro::VkBridge;
+    PresentWindow window;
+    auto& master = window.scheduler.master;
+    window.pending_copy = 7;
+    master.copy_submitted = 6;
+    std::thread worker([&] {
+        std::lock_guard lock{master.wait_mutex};
+        master.copy_submitted = 7;
+        master.copy_cv.notify_one();
+    });
+    window.FinishPendingCopy();
+    worker.join();
+    window.FinishPendingCopy(); // A repeated image must not export twice.
+    assert(exports == 1 && failures == 0 && !window.pending_copy && !master.waited);
+    success = false;
+    window.pending_copy = master.copy_submitted = 9;
+    window.FinishPendingCopy();
+    assert(exports == 2 && master.waited == 9 && !window.pending_copy);
+    master.submit_failed = true;
+    window.pending_copy = 10;
+    window.FinishPendingCopy();
+    assert(failures == 1 && exports == 2 && master.waited == 9 && !window.pending_copy);
+    std::cout << "PASS Vulkan submission, repeat and sync fd fallback\n";
+}
+#else
+void Check() {}
+#endif
+} // namespace ScanoutProbe
+static void CheckRootFile() {
+    std::array<u8, 176> bytes{};
+    auto put = [&](unsigned pos, u32 value) {
+        for (int i = 0; i < 4; ++i) bytes[pos+i] = u8(value >> (8*i));
+    };
+    put(0,40); put(12,48); put(16,24); put(28,80); put(32,56); put(36,144);
+    put(84,~0u); put(88,16); put(96,16); put(108,10);
+    for (unsigned i=0; i<5; ++i) bytes[112+2*i] = "A.CiA"[i];
+    int fail=0;
+    auto read = [&](u64 pos, size_t count, u8* out) {
+        assert(pos<=bytes.size() && count<=bytes.size()-pos);
+        if (fail && !--fail) return false;
+        std::memcpy(out,bytes.data()+pos,count);
+        return true;
+    };
+    u64 offset=0,length=0;
+    using RomFS::Lookup;
+    auto find = [&]{ return RomFS::FindRootFile(bytes.size(),read,u"a.cia",offset,length); };
+    assert(find()==Lookup::Found && offset==160 && length==16);
+    for (int i=1; i<=4; ++i) { fail=i; assert(find()==Lookup::Invalid); }
+    put(96,17); assert(find()==Lookup::Invalid);
+    put(96,16); put(92,~0u); assert(find()==Lookup::Invalid);
+    put(92,0); put(108,9); assert(find()==Lookup::Invalid);
+    put(108,10); bytes[112]='B'; assert(find()==Lookup::Missing);
+    put(84,0); assert(find()==Lookup::Invalid);
+}
+
+namespace TransferTest {
+struct ConversionBuffer { u32 address, image_size; u16 transfer_unit, gap; };
+namespace Memory {
+struct MemorySystem {
+    std::array<u8,512> data;
+    u8* GetPointer(u32 pos) { return data.data()+pos; }
+};
+}
+enum class OutputFormat { RGBA8, RGB8, RGB5A1, RGB565 };
+namespace Common {
+template<class T> using Vec4 = std::array<T,4>;
+namespace Color {
+void EncodeRGBA8(Vec4<u8> c,u8* p) { for (int i=0;i<4;++i) p[i]=c[3-i]; }
+void EncodeRGB8(Vec4<u8> c,u8* p) { for (int i=0;i<3;++i) p[i]=c[2-i]; }
+void Encode16(unsigned v,u8* p) { p[0]=u8(v); p[1]=u8(v>>8); }
+void EncodeRGB5A1(Vec4<u8> c,u8* p) { Encode16(c[0]>>3<<11|c[1]>>3<<6|c[2]>>3<<1|c[3]>>7,p); }
+void EncodeRGB565(Vec4<u8> c,u8* p) { Encode16(c[0]>>3<<11|c[1]>>2<<5|c[2]>>3,p); }
+}
+}
+#define ASSERT assert
+#define UNREACHABLE_MSG(...) assert(false)
+@y2r_transfer@
+#undef UNREACHABLE_MSG
+#undef ASSERT
+void check() {
+    std::array<u32,96> pixels{};
+    for (unsigned i=0;i<pixels.size();++i) pixels[i]=i*0x1234567u;
+    for (u16 gap : {0,3,16}) for (int width : {1,7,8,13,16,29}) for (int bpp : {3,4}) {
+        Memory::MemorySystem m;
+        m.data.fill(0x55);
+        auto expected=m.data;
+        const u16 unit=width*bpp;
+        ConversionBuffer b{1,3u*unit,unit,gap};
+        for (int j=0;j<3;++j) for (int x=0;x<width;++x) {
+            auto p=&expected[1+j*(unit+gap)+x*bpp];
+            if (bpp==4) *p++=0xac;
+            for (int k=0;k<3;++k) *p++=u8(pixels[j*width+x]>>(8+8*k));
+        }
+        if (bpp==4) SendData<OutputFormat::RGBA8>(m,pixels.data(),b,width*3,0xac);
+        else SendData<OutputFormat::RGB8>(m,pixels.data(),b,width*3,0xac);
+        assert(m.data==expected && b.image_size==0 && b.address==1+3u*(unit+gap));
+        b={1,3u*unit,unit,gap};
+        std::array<u8,384> out{};
+        ReceiveData<1>(m,out.data(),b,3u*unit);
+        for (int j=0;j<3;++j)
+            assert(!memcmp(out.data()+j*unit,expected.data()+1+j*(unit+gap),unit));
+        assert(b.image_size==0 && b.address==1+3u*(unit+gap));
+    }
+    for (u16 gap : {0,3,16}) for (int width : {1,7,8,13,16,29}) for (u8 alpha : {0x7f,0x80}) for (bool a1 : {false,true}) {
+        Memory::MemorySystem m;
+        m.data.fill(0x55);
+        auto expected=m.data;
+        const u16 unit=width*2;
+        ConversionBuffer b{1,3u*unit,unit,gap};
+        for (int j=0;j<3;++j) for (int x=0;x<width;++x) {
+            const u32 c=pixels[j*width+x], red=c>>24, green=c>>16&255, blue=c>>8&255;
+            const u32 v=a1 ? red/8*2048+green/8*64+blue/8*2+alpha/128 : red/8*2048+green/4*32+blue/8;
+            expected[1+j*(unit+gap)+x*2]=u8(v);
+            expected[2+j*(unit+gap)+x*2]=u8(v>>8);
+        }
+        if (a1) SendData<OutputFormat::RGB5A1>(m,pixels.data(),b,width*3,alpha);
+        else SendData<OutputFormat::RGB565>(m,pixels.data(),b,width*3,alpha);
+        assert(m.data==expected && b.image_size==0 && b.address==1+3u*(unit+gap));
+    }
+}
+}
+
+namespace CommandProbe {
+using u32 = std::uint32_t;
+struct DrawFacts {
+    using UniformSet = std::array<u64, 2>;
+};
+@uniform_rows@
+void UniformMasks() {
+    for (const auto& mask : std::array<DrawFacts::UniformSet, 5>{{
+             {0, 0}, {1, 0}, {1ULL << 63, 1}, {3, 1ULL << 31}, {~0ULL, ~0ULL}}}) {
+        UniformRows rows{mask};
+        u32 actual;
+        for (u32 i = 0; i < 96; ++i) {
+            if ((mask[i / 64] >> (i % 64)) & 1)
+                assert(rows.Next(actual) && actual == i);
+        }
+        assert(!rows.Next(actual));
+    }
+}
+
+struct Queue {
+    std::array<u32, 4> buffer{};
+    u32 index{};
+    bool Push(u32 word, bool fp32) {
+        buffer[index++] = word;
+        return index == (fp32 ? 4u : 3u);
+    }
+};
+void Upload(Queue& uniform_queue, const u32* values, u32 count, bool is_float32,
+            std::vector<std::array<u32, 4>>& complete) {
+@packed_words@
+        complete.push_back(uniform_queue.buffer);
+        uniform_queue.index = 0;
+    }
+}
+void UniformQueue() {
+    std::array<u32, 33> words;
+    for (u32 i = 0; i < words.size(); ++i)
+        words[i] = 0x90102030u + i;
+    for (bool fp32 : {false, true}) {
+        for (u32 split = 0; split <= words.size(); ++split) {
+            Queue ref, test;
+            std::vector<std::array<u32, 4>> expected, actual;
+            for (auto word : words) {
+                if (ref.Push(word, fp32)) {
+                    expected.push_back(ref.buffer);
+                    ref.index = 0;
+                }
+            }
+            Upload(test, words.data(), split, fp32, actual);
+            Upload(test, words.data() + split, words.size() - split, fp32, actual);
+            assert(actual == expected && test.index == ref.index && test.buffer == ref.buffer);
+        }
+    }
+}
+
+struct CommandHeader {
+    u32 cmd_id, parameter_mask, extra_data_length;
+    explicit CommandHeader(u32 word)
+        : cmd_id{word & 0xffff}, parameter_mask{(word >> 16) & 15}, extra_data_length{word >> 20} {}
+};
+struct RegsInternal {
+    static constexpr u32 NUM_REGS = 8;
+    std::array<u32, NUM_REGS> reg_array{};
+};
+struct Flags {
+    bool special{};
+    bool NeedsSpecialHandling() const { return special; }
+};
+struct Tracker {
+    u32 commands{}, dirty{};
+    void AddCommands(u32 n) { commands += n; }
+    void Set(u32 id) { dirty |= 1u << id; }
+};
+void PlainWrites() {
+    constexpr u32 FIRST_VERTEX_REG = 4;
+    constexpr std::array<u32, 2> ExpandBitsToBytes{0xff00ff00, ~0u};
+    std::array<Flags, 8> reg_impl_flags_lut{};
+    reg_impl_flags_lut[7].special = true;
+    for (u32 stop : {7u, 8u, 0x100001u, 1u}) {
+        for (bool debug_context : {false, true}) {
+            struct { RegsInternal internal; } regs;
+            struct {
+                u32 current_index = 0, length = 12;
+                std::array<u32, 12> head;
+            } cmd_list{0, 12, {0, 3, 9, 0x10005, 12, 0x10005, ~0u, 2, ~0u, 2, 1, stop}};
+            Tracker delay_generator, dirty_regs, followed_regs;
+            bool sw_batch_open = true;
+            auto SmallBreakReg = [](u32 id) { assert(id == 2); };
+            auto FlushSoftwareBatch = [&] { sw_batch_open = false; };
+            u32 command_start = 0;
+            do {
+@plain_writes@
+            } while (false);
+            const u32 n = debug_context ? 0 : stop == 1 ? 6 : 5;
+            assert(delay_generator.commands == n && cmd_list.current_index == 2 * n);
+            if (n < 6)
+                assert(command_start == 2 * n);
+            assert(sw_batch_open == debug_context);
+            assert(dirty_regs.dirty == (n ? 0x24u : 0u));
+            assert(followed_regs.dirty == dirty_regs.dirty);
+            assert(regs.internal.reg_array[5] == (n ? 12u : 0u));
+            assert(regs.internal.reg_array[2] == (n ? 0xff00ff00u : 0u));
+        }
+    }
+}
+} // namespace CommandProbe
+
+namespace VertexProbe {
+using PAddr = std::uint32_t;
+using u32 = std::uint32_t;
+struct PipelineRegs {
+    enum class VertexAttributeFormat { FLOAT, UBYTE, SHORT };
+};
+struct f24 {
+    static float FromFloat32(float value) { return value; }
+};
+namespace Memory {
+constexpr u32 CITRA_PAGE_SIZE = 4096, CITRA_PAGE_MASK = CITRA_PAGE_SIZE - 1;
+}
+struct Loader {
+    using Format = PipelineRegs::VertexAttributeFormat;
+    int num_total_attributes = 3;
+    std::array<bool, 3> vertex_attribute_is_default{};
+    std::array<u32, 3> vertex_attribute_sources{4, 20, 24};
+    std::array<u32, 3> vertex_attribute_strides{40, 40, 40};
+    std::array<u32, 3> vertex_attribute_elements{4, 4, 4};
+    std::array<Format, 3> vertex_attribute_formats{Format::FLOAT, Format::UBYTE, Format::FLOAT};
+    u32 packed_bytes = 0;
+    struct {
+        std::array<u8, 36> bytes{};
+        unsigned reads = 0;
+        const u8* GpuRead(PAddr addr, u32 size) {
+            assert(addr == 4060 && size == bytes.size());
+            ++reads;
+            return bytes.data();
+        }
+    } memory;
+    std::array<std::array<float, 4>, 3> input{};
+    void Prepare() {
+@vertex_span@
+    }
+    void Read(PAddr base_address, u32 vertex) {
+@vertex_read@
+    }
+};
+
+void Check() {
+    Loader loader;
+    loader.Prepare();
+    assert(loader.packed_bytes == 36);
+    const float values[] = {-0.0f, -1.5f, 2.5f, 4.0f};
+    const u8 bytes[] = {0, 127, 128, 255};
+    auto* data = loader.memory.bytes.data();
+    std::memcpy(data, values, 16);
+    std::memcpy(data + 16, bytes, 4);
+    std::memcpy(data + 20, values, 16);
+    loader.Read(4016, 1);
+    assert(loader.memory.reads == 1);
+    assert(!std::memcmp(loader.input[0].data(), values, 16));
+    assert(!std::memcmp(loader.input[2].data(), values, 16));
+    for (unsigned i = 0; i < 4; ++i) assert(loader.input[1][i] == bytes[i]);
+    loader.Read(4020, 1);
+    assert(loader.memory.reads == 1);
+    for (int i = 0; i < 5; ++i) {
+        Loader other;
+        if (i == 0) other.vertex_attribute_sources[2]++;
+        if (i == 1) other.vertex_attribute_strides[1]++;
+        if (i == 2) other.vertex_attribute_is_default[0] = true;
+        if (i == 3) other.vertex_attribute_elements[2] = 3;
+        if (i == 4) other.vertex_attribute_formats[1] = Loader::Format::SHORT;
+        other.Prepare();
+        assert(other.packed_bytes == 0);
+    }
+    std::cout << "PASS packed vertex reads and page boundaries\n";
+}
+} // namespace VertexProbe
+
 int main() {
+    VertexProbe::Check();
+    CommandProbe::UniformMasks();
+    CommandProbe::UniformQueue();
+    CommandProbe::PlainWrites();
+    std::cout << "PASS draw masks, split uniform uploads and plain register runs\n";
+    CheckRootFile();
+    TransferTest::check();
+    CheckDisplayTransfer();
+    ScanoutProbe::Check();
+#ifdef CHECK_SCANOUT_SUBMIT
+    ScanoutProbe::CheckStream();
+#endif
     CheckDepthSampling();
     PresentProbe::test();
     test_shadow();

@@ -1,0 +1,496 @@
+--- a/src/video_core/renderer_vulkan/vk_guest_memory.cpp
++++ b/src/video_core/renderer_vulkan/vk_guest_memory.cpp
+@@ -3,7 +3,10 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <chrono>
++#include <cstdlib>
++#include <cstring>
+ #include <vector>
+ #include "common/alignment.h"
+ #include "common/hash.h"
+@@ -12,6 +15,8 @@
+ #include "video_core/renderer_vulkan/vk_guest_memory.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_memory_util.h"
++#include "video_core/renderer_vulkan/vk_scheduler.h"
++#include "video_core/renderer_vulkan/vk_stream_buffer.h"
+ 
+ namespace Vulkan {
+ 
+@@ -182,6 +187,169 @@
+ 
+ GuestMemory::~GuestMemory() = default;
+ 
++namespace {
++constexpr u32 KEPT_BUFFER_SIZE = 4 * 1024 * 1024;
++constexpr u32 KEPT_MIN_BYTES = 192; ///< Less than this is copied as fast as it is looked up
++constexpr u32 KEPT_MAX_BYTES = 256 * 1024;
++constexpr u32 KEPT_FORGET_FRAMES = 300;
++
++char KeptDataMode() {
++    const char* const value = std::getenv("PEEL_GL_VERTEX_CACHE");
++    return value ? value[0] : '0';
++}
++} // Anonymous namespace
++
++KeptData::KeptData(const Instance& instance_, Scheduler& scheduler_,
++                   Memory::MemorySystem& memory_)
++    : instance{instance_}, scheduler{scheduler_}, memory{memory_},
++      enabled{KeptDataMode() == '1'}, check{std::getenv("PEEL_VK_KEPT_CHECK") != nullptr} {}
++
++KeptData::~KeptData() = default;
++
++vk::Buffer KeptData::Handle() const {
++    return buffer->Handle();
++}
++
++bool KeptData::BeginDraw() {
++    if (!enabled || frame < paused_until) {
++        return false;
++    }
++    if (buffer && !full) [[likely]] {
++        return true;
++    }
++    if (full) {
++        if (retired) {
++            // The one before is still in use: these draws copy their data
++            return false;
++        }
++        retired = std::move(buffer);
++        retired_tick = 0;
++        entries.clear();
++        full = false;
++        ++renewed;
++        if (frame - begun_frame < 60) {
++            // More than fits is drawn with all the time: keeping it only costs
++            paused_until = frame + 600;
++            return false;
++        }
++    }
++    begun_frame = frame;
++    buffer = std::make_unique<StreamBuffer>(instance, scheduler,
++                                            vk::BufferUsageFlagBits::eVertexBuffer |
++                                                vk::BufferUsageFlagBits::eIndexBuffer,
++                                            KEPT_BUFFER_SIZE);
++    return true;
++}
++
++const KeptData::Entry* KeptData::Find(Kind kind, PAddr addr, u32 size) {
++    if (size < KEPT_MIN_BYTES || size > KEPT_MAX_BYTES) {
++        return nullptr;
++    }
++    const auto it = entries.find(KeyOf(kind, addr, size));
++    if (it == entries.end() || !it->second.valid) {
++        return nullptr;
++    }
++    Entry& entry = it->second;
++    u64 stamp = 0;
++    if (!memory.VertexCacheStamp(addr, size, stamp) || stamp != entry.stamp) {
++        return nullptr;
++    }
++    if (check && (kind != Kind::Indices8)) [[unlikely]] {
++        const u8* const data = memory.GpuRead(addr, size);
++        if (data && std::memcmp(buffer->At(entry.offset), data, size) != 0) {
++            ++mismatches;
++            LOG_ERROR(Render_Vulkan, "Kept data {:08X}+{} is not what memory holds (frame {})",
++                      addr, size, frame);
++        }
++    }
++    entry.last_frame = frame;
++    entry.used = true;
++    entry.failures = 0;
++    ++hits;
++    hit_bytes += size;
++    return &entry;
++}
++
++KeptData::Entry* KeptData::Keep(Kind kind, PAddr addr, u32 size, const u8* data,
++                                      bool widen) {
++    if (size < KEPT_MIN_BYTES || size > KEPT_MAX_BYTES || full) {
++        return nullptr;
++    }
++    u64 stamp = 0;
++    if (!memory.VertexCacheStamp(addr, size, stamp)) {
++        ++untracked;
++        return nullptr;
++    }
++    Entry& entry = entries[KeyOf(kind, addr, size)];
++    if (entry.valid && !entry.used) {
++        // Written anew before it was of any use: tried again later, and later still
++        entry.valid = false;
++        entry.failures = static_cast<u8>(std::min(entry.failures + 1, 6));
++        entry.not_before = frame + (4u << entry.failures);
++    }
++    entry.last_frame = frame;
++    if (frame < entry.not_before) {
++        return nullptr;
++    }
++    const u32 bytes = widen ? size * 2 : size;
++    if (!buffer->HasRoomFor(bytes, 16)) {
++        full = true;
++        return nullptr;
++    }
++    const auto [to, offset, invalidate] = buffer->Map(bytes, 16);
++    if (widen) {
++        u16* const wide = reinterpret_cast<u16*>(to);
++        for (u32 i = 0; i < size; i++) {
++            wide[i] = data[i];
++        }
++    } else {
++        std::memcpy(to, data, size);
++    }
++    buffer->Commit(bytes);
++    ++fills;
++    fill_bytes += size;
++    entry.offset = offset;
++    entry.used = false;
++    std::atomic_thread_fence(std::memory_order_acquire);
++    u64 after = 0;
++    // Written while it was copied: good for this draw, as any copy would be, and no other
++    entry.valid = memory.VertexCacheStamp(addr, size, after) && after == stamp;
++    entry.stamp = stamp;
++    return &entry;
++}
++
++void KeptData::OnFrame() {
++    ++frame;
++    if (!enabled) {
++        return;
++    }
++    if (retired) {
++        if (retired_tick == 0) {
++            retired_tick = scheduler.CurrentTick();
++        } else if (scheduler.IsFree(retired_tick)) {
++            retired.reset();
++        }
++    }
++    if (frame % 64 == 0) {
++        std::erase_if(entries, [this](const auto& kept) {
++            return frame - kept.second.last_frame > KEPT_FORGET_FRAMES;
++        });
++    }
++    if (frame % 600 == 0) {
++        LOG_INFO(Render_Vulkan,
++                 "Vertex and index data kept: a frame {:.0f} uses, {:.0f} KiB; {:.1f} copies, "
++                 "{:.1f} KiB; {:.0f} not kept track of; {} entries, {} buffers filled, {} wrong",
++                 hits / 600.0, hit_bytes / 600.0 / 1024, fills / 600.0, fill_bytes / 600.0 / 1024,
++                 untracked / 600.0, entries.size(), renewed, mismatches);
++        hits = hit_bytes = fills = fill_bytes = untracked = 0;
++        renewed = 0;
++    }
++}
++
++void KeptData::Reset() {
++    entries.clear();
++}
++
+ InPlaceData::InPlaceData(Mark mark_, Settle settle_, bool log_)
+     : mark{std::move(mark_)}, settle{std::move(settle_)}, log{log_} {}
+ 
+--- a/src/video_core/renderer_vulkan/vk_guest_memory.h
++++ b/src/video_core/renderer_vulkan/vk_guest_memory.h
+@@ -7,6 +7,7 @@
+ #include <chrono>
+ #include <cstddef>
+ #include <functional>
++#include <memory>
+ #include <optional>
+ #include <span>
+ #include <unordered_map>
+@@ -15,9 +16,15 @@
+ #include "common/common_types.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
++namespace Memory {
++class MemorySystem;
++}
++
+ namespace Vulkan {
+ 
+ class Instance;
++class Scheduler;
++class StreamBuffer;
+ 
+ /**
+  * The emulated system's memory as a buffer of the host GPU. The console has one memory for its
+@@ -186,6 +193,74 @@
+ };
+ 
+ /**
++ * Copies of vertex and index data that are kept from draw to draw, for a device that does not
++ * take the emulated memory as a buffer (GuestMemory). Most of that data is models the game loads
++ * once, and copying them for every draw of every frame costs more than setting up the draw.
++ *
++ * A copy holds for as long as the stamp of the pages its data lies on stands still, see
++ * Memory::MemorySystem::VertexCacheStamp. Nothing is ever written over: what is new goes behind
++ * what is there, and a full buffer is replaced, and freed once the GPU is through with it.
++ * Decoder thread only.
++ */
++class KeptData {
++public:
++    enum class Kind : u32 { Vertices, Indices8, Indices16 };
++
++    struct Entry {
++        u64 stamp{};
++        u32 offset{};
++        u32 last_frame{};
++        u32 not_before{}; ///< The frame from which a copy that never held is made anew
++        u16 index_min{};
++        u16 index_max{};
++        u8 failures{};
++        bool used{};
++        bool valid{};
++    };
++
++    KeptData(const Instance& instance, Scheduler& scheduler, Memory::MemorySystem& memory);
++    ~KeptData();
++
++    /// Before anything else is asked for a draw. False if nothing is kept for now.
++    bool BeginDraw();
++
++    /// The copy of the `size` bytes at `addr`, if there is one and it holds
++    [[nodiscard]] const Entry* Find(Kind kind, PAddr addr, u32 size);
++
++    /// Makes a copy to keep of `size` bytes, which are at `data`. Null if it is to be
++    /// copied for this one draw instead. `widen`: 8-bit indices are kept as 16-bit ones.
++    Entry* Keep(Kind kind, PAddr addr, u32 size, const u8* data, bool widen = false);
++
++    /// All copies BeginDraw lets a draw have are in this one buffer
++    [[nodiscard]] vk::Buffer Handle() const;
++
++    void OnFrame();
++    void Reset();
++
++private:
++    [[nodiscard]] static u64 KeyOf(Kind kind, PAddr addr, u32 size) {
++        return u64{addr} << 32 | static_cast<u32>(kind) << 28 | size;
++    }
++
++    const Instance& instance;
++    Scheduler& scheduler;
++    Memory::MemorySystem& memory;
++    const bool enabled; ///< PEEL_GL_VERTEX_CACHE=1, which has the memory count its stamps
++    const bool check;   ///< PEEL_VK_KEPT_CHECK: every use is compared with the memory
++    std::unique_ptr<StreamBuffer> buffer;
++    std::unique_ptr<StreamBuffer> retired;
++    u64 retired_tick{};
++    std::unordered_map<u64, Entry> entries;
++    bool full{};
++    u32 frame{};
++    u32 begun_frame{};
++    u32 paused_until{};
++    // Since the last line in the log
++    u64 hits{}, hit_bytes{}, fills{}, fill_bytes{}, untracked{}, mismatches{};
++    u32 renewed{};
++};
++
++/**
+  * For measuring only (Common::TraceMarkers::MeasureVertexData): what a draw that takes its
+  * vertex and index data in place, from GuestMemory, has to reckon with. It hashes every
+  * stretch of data a draw uses, when the draw is issued, again when its commands go to the
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -72,6 +72,8 @@
+     u32 binding_count;
+     std::array<u32, 16> bindings;
+     u16 in_guest_memory; ///< See RasterizerVulkan::bindings_in_guest_memory
++    u16 in_kept;         ///< See RasterizerVulkan::bindings_in_kept
++    vk::Buffer kept;
+     bool is_indexed;
+ };
+ 
+@@ -130,6 +132,7 @@
+               }
+           },
+           (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) != 0},
++      kept_data{instance, scheduler, memory},
+       watch_data{(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MeasureVertexData) !=
+                  0},
+       async_shaders{MayLeaveDrawsOut()} {
+@@ -142,7 +145,10 @@
+     // draw still on its way through the GPU reads there: a game can bring such data to where
+     // it draws from with a GPU copy, which lands in a surface first
+     res_cache.SetGuestWriteCallback(
+-        [this](PAddr addr, u32 size) { WaitForDataInPlace(addr, size); });
++        [this](PAddr addr, u32 size) {
++            this->memory.VertexCacheTouch(addr, size, 3);
++            WaitForDataInPlace(addr, size);
++        });
+ 
+     // Query uniform buffer alignment.
+     uniform_buffer_alignment = instance.UniformMinAlignment();
+@@ -247,6 +253,7 @@
+     runtime.FreeRetired();
+     ++frame_count;
+     in_place_data.OnFrame();
++    kept_data.OnFrame();
+     if (watch_data) {
+         MasterSemaphore* const semaphore = scheduler.GetMasterSemaphore();
+         semaphore->Refresh();
+@@ -380,6 +387,7 @@
+     layout.attribute_count = 16;
+     enable_attributes.fill(false);
+     bindings_in_guest_memory = 0;
++    bindings_in_kept = 0;
+     if (watch_data) {
+         data_watch.NoteDraw();
+     }
+@@ -469,6 +477,17 @@
+             binding_offsets[layout.binding_count++] = *in_place;
+             continue;
+         }
++        if (keep_data && aligned_stride == loader.byte_count && src_ptr) {
++            const auto* kept = kept_data.Find(KeptData::Kind::Vertices, data_addr, data_size);
++            if (!kept) {
++                kept = kept_data.Keep(KeptData::Kind::Vertices, data_addr, data_size, src_ptr);
++            }
++            if (kept) {
++                bindings_in_kept |= static_cast<u16>(1u << layout.binding_count);
++                binding_offsets[layout.binding_count++] = kept->offset;
++                continue;
++            }
++        }
+ 
+         if (aligned_stride == loader.byte_count) {
+             std::memcpy(dst_ptr, src_ptr, data_size);
+@@ -671,6 +690,24 @@
+             scan = false;
+         }
+     }
++    keep_data = !guest_memory.IsValid() && kept_data.BeginDraw();
++    kept_indices.reset();
++    if (scan && is_indexed && keep_data) {
++        // Indices that are kept have been read before, and are as they were
++        const bool index_u8 = regs.pipeline.index_array.format == 0;
++        const PAddr index_addr = regs.pipeline.vertex_attributes.GetPhysicalBaseAddress() +
++                                 regs.pipeline.index_array.offset;
++        const u32 index_size = regs.pipeline.num_vertices * (index_u8 ? 1 : 2);
++        res_cache.FlushRegion(index_addr, index_size);
++        if (const auto* kept = kept_data.Find(
++                index_u8 ? KeptData::Kind::Indices8 : KeptData::Kind::Indices16, index_addr,
++                index_size)) {
++            vertex_info = MakeVertexArrayInfo(kept->index_min, kept->index_max,
++                                              instance.GetMinVertexStrideAlignment());
++            kept_indices = kept->offset;
++            scan = false;
++        }
++    }
+     if (scan) {
+         reading_draw_data = true;
+         vertex_info = AnalyzeVertexArray(is_indexed, instance.GetMinVertexStrideAlignment());
+@@ -738,6 +775,8 @@
+         .binding_count = pipeline_info.state.vertex_layout.binding_count,
+         .bindings = binding_offsets,
+         .in_guest_memory = bindings_in_guest_memory,
++        .in_kept = bindings_in_kept,
++        .kept = bindings_in_kept != 0 ? kept_data.Handle() : vk::Buffer{},
+         .is_indexed = is_indexed,
+     };
+ 
+@@ -745,11 +784,13 @@
+         std::array<vk::DeviceSize, 16> offsets;
+         std::transform(params.bindings.begin(), params.bindings.end(), offsets.begin(),
+                        [](u32 offset) { return static_cast<vk::DeviceSize>(offset); });
+-        if (params.in_guest_memory != 0) {
++        if ((params.in_guest_memory | params.in_kept) != 0) {
+             std::array<vk::Buffer, 16> buffers = vertex_buffers;
+             for (u32 i = 0; i < params.binding_count; i++) {
+                 if ((params.in_guest_memory >> i) & 1) {
+                     buffers[i] = guest_memory.Handle();
++                } else if ((params.in_kept >> i) & 1) {
++                    buffers[i] = params.kept;
+                 }
+             }
+             cmdbuf.bindVertexBuffers(0, params.binding_count, buffers.data(), offsets.data());
+@@ -910,6 +951,24 @@
+         return;
+     }
+ 
++    if (keep_data && !kept_indices && index_data) {
++        if (auto* const kept = kept_data.Keep(
++                index_u8 ? KeptData::Kind::Indices8 : KeptData::Kind::Indices16, index_addr,
++                regs.pipeline.num_vertices * (index_u8 ? 1 : 2), index_data,
++                index_u8 && !native_u8)) {
++            kept->index_min = static_cast<u16>(vertex_info.vs_input_index_min);
++            kept->index_max = static_cast<u16>(vertex_info.vs_input_index_max);
++            kept_indices = kept->offset;
++        }
++    }
++    if (kept_indices) {
++        scheduler.Record([buffer = kept_data.Handle(), offset = *kept_indices,
++                          index_type](vk::CommandBuffer cmdbuf) {
++            cmdbuf.bindIndexBuffer(buffer, offset, index_type);
++        });
++        return;
++    }
++
+     auto [index_ptr, index_offset, _] = stream_buffer.Map(index_buffer_size, 2);
+ 
+     if (index_u8 && !native_u8) {
+@@ -1510,12 +1569,14 @@
+         res_cache.TouchesSurface(addr, size)) [[unlikely]] {
+         Common::Hitches::NoteGpuCall(Common::Hitches::GpuCall::MemoryWriteSurface);
+     }
++    memory.VertexCacheTouch(addr, size, 4);
+     WaitForDataInPlace(addr, size);
+     res_cache.InvalidateRegion(addr, size);
+ }
+ 
+ void RasterizerVulkan::FlushAndInvalidateRegion(PAddr addr, u32 size) {
+     bound_target.valid = false;
++    memory.VertexCacheTouch(addr, size, 4);
+     WaitForDataInPlace(addr, size);
+     res_cache.FlushRegion(addr, size);
+     res_cache.InvalidateRegion(addr, size);
+@@ -1525,6 +1586,7 @@
+     bound_target.valid = false;
+     res_cache.ClearAll(flush);
+     in_place_data.Reset();
++    kept_data.Reset();
+ }
+ 
+ bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -173,6 +173,11 @@
+     GuestMemory guest_memory;
+     /// Which of that data may be used where it is: what the game leaves alone
+     InPlaceData in_place_data;
++    /// Copies of what is not read where it is, kept for the draws to come
++    KeptData kept_data;
++    bool keep_data{};        ///< For the draw being set up: whether kept_data may be used
++    u16 bindings_in_kept{};  ///< Like bindings_in_guest_memory, for kept_data
++    std::optional<u32> kept_indices; ///< Where in kept_data the draw's indices are
+     /// Set while a draw looks at its own vertex and index data, which is no read by the game
+     bool reading_draw_data{false};
+ 
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.h
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.h
+@@ -44,6 +44,16 @@
+         return buffer;
+     }
+ 
++    /// Whether Map would still find `size` bytes before the end, without starting over
++    [[nodiscard]] bool HasRoomFor(u32 size, u32 alignment) const noexcept {
++        return static_cast<u64>(offset) + alignment + instance_atom + size <= stream_buffer_size;
++    }
++
++    /// What was written at an offset Map gave
++    [[nodiscard]] const u8* At(u32 at) const noexcept {
++        return mapped + at;
++    }
++
+ private:
+     struct Watch {
+         u64 tick{};
+@@ -72,6 +82,7 @@
+ 
+     u32 offset{};       ///< Buffer iterator.
+     u32 mapped_size{};  ///< Size reserved for the current copy.
++    static constexpr u32 instance_atom = 256; ///< No less than any non-coherent atom
+     bool is_coherent{}; ///< True if the buffer is coherent
+ 
+     std::vector<Watch> current_watches;           ///< Watches recorded in the current iteration.

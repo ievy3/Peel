@@ -118,6 +118,38 @@ static void test_console_info() {
     int left=0;
     for(auto& e:fs::recursive_directory_iterator(root))left+=e.is_regular_file();
     assert(left==2);  // no temporary files
+    // CFG stores short data inline. Preserve other bytes and reject stale changes.
+    assert(!C::location(config));
+    w16(config,0,4);w32(config,40,0xb0000);w32(config,44,0x31020000);
+    w16(config,48,4);w16(config,50,14);
+    put(C::config(),config);
+    assert(!C::setLocation(100,0,1,2));
+    assert(C::setLocation(100,0,49,2));
+    auto relocated=config;w32(relocated,44,0x64000000);
+    assert(raw(C::config())==relocated);
+    auto backup=C::config().string()+".before-location";
+    assert(raw(backup)==config);
+    c.prefs.local=false;c.openMiis();
+    using M=Catalog::MiiMenu;
+    assert(c.mi.maker<0 && c.mi.size()==4);
+    take("miis");
+    c.key(Key::A);assert(c.mi.page==M::List);
+    c.key(Key::B);c.key(Key::UP);c.key(Key::A);
+    assert(c.mi.page==M::Location && c.mi.region==0);
+    c.key(Key::A);assert(c.mi.page==M::Country);
+    c.key(Key::RIGHT);c.key(Key::B);
+    assert(c.mi.page==M::Location && c.mi.region==0);
+    c.key(Key::DOWN);c.key(Key::A);
+    digit('2');digit('5');digit('6');c.key(Key::START);
+    assert(!c.renaming && c.mi.status=="range" && c.mi.region==0);
+    c.key(Key::A);digit('1');c.key(Key::START);
+    assert(!c.renaming && c.mi.region==1);
+    c.key(Key::DOWN);c.key(Key::A);
+    assert(c.mi.page==M::Main && c.mi.status=="saved");
+    assert(raw(backup)==config && C::le(raw(C::config()),44,4)==0x64010000);
+    c.key(Key::B);c.prefs.local=true;c.openMiis();assert(c.mi.size()==2);
+    c.key(Key::B);
+    fs::remove(backup);
     fs::remove(C::config());fs::remove(C::coinFile());
     puts("PASS console name and Play Coins: missing and damaged files, limits, Korean, reapply, keyboard, touch and untouched bytes");
 }

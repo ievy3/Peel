@@ -93,7 +93,8 @@ static void gl_options_view(struct pm_view *v, int lang, int hires) {
     }
     int inherited, gpu=card_gpu_mode(&inherited);
     v->stepper[GFX_GPU]=v->profile;
-    snprintf(v->value[GFX_GPU],48,"%s%s",inherited?pm_pick(lang,"Global · ","전체 · ","全局 · ","全域 · "):"",
+    snprintf(v->value[GFX_GPU],48,"%s%s",inherited==2?pm_pick(lang,"Default · ","기본 · ","默认 · ","預設 · "):
+             inherited?pm_pick(lang,"Global · ","전체 · ","全局 · ","全域 · "):"",
              gpu?pm_pick(lang,"On","켬","开","開"):off);
     if (v->profile) {
         int mode=card_half_override(NULL);

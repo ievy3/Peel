@@ -171,6 +171,7 @@ int main(int argc,char **argv) {
     struct retro_system_av_info av={0};
     f_retro_get_system_av_info(&av);
     if(av.geometry.base_width!=400 || av.geometry.base_height!=480)return 1;
+    if(av.geometry.max_width<2160 || av.geometry.max_height<1440)return 1;
 #ifdef PROBE_VULKAN
     init_vk();
     if(!hw.context_reset)return 1;

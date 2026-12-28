@@ -1,6 +1,6 @@
 --- a/src/citra_libretro/citra_libretro.cpp
 +++ b/src/citra_libretro/citra_libretro.cpp
-@@ -720,12 +720,14 @@
+@@ -721,12 +721,14 @@
      case Settings::GraphicsAPI::Vulkan:
          if (LibRetro::VkBridge::Requested()) {
              // The frontend gave us a GLES context; Vulkan is our own (see vk_gl_bridge.h)
@@ -16,7 +16,7 @@
                  return;
              }
          }
-@@ -905,13 +907,15 @@
+@@ -906,13 +908,15 @@
  #ifdef ENABLE_VULKAN
          if (LibRetro::VkBridge::Requested()) {
              LOG_INFO(Frontend, "Using Vulkan renderer through the GL bridge");

@@ -1,0 +1,60 @@
+--- a/src/video_core/peel_vert.h
++++ b/src/video_core/peel_vert.h
+@@ -24,7 +24,7 @@
+ inline bool TopViewport(unsigned w, unsigned h, int x, int y, int right, int top) {
+     // A horizontal 2:1 display transfer resolves a full 480x400 pass
+     // to the rotated upper LCD. VertTarget still requires a known top source.
+-    if (w == 480 && h == 400)
++    if ((w == 480 || w == 512) && h == 400)
+         return x == 0 && y == 0 && right == 480 && top == 400;
+     return (w == 240 || w == 256) && (h == 400 || h == 416 || (w == 256 && h == 512)) &&
+            x >= 0 && x <= 16 && y >= 0 && y <= 16 &&
+--- a/src/video_core/rasterizer_cache/peel_bottom.h
++++ b/src/video_core/rasterizer_cache/peel_bottom.h
+@@ -196,6 +196,20 @@
+         }
+         Transfer(src, dst, changed);
+     }
++    // A cropped double-width LCD transfer can reuse a taller cached
++    // texture. Track the copied window, independent of cache allocation.
++    template <typename Params, typename Image>
++    void VertCrop(const Params& src, const Image& input, const Params& dst, bool& changed) {
++        if (!UpperOutput(dst) || !input.is_tiled) return;
++        if (src.is_tiled && src.addr == input.addr && src.stride == 512 &&
++            src.width == 480 && src.height == 400 && dst.width == 240 && dst.height == 400 &&
++            input.stride == src.stride && input.height >= src.height &&
++            input.pixel_format == src.pixel_format) {
++            Transfer(src, dst, changed);
++        } else {
++            Transfer(input, dst, changed);
++        }
++    }
+     // A later UI pass without depth must keep the 3D target's scale.
+     template <typename Params>
+     bool Upper3D(const Params& color, bool depth, bool* inset = nullptr) {
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -565,10 +565,10 @@
+         bool ignored = false;
+         if (!cropped) {
+             vert_targets.VertTransfer(src_params, dst_params, ignored);
+-        } else if (vert_targets.UpperOutput(dst_params) && input.is_tiled && !input.IsCustom()) {
++        } else if (!input.IsCustom()) {
+             // A bottom crop can use a 320-row window inside the same
+             // allocation. Its parent is not a full lower-screen target.
+-            vert_targets.Transfer(input, dst_params, ignored);
++            vert_targets.VertCrop(src_params, input, dst_params, ignored);
+         }
+     }
+     bool lower = false;
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -106,7 +106,7 @@
+         const bool known = vert_targets.Upper3D(color, depth, &inset) ||
+                            vert_targets.Matches(color, true);
+         if (inset) layout = PeelGL::VertLayout::Inset;
+-        else if (color.width == 480) layout = PeelGL::VertLayout::Doubled;
++        else if (color.width == 480 || color.width == 512) layout = PeelGL::VertLayout::Doubled;
+         return known;
+     }
+ 

@@ -11,6 +11,12 @@ struct panel_sampler {
     int trial;
     double next,previous,thread;
 };
+static struct peel_metrics panel_read_core(struct panel_sampler* s) {
+    struct peel_metrics core={.size=sizeof core};
+    if(!s->read_core || s->read_core(&core) || core.size<sizeof core || core.version!=PEEL_METRICS_VERSION)
+        core.version=0;
+    return core;
+}
 static void panel_poll(struct panel_sampler* s,struct display_meter* m,pthread_mutex_t* lock,double t) {
     if(t<s->next)return;
     struct timespec stamp;
@@ -26,9 +32,7 @@ static void panel_poll(struct panel_sampler* s,struct display_meter* m,pthread_m
     s->next=t+1;
     // No filesystem operations or calls into the core while holding the presenter lock.
     struct overlay_temps temps=overlay_temperatures(&s->sensors,"/sys/class/thermal",t);
-    struct peel_metrics core={.size=sizeof core};
-    if(!s->read_core || s->read_core(&core) || core.size<sizeof core || core.version!=PEEL_METRICS_VERSION)
-        core.version=0;
+    struct peel_metrics core=panel_read_core(s);
     struct render_sample_v1 render={.size=sizeof render};
     if(!s->read_render || s->read_render(&render))render.version=0;
     pthread_mutex_lock(lock);

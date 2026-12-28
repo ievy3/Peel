@@ -1,0 +1,43 @@
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -426,6 +426,7 @@
+             { "1.5", "1.5x (600x360)" },
+             { "1.75", "1.75x (700x420)" },
+             { "2", "2x (800x480)" },
++            { "3", "3x (1200x720)" },
+             { nullptr, nullptr }
+         },
+         "1"
+@@ -1030,6 +1031,6 @@
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+-    // This device goes up to 2x. Below 1x there is one step, 0.75x.
+-    float resolution_factor = std::min(std::stof(resolution), 2.0f);
++    // Duo Lite supports up to 3x. Below 1x there is one step, 0.75x.
++    float resolution_factor = std::min(std::stof(resolution), 3.0f);
+     if (resolution_factor > 0.f && resolution_factor < 1.f) {
+         resolution_factor = 0.75f;
+     }
+--- a/src/video_core/peel_dynamic.h
++++ b/src/video_core/peel_dynamic.h
+@@ -64,7 +64,7 @@
+     void begin(int request,uint64_t now,bool supported,float maximum=1.f) {
+         *this={};
+         if (request==1 || request==2) {
+-            if (!supported || !(maximum>=1.f && maximum<=2.f)) { failed=true; return; }
++            if (!supported || !(maximum>=1.f && maximum<=3.f)) { failed=true; return; }
+             ceiling=static_cast<unsigned>(maximum*4);
+             if (ceiling*0.25f!=maximum) { failed=true; return; }
+             const unsigned floor=ConfiguredTopFloor();
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -346,7 +346,7 @@
+     info->geometry.base_width = geom.width;
+     info->geometry.base_height = geom.height;
+-    // Max must cover the largest possible layout (SideScreen at 2x = 1440; 10x would not fit in 1 GB of RAM).
+-    info->geometry.max_width = (Core::kScreenBottomWidth + Core::kScreenTopWidth) * 2;
+-    info->geometry.max_height = (Core::kScreenTopHeight + Core::kScreenBottomHeight) * 2;
++    // Cover both side-by-side and stacked screens at the Duo Lite ceiling.
++    info->geometry.max_width = (Core::kScreenBottomWidth + Core::kScreenTopWidth) * 3;
++    info->geometry.max_height = (Core::kScreenTopHeight + Core::kScreenBottomHeight) * 3;
+     info->geometry.aspect_ratio = (float)geom.width / (float)geom.height;
+ }

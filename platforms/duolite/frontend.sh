@@ -27,5 +27,5 @@ aarch64-linux-gnu-gcc "${cpu[@]}" -O2 -Wall -s -o build/peel front/peel.c zest/l
     -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -L/usr/lib/aarch64-linux-gnu \
     -L"${GLES_LIBDIR:-/usr/lib/aarch64-linux-gnu}" -Wl,--allow-shlib-undefined \
     -Wl,--export-dynamic-symbol=peel_vk_scanout_acquire_v2,--export-dynamic-symbol=peel_vk_scanout_submit_v2 \
-    -Wl,--export-dynamic-symbol=peel_vk_overlay_v1,--export-dynamic-symbol=peel_vk_failed_v1 \
+    -Wl,--export-dynamic-symbol=peel_pick_mii_v1,--export-dynamic-symbol=peel_vk_overlay_v1,--export-dynamic-symbol=peel_vk_failed_v1 \
     -l:libGLESv2.so.2 -l:libpng16.so.16 -ldrm -lasound -ldl -lm -lpthread -lstdc++
