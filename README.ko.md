@@ -10,13 +10,19 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 라이선스 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">BananaOS를 쓰는 듀얼스크린 게임기용 독립 실행형 Nintendo 3DS 에뮬레이터입니다. Anbernic RG DS series를 지원하며 Retroid Pocket Duo Lite와 안드로이드는 시험판을 제공합니다.</p>
+<p align="center">독립 실행형 Nintendo 3DS 에뮬레이터입니다. Anbernic RG DS series를 지원하며 Retroid Pocket Duo Lite와 안드로이드 폰·두 화면 게임기용 시험판을 제공합니다.</p>
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
+## 내 기기 고르기
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
+| 기기 | 운영체제 | 지원 상태 | 다운로드 |
+| --- | --- | --- | --- |
+| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1 | **정식판.** 실기 테스트 완료 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [설치 방법](#rg-ds-series) |
+| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1 | 실험적 지원. 640×480 화면 배치만 소프트웨어로 확인 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [설치 방법](#rg-ds-series) |
+| Retroid Pocket **Duo Lite** | SD 카드에서 실행하는 Duo Lite용 BananaOS | 시험판. 기기 한 대에서 확인 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [설치 방법](#duo-lite-시험판) |
+| **안드로이드** 폰, 두 화면 게임기 | 안드로이드 9 이상, 64비트 ARM, OpenGL ES 3.2 | 시험판. LG V50과 AYN Thor에서 확인 | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [설치 방법](#안드로이드-시험판) |
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite용(시험판)</a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk">안드로이드용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+Duo Lite용 설치 파일은 Retroid Pocket Duo와 Lite Plus를 지원하지 않습니다.
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -26,7 +32,7 @@
   <a href="assets/screenshots/v0.3.1/resume-bottom-ko.png"><img src="assets/screenshots/v0.3.1/resume-bottom-ko.png" width="48%" alt="게임 도구에서 빠른 이어하기를 자동 이어하기로 설정한 화면"></a>
 </p>
 
-<p align="center">Peel v0.3.1 · 왼쪽 게임 목록에서 게임을 고르고 <kbd>F</kbd> → <kbd>↓</kbd>를 누르면 오른쪽 게임 도구가 열립니다. ‘빠른 이어하기’에서 ‘자동 이어하기’를 선택하세요.<br><sub>가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
+<p align="center">RG DS series의 Peel v0.3.1 · 왼쪽 게임 목록에서 게임을 고르고 <kbd>F</kbd> → <kbd>↓</kbd>를 누르면 오른쪽 게임 도구가 열립니다. ‘빠른 이어하기’에서 ‘자동 이어하기’를 선택하세요.<br><sub>가상 게임 8개의 아이콘은 AI로 만들었으며 설치 파일에 게임은 포함되지 않습니다.</sub></p>
 
 <details><summary>빠른 설정 화면 보기</summary>
 
@@ -46,19 +52,36 @@
 
 ## v0.3.5 변경 사항
 
+- **안드로이드** 시험판을 처음 공개했습니다. 화면이 하나면 여러 배치와 터치 버튼을 쓸 수 있고, 두 개면 3DS 화면을 하나씩 나눠 보여 줍니다.
+
+RG DS series에서 바뀐 점:
+
 - **Vulkan**에서 처음 보는 장면의 멈춤이 짧아졌습니다. 느린 카드 때문에 멈추는 시간도 두 렌더러 모두에서 줄었습니다.
 - **Vulkan 드라이버**를 게임별로 Arm과 MaliSX2(시험) 중에서 고를 수 있습니다. 드라이버마다 게임 성능이 다를 수 있습니다. 기본 렌더러는 그대로 OpenGL ES입니다.
 - 4:3 시야 확장을 켰을 때 일부 컷신에 생기던 색 띠를 고쳤습니다.
 - 본체에 Mii가 있어야 하는 게임을 Mii를 만들지 않고도 할 수 있습니다.
 
-[0.3.5 전체 변경 사항과 감사의 글(영문)](docs/releases/v0.3.5.md) · [이전 버전 · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
+[Duo Lite와 안드로이드를 포함한 0.3.5 전체 변경 사항(영문)](https://github.com/ievy3/Peel/releases/tag/v0.3.5) · [이전 버전 · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
 
 ## 주요 기능
 
 - 위 화면에서 게임을 찾고 아래 터치 화면에서 실행하거나 즐겨찾기에 추가하세요.
 - 게임마다 해상도와 화면 맞춤, 모드를 설정할 수 있습니다. 화면 키보드로 글자를 입력하고, 기울기 조작을 켜면 **L2** 또는 **R2**를 누른 채 왼쪽 스틱으로 기울기를 조절할 수 있습니다.
 - 게임마다 세이브 스테이트 슬롯 5개를 쓸 수 있습니다. 빠른 이어하기를 켜면 종료한 지점부터 이어 할 수 있습니다. 게임 안에서도 수시로 저장하고 종료 전에 한 번 더 저장하세요.
-- 게임마다 내장 목록의 치트를 켜거나 직접 Gateway 코드를 넣을 수 있습니다. 내장 치트는 기본으로 꺼져 있고 작동이 보장되지 않으니 먼저 세이브를 백업하세요.
+- 게임마다 내장 목록의 치트를 켜거나 직접 Gateway 코드를 넣을 수 있습니다. 내장 치트는 안드로이드에서 아직 쓸 수 없습니다. 기본으로 꺼져 있고 작동이 보장되지 않으니 먼저 세이브를 백업하세요.
+
+### 기기별 차이
+
+| | RG DS series | Duo Lite (시험판) | 안드로이드 (시험판) |
+| --- | --- | --- | --- |
+| 화면 | 두 개 | 두 개 | 한 개 또는 두 개 |
+| 최대 내부 해상도 | 2배 | 3배 | 6배 |
+| Vulkan 드라이버 | Arm 또는 MaliSX2(시험) | 시스템 드라이버 | 시스템 드라이버. 퀄컴 기기는 직접 받은 ZIP도 가능 |
+| 업데이트 | 앱에서 | 수동 | 수동 |
+| CIA 설치, 백업, 내장 치트 | 지원 | 지원 | 아직 없음 |
+| 세이브와 설정 | `peel/` | `peel-duolite/` | 내장 저장소의 `Peel/` |
+
+기본 렌더러는 모든 기기에서 OpenGL ES입니다.
 
 ## 게임별 설정 공유
 
@@ -73,15 +96,6 @@
 <a id="bananaos에-설치하기"></a>
 
 ## 설치하기
-
-| 기기 | 지원 상태 | 설치 파일 |
-| --- | --- | --- |
-| Anbernic **RG DS Plus** | 실기 테스트 완료 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Anbernic **RG DS** | 실험적 지원. 640×480 화면 배치만 소프트웨어로 확인 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Retroid Pocket **Duo Lite** | 시험판. 기기 한 대에서 확인, 수동 업데이트 | [Duo Lite용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
-| **안드로이드** 9 이상 | 시험판. LG V50과 AYN Thor에서 확인, 수동 업데이트 | [안드로이드용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) |
-
-Retroid Pocket Duo와 Lite Plus는 지원하지 않습니다.
 
 ### RG DS series
 
@@ -114,13 +128,19 @@ SD 카드에서 실행하는 Duo Lite용 BananaOS에만 설치하세요.
 
 퀄컴 기기에서는 목록의 **화면 → GPU 드라이버**에서 직접 받은 Vulkan 드라이버 ZIP을 설치할 수 있습니다. 앱에서 업데이트를 확인하지 않으며, 휴대기판의 일부 기능은 아직 없습니다. [자세한 안내](docs/android.ko.md)
 
-<details><summary>RG DS series용 설치 파일 확인 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
+<details><summary>받은 파일 확인 · SHA-256</summary>
+
+RG DS series: `5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776`
+
+다른 파일: [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-DuoLite) · [안드로이드](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-Android)
+
+</details>
 
 ## Mii 설정 (v0.3.2)
 
-Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니다. 본인이 합법적으로 확보한 파일을 사용하세요.
+Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니다. 본인이 합법적으로 확보한 파일을 사용하세요. 안드로이드 시험판에서는 아직 시스템 파일을 가져올 수 없습니다.
 
-1. Mii 얼굴을 표시하려면 SD2의 `peel/mii/`에 암호화되지 않은 `.app` 파일 하나를 넣으세요. 파일명은 `00000000.app`과 달라도 됩니다. 타이틀 ID는 `0004009B00010202`여야 합니다.
+1. Mii 얼굴을 표시하려면 SD2의 `peel/mii/`(Duo Lite는 `peel-duolite/mii/`)에 암호화되지 않은 `.app` 파일 하나를 넣으세요. 파일명은 `00000000.app`과 달라도 됩니다. 타이틀 ID는 `0004009B00010202`여야 합니다.
 2. 라이브러리에서 **X**로 전체 설정을 열고 **시스템 → Mii → 시스템 파일 가져오기**로 이동하세요. **Mii 얼굴 데이터**를 선택하고 **X**를 누른 뒤 **설치됨** 표시를 확인하세요.
 3. Mii를 만들거나 편집하려면 복호화된 `MiiMaker.cxi`도 두 카드 중 하나의 `roms/3ds/`에 넣으세요. Peel을 다시 열고 **시스템 → Mii → Mii Maker**를 선택하세요.
 
@@ -137,12 +157,14 @@ Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니
 | 플레이 중 | **F + L3** / **F + Y** | 화면 맞춤 전환 / FPS 표시 전환 |
 | 플레이 중 | **F + START** | 게임 종료 후 목록으로 복귀 |
 
+**안드로이드**에서는 게임을 누르면 선택되고 한 번 더 누르면 실행됩니다. 길게 누르면 플레이 카드가 열리고 옆으로 밀면 페이지가 넘어갑니다. 게임 중에는 화면의 **F** 버튼을 똑같이 쓰면 됩니다. 버튼이 안 보이면 위 화면의 그림 바깥을 누르세요.
+
 [사용 설명서](docs/guide.ko.md) · [CIA 설치](docs/guide.ko.md#cia) · [그래픽과 모드](docs/guide.ko.md#그래픽과-게임별-모드) · [저장 데이터와 문제 해결](docs/guide.ko.md#저장-데이터와-문제-해결)
 
 ## 크레딧과 라이선스
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 듀얼스크린 게임기에 맞춰 Azahar RF 코어를, RG DS Plus에 맞춰 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다. Duo Lite의 화면 출력 코드는 [@rzrbld](https://github.com/rzrbld)의 [Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 합니다.
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 듀얼스크린 게임기에 맞춰 Azahar RF 코어를, RG DS Plus에 맞춰 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱, 안드로이드판을 개발했습니다. Duo Lite의 화면 출력 코드는 [@rzrbld](https://github.com/rzrbld)의 [Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 합니다.
 
 Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
 
-[빌드](docs/build.md) · [테스트](test-device/README.md) · [런타임 소스](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
+[빌드](docs/build.md) · [테스트](test-device/README.md) · 소스: [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz), [안드로이드](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
