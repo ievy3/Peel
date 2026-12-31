@@ -107,9 +107,9 @@
 
 1. 安装 [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk)，首次打开时允许访问文件。
 2. 将自己导出并解密的游戏或自制程序放入内部存储或 SD 卡的 `roms/3ds/`。存档和设置保存在内部存储的 `Peel/`。
-3. 游戏中用 **Screens** 按钮选择屏幕布局，用 **F** 按钮打开菜单。
+3. 游戏中用 **SCREEN** 按钮选择屏幕布局，用 **F** 按钮打开菜单。双屏设备或使用手柄时按钮会隐藏，触摸上方屏幕画面以外的区域即可显示。
 
-在高通设备上，可在游戏库的 **Screens → GPU driver** 中安装自行下载的 Vulkan 驱动 ZIP。应用不会检查更新，掌机版的部分功能尚未提供。[详细说明（韩文）](docs/android.ko.md)
+在高通设备上，可在游戏库的 **SCREEN → GPU driver** 中安装自行下载的 Vulkan 驱动 ZIP。应用不会检查更新，掌机版的部分功能尚未提供。[详细说明（韩文）](docs/android.ko.md)
 
 <details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 

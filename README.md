@@ -107,9 +107,9 @@ For Android 9 or later on a 64-bit ARM device with OpenGL ES 3.2. It has been te
 
 1. Install the [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) and allow access to files when it first opens.
 2. Put your own decrypted games or homebrew in `roms/3ds/` on the internal storage or the SD card. Saves and settings stay in `Peel/` on the internal storage.
-3. In a game, choose a layout with **Screens** and open the menu with **F**.
+3. In a game, choose a layout with **SCREEN** and open the menu with **F**. If the buttons are hidden (two screens or a gamepad), touch the upper display outside the picture.
 
-On Qualcomm devices, **Screens → GPU driver** in the library installs a Vulkan driver ZIP that you downloaded yourself. The app does not check for updates, and some features of the handheld version are missing. [Details (Korean)](docs/android.ko.md)
+On Qualcomm devices, **SCREEN → GPU driver** in the library installs a Vulkan driver ZIP that you downloaded yourself. The app does not check for updates, and some features of the handheld version are missing. [Details (Korean)](docs/android.ko.md)
 
 <details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 

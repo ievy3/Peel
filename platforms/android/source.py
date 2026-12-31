@@ -22,7 +22,7 @@ README = '''Source of the Android beta of Peel.
 
 1. Copy work/core-src over a new directory, then copy work/vk/core-src on top of it.
    Put the result back as work/vk/core-src. Delete the files listed in work/vk/removed.txt from it.
-2. Install the Android SDK (build-tools 35, CMake, NDK 27), JDK 17 and Python 3.
+2. Install the Android SDK (a platform such as android-37.0, build-tools 35, CMake, NDK 27), JDK 17 and Python 3.
 3. In peel/, with a Linux shell or Git Bash:
      export work=<absolute path of work> SDK=<SDK> JAVA_HOME=<JDK>
      bash platforms/android/build-core.sh

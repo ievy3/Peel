@@ -77,7 +77,7 @@ Peel의 C/C++ 화면과 프런트엔드를 그대로 쓰고, 그 아래의 기�
 ## 빌드
 
 작업 폴더(`work`)에 `core-src`(OpenGL 코어 소스에 `core-android.patch`를 더한 것), `build-command.json`,
-`banana-ui/{src,rnds}`, `zest`, `freetype`, `libpng`, `fonts`가 있어야 한다. NDK 27, build-tools 35, JDK 17을 쓴다.
+`banana-ui/{src,rnds}`, `zest`, `freetype`, `libpng`, `fonts`가 있어야 한다. NDK 27, build-tools 35, SDK 플랫폼(android-37.0 사용), JDK 17을 쓴다.
 
 ```sh
 work=/d/PeelAndroidBuild bash platforms/android/build-core.sh   # 처음과 코어를 바꿨을 때
