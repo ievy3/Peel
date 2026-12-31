@@ -19,6 +19,7 @@ cat >check.c <<'C'
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
+#define leave _exit // the frontend writes its log first
 // The copied block also starts local wireless, which is not under test here.
 static void rooms_startup(void) {}
 static void memory_sample(const char *phase) { (void)phase; }

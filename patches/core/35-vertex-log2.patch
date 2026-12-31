@@ -1,8 +1,9 @@
 Fix log2 of values below one in the arm64 vertex shader compiler. Its colors came out as 0 or 1.
 
+diff --git a/src/video_core/shader/shader_jit_a64_compiler.cpp b/src/video_core/shader/shader_jit_a64_compiler.cpp
 --- a/src/video_core/shader/shader_jit_a64_compiler.cpp
 +++ b/src/video_core/shader/shader_jit_a64_compiler.cpp
-@@ -1141,7 +1141,8 @@
+@@ -1141,7 +1141,8 @@ void JitShader::Compile_Log2(Label subroutine) {
      UBFX(XSCRATCH0.toW(), XSCRATCH0.toW(), 23, 8);
      SUB(XSCRATCH0.toW(), XSCRATCH0.toW(), 0x7F);
      MOV(VSCRATCH1.Selem()[0], XSCRATCH0.toW());

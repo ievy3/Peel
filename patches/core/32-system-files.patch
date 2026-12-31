@@ -3,7 +3,7 @@ Leave the system files that the core writes at every start to normal writeback, 
 diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
 --- a/src/common/peel_save_sync.h
 +++ b/src/common/peel_save_sync.h
-@@ -99,6 +99,18 @@
+@@ -99,6 +99,18 @@ inline bool FsyncPath(const std::string& path, bool directory) {
  }
  #endif
  
@@ -22,7 +22,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
  struct State {
      std::mutex m;
      std::condition_variable work_cv;
-@@ -199,7 +211,8 @@
+@@ -199,7 +211,8 @@ inline void WorkerLoop(State* s) {
  inline void NoteDirty(const std::string& path) {
  #ifdef PEEL_SAVE_SYNC_POSIX
      using namespace detail;
@@ -35,7 +35,7 @@ diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
 diff --git a/src/core/hle/service/ptm/ptm.cpp b/src/core/hle/service/ptm/ptm.cpp
 --- a/src/core/hle/service/ptm/ptm.cpp
 +++ b/src/core/hle/service/ptm/ptm.cpp
-@@ -262,8 +262,13 @@
+@@ -262,8 +262,13 @@ static GameCoin ReadGameCoinData() {
  
      auto gamecoin = std::move(gamecoin_result).Unwrap();
      GameCoin gamecoin_data;

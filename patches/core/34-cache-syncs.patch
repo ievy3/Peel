@@ -3,7 +3,7 @@ Sync the OpenGL shader cache at most once a minute, not every time its queue run
 diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
 --- a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
 +++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
-@@ -281,6 +281,7 @@
+@@ -281,6 +281,7 @@ struct ShaderDiskCache::Writer {
      void Run() {
          Common::SetCurrentThreadName("GL cache write");
          bool sync_transferable = false, sync_precompiled = false;
@@ -11,7 +11,7 @@ diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video
          std::unique_lock lock{mutex};
          while (true) {
              wake.wait(lock, [&] { return stop || !jobs.empty(); });
-@@ -298,13 +299,20 @@
+@@ -298,13 +299,20 @@ struct ShaderDiskCache::Writer {
              }
              lock.lock();
              if (jobs.empty() && (sync_transferable || sync_precompiled)) {
