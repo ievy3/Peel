@@ -64,6 +64,7 @@ static int ff_on, fps_on;                       // 빨리 감기, FPS 표시
 #include "log-checkpoint.h"
 #include "panel-sampler.h"
 #include "rec-core.h"
+static void leave(int code) { log_drain(logf_,2000); _exit(code); }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static double tcpu(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static void say(const char *f, ...) {
@@ -73,7 +74,7 @@ static void say(const char *f, ...) {
 static struct screen_idle idle = {.dir="/sys/class/backlight", .note="/run/peel-dark"};
 static void die(const char *f, ...) {
     screen_idle_active(&idle,0);
-    va_list a; va_start(a, f); fprintf(logf_, "[peel] FATAL: "); vfprintf(logf_, f, a); fputc('\n', logf_); va_end(a); fflush(logf_); _exit(2);
+    va_list a; va_start(a, f); fprintf(logf_, "[peel] FATAL: "); vfprintf(logf_, f, a); fputc('\n', logf_); va_end(a); leave(2);
 }
 static const char *envs(const char *k, const char *d) { const char *v = getenv(k); return v && *v ? v : d; }
 
@@ -204,6 +205,15 @@ static uint64_t prop_val(uint32_t obj, uint32_t type, const char *name) {
 
 #include PEEL_DRM_HEADER
 
+// The planes' property ids. The plane and the panel are already chosen.
+static void plane_lookup(struct screen *s) {
+#define PP(f, nm) s->f = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, nm, NULL, NULL)
+    PP(p_fb, "FB_ID"); PP(p_crtc, "CRTC_ID"); PP(p_sx, "SRC_X"); PP(p_sy, "SRC_Y"); PP(p_sw, "SRC_W"); PP(p_sh, "SRC_H");
+    PP(p_in_fence, "IN_FENCE_FD");
+    PP(p_cx, "CRTC_X"); PP(p_cy, "CRTC_Y"); PP(p_cw, "CRTC_W"); PP(p_ch, "CRTC_H");
+#undef PP
+    s->p_rot = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, "rotation", &s->rot_reflect_y, &s->rot_0);
+}
 static void drm_open(void) {
     drm_fd = platform_card();
     if (drm_fd < 0) die("open display card: %s", strerror(errno));
@@ -243,11 +253,7 @@ static void drm_open(void) {
         struct screen *s = &scr[k];
         platform_plane(pr, s, k);
         if (!s->plane) die("%s: 기본 플레인 없음", s->name);
-#define PP(f, nm) s->f = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, nm, NULL, NULL)
-        PP(p_fb, "FB_ID"); PP(p_crtc, "CRTC_ID"); PP(p_sx, "SRC_X"); PP(p_sy, "SRC_Y"); PP(p_sw, "SRC_W"); PP(p_sh, "SRC_H");
-        PP(p_in_fence, "IN_FENCE_FD");
-        PP(p_cx, "CRTC_X"); PP(p_cy, "CRTC_Y"); PP(p_cw, "CRTC_W"); PP(p_ch, "CRTC_H");
-        s->p_rot = prop_id(s->plane, DRM_MODE_OBJECT_PLANE, "rotation", &s->rot_reflect_y, &s->rot_0);
+        plane_lookup(s);
         s->c_mode = prop_id(s->crtc, DRM_MODE_OBJECT_CRTC, "MODE_ID", NULL, NULL);
         s->c_active = prop_id(s->crtc, DRM_MODE_OBJECT_CRTC, "ACTIVE", NULL, NULL);
         s->n_crtc = prop_id(s->conn, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", NULL, NULL);
@@ -1777,6 +1783,7 @@ static void renderer_shown(void) {
     notice_render(0,0,0,1,
         !strcmp(note_id,"gpu_busy")?pm_pick(l,"GPU busy, using OpenGL","GPU 사용 중, OpenGL로 실행","GPU 正忙，使用 OpenGL","GPU 忙碌中，使用 OpenGL"):
         !strcmp(note_id,"no_driver")?pm_pick(l,"No Vulkan driver, using OpenGL","Vulkan 드라이버 없음, OpenGL로 실행","没有 Vulkan 驱动，使用 OpenGL","沒有 Vulkan 驅動程式，使用 OpenGL"):
+        !strcmp(note_id,"arm_driver")?pm_pick(l,"MaliSX2 not available, using Arm driver","MaliSX2를 쓸 수 없어 Arm 드라이버로 실행","MaliSX2 不可用，使用 Arm 驱动","MaliSX2 無法使用，改用 Arm 驅動程式"):
         !strcmp(note_id,"other_kernel")?pm_pick(l,"Vulkan driver does not match, using OpenGL","Vulkan 드라이버 버전이 달라 OpenGL로 실행","Vulkan 驱动不匹配，使用 OpenGL","Vulkan 驅動程式不符，使用 OpenGL"):
         pm_pick(l,"Vulkan did not start, using OpenGL","Vulkan을 켜지 못해 OpenGL로 실행","Vulkan 未能启动，使用 OpenGL","Vulkan 未能啟動，使用 OpenGL"));
 }
@@ -2556,14 +2563,15 @@ static void graphics_report(void) {
         vk_direct?"vulkan":"opengl",graphics_option("citra_resolution_factor","1"),
         envs("PEEL_BOTTOM_SCALE","0"),meter.scale_mode,envs("PEEL_TOP_MIN","1"),
         envs("PEEL_BOTTOM_MIN","0.75"),fit_name[fit_pick],envs("PEEL_VERT_PLUS","off"),fps_on);
-    say("Graphics v1 filter=%s strength=%s screen=%s color=%s output=%s upscaling=%s sampling=%s accurate=%s model=%s clock=%s",
+    say("Graphics v1 filter=%s strength=%s screen=%s color=%s output=%s upscaling=%s sampling=%s accurate=%s model=%s clock=%s slider=%s timing=%s",
         envs("PEEL_SCREEN_FILTER","off"),envs("PEEL_FILTER_STRENGTH","50"),
         envs("PEEL_FILTER_SCREEN","both"),envs("PEEL_COLOR_CORRECTION","off"),
         graphics_option("citra_output_resolution_factor","default"),
         graphics_option("citra_screen_upscaling","off"),graphics_option("citra_texture_sampling","GameControlled"),
         graphics_option("citra_shaders_accurate_mul","disabled"),
         !strcmp(graphics_option("citra_is_new_3ds","New 3DS"),"Old 3DS")?"old":"new",
-        graphics_option("citra_cpu_clock_percentage","100"));
+        graphics_option("citra_cpu_clock_percentage","100"),graphics_option("citra_factor_3d","0"),
+        graphics_option("citra_simulate_3ds_gpu_timings","disabled"));
     if(!vk_direct)
         say("Graphics v1 skip=%s pace=%s compile=%s cache=%s geometry=%s half=%s reuse=%s dedup=%s depth=%s ahead=%s",
             envs("PEEL_GL_FRAMESKIP","0"),envs("PEEL_GL_RENDER_PACE","off"),
@@ -2675,7 +2683,7 @@ done:
 int main(int argc, char **argv) {
     t_start = now();
     const char *lp = getenv("PEEL_LOG");
-    logf_ = lp ? fopen(lp, "w") : NULL; if (!logf_) logf_ = stderr;
+    logf_ = lp ? log_open(lp) : NULL; if (!logf_) logf_ = stderr;
     setvbuf(logf_, NULL, _IOLBF, 0);
     if (argc < 3) { fprintf(stderr, "usage: peel core.so game\n"); return 1; }
     snprintf(savedir, sizeof savedir, "%s", envs("PEEL_SAVE", PEEL_LEGACY_ROOT "/peel/save"));
@@ -2718,7 +2726,12 @@ int main(int argc, char **argv) {
     right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
     vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
     nearest_panel = !strcmp(envs("PEEL_NEAREST","0"),"1");
-    drm_open(); if (!vk_direct) egl_open(); input_open();
+    drm_open();
+#ifdef PEEL_STORM_HEADER
+    storm_recall();
+#endif
+    if (!vk_direct) egl_open();
+    input_open();
     map_controls.right_disabled=disable_right_binding();
     if(map_controls.right_disabled)say("Physical right stick disabled (%s)",right_off?"setting":"single-stick board");
 
@@ -2755,7 +2768,7 @@ int main(int argc, char **argv) {
     if (meter.scale_mode==2) say("Auto scale top minimum=%s",top_min);
     unsetenv("PEEL_RESTORE_MODE");
     if(restore_mode>=0) {
-        if((int)meter.scale_mode!=restore_mode)_exit(restore_error);
+        if((int)meter.scale_mode!=restore_mode)leave(restore_error);
         say("Restore session auto scale mode=%d",restore_mode);
     }
     setenv("PEEL_DYNAMIC_SCALE",meter.scale_mode==2?"2":meter.scale_mode==1?"1":"0",1);
@@ -2765,7 +2778,7 @@ int main(int argc, char **argv) {
     void *core = dlopen(argv[1], RTLD_NOW);
     if (core && meter.scale_mode) scale_status=dlsym(core,"peel_dynamic_status");
     if (core && meter.scale_mode && !scale_status) {
-        if(restore_mode>0) {say("Saved auto scale unavailable");_exit(restore_error);}
+        if(restore_mode>0) {say("Saved auto scale unavailable");leave(restore_error);}
         // Use fixed save slots with a legacy fixed-only core.
         meter.scale_mode=0;
         setenv("PEEL_DYNAMIC_SCALE","0",1);
@@ -2817,6 +2830,13 @@ int main(int argc, char **argv) {
     if (present(0)) die("화면을 못 켬 (플레인 확대/뒤집기가 안 되는 기기?): %s", strerror(errno));
     audio_open(av.timing.sample_rate);
     if (have_hw) hw.context_reset();
+    // The core has loaded the title and made its NAND files. No guest code runs before the first
+    // retro_run. A restored state has read the list already, so leave the file as that state knew it.
+    if (!resume_slot && strcmp(envs("PEEL_MII_REGISTER","1"),"0")) {
+        const char *note=NULL;
+        mii_register(savedir,&note);
+        if (note) say("Mii list: %s",note);
+    }
     cur = 1;
     // Minutes, set by run-peel from settings.conf. PEEL_SCREEN_OFF=0 never.
     idle.limit=atof(envs("PEEL_SCREEN_OFF","0"))*60;
@@ -2943,7 +2963,7 @@ int main(int argc, char **argv) {
                 }
                 if (!state_action || quit_req) break;
                 if (block_room_restore(state_action)) {
-                    if(from_picker && automatic)_exit(EXIT_AUTO_FAILED);
+                    if(from_picker && automatic)leave(EXIT_AUTO_FAILED);
                     state_status=state_action=0;
                     pad_after_state(direct);
                     break;
@@ -2959,12 +2979,12 @@ int main(int argc, char **argv) {
                 if(from_picker && rescue_restore) {
                     if(!slot_rescue_info(&checkpoint,&slots,meter.scale_mode) || !checkpoint.bytes) {
                         say("Emergency restore rejected");
-                        _exit(74);
+                        leave(74);
                     }
                     info=&checkpoint;
                 } else if(from_picker && quick_restore) {
                     if(!slot_quick_info(&quick,&slots,meter.scale_mode) || !quick.bytes || (slot_picture_read(&quick,&saved_picture)
-                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");_exit(restore_error);} /* the folder carries the mode; a missing or stale preview is not fatal */
+                        && saved_picture.mode!=meter.scale_mode)) {say("Quick restore rejected");leave(restore_error);} /* the folder carries the mode; a missing or stale preview is not fatal */
                     info=&quick;
                 }
                 if (!load) mkdir(PEEL_SLOT_ROOT,0755);
@@ -3000,13 +3020,13 @@ int main(int argc, char **argv) {
                 // Never resume a partially deserialized system.
                 notice_end(notice_src);
                 if (rc == SLOT_RESTORE_FAILED || (from_picker && rc && rc!=SLOT_BUSY)) {
-                    say("State restore interrupted, stopping core"); _exit(from_picker?restore_error:74);
+                    say("State restore interrupted, stopping core"); leave(from_picker?restore_error:74);
                 }
                 if (from_picker && rc==SLOT_BUSY) {
                     // Advance the core between attempts and recheck room state.
                     if (quick_restore || rescue_restore) { preserve_quick=1; preserve_from=frame_no; }
                     if (slot_resume_retry(rc,&resume_retries)) { resume_slot=state_slot+1; resume_at=frame_no+SLOT_RESUME_GAP; }
-                    else if(automatic)_exit(EXIT_AUTO_FAILED);
+                    else if(automatic)leave(EXIT_AUTO_FAILED);
                     else notice_prepare(1,0,0,rc);
                     state_status=state_action=0;
                     framegen_reset(top_fg);
@@ -3074,7 +3094,7 @@ int main(int argc, char **argv) {
                 mkdir(PEEL_DATA_ROOT "/states",0755);
                 mkdir(PEEL_SLOT_ROOT,0755);
                 refresh_slots();
-                save_status_begin();
+                save_status_begin(0);
                 int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
                      ? rescue_write(peel_state_v1_p,state_begin_p,&checkpoint) : 6;
                 rescue_pending=!rc && state_begin_p;
@@ -3117,9 +3137,9 @@ int main(int argc, char **argv) {
                 framegen_reset(top_fg);
                 double start=now(), start_cpu=tcpu();
                 say("Display interrupt storm rate=%lld frame=%ld restart=%d",rate,frame_no,storm.tries+1);
-                int dark, e=display_restart(&dark);
+                int dark, e=storm_clear(&dark,storm_limit);
                 storm_done(&storm);
-                say("Display restart result=%d %.0f ms",e,(now()-start)*1000);
+                say("Display storm result=%d plane=%u %.0f ms",e,scr[0].plane,(now()-start)*1000);
                 // Leave through the normal path so the game and Quick Resume are saved.
                 if(dark) { quit_req=1; break; }
                 audio_resume(a_target);
@@ -3156,7 +3176,7 @@ int main(int argc, char **argv) {
             else { audio_pause(1); audio_pause(0); }
             say("FF %s cap=%s frame=%ld elapsed=%.2f frames=%ld peak_ms=%.1f",ff_active?"start":"stop",
                 ff_caps[ff_limit],frame_no,t_prev-ff_start,frame_no-ff_first,ff_peak_ms);
-            checkpoint_log(logf_);
+            checkpoint_log();
         }
         if (ff_active || first_fps!=fps_on) {
             pthread_mutex_lock(&mx); meter.invalid=1; pthread_mutex_unlock(&mx);
@@ -3225,7 +3245,7 @@ int main(int argc, char **argv) {
         } else if(hud.start)memset(&hud,0,sizeof hud);
         if (!ff_active && t1>=checkpoint_at) {
             memory_sample(first_frame?"play":"waiting");
-            checkpoint_log(logf_);
+            checkpoint_log();
             checkpoint_at=t1+30;
         }
         frame_no++;
@@ -3383,7 +3403,7 @@ int main(int argc, char **argv) {
             if (t1>=ff_log) {
                 say("FF sample cap=%s frames=%ld dupes=%ld audio=%ld elapsed=%.2f peak_ms=%.1f",
                     ff_caps[ff_limit],frame_no-ff_first,dupes-ff_dupes,a_frames-ff_audio,t1-ff_start,ff_peak_ms);
-                checkpoint_log(logf_);
+                checkpoint_log();
                 ff_log=t1+5;
             }
             ff_wait(ff_deadline(&speed_clock,ff_limit,av.timing.fps,t0,now()));
@@ -3477,13 +3497,17 @@ int main(int argc, char **argv) {
         // watchdog running through the atomic state write and core teardown.
         if (!sleep_save) alarm(45);
         double started=now();
-        save_status_begin();
+        // The watchdog ends the process without writing the log out.
+        if (sleep_save) log_drain(logf_,200);
+        save_status_begin(sleep_save);
         quick_failed=quick_save(peel_state_v1_p,sleep_save?save_kb:rescue_available());
         save_status_end(quick_failed);
+        if (sleep_save && !quick_failed && now()-started>=SLEEP_SAVE_SLOW_SECONDS) save_status_write('f',SAVE_SLEEP_SLOW);
         say("Quick save result=%d mode=%u",quick_failed,meter.scale_mode);
         if (sleep_save) say("Sleep shutdown quick save result=%d elapsed=%.3f available_kib=%ld",
                             quick_failed,now()-started,rescue_available());
         else alarm(8);
+        if (sleep_save) log_drain(logf_,200);
     }
     if (rescue_pending) {
         // The core keeps its commit until asked. A power-off keeps the short limit.
@@ -3553,6 +3577,5 @@ int main(int argc, char **argv) {
     if(manual_quit && !quick_failed && (rescue_written || rescue_loaded) && checkpoint.path[0])
         unlink(checkpoint.path);
     say("clean exit");
-    fflush(logf_);
-    _exit(restart_game?EXIT_RESTART_GAME:quick_failed?75:0);
+    leave(restart_game?EXIT_RESTART_GAME:quick_failed?75:0);
 }

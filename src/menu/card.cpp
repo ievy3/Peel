@@ -50,6 +50,7 @@ extern "C" int card_open(const char* profile) {
         p->game=peel::read(p->path);
         p->local=true;
         p->gameHalf=card_half_default();
+        p->preset=peel::presetRead(getenv("PEEL_GAME_PRESET"));
         const char* cpu=getenv("PEEL_GAME_CPU_GS");
         p->gameCpuGeometry=cpu && !strcmp(cpu,"1");
         const char* ahead=getenv("PEEL_GAME_LOOKAHEAD");

@@ -713,6 +713,16 @@ class Tests(unittest.TestCase):
         module.write_bytes(b"damaged")
         with self.assertRaisesRegex(u.Failure, "invalid"):
             check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
+        # And of the second driver.
+        library = app / "runtime/vulkan/malisx2/lib/libvulkan_malisx2.so"
+        library.parent.mkdir(parents=True)
+        library.write_bytes(b"library")
+        def second(d):
+            vulkan(d)
+            d["malisx2_driver"] = {"path": "vulkan/malisx2/", "sha256": {"lib/libvulkan_malisx2.so": u.sha(library)}}
+        check(second)
+        with self.assertRaisesRegex(u.Failure, "invalid"):
+            check(lambda d: (second(d), d["malisx2_driver"]["sha256"].update({"LICENSES.txt": "0"*64})))
         # Releases without a cheat DB keep validating as before.
         db.unlink()
         check(lambda d: d.pop("cheat_db"))

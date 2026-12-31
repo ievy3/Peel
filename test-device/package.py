@@ -21,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 # Arm's GPU driver for the Vulkan core. Its kernel module only fits this BananaOS kernel.
 DRIVER_KERNEL = "7.2.7-banana"
 DRIVER = "vulkan/g29p1-" + DRIVER_KERNEL + "/"
+# The second Vulkan driver, a choice in the settings. It runs on the same kernel module.
+MALISX2 = "vulkan/malisx2/"
 CHEAT_DB_SHA256 = "c166cc96d91b8c0027d55a748a26eadb24dbbfadd88565fe37ec66818ef7700a"
 
 
@@ -130,6 +132,21 @@ def gpu_driver(src, here=HERE):
     return files
 
 
+def malisx2_driver(src, here=HERE):
+    """The files of the MaliSX2 driver: the pinned library from the build folder, the rest from this tree."""
+    root = driver_root(here) / "vulkan/malisx2"
+    pins = {name: digest for digest, name in (line.split() for line in (root / "SHA256SUMS").read_text().splitlines())}
+    if set(pins) != {"lib/libvulkan_malisx2.so", "lib/malisx2.json", "LICENSES.txt"}:
+        raise SystemExit("Incomplete MaliSX2 driver manifest")
+    files = {}
+    for name, digest in pins.items():
+        data = ((src / "build/vulkan-driver/malisx2") if name.endswith(".so") else root).joinpath(name).read_bytes()
+        if sha(data) != digest:
+            raise SystemExit("Wrong MaliSX2 driver input: " + name)
+        files[name] = data
+    return files
+
+
 def present(entries, src):
     """Entries of a manifest list, without the files of this checkout that are no longer there.
 
@@ -195,6 +212,11 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/kept-vertices.patch",
                                            "standalone/vulkan/null-texture.patch",
                                            "standalone/vulkan/pipeline-wait.patch",
+                                           "standalone/vulkan/clip-distance.patch",
+                                           "standalone/vulkan/command-memory.patch",
+                                           "standalone/vulkan/left-over-bindings.patch",
+                                           "standalone/vulkan/loop-first.patch",
+                                           "standalone/vulkan/shader-inputs.patch",
                                            "standalone/patches/core/opengl/16-romfs-reads.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
@@ -235,6 +257,9 @@ def package(src, dest, rebuilt=False):
     manifest["menu_settings"].update({
         "peel_gpu_gs": ["on","off"],
         "peel_renderer": ["opengl","vulkan"],
+        "peel_vulkan_driver": ["arm","malisx2"],
+        "peel_3d_slider": ["off","on"],
+        "peel_gpu_timing": ["off","on"],
         "peel_screen_filter": ["off","soft","classic","rgb"],
         "peel_filter_strength": ["25","50","75","100"],
         "peel_filter_screen": ["both","top","bottom"],
@@ -341,6 +366,10 @@ def package(src, dest, rebuilt=False):
     gpu = {} if rebuilt and not (src / "build/vulkan-driver").exists() else gpu_driver(src)
     files.update({RUNTIME + DRIVER + name: data for name, data in gpu.items()})
     if gpu:
+        second = malisx2_driver(src)
+        files.update({RUNTIME + MALISX2 + name: data for name, data in second.items()})
+        manifest["malisx2_driver"] = {"path": MALISX2, "sources": "drivers/vulkan/malisx2 and patches/malisx2 of the repository",
+                                      "sha256": {name: sha(data) for name, data in sorted(second.items())}}
         manifest["vulkan_driver"] = {"path": DRIVER, "kernel": DRIVER_KERNEL, "sources": "vulkan-driver/ in the source archive",
                                      "sha256": {name: sha(data) for name, data in sorted(gpu.items())}}
     if not all(b"peel_state_v1\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])):

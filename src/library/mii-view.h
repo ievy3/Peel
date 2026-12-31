@@ -56,7 +56,7 @@ void miiView(const Labels& words,const Catalog& c){
     }else if(loc || (m.page==M::Main && m.actions[m.row]==M::Place)){
         hint=tr({"All games. Use 0 for no subregion.","모든 게임에 적용됩니다. 지역 미지정은 0입니다.","应用于所有游戏。0 表示无地区。","套用於所有遊戲。0 表示無地區。"});
     }else if(m.page==M::List || m.actions[m.row]==M::Pick){
-        hint=tr({"Auto uses the first Mii saved in Mii Maker.","자동은 Mii Maker에서 처음 저장한 Mii를 사용합니다.","自动使用 Mii Maker 中保存的首个 Mii。","自動使用 Mii Maker 中儲存的第一個 Mii。"});
+        hint=tr({"Auto uses the first saved Mii, or the default one.","자동은 저장된 첫 Mii를 쓰고, 없으면 기본 Mii를 씁니다.","自动使用保存的首个 Mii，没有时使用默认 Mii。","自動使用儲存的第一個 Mii，沒有時使用預設 Mii。"});
         if(m.page==M::List && m.row>=3)detail="ID  "+m.ids[m.row];
     }else if(m.actions[m.row]==M::Maker)hint=tr({"Open Mii Maker from your library.","라이브러리에 있는 Mii Maker를 실행합니다.","从游戏库启动 Mii Maker。","從遊戲庫啟動 Mii Maker。"});
     else hint=tr({"Only changes the built-in Mii.","기본 Mii의 이름만 바꿉니다.","只更改内置 Mii。","只變更內建 Mii。"});

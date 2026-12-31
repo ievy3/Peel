@@ -1,0 +1,30 @@
+--- a/src/video_core/renderer_vulkan/vk_resource_pool.cpp
++++ b/src/video_core/renderer_vulkan/vk_resource_pool.cpp
+@@ -104,6 +104,17 @@
+ 
+ vk::CommandBuffer CommandPool::Commit() {
+     const std::size_t index = CommitResource();
++    // The pool goes round, and a buffer that waits for its turn keeps the memory of its last use.
++    // Take back what the GPU is done with, so that only the buffers in flight have any.
++    recorded.resize(cmd_buffers.size());
++    const u64 gpu_tick = master_semaphore->KnownGpuTick();
++    for (std::size_t i = 0; i < cmd_buffers.size(); ++i) {
++        if (recorded[i] && (i == index || gpu_tick >= ticks[i])) {
++            cmd_buffers[i].reset(vk::CommandBufferResetFlags{});
++            recorded[i] = false;
++        }
++    }
++    recorded[index] = true;
+     return cmd_buffers[index];
+ }
+ 
+--- a/src/video_core/renderer_vulkan/vk_resource_pool.h
++++ b/src/video_core/renderer_vulkan/vk_resource_pool.h
+@@ -59,6 +59,7 @@
+     const Instance& instance;
+     vk::UniqueCommandPool cmd_pool;
+     std::vector<vk::CommandBuffer> cmd_buffers;
++    std::vector<bool> recorded; ///< Buffers that still hold the memory of their last use
+ };
+ 
+ class DescriptorHeap final : public ResourcePool {

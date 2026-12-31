@@ -200,6 +200,9 @@ void sessionView(const Labels& words,const Catalog& m) {
         label(0,name[s.row],0,323,23,gold,580,true);
     }
     label(0,detail,0,408,17,paper,590,true);
+    // The power-off after sleep leaves only seconds for the save.
+    if(s.page==S::Desk && !s.row)label(0,tr({"A slow SD card can miss the sleep save. Use a fast one.","절전 저장을 위해 빠른 SD카드를 권장합니다.",
+        "SD 卡过慢可能导致休眠保存失败，建议使用高速卡。","SD 卡過慢可能導致休眠儲存失敗，建議使用高速卡。"}),0,436,16,gold,590,true);
     textAt(1,rescue?tr({"Emergency recovery","긴급 복구","紧急恢复","緊急復原"}):titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
     static constexpr int actions[][5]={
         {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME,MARK_UNDO},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},

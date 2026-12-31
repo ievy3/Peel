@@ -56,6 +56,9 @@ store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/Mali-EULA.txt
 store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/SOURCES.txt
 store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/licenses/Vulkan-Loader-LICENSE.txt
 store/apps/peel3ds/runtime/vulkan/g29p1-7.2.7-banana/mali_kbase.ko
+store/apps/peel3ds/runtime/vulkan/malisx2/LICENSES.txt
+store/apps/peel3ds/runtime/vulkan/malisx2/lib/libvulkan_malisx2.so
+store/apps/peel3ds/runtime/vulkan/malisx2/lib/malisx2.json
 store/apps/peel3ds/runtime/whats-new.tsv
 store/apps/peel3ds/tile.png
 store/apps/peel3ds/update.py

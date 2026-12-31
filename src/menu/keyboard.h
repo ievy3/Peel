@@ -22,6 +22,7 @@ struct keyboard_view {
 };
 typedef int (*mii_prompt)(const char* const* names,int count,int allow_cancel,unsigned initial);
 int mii_choose(void* record,unsigned size,int cancel,unsigned initial,mii_prompt prompt);
+int mii_register(const char* save,const char** note);
 int keyboard_install(void* core);
 int keyboard_pending(void);
 void keyboard_name_start(int lang);

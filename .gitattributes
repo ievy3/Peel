@@ -24,3 +24,5 @@ test-device/assets/assets.lock text eol=lf
 test-device/package-files.txt text eol=lf
 tools/build/toolchain.lock text eol=lf
 drivers/vulkan/driver/** -text
+drivers/vulkan/malisx2/LICENSES.txt -text -whitespace
+drivers/vulkan/malisx2/lib/** -text

@@ -16,6 +16,7 @@
 #include "kana.h"
 #include "keyboard.h"
 #include "mii-profiles.h"
+#include "mii-register.h"
 
 extern "C" int mii_choose(void* record,unsigned size,int cancel,unsigned initial,mii_prompt prompt) {
     using namespace peel::mii;
@@ -40,6 +41,12 @@ extern "C" int mii_choose(void* record,unsigned size,int cancel,unsigned initial
     }
     memcpy(record,standard.data(),size);
     return 0;
+}
+
+extern "C" int mii_register(const char* save,const char** note) {
+    auto done=peel::mii::registerBuiltIn(save,getenv("PEEL_MII_NAME"));
+    *note=done.note;
+    return done.added;
 }
 
 namespace {

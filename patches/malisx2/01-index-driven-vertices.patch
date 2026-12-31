@@ -1,0 +1,293 @@
+--- a/src/vk/mali_jm_cmd_buffer.c
++++ b/src/vk/mali_jm_cmd_buffer.c
+@@ -399,9 +399,10 @@
+    return type == MALI_JOB_TYPE_MALLOC_VERTEX || type == MALI_JOB_TYPE_FULLSCREEN ||
+           type == MALI_JOB_TYPE_TILER;
+ #else
+-   /* v7 has no Malloc Vertex or Fullscreen jobs: a draw is a Vertex job
+-    * (compute side) and a Tiler job that depends on it. */
+-   return type == MALI_JOB_TYPE_TILER;
++   /* v7 has no Malloc Vertex or Fullscreen jobs: a draw is an Indexed
++    * Vertex job, or a Vertex job (compute side) and a Tiler job that
++    * depends on it. */
++   return type == MALI_JOB_TYPE_TILER || type == MALI_JOB_TYPE_INDEXED_VERTEX;
+ #endif
+ }
+ 
+--- a/src/vk/mali_jm_cmd_draw_v7.c
++++ b/src/vk/mali_jm_cmd_draw_v7.c
+@@ -7,10 +7,15 @@
+  * Draws on the job manager (v7): vkCmdDraw and vkCmdDrawIndexed as a
+  * 192-byte Vertex job, which runs the vertex shader once per vertex of the
+  * range, and a 256-byte Tiler job that depends on it, in the open batch's
+- * vtc chain. There is no IDVS job: the vertex shader writes its outputs
+- * into varying buffers the draw allocates (position, point size and the
+- * generic varyings, one Attribute Buffer each), and the tiler reads them
+- * back.
++ * vtc chain. The vertex shader writes its outputs into varying buffers the
++ * draw allocates (position, point size and the generic varyings, one
++ * Attribute Buffer each), and the tiler reads them back.
++ *
++ * A vertex shader compiled as a position and a varying program
++ * (mali_shader.c) goes in one 384-byte Indexed Vertex job in place of the
++ * two: it shades the positions of the vertices the indices name, and the
++ * varyings of those whose primitives are not culled. Its sections are the
++ * Tiler job's, at the same offsets, with the Vertex job's Draw behind them.
+  *
+  * The jobs follow panvk's Bifrost draw (jm/panvk_vX_cmd_draw.c:
+  * panvk_draw_prepare_vertex_job, panvk_draw_prepare_tiler_job) and varying
+@@ -1219,10 +1224,9 @@
+  * other job, or when the batch closes.
+  */
+ static inline __attribute__((always_inline)) void
+-emit_tiler_job(struct mali_cmd_buffer *cmd, const struct mali_draw_info *di,
+-               const struct draw_data *dd, const struct mali_invocation_packed *invocation,
+-               uint32_t instance_size, uint16_t vertex_index, bool defer, struct mali_ptr tj,
+-               bool ns)
++pack_tiler_sections(struct mali_cmd_buffer *cmd, const struct mali_draw_info *di,
++                    const struct draw_data *dd, const struct mali_invocation_packed *invocation,
++                    uint32_t instance_size, struct mali_ptr tj)
+ {
+    const struct mali_gfx_draw_state *d = &cmd->gfx.draw;
+    const struct mali_jm_draw_tmpl *t = &cmd->jm.draw;
+@@ -1302,6 +1306,15 @@
+    }
+    dcd.opaque[0] |= t->dcd0;
+    memcpy(pan_section_ptr(tj.cpu, TILER_JOB, DRAW), &dcd, sizeof(dcd));
++}
++
++static inline __attribute__((always_inline)) void
++emit_tiler_job(struct mali_cmd_buffer *cmd, const struct mali_draw_info *di,
++               const struct draw_data *dd, const struct mali_invocation_packed *invocation,
++               uint32_t instance_size, uint16_t vertex_index, bool defer, struct mali_ptr tj,
++               bool ns)
++{
++   pack_tiler_sections(cmd, di, dd, invocation, instance_size, tj);
+ 
+    assert(cmd->jm.pend_tilers < MALI_V7_TILER_DEFER);
+    cmd->jm.pend_tiler[cmd->jm.pend_tilers] = tj;
+@@ -1313,6 +1326,43 @@
+       mali_v7_link_tilers(cmd, 0);
+ }
+ 
++/* The Draw section of a vertex shader's run (panvk_emit_vertex_dcd). */
++static inline void
++pack_vertex_draw(const struct mali_jm_draw_tmpl *t, const struct draw_data *dd,
++                 uint32_t instance_size, void *out)
++{
++   pan_cast_and_pack(out, DRAW, cfg) {
++      cfg.state = t->vs_rsd;
++      cfg.attributes = dd->attribs;
++      cfg.attribute_buffers = dd->attrib_bufs;
++      cfg.varyings = t->vs_vary;
++      cfg.varying_buffers = dd->vary_bufs;
++      cfg.thread_storage = t->tsd;
++      cfg.offset_start = dd->raw_vertex_offset;
++      cfg.instance_size = instance_size;
++      cfg.push_uniforms = t->vs_fau;
++      cfg.uniform_buffers = t->vs_tab.tables[MALI_V7_DESC_TABLE_UBO];
++      cfg.textures = t->vs_tab.tables[MALI_V7_DESC_TABLE_TEXTURE];
++      cfg.samplers = t->vs_tab.tables[MALI_V7_DESC_TABLE_SAMPLER];
++   }
++}
++
++/* pack_tiler_sections writes a Tiler job or the front of an Indexed Vertex
++ * job. */
++static_assert(pan_section_offset(TILER_JOB, INVOCATION) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, INVOCATION) &&
++              pan_section_offset(TILER_JOB, PRIMITIVE) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, PRIMITIVE) &&
++              pan_section_offset(TILER_JOB, PRIMITIVE_SIZE) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, PRIMITIVE_SIZE) &&
++              pan_section_offset(TILER_JOB, TILER) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, TILER) &&
++              pan_section_offset(TILER_JOB, PADDING) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, PADDING) &&
++              pan_section_offset(TILER_JOB, DRAW) ==
++                 pan_section_offset(INDEXED_VERTEX_JOB, FRAGMENT_DRAW),
++              "an Indexed Vertex job starts as a Tiler job");
++
+ static void
+ draw(struct mali_cmd_buffer *cmd, const struct mali_draw_info *di)
+ {
+@@ -1414,7 +1464,10 @@
+     * code and has no RSD, and its Vertex job would read one at address 0:
+     * no job at all. */
+    const bool tiling = !mali_gfx_discards(cmd);
+-   if (unlikely(!tiling) && !p->vs->bin_size)
++   /* An Indexed Vertex job always tiles, and its shader writes no memory
++    * (mali_shader.c): nothing is left of it without a tiler. */
++   const bool idvs = p->vs->info.vs.idvs;
++   if (unlikely(!tiling) && (idvs || !p->vs->bin_size))
+       return;
+ 
+    /* The Invocation of both jobs (panvk_cmd_draw): (1, vertex range,
+@@ -1452,9 +1505,10 @@
+     * set, this draw's copy jobs and Vertex job go in ahead of the pending
+     * Tiler jobs (mali_jm_cmd_add_job). The Tiler jobs stay in draw order
+     * among themselves (chain order). With a barrier pending they are
+-    * linked first, so that it orders this draw's jobs after them. */
++    * linked first, so that it orders this draw's jobs after them. An
++    * Indexed Vertex job is behind them all the same: it tiles too. */
+    const bool pending = c->pending != 0;
+-   const bool defer = !pending;
++   const bool defer = !pending && !idvs;
+    if (!defer)
+       mali_v7_link_tilers(cmd, 0);
+    cmd->jm.tiler_defer = defer;
+@@ -1475,8 +1529,19 @@
+    if (tiling && dd.fs_ubo_copy &&
+        !mali_v7_ubo_copy(cmd, c, p->fs, &cmd->gfx.desc, t->fs_fau, 0, &fs_ubo))
+       goto fail;
++   const bool vj_barrier = pending && !vs_dep && (fs_copy || fs_ubo);
++   if (idvs) {
++      struct mali_ptr ij = mali_jm_cmd_add_job(cmd, c, MALI_JOB_TYPE_INDEXED_VERTEX,
++                                               pan_size(INDEXED_VERTEX_JOB), vj_barrier, vs_dep);
++      if (!ij.cpu)
++         return;
++      pack_tiler_sections(cmd, di, &dd, &invocation, instance_size, ij);
++      pack_vertex_draw(t, &dd, instance_size,
++                       pan_section_ptr(ij.cpu, INDEXED_VERTEX_JOB, VERTEX_DRAW));
++      goto counted;
++   }
+    struct mali_ptr vj = mali_jm_cmd_add_job(cmd, c, MALI_JOB_TYPE_VERTEX, pan_size(COMPUTE_JOB),
+-                                            pending && !vs_dep && (fs_copy || fs_ubo), vs_dep);
++                                            vj_barrier, vs_dep);
+    cmd->jm.tiler_defer = false;
+    if (!vj.cpu)
+       return;
+@@ -1486,25 +1551,12 @@
+    if (defer)
+       mali_v7_link_tilers(cmd, MALI_V7_TILER_DEFER - 1);
+ 
+-   /* The Vertex job (panvk_draw_prepare_vertex_job, panvk_emit_vertex_dcd). */
++   /* The Vertex job (panvk_draw_prepare_vertex_job). */
+    memcpy(pan_section_ptr(vj.cpu, COMPUTE_JOB, INVOCATION), &invocation, sizeof(invocation));
+    pan_section_pack(vj.cpu, COMPUTE_JOB, PARAMETERS, cfg) {
+       cfg.job_task_split = 5;
+    }
+-   pan_section_pack(vj.cpu, COMPUTE_JOB, DRAW, cfg) {
+-      cfg.state = t->vs_rsd;
+-      cfg.attributes = dd.attribs;
+-      cfg.attribute_buffers = dd.attrib_bufs;
+-      cfg.varyings = t->vs_vary;
+-      cfg.varying_buffers = dd.vary_bufs;
+-      cfg.thread_storage = t->tsd;
+-      cfg.offset_start = dd.raw_vertex_offset;
+-      cfg.instance_size = instance_size;
+-      cfg.push_uniforms = t->vs_fau;
+-      cfg.uniform_buffers = t->vs_tab.tables[MALI_V7_DESC_TABLE_UBO];
+-      cfg.textures = t->vs_tab.tables[MALI_V7_DESC_TABLE_TEXTURE];
+-      cfg.samplers = t->vs_tab.tables[MALI_V7_DESC_TABLE_SAMPLER];
+-   }
++   pack_vertex_draw(t, &dd, instance_size, pan_section_ptr(vj.cpu, COMPUTE_JOB, DRAW));
+ 
+    if (tiling) {
+       struct mali_ptr tj = mali_cmd_alloc(cmd, pan_size(TILER_JOB), 128);
+@@ -1513,6 +1565,7 @@
+       emit_tiler_job(cmd, di, &dd, &invocation, instance_size, vertex_index, defer, tj, false);
+    }
+ 
++counted:
+    /* Heap use: polygon-list entries only, the varyings being in command
+     * memory; a guess, as on v9. */
+    mali_jm_cmd_heap_use(cmd, (uint64_t)di->count * di->instance_count * 32);
+@@ -1697,6 +1750,14 @@
+       p->bind.dynamic ? &cmd->vk.dynamic_graphics_state : &p->state;
+    const struct mali_shader *vs = p->vs;
+ 
++   /* The patch job writes a Vertex and a Tiler job; the core makes no indirect
++    * draws. */
++   if (vs->info.vs.idvs) {
++      MALI_V7_UNSUPPORTED("an indirect draw with index-driven vertex shading (MALISX2_IDVS=0 "
++                          "turns that off)");
++      return;
++   }
++
+    /* Placeholders the patch job replaces: one vertex, one instance. */
+    const struct mali_draw_info di = {
+       .count = 1, .instance_count = 1, .indexed = call->indexed, .draw_id = i};
+--- a/src/vk/mali_rsd_v7.h
++++ b/src/vk/mali_rsd_v7.h
+@@ -137,8 +137,7 @@
+  * pan_shader_prepare_rsd for Bifrost: the shader's own fields. `code` is
+  * the GPU address of the machine code (0 in the pipeline bake, which
+  * keeps only the state words). The counts are the ones the compile
+- * patched (mali_shader.c v7_fixup_info). Vertex shaders are compiled
+- * without IDVS, so there is no secondary shader.
++ * patched (mali_shader.c v7_fixup_info).
+  */
+ static inline void
+ mali_v7_rsd_shader(const struct pan_shader_info *info, uint64_t code,
+@@ -173,8 +172,16 @@
+       mali_v7_message_preload(&rsd->message_preload_1, &info->bifrost.messages[0]);
+       mali_v7_message_preload(&rsd->message_preload_2, &info->bifrost.messages[1]);
+    } else if (info->stage == MESA_SHADER_VERTEX) {
+-      /* Compiled without IDVS (mali_shader.c). */
+-      assert(!info->vs.secondary_enable);
++      /* An index-driven vertex shader is two programs in one binary: the
++       * first writes the position of every vertex, the second the varyings
++       * of the vertices whose primitives the tiler kept. */
++      if (info->vs.secondary_enable) {
++         rsd->secondary_shader = code + info->vs.secondary_offset;
++         rsd->secondary_preload.uniform_count = rsd->preload.uniform_count;
++         rsd->properties.secondary_shader_register_allocation =
++            mali_v7_register_allocation(info->vs.secondary_work_reg_count);
++         mali_v7_preload(info->stage, info->vs.secondary_preload, &rsd->secondary_preload);
++      }
+    }
+ }
+ 
+--- a/src/vk/mali_shader.c
++++ b/src/vk/mali_shader.c
+@@ -2649,8 +2649,6 @@
+       const uint32_t generic =
+          (s->info.attributes_read & VERT_BIT_GENERIC_ALL) >> VERT_ATTRIB_GENERIC0;
+       s->info.attribute_count = util_last_bit(generic);
+-      /* bi_should_idvs() honours no_idvs (shader_compile). */
+-      assert(!s->info.vs.idvs && !s->info.vs.secondary_enable);
+    } else {
+       s->info.attribute_count = 0;
+    }
+@@ -2954,6 +2952,23 @@
+ #endif /* PAN_ARCH >= 9 */
+ }
+ 
++#if PAN_ARCH < 9
++/* MALISX2_IDVS=0 compiles every vertex shader as one program. */
++static bool
++v7_idvs_on(void)
++{
++   static int on = -1;
++   int v = p_atomic_read(&on);
++   if (v < 0) {
++      const char *e = getenv("MALISX2_IDVS");
++      v = !e || strcmp(e, "0") != 0;
++      p_atomic_set(&on, v);
++      mesa_logi("malisx2: index-driven vertex shading %s", v ? "on" : "off");
++   }
++   return v != 0;
++}
++#endif
++
+ /* ---------------------------------------------------------------------- */
+ /* Object                                                                  */
+ 
+@@ -3029,11 +3044,12 @@
+       .robust_modes = robust_modes,
+       .robust_descriptors = dev->vk.enabled_features.nullDescriptor,
+ #if PAN_ARCH < 9
+-      /* One plain vertex shader per Vertex job, no IDVS pair: the v7 draw
+-       * is a Vertex and a Tiler job (mali_jm_cmd_draw_v7.c), the form
+-       * Mesa also uses on Bifrost when the shader writes gl_PointSize
+-       * (bi_should_idvs). */
+-      .no_idvs = true,
++      /* A position and a varying program (an Indexed Vertex job,
++       * mali_jm_cmd_draw_v7.c), except for a shader that writes memory:
++       * each of the two would do its writes. The compiler itself leaves
++       * out the shaders that write gl_PointSize (bi_should_idvs). */
++      .no_idvs = stage != MESA_SHADER_VERTEX || info->meta || nir->info.writes_memory ||
++                 !v7_idvs_on(),
+ #endif
+    };
+    struct pan_varying_layout varying_layout;

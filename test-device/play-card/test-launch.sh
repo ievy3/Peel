@@ -11,7 +11,7 @@ if [[ $td != */standalone ]]; then
 fi
 mkdir -p runtime/mesa data/peel/games data/banana run
 cp "$td/play.sh" .
-sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" "$td/run-peel" > run-peel
+sed -e "s|/data/|$tmp/data/|g" -e "s|/run/peel-options|$tmp/run/peel-options|g" -e "s|/run/peel-index|$tmp/run/peel-index|g" "$td/run-peel" > run-peel
 cp "$td/runtime/core-options.cfg" "$td/vulkan/vulkan.sh" runtime/
 # A working marker and directory must not flush other mounted cards.
 # A missing marker must still use the compatibility fallback.
@@ -56,6 +56,39 @@ echo 'PASS Vulkan marker sync and fallback'
     test -z "${MESA_DISK_CACHE_DATABASE_NUM_PARTS+x}"
 )
 echo 'PASS cold Mesa layout, existing sparse cache and environment overrides'
+
+# The list of known shaders is in memory while a game runs, the shaders themselves stay on the card.
+(
+    export MESA_SHADER_CACHE_DIR="$tmp/index-cache" MESA_DISK_CACHE_DATABASE=1 MESA_DISK_CACHE_DATABASE_NUM_PARTS=16
+    sed -n "/^index_dir=''/,/^# PAN_JM_OVERLAP/p" run-peel > index.sh
+    source index.sh
+    card=$MESA_SHADER_CACHE_DIR/mesa_shader_cache_db
+    index_in_memory
+    live=$index_dir/mesa_shader_cache_db
+    test -d "$live/part15/" && test ! -e "$live/index"
+    echo shaders > "$live/part3/mesa_cache.db"; echo one > "$live/index"
+    index_to_card
+    test ! -e "${live%/*}" && test -z "$index_dir"
+    grep -Fxq shaders "$card/part3/mesa_cache.db" && grep -Fxq one "$card/index"
+    index_in_memory
+    grep -Fxq one "$index_live/index"
+    echo two > "$index_live/index"
+    grep -Fxq one "$card/index"
+    index_to_card
+    grep -Fxq two "$card/index" && test ! -e "$card/index.new"
+    # An index that never came to be leaves the old one alone
+    index_in_memory; rm "$index_live/index"; index_to_card
+    grep -Fxq two "$card/index"
+    # Older caches with more parts, and the layout without a database, stay on the card
+    unset MESA_DISK_CACHE_DATABASE_NUM_PARTS; index_in_memory; test -z "$index_dir"
+    MESA_DISK_CACHE_DATABASE_NUM_PARTS=16 MESA_DISK_CACHE_DATABASE=0
+    index_in_memory; test -z "$index_dir"
+    # No room for it: the game uses the card
+    MESA_DISK_CACHE_DATABASE=1; rm -r "$card"; echo > "$card"
+    index_in_memory; test -z "$index_dir"
+    test -z "$(ls -d "$tmp"/run/peel-index.* 2>/dev/null)"
+)
+echo 'PASS the list of known shaders in memory and back on the card'
 
 # Check the early read hint against a fake clock and fake memory samples.
 sed -n '/python3 -ISB - "\$hint_core"/,/^PY$/p' run-peel | sed '1d;$d' > hint.py
@@ -140,6 +173,8 @@ test "$(grep -c '^citra_language_value ' "$PEEL_OPTS")" = 1
 test "$(grep -c '^citra_region_value ' "$PEEL_OPTS")" = 1
 grep -Fxq "citra_language_value = \"$expected_lang\"" "$PEEL_OPTS"
 grep -Fxq "citra_region_value = \"$expected_region\"" "$PEEL_OPTS"
+grep -Fxq "citra_factor_3d = \"${expected_slider:-0}\"" "$PEEL_OPTS"
+test "$(grep -c '^citra_simulate_3ds_gpu_timings = "enabled"$' "$PEEL_OPTS")" = "${expected_timing:-0}"
 touch "$PEEL_LOG"
 touch game-ran
 GAME
@@ -174,6 +209,33 @@ cp before-filter data/peel/settings.conf
 sh ./run-peel Demo.3dsx
 cp before-ahead "$PEEL_GAME_SETTINGS"
 echo "PASS skip lookahead default, overrides, environment opt-out and unchanged wait mode"
+# What a game starts with stands above the global value and below the game's own.
+export PEEL_GAME_PRESET='peel_3d_slider = on
+peel_gpu_timing = on
+'
+expected_slider=1 expected_timing=1 sh ./run-peel Demo.3dsx
+printf 'peel_3d_slider = off\npeel_gpu_timing = off\n' >> data/peel/settings.conf
+expected_slider=1 expected_timing=1 sh ./run-peel Demo.3dsx
+echo 'peel_3d_slider = off' >> "$PEEL_GAME_SETTINGS"
+expected_timing=1 sh ./run-peel Demo.3dsx
+PEEL_GAME_PRESET='peel_gpu_timing = yes' sh ./run-peel Demo.3dsx
+# A value for MaliSX2 needs that driver, and Vulkan.
+export PEEL_GAME_PRESET='peel_3d_slider = with-malisx2
+'
+cp "$PEEL_GAME_SETTINGS" before-malisx2
+sed -i '/^peel_3d_slider/d;/^peel_vulkan_driver/d;/^peel_renderer/d' "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+echo 'peel_vulkan_driver = malisx2' >> "$PEEL_GAME_SETTINGS"
+echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"
+sh ./run-peel Demo.3dsx
+cp before-malisx2 "$PEEL_GAME_SETTINGS"
+unset PEEL_GAME_PRESET
+sh ./run-peel Demo.3dsx
+printf 'peel_3d_slider = on\npeel_gpu_timing = on\n' >> "$PEEL_GAME_SETTINGS"
+expected_slider=1 expected_timing=1 sh ./run-peel Demo.3dsx
+cp before-filter data/peel/settings.conf
+cp before-ahead "$PEEL_GAME_SETTINGS"
+echo "PASS starting values of a game, invalid ones, global and own overrides"
 cp "$PEEL_GAME_SETTINGS" before-game
 PEEL_RESTORE_MODE=2 PEEL_QUICK_LOAD=rescue expected_res=1 sh ./play.sh Demo.3dsx 0 123 ""
 PEEL_RESTORE_MODE=1 PEEL_QUICK_LOAD=1 expected_res=1 sh ./run-peel Demo.3dsx
@@ -477,6 +539,9 @@ cat > runtime/peel <<'GAME'
 set -eu
 echo "$1 ${PEEL_VK_DIRECT:-0}:${PEEL_VK_DECODER:-0} ${VK_DRIVER_FILES:-} ${PEEL_RENDERER_NOTE:-} $(ls "$g/modules") $(cat "$g/devfreq/governor") ${PEEL_LAB_CONTEXT:+lab}$(sed "s/^/ /" "$g/policy" 2>/dev/null)" |
     sed "s|$PWD/||g" >> runs
+grep '^citra_factor_3d' "$PEEL_OPTS" > slider || :
+echo "${MESA_SHADER_CACHE_DIR%.*}" > cache-dir
+case "$MESA_SHADER_CACHE_DIR" in */peel-index.*) echo seen > "$MESA_SHADER_CACHE_DIR/mesa_shader_cache_db/index" ;; esac
 echo started > "$PEEL_LOG"
 if [ "${check_lcd:-0}" = 1 ]; then
     test "$PEEL_SCREEN_FILTER:$PEEL_FILTER_STRENGTH:$PEEL_FILTER_SCREEN" = classic:50:both
@@ -495,6 +560,9 @@ game() { rm -f runs; status=0; sh ./run-peel Demo.3dsx || status=$?; }
 restored() { test "$(ls "$g/modules"):$(cat "$g/devfreq/governor")" = panfrost:simple_ondemand; test ! -e "$g/owner"; test ! -e "$g/kept"; }
 used() { grep -Fxq "[renderer] requested=vulkan used=$1 reason=$2" data/peel/last.log; restored; }
 game; grep -Fq "runtime/azahar_libretro.so 0:0" runs
+grep -Fxq "$tmp/run/peel-index" cache-dir
+test -z "$(ls -d "$tmp"/run/peel-index.* 2>/dev/null)"
+grep -Fxq seen data/peel/mesa/mesa_shader_cache_db/index
 if grep -q '^\[renderer\]' data/peel/last.log; then exit 1; fi
 echo 'peel_renderer = vulkan' >> data/peel/settings.conf
 game; used opengl no_core; grep -Fq 'azahar_libretro.so 0:0  no_core panfrost' runs
@@ -564,7 +632,40 @@ fake_driver runtime/vulkan/a libmali.so.1
 game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 grep -Fq 'selected=bundled renderer=vulkan' data/peel/last.log
 mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
-mv "$g/arm.off" "$g/arm"; rm -r runtime/vulkan
+mv "$g/arm.off" "$g/arm"
+# MaliSX2 replaces only the library. Without it, or after a start without a picture, Vulkan stays on Arm's driver.
+driver() { grep -Fxq "[vulkan-driver] requested=malisx2 reason=$1" data/peel/last.log; }
+if grep -Fq '[vulkan-driver]' data/peel/last.log; then exit 1; fi
+echo 'peel_vulkan_driver = malisx2' >> "$PEEL_GAME_SETTINGS"
+game; used vulkan ok; driver missing; grep -Fq ' runtime/vulkan/a/lib/mali.json arm_driver ' runs
+mkdir -p runtime/vulkan/malisx2/lib
+printf '{"ICD":{"library_path":"./libvulkan_malisx2.so"}}\n' > runtime/vulkan/malisx2/lib/malisx2.json
+echo truncated > runtime/vulkan/malisx2/lib/libvulkan_malisx2.so
+game; used vulkan ok; driver missing
+fake_elf runtime/vulkan/malisx2/lib/libvulkan_malisx2.so '\003'
+game; used vulkan ok; driver ok; grep -Fq ' runtime/vulkan/malisx2/lib/malisx2.json  mali_kbase ' runs
+grep -Fxq 'citra_factor_3d = "0"' slider
+export PEEL_GAME_PRESET='peel_3d_slider = with-malisx2'
+game; driver ok; grep -Fxq 'citra_factor_3d = "1"' slider
+cp "$PEEL_GAME_SETTINGS" with-malisx2; echo 'peel_3d_slider = off' >> "$PEEL_GAME_SETTINGS"
+game; driver ok; grep -Fxq 'citra_factor_3d = "0"' slider
+cp with-malisx2 "$PEEL_GAME_SETTINGS"
+# A game can start with this driver. An own choice of Arm wins.
+sed -i '/^peel_vulkan_driver/d' "$PEEL_GAME_SETTINGS"; export PEEL_GAME_PRESET='peel_vulkan_driver = malisx2'
+game; used vulkan ok; driver ok; grep -Fxq 'citra_factor_3d = "0"' slider
+echo 'peel_vulkan_driver = arm' >> "$PEEL_GAME_SETTINGS"
+game; used vulkan ok; if grep -Fq '[vulkan-driver]' data/peel/last.log; then exit 1; fi
+cp with-malisx2 "$PEEL_GAME_SETTINGS"; unset PEEL_GAME_PRESET; game; driver ok
+grep -Fq 'selected=malisx2 renderer=vulkan' data/peel/last.log; test ! -e data/peel/malisx2-failed
+touch "$g/no-picture"; game; used opengl no_picture; rm "$g/no-picture"
+test -s data/peel/malisx2-failed; test ! -e data/peel/vulkan-failed
+game; used vulkan ok; driver failed_before; grep -Fq ' runtime/vulkan/a/lib/mali.json arm_driver ' runs
+test -s data/peel/malisx2-failed; rm data/peel/malisx2-failed
+echo 'peel_renderer = opengl' >> "$PEEL_GAME_SETTINGS"; game; grep -Fq 'azahar_libretro.so 0:0   panfrost' runs
+if grep -Fq '[vulkan-driver]' data/peel/last.log; then exit 1; fi
+cp saved.conf "$PEEL_GAME_SETTINGS"
+echo 'PASS MaliSX2 choice, missing files and a failed start that leaves Vulkan on the Arm driver'
+rm -r runtime/vulkan
 printf 'peel_resolution = 1.75\npeel_dynamic_scale = off\npeel_screen_filter = classic\npeel_filter_strength = 50\npeel_filter_screen = both\n' >> "$PEEL_GAME_SETTINGS"
 export check_lcd=1
 game; used vulkan ok; test "$status" = 0

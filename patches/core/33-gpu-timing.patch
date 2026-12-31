@@ -1,0 +1,16 @@
+Let the frontend turn on the model of the 3DS GPU's own timing. It stays off unless the option is sent.
+
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -1023,6 +1023,10 @@ static void ParseGraphicsOptions(void) {
+         LibRetro::FetchVariable(config::graphics::shaders_accurate_mul, config::enabled) ==
+         config::enabled;
+ 
++    // Peel only sends this when the player, or the game's own preset, asks for it
++    Settings::values.simulate_3ds_gpu_timings =
++        LibRetro::FetchVariable("citra_simulate_3ds_gpu_timings", config::disabled) == config::enabled;
++
+     Settings::values.use_disk_shader_cache =
+         LibRetro::FetchVariable(config::graphics::use_disk_shader_cache, config::enabled) ==
+         config::enabled;

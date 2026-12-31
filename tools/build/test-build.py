@@ -39,7 +39,7 @@ grep -qx 'checkout options' "$1/standalone/runtime/core-options.cfg"
 for f in run-peel play.sh; do grep -qx 'state=/data/peel' "$1/standalone/$f"; done
 grep -q '^ROOT = ' "$1/standalone/manage.py"
 test -f "$1/platforms/rgds/Peel 3DS.sh"
-for f in mesa/sources.lock vulkan/vulkan.sh vulkan/auto-scale.patch patches/core/series play-card/stick-input.patch vendor/cheats.db; do
+for f in mesa/sources.lock vulkan/vulkan.sh vulkan/auto-scale.patch vulkan/malisx2/build.sh vulkan/malisx2/patches/01.patch patches/core/series play-card/stick-input.patch vendor/cheats.db; do
     grep -qx "checkout $f" "$1/standalone/$f"
 done
 test ! -e "$1/platforms/duolite"
@@ -68,6 +68,8 @@ class BuildTests(unittest.TestCase):
             "drivers/mesa/sources.lock": "mesa/sources.lock",
             "drivers/vulkan/vulkan.sh": "vulkan/vulkan.sh",
             "patches/vulkan/auto-scale.patch": "vulkan/auto-scale.patch",
+            "drivers/vulkan/malisx2/build.sh": "vulkan/malisx2/build.sh",
+            "patches/malisx2/01.patch": "vulkan/malisx2/patches/01.patch",
             "patches/core/series": "patches/core/series",
             "patches/ui/stick-input.patch": "play-card/stick-input.patch",
             "vendor/cheats.db": "vendor/cheats.db",

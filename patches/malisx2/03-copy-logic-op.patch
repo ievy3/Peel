@@ -1,0 +1,25 @@
+--- a/src/vk/mali_pipeline_state.c
++++ b/src/vk/mali_pipeline_state.c
+@@ -418,7 +418,12 @@
+    const uint64_t fs_outputs = in->fs ? in->fs->info.outputs_written : 0;
+ 
+    out->rt_count = rp->color_attachment_count;
+-   out->logicop_enable = cb->logic_op_enable;
++   /* A logic op turns blending off, and COPY writes the source as it is:
++    * an opaque draw, which needs no blend shader. An application that has
++    * no blending to do may well ask for it (azahar does). */
++   const bool logicop_copy =
++      cb->logic_op_enable && vk_logic_op_to_pipe(cb->logic_op) == PIPE_LOGICOP_COPY;
++   out->logicop_enable = cb->logic_op_enable && !logicop_copy;
+    out->logicop_func = vk_logic_op_to_pipe(cb->logic_op);
+    out->alpha_to_one = dyn->ms.alpha_to_one_enable;
+ 
+@@ -445,7 +450,7 @@
+          continue;
+ 
+       struct mali_blend_eq eq = {
+-         .enable = att->blend_enable,
++         .enable = att->blend_enable && !logicop_copy,
+          .is_float = util_format_is_float(pfmt),
+          .rgb_func = vk_blend_op_to_pipe(att->color_blend_op),
+          .alpha_func = vk_blend_op_to_pipe(att->alpha_blend_op),

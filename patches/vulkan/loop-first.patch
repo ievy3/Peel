@@ -1,0 +1,2571 @@
+--- a/src/common/thread_worker.h
++++ b/src/common/thread_worker.h
+@@ -6,13 +6,13 @@
+ 
+ #include <atomic>
+ #include <condition_variable>
++#include <deque>
+ #include <functional>
+ #include <mutex>
+ #include <string>
+ #include <thread>
+ #include <type_traits>
+ #include <vector>
+-#include <queue>
+ 
+ #include "common/polyfill_thread.h"
+ #include "common/thread.h"
+@@ -56,7 +56,7 @@
+                             break;
+                         }
+                         task = std::move(requests.front());
+-                        requests.pop();
++                        requests.pop_front();
+                     }
+                     if constexpr (with_state) {
+                         task(&state);
+@@ -84,12 +84,28 @@
+     void QueueWork(Task work) {
+         {
+             std::unique_lock lock{queue_mutex};
+-            requests.emplace(std::move(work));
++            requests.emplace_back(std::move(work));
+             ++work_scheduled;
+         }
+         condition.notify_one();
+     }
+ 
++    /// Puts the work before all that is waiting
++    void QueueWorkFirst(Task work) {
++        {
++            std::unique_lock lock{queue_mutex};
++            requests.emplace_front(std::move(work));
++            ++work_scheduled;
++        }
++        condition.notify_one();
++    }
++
++    /// True if there is work that no thread has started on
++    [[nodiscard]] bool HasWaitingWork() {
++        std::unique_lock lock{queue_mutex};
++        return !requests.empty();
++    }
++
+     void WaitForRequests(std::stop_token stop_token = {}) {
+         std::stop_callback callback(stop_token, [this] {
+             for (auto& thread : threads) {
+@@ -107,7 +123,7 @@
+     }
+ 
+ private:
+-    std::queue<Task> requests;
++    std::deque<Task> requests;
+     std::mutex queue_mutex;
+     std::condition_variable_any condition;
+     std::condition_variable wait_condition;
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -2,11 +2,18 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <cstdlib>
++#include <ranges>
+ #include <boost/container/static_vector.hpp>
+ #ifdef __ANDROID__
+ #include <cerrno>
+ #include <sys/resource.h>
+ #include <unistd.h>
++#elif defined(__linux__)
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#include <unistd.h>
+ #endif
+ 
+ #include "common/alignment.h"
+@@ -53,7 +60,7 @@
+     return info_hash;
+ }
+ 
+-u16 PipelineInfo::GetFinalColorWriteMask(const Instance& instance) {
++u16 PipelineInfo::GetFinalColorWriteMask(const Instance& instance) const {
+     u16 color_write_mask = state.blending.color_write_mask;
+     const bool is_logic_op_emulated =
+         instance.NeedsLogicOpEmulation() && !state.blending.blend_enable;
+@@ -74,20 +81,87 @@
+     MarkDone();
+ }
+ 
++void Shader::NoteCompiled(u32 cache, u64 for_varyings) {
++    std::scoped_lock lock{compiled_mutex};
++    if (cache != 0) {
++        // There is only one cache for loop pipelines at a time
++        std::erase_if(compiled, [cache](const Compiled& other) {
++            return other.cache != 0 && other.cache != cache;
++        });
++    }
++    if (std::ranges::find(compiled, Compiled{cache, for_varyings}) == compiled.end()) {
++        compiled.push_back({cache, for_varyings});
++    }
++}
++
++bool Shader::IsCompiled(u32 cache, u64 for_varyings) {
++    std::scoped_lock lock{compiled_mutex};
++    return std::ranges::find(compiled, Compiled{cache, for_varyings}) != compiled.end();
++}
++
+ Shader::~Shader() {
+     if (device && module) {
+         device.destroyShaderModule(module);
+     }
+ }
+ 
++bool PipelineBuilds::Begin(const Stages& stages, const PutOff& build, bool other_work) {
++    std::unique_lock lock{mutex};
++    while (true) {
++        const auto same = std::ranges::find(under_way, stages, &UnderWay::stages);
++        if (same == under_way.end()) {
++            break;
++        }
++        if (same->on_worker) {
++            same->put_off.push_back(build);
++            return false;
++        }
++        // The thread that has it is no worker, and has no list to put this on
++        ended.wait(lock);
++    }
++    if (other_work) {
++        const auto shares = std::ranges::find_if(under_way, [&](const UnderWay& other) {
++            return other.on_worker && stages[1] && other.stages[1] == stages[1];
++        });
++        if (shares != under_way.end()) {
++            shares->put_off.push_back(build);
++            return false;
++        }
++    }
++    under_way.push_back({stages, true, {}});
++    return true;
++}
++
++void PipelineBuilds::BeginNow(const Stages& stages) {
++    std::unique_lock lock{mutex};
++    ended.wait(lock, [&] {
++        return std::ranges::find(under_way, stages, &UnderWay::stages) == under_way.end();
++    });
++    under_way.push_back({stages, false, {}});
++}
++
++std::vector<PipelineBuilds::PutOff> PipelineBuilds::End(const Stages& stages) {
++    std::vector<PutOff> put_off;
++    {
++        std::scoped_lock lock{mutex};
++        const auto it = std::ranges::find(under_way, stages, &UnderWay::stages);
++        put_off = std::move(it->put_off);
++        under_way.erase(it);
++    }
++    ended.notify_all();
++    return put_off;
++}
++
+ GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& renderpass_cache_,
+                                    const PipelineInfo& info_, vk::PipelineCache pipeline_cache_,
+                                    vk::PipelineLayout layout_, std::array<Shader*, 3> stages_,
+                                    Common::ThreadWorker* worker_, PipelineParts* parts_,
+                                    Common::ThreadWorker* urgent_worker_,
+-                                   const std::atomic_bool* closing_)
++                                   const std::atomic_bool* closing_, BuildsBehind* behind_,
++                                   u32 loop_cache_, PipelineBuilds* builds_)
+     : instance{instance_}, renderpass_cache{renderpass_cache_}, worker{worker_},
+       urgent_worker{urgent_worker_ ? urgent_worker_ : worker_}, closing{closing_}, parts{parts_},
++      behind{behind_}, loop_cache{loop_cache_}, builds{parts_ ? nullptr : builds_},
+       pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_} {}
+ 
+ GraphicsPipeline::~GraphicsPipeline() = default;
+@@ -114,6 +188,140 @@
+ 
+ } // Anonymous namespace
+ 
++bool UseLoopPipelines() {
++    static const bool wanted = [] {
++        const char* const asked = std::getenv("PEEL_VK_LOOP_FS");
++        return !(asked && *asked == '0');
++    }();
++    return wanted;
++}
++
++/// The nice value of the thread of BuildsBehind
++constexpr int NICE_BEHIND = 19;
++
++static void SetNice([[maybe_unused]] int thread, [[maybe_unused]] int level) {
++#ifdef __linux__
++    setpriority(PRIO_PROCESS, static_cast<id_t>(thread), level);
++#endif
++}
++
++void BuildsBehind::GiveWay() {
++    worker.QueueWork([this] {
++        std::scoped_lock lock{mutex};
++#ifdef __linux__
++        thread = static_cast<int>(syscall(SYS_gettid));
++#endif
++        SetNice(thread, NICE_BEHIND);
++    });
++}
++
++void BuildsBehind::HurryLocked() {
++    if (thread != 0 && !hurried) {
++        // (Not everybody may do this. It then takes as long as it takes.)
++        hurried = true;
++        SetNice(thread, 0);
++    }
++}
++
++void BuildsBehind::Hurry(const GraphicsPipeline& pipeline) {
++    std::scoped_lock lock{mutex};
++    if (under_way == &pipeline) {
++        HurryLocked();
++    }
++}
++
++void BuildsBehind::Queue(GraphicsPipeline& pipeline) {
++    pipeline.is_behind = true;
++    {
++        std::scoped_lock lock{mutex};
++        waiting.push_back(&pipeline);
++        num_waiting.store(waiting.size(), std::memory_order_relaxed);
++    }
++    worker.QueueWork([this] { BuildNext(); });
++}
++
++std::vector<GraphicsPipeline*> BuildsBehind::Drop() {
++    std::vector<GraphicsPipeline*> dropped;
++    {
++        std::scoped_lock lock{mutex};
++        dropped.swap(waiting);
++        num_waiting.store(0, std::memory_order_relaxed);
++        if (under_way) {
++            HurryLocked();
++        }
++    }
++    changed.notify_all();
++    worker.WaitForRequests();
++    return dropped;
++}
++
++std::vector<GraphicsPipeline*> BuildsBehind::TakeFinished() {
++    // Not worth a wait for a thread that only runs when the others leave it time
++    const std::unique_lock lock{mutex, std::try_to_lock};
++    return lock ? std::exchange(finished, {}) : std::vector<GraphicsPipeline*>{};
++}
++
++void BuildsBehind::Finish(GraphicsPipeline& pipeline) {
++    std::scoped_lock lock{mutex};
++    finished.push_back(&pipeline);
++}
++
++void BuildsBehind::BuildNext() {
++    using Clock = std::chrono::steady_clock;
++    // New pipelines come in groups: the next that a draw waits for is asked for right after
++    constexpr std::chrono::milliseconds QUIET{50};
++    GraphicsPipeline* next = nullptr;
++    {
++        std::unique_lock lock{mutex};
++        while (!waiting.empty()) {
++            const Clock::time_point last{
++                Clock::duration{last_wait.load(std::memory_order_relaxed)}};
++            if (draws_waiting.load(std::memory_order_acquire) == 0 &&
++                Clock::now() - last >= QUIET) {
++                break;
++            }
++            // Those who wait for a draw do not stop to wake this thread
++            changed.wait_for(lock, QUIET);
++        }
++        if (waiting.empty()) {
++            return;
++        }
++        // What the game draws now comes first, and of that what it draws most with
++        const u32 now = image.load(std::memory_order_relaxed);
++        const auto rank = [now](const GraphicsPipeline* pipeline) {
++            const u32 drawn_in = pipeline->meanwhile.image.load(std::memory_order_relaxed);
++            const u32 draws = pipeline->meanwhile.draws.load(std::memory_order_relaxed);
++            return std::pair{draws != 0 && now - drawn_in <= 2, draws};
++        };
++        const auto best = std::ranges::max_element(waiting, {}, rank);
++        next = *best;
++        waiting.erase(best);
++        num_waiting.store(waiting.size(), std::memory_order_relaxed);
++        under_way = next;
++    }
++    next->BuildBehind();
++    std::scoped_lock lock{mutex};
++    under_way = nullptr;
++    if (std::exchange(hurried, false)) {
++        SetNice(thread, NICE_BEHIND);
++    }
++}
++
++void GraphicsPipeline::BuildBehind() {
++    if (!build_claimed.test_and_set()) {
++        BuildClaimed(false);
++    }
++}
++
++void GraphicsPipeline::BuildClaimed(bool by_waiting_draw) {
++    if (!by_waiting_draw && closing && closing->load(std::memory_order_relaxed)) {
++        // Nothing draws with it any more. What waits for the stored pipelines goes on.
++        MarkDone();
++        return;
++    }
++    Build(false, by_waiting_draw);
++}
++
+ bool GraphicsPipeline::TryBuild(bool wait_built, bool for_draw) {
+     if (for_draw) {
+         if (first_asked == ShaderTiming::Clock::time_point{}) {
+@@ -142,8 +350,10 @@
+         return false;
+     }
+ 
+-    // Ask the driver if it can give us the pipeline quickly.
+-    if (!shaders_pending && instance.IsPipelineCreationCacheControlSupported()) {
++    // Ask the driver if it can give us the pipeline quickly. (Unless the thread of BuildsBehind
++    // has begun to build it. If not, it is kept from that until the driver has answered.)
++    const bool may_ask = !is_behind || !build_claimed.test_and_set();
++    if (may_ask && !shaders_pending && instance.IsPipelineCreationCacheControlSupported()) {
+         [[maybe_unused]] const auto probe_start = ShaderTiming::Clock::now();
+         const bool found = Build(true);
+         if (for_draw) {
+@@ -158,6 +368,11 @@
+             return true;
+         }
+     }
++    if (may_ask && is_behind) {
++        build_claimed.clear();
++    } else if (!may_ask && wait_built) {
++        behind->Hurry(*this);
++    }
+ 
+     // Fallback to (a)synchronous compilation
+     queued = ShaderTiming::Clock::now();
+@@ -167,32 +382,64 @@
+     // starts at once (measured: 5 and 16 ms before a worker was free, with fragment stages
+     // of 14 and 16 ms to build after that)
+     const bool waited_for = wait_built && urgent_worker != worker;
+-    (wait_built ? urgent_worker : worker)->QueueWork([this, waited_for] {
+-        if (waited_for) {
+-            RunAheadOfOtherBuilds();
+-        }
+-        if (build_claimed.test_and_set()) {
+-            return;
+-        }
+-        if (closing && closing->load(std::memory_order_relaxed)) {
+-            // Nothing draws with it any more. What waits for the stored pipelines goes on.
+-            MarkDone();
+-            return;
+-        }
+-        Build();
+-    });
++    on_list.store(true, std::memory_order_relaxed);
++    if (waited_for && behind) {
++        behind->DrawWaits();
++    }
++    Common::ThreadWorker* const queue = wait_built ? urgent_worker : worker;
++    queue->QueueWork([this, queue, waited_for] { BuildOnWorker(queue, waited_for); });
+     is_pending = true;
+     return wait_built;
+ }
+ 
++void GraphicsPipeline::BuildOnWorker(Common::ThreadWorker* queue, bool waited_for) {
++    if (waited_for) {
++        RunAheadOfOtherBuilds();
++    }
++    const bool in_order = builds && !(closing && closing->load(std::memory_order_relaxed));
++    if (in_order && !builds->Begin(stages, {this, waited_for}, queue->HasWaitingWork())) {
++        // (Still on a list)
++        return;
++    }
++    if (!build_claimed.test_and_set()) {
++        BuildClaimed(false);
++    }
++    if (in_order) {
++        // To the front, in the order they had
++        const std::vector<PipelineBuilds::PutOff> put_off = builds->End(stages);
++        for (const auto& [pipeline, wanted] : put_off | std::views::reverse) {
++            queue->QueueWorkFirst([pipeline, queue, wanted] {
++                pipeline->BuildOnWorker(queue, wanted);
++            });
++        }
++    }
++    BuildsBehind* const tell = behind;
++    // (A loop pipeline may be gone after this)
++    on_list.store(false, std::memory_order_release);
++    if (waited_for && tell) {
++        tell->DrawGoesOn();
++    }
++}
++
+ bool GraphicsPipeline::BuildNowOrWait() {
+     if (IsDone()) {
+         return false;
+     }
+     if (!build_claimed.test_and_set()) {
+-        Build(false, true);
++        if (builds) {
++            // One with the same shaders that is under way ends sooner than one begun now
++            builds->BeginNow(stages);
++        }
++        BuildClaimed(true);
++        if (builds) {
++            // Nothing is put off for a build that is not a worker's
++            static_cast<void>(builds->End(stages));
++        }
+         return true;
+     }
++    if (is_behind) {
++        behind->Hurry(*this);
++    }
+     WaitDone();
+     return false;
+ }
+@@ -653,7 +900,7 @@
+         LOG_SHADER_TIMING(
+             "Pipeline built: driver {:.1f} ms, shaders awaited {:.1f} ms, {} on core {}, queued "
+             "{:.1f} ms before, first draw {:.1f} ms before, {} draws left out, stages {}, driver "
+-            "says {:.1f} ms: {:.1f} {:.1f} {:.1f}{}",
++            "says {:.1f} ms: {:.1f} {:.1f} {:.1f}{}{}",
+             ShaderTiming::MsSince(create_start), shader_wait_ms,
+             for_waiting_draw ? "by the waiting draw" : "by a worker", ShaderTiming::CurrentCore(),
+             ShaderTiming::MsBetween(queued, build_start),
+@@ -663,10 +910,25 @@
+             stage_feedbacks[1].duration / 1e6, stage_feedbacks[2].duration / 1e6,
+             from_parts    ? " (from parts)"
+             : found_whole ? " (found whole)"
+-                          : "");
++                          : "",
++            loop_cache != 0 ? " (loop)"
++            : is_behind     ? " (behind a loop)"
++                            : "");
++    }
++
++    if (stages[0]) {
++        const bool writes_color = info.GetFinalColorWriteMask(instance) != 0;
++        stages[0]->NoteCompiled(loop_cache, stages[1] ? stages[1]->varyings.For(writes_color)
++                                                      : Shader::TakenVaryings::NONE);
++    }
++    if (stages[1]) {
++        stages[1]->NoteCompiled(loop_cache, 0);
+     }
+ 
+     MarkDone();
++    if (is_behind) {
++        behind->Finish(*this);
++    }
+     if (from_parts && parts->optimizer &&
+         !(Common::TraceMarkers::Experiments2() & Common::TraceMarkers::KeepPipelinesFromParts)) {
+         parts->optimizer->QueueWork([this] {
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -6,9 +6,12 @@
+ 
+ #include <atomic>
+ #include <chrono>
++#include <condition_variable>
++#include <list>
+ #include <memory>
+ #include <mutex>
+ #include <unordered_map>
++#include <vector>
+ #include "common/hash.h"
+ #include "common/thread_worker.h"
+ #include "video_core/pica/regs_pipeline.h"
+@@ -26,7 +29,8 @@
+     AsyncHandle(bool is_done_ = false) : is_done{is_done_} {}
+ 
+     [[nodiscard]] bool IsDone() noexcept {
+-        return is_done.load(std::memory_order::relaxed);
++        // (What was made before MarkDone is read right after this, without the mutex)
++        return is_done.load(std::memory_order::acquire);
+     }
+ 
+     void WaitDone() noexcept {
+@@ -305,7 +309,7 @@
+         return depth_write || stencil_write;
+     }
+ 
+-    [[nodiscard]] u16 GetFinalColorWriteMask(const Instance& instance);
++    [[nodiscard]] u16 GetFinalColorWriteMask(const Instance& instance) const;
+ };
+ 
+ struct Shader : public Common::AsyncHandle {
+@@ -320,8 +324,49 @@
+     vk::ShaderModule module;
+     vk::Device device;
+     std::string program;
++    /// Names the set of components that a fragment shader takes from the vertex shader in front of
++    /// it: equal numbers, equal sets. (Other numbers may still stand for the same set.) What only
++    /// its colour needs goes out of use where the pipeline writes none.
++    struct TakenVaryings {
++        static constexpr u64 ALL = 1;
++        static constexpr u64 NONE = 2;
++        u64 with_color{ALL};
++        u64 without_color{ALL};
++
++        [[nodiscard]] u64 For(bool writes_color) const {
++            return writes_color ? with_color : without_color;
++        }
++    };
++    /// Of a fragment shader. Written before any pipeline is made with it.
++    TakenVaryings varyings{};
++
++    /// Notes that a pipeline with it was built with a cache: 0 for the driver's stored one, or the
++    /// number of one for loop pipelines. The driver need not compile it again for a pipeline with
++    /// that cache. For a vertex shader that holds for one set of `for_varyings` only, for others
++    /// it is 0.
++    void NoteCompiled(u32 cache, u64 for_varyings);
++    [[nodiscard]] bool IsCompiled(u32 cache, u64 for_varyings);
++
++    /// UseFragmentShader has seen whether there is a loop form of it
++    bool loop_form_noted{};
++
++private:
++    struct Compiled {
++        u32 cache;
++        u64 for_varyings;
++        bool operator==(const Compiled&) const = default;
++    };
++    std::mutex compiled_mutex;
++    std::vector<Compiled> compiled;
+ };
+ 
++/// PEEL_VK_LOOP_FS: a draw whose pipeline is new, with a fragment shader for several lights,
++/// waits for a pipeline of the same with the lights in a loop (SPIRV::FragmentForm::Loop), which
++/// the driver compiles in about a third of the time. It takes the GPU longer, so the pipeline
++/// itself is built in the background and takes its place at the start of an image.
++/// 0: off, and pipelines are built in the order and by the threads they were before.
++[[nodiscard]] bool UseLoopPipelines();
++
+ /// A part of a pipeline that the driver builds and keeps on its own where it can
+ /// (VK_EXT_graphics_pipeline_library): the vertex layout, the vertex stage, the fragment
+ /// stage or the blending. A part is shared by all the pipelines that are made with it, so a
+@@ -359,6 +404,111 @@
+     std::unordered_map<u64, std::unique_ptr<PipelinePart>> parts;
+ };
+ 
++class GraphicsPipeline;
++
++/// The builds of pipelines that a loop pipeline draws for meanwhile. One thread
++/// does them one at a time, those that most is drawn with first, and begins none while a draw
++/// waits for another pipeline. The driver's own threads and locks aside they only get the time
++/// that is left over.
++class BuildsBehind {
++public:
++    /// `worker` has a single thread and nothing else to do. `image` counts the images.
++    explicit BuildsBehind(Common::ThreadWorker& worker_, const std::atomic<u32>& image_)
++        : worker{worker_}, image{image_} {}
++
++    /// Has the thread run only when little else wants to. Before anything is queued.
++    void GiveWay();
++
++    /// `pipeline` was made with this, and nobody has asked for its build yet
++    void Queue(GraphicsPipeline& pipeline);
++
++    /// Takes back all that is not begun, and returns once the one under way is built
++    std::vector<GraphicsPipeline*> Drop();
++
++    /// For a draw that waits for `pipeline`: if it is the one under way, the thread does not give
++    /// way to others until it is built
++    void Hurry(const GraphicsPipeline& pipeline);
++
++    /// The pipelines built since this was last called
++    std::vector<GraphicsPipeline*> TakeFinished();
++
++    /// Without the mutex: asked before every draw now and then, and the other thread may have been
++    /// put aside while it holds that
++    [[nodiscard]] std::size_t CountWaiting() const noexcept {
++        return num_waiting.load(std::memory_order_relaxed);
++    }
++
++    /// Around all that a draw waits for, by any thread
++    void DrawWaits() noexcept {
++        draws_waiting.fetch_add(1, std::memory_order_relaxed);
++    }
++    void DrawGoesOn() noexcept {
++        last_wait.store(std::chrono::steady_clock::now().time_since_epoch().count(),
++                        std::memory_order_relaxed);
++        draws_waiting.fetch_sub(1, std::memory_order_release);
++    }
++
++private:
++    friend class GraphicsPipeline;
++
++    /// By whichever thread built it
++    void Finish(GraphicsPipeline& pipeline);
++    void BuildNext();
++    /// With the mutex
++    void HurryLocked();
++
++    Common::ThreadWorker& worker;
++    const std::atomic<u32>& image;
++    std::mutex mutex;
++    std::condition_variable changed;
++    std::vector<GraphicsPipeline*> waiting;
++    std::atomic<std::size_t> num_waiting{};
++    std::vector<GraphicsPipeline*> finished;
++    GraphicsPipeline* under_way{};
++    int thread{}; ///< Its number, once it gives way
++    bool hurried{};
++    std::atomic<u32> draws_waiting{};
++    std::atomic<std::chrono::steady_clock::rep> last_wait{};
++};
++
++class GraphicsPipeline;
++
++/// The pipelines being built right now. A driver that keeps compiled shaders in its pipeline
++/// cache only finds there what is finished: two pipelines with the same shaders, and only fixed
++/// state between them, cost one compilation one after the other and two at the same time. So a
++/// build that would compile what another thread is compiling is put off until that is done, and
++/// its worker goes on to other work.
++class PipelineBuilds {
++public:
++    using Stages = std::array<Shader*, MAX_SHADER_STAGES>;
++    struct PutOff {
++        GraphicsPipeline* pipeline;
++        bool waited_for;
++    };
++
++    /// For a worker, before it builds. False if the build is put off: whoever ends the one in
++    /// its way gets it from End. With no `other_work` for the worker only a build with the very
++    /// same shaders is.
++    bool Begin(const Stages& stages, const PutOff& build, bool other_work);
++    /// For a thread that has to have the pipeline now: returns when it can be built
++    void BeginNow(const Stages& stages);
++    /// After the build. Returns the builds that were put off for it, which the caller queues.
++    [[nodiscard]] std::vector<PutOff> End(const Stages& stages);
++
++private:
++    struct UnderWay {
++        Stages stages;
++        /// Of a worker. What is put off is queued to that worker's list, before the end of the
++        /// build counts as work done: who waits for the list to empty waits for it as well.
++        bool on_worker;
++        std::vector<PutOff> put_off;
++    };
++    std::mutex mutex;
++    std::condition_variable ended;
++    /// No two with the same stages
++    std::list<UnderWay> under_way;
++};
++
+ class GraphicsPipeline : public Common::AsyncHandle {
+ public:
+     /// With `parts` the pipeline is put together from parts shared with other pipelines
+@@ -367,7 +517,9 @@
+                               vk::PipelineLayout layout, std::array<Shader*, 3> stages,
+                               Common::ThreadWorker* worker, PipelineParts* parts = nullptr,
+                               Common::ThreadWorker* urgent_worker = nullptr,
+-                              const std::atomic_bool* closing = nullptr);
++                              const std::atomic_bool* closing = nullptr,
++                              BuildsBehind* behind = nullptr, u32 loop_cache = 0,
++                              PipelineBuilds* builds = nullptr);
+     ~GraphicsPipeline();
+ 
+     /// `for_draw` is false when the pipeline is built ahead of any draw, from the disk cache
+@@ -386,7 +538,52 @@
+         return vk::Pipeline{current.load(std::memory_order_acquire)};
+     }
+ 
++    /// Whether the build was asked for (TryBuild). By the thread that records the draws.
++    [[nodiscard]] bool IsPending() const noexcept {
++        return is_pending;
++    }
++
++    /// Whether no worker will come to it any more: with that, and no command left that binds
++    /// it, it can go
++    [[nodiscard]] bool IsOffLists() const noexcept {
++        return !on_list.load(std::memory_order_acquire);
++    }
++
++    [[nodiscard]] const StaticPipelineInfo& State() const noexcept {
++        return info.state;
++    }
++
++    [[nodiscard]] const std::array<Shader*, MAX_SHADER_STAGES>& Stages() const noexcept {
++        return stages;
++    }
++
++    /// Before it is on a list: with the driver's cache in use now
++    void SetDriverCache(vk::PipelineCache driver_cache) noexcept {
++        pipeline_cache = driver_cache;
++    }
++
++    /// What draws in the place of this pipeline until it is built (UseLoopPipelines). Used by the
++    /// thread that records the draws, but for the two numbers BuildsBehind goes by.
++    struct Meanwhile {
++        std::unique_ptr<GraphicsPipeline> loop;
++        u64 fragment_id{};         ///< Of the shader the loop pipeline has the other form of
++        u64 stored_id{};           ///< The name it has on the disk cache's list
++        bool stored_unbuilt{};     ///< Noted there as not built yet
++        bool queued{};             ///< With BuildsBehind
++        std::atomic<u32> draws{};  ///< Drawn with `loop`
++        std::atomic<u32> image{};  ///< The image that was last drawn in
++    } meanwhile;
++
+ private:
++    friend class BuildsBehind;
++
++    /// What a worker does with the pipeline once it comes to it on the list `queue`
++    void BuildOnWorker(Common::ThreadWorker* queue, bool waited_for);
++    /// For the thread of BuildsBehind
++    void BuildBehind();
++    /// Builds it, for a thread that has claimed the build
++    void BuildClaimed(bool by_waiting_draw);
++
+     const Instance& instance;
+     RenderManager& renderpass_cache;
+     Common::ThreadWorker* worker;
+@@ -396,6 +593,16 @@
+     /// Set once the cache that owns this goes: builds not started by then are left out
+     const std::atomic_bool* closing;
+     PipelineParts* parts;
++    /// Told of draws that wait and, if the pipeline is one of its own, of the end of the build
++    BuildsBehind* behind;
++    bool is_behind{};
++    /// Of a loop pipeline the number of the cache it is built with (Shader::in_loop_cache)
++    u32 loop_cache;
++    /// Not used with parts, which see to it themselves that each is built once
++    PipelineBuilds* builds;
++    /// A worker's list has it. Set by the thread that records the draws, cleared by the worker
++    /// as the last thing it does with it.
++    std::atomic_bool on_list{};
+ 
+     vk::UniquePipeline pipeline;
+     /// Built in one piece after `pipeline` was put together from parts. That one stays, as
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -2,9 +2,14 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <cstring>
+ #include <boost/container/static_vector.hpp>
+ 
++#ifdef __GLIBC__
++#include <malloc.h>
++#endif
+ #ifdef __ANDROID__
+ #include <sys/resource.h>
+ #include <unistd.h>
+@@ -90,13 +95,25 @@
+      vk::ShaderStageFlagBits::eFragment}, // tex_normal
+ }};
+ 
++/// PEEL_VK_URGENT=1 to 4: how many threads build the pipelines that draws wait for. With loop
++/// pipelines the render thread comes to wait for several at once, and a third thread gets through
++/// them a little sooner. But each takes the driver's compiler some megabytes, and the lowest
++/// amount of free memory counts for more on a device with 1 GB.
++static std::size_t UrgentThreads() {
++    const char* const asked = std::getenv("PEEL_VK_URGENT");
++    if (asked && *asked >= '1' && *asked <= '4') {
++        return static_cast<std::size_t>(*asked - '0');
++    }
++    return 2;
++}
++
+ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
+                              RenderManager& renderpass_cache_, DescriptorUpdateQueue& update_queue_)
+     : instance{instance_}, scheduler{scheduler_}, renderpass_cache{renderpass_cache_},
+       update_queue{update_queue_},
+       num_worker_threads{std::max(std::thread::hardware_concurrency(), 2U) / 2},
+       pipeline_workers{num_worker_threads, "Pipeline workers"},
+-      urgent_pipeline_workers{2, "Pipeline urgent"},
++      urgent_pipeline_workers{UrgentThreads(), "Pipeline urgent"},
+       shader_workers{num_worker_threads, "Shader workers"},
+       pipeline_optimizer{1, "Pipeline optimizer"},
+       descriptor_heaps{
+@@ -117,6 +134,9 @@
+         setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 10);
+ #endif
+     });
++    if (UseLoopPipelines() && !instance.IsGraphicsPipelineLibrarySupported()) {
++        builds_behind.GiveWay();
++    }
+     profile = Pica::Shader::Profile{
+         .enable_accurate_mul = false,
+         .has_separable_shaders = true,
+@@ -168,18 +188,22 @@
+ 
+ PipelineCache::~PipelineCache() {
+     closing = true;
++    static_cast<void>(builds_behind.Drop());
+     pipeline_workers.WaitForRequests();
+     urgent_pipeline_workers.WaitForRequests();
+     pipeline_optimizer.WaitForRequests();
+     shader_workers.WaitForRequests();
++    TakeOverFromLoops();
+     SaveDriverPipelineDiskCache();
+ }
+ 
+ void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
+                               const VideoCore::DiskResourceLoadCallback& callback) {
++    FinishBuilds();
+     const bool flag_set = SetCacheLoadFlag(GetProgramID());
+     LoadDriverPipelineDiskCache(stop_loading, callback);
+     LoadDiskCache(stop_loading, callback);
++    NoteHeapUse();
+     if (flag_set) {
+         QueueClearCacheLoadFlag(GetProgramID());
+     }
+@@ -207,6 +231,9 @@
+ 
+     LOG_INFO(Render_Vulkan, "Switching pipeline cache to title_id={:016X}", title_id);
+ 
++    // The driver's cache is replaced below, before the pipelines are
++    FinishBuilds();
++
+     const bool flag_set = SetCacheLoadFlag(title_id);
+ 
+     // Save current driver cache, if one was loaded, update program ID and load the new driver cache
+@@ -223,6 +250,26 @@
+     }
+ }
+ 
++void PipelineCache::FinishBuilds() {
++    // The render thread builds what no worker has begun when it gets to the draw
++    scheduler.WaitWorker();
++    for (GraphicsPipeline* const pipeline : builds_behind.Drop()) {
++        pipeline->meanwhile.queued = false;
++    }
++    pipeline_workers.WaitForRequests();
++    urgent_pipeline_workers.WaitForRequests();
++    pipeline_optimizer.WaitForRequests();
++    // (They write to shaders and lists of the disk caches, which may go next)
++    shader_workers.WaitForRequests();
++    TakeOverFromLoops();
++    // Nobody builds with it now, and the next title has other shaders
++    loop_pipeline_cache.reset();
++    loop_cache_pipelines = 0;
++    // The disk cache it is from may go, and another come to have the address of that
++    current_pipeline = nullptr;
++    current_loop_owner = nullptr;
++}
++
+ bool PipelineCache::LoadCacheCrashed(u64 title_id) const {
+     return Settings::values.use_disk_shader_cache && !load_flag_titles.contains(title_id) &&
+            FileUtil::Exists(GetLoadFlagPath(title_id));
+@@ -342,6 +389,18 @@
+     if (!Settings::values.use_disk_shader_cache || !driver_pipeline_cache) {
+         return;
+     }
++    // What was built by now is in what is asked of the driver below. Noted in the list when the
++    // file has it: a start that finds it noted takes it for a matter of milliseconds.
++    std::vector<BuiltBehind> stored;
++    {
++        std::scoped_lock built_lock{built_behind_mutex};
++        stored.swap(built_behind);
++    }
++    const auto note_stored = [&stored] {
++        for (const BuiltBehind& pipeline : stored) {
++            pipeline.disk_cache->ToggleBuilt(pipeline.id, pipeline.state);
++        }
++    };
+ 
+     const auto cache_dir = GetPipelineCacheDir();
+     const u32 vendor_id = instance.GetVendorID();
+@@ -360,6 +419,7 @@
+     if (cache_data.size() == driver_cache_stored_size) {
+         LOG_INFO(Render_Vulkan, "The driver's pipeline cache is as stored ({} KB): not written",
+                  cache_data.size() / 1024);
++        note_stored();
+         return;
+     }
+     const auto write_start = std::chrono::steady_clock::now();
+@@ -391,6 +451,7 @@
+                  std::chrono::steady_clock::now() - write_start)
+                  .count());
+     driver_cache_stored_size = cache_data.size();
++    note_stored();
+ }
+ 
+ void PipelineCache::NoteNewPipeline() {
+@@ -400,6 +461,16 @@
+ }
+ 
+ void PipelineCache::SaveDriverPipelineDiskCacheWhenDue() {
++    if (built_behind_unsaved) [[unlikely]] {
++        // They come one by one, for minutes after a new scene: stored when all are there, or
++        // once in a while
++        const auto waited = std::chrono::steady_clock::now() - first_built_behind;
++        if (waited >= std::chrono::seconds{60} ||
++            (waited >= std::chrono::seconds{10} && builds_behind.CountWaiting() == 0)) {
++            built_behind_unsaved = false;
++            pipeline_workers.QueueWork([this] { SaveDriverPipelineDiskCache(); });
++        }
++    }
+     if (unsaved_pipelines == 0) [[likely]] {
+         // What the optimizer built since, once it has been done for a while
+         if (const u32 optimized = curr_disk_cache->TakeOptimizedPipelines(10000)) [[unlikely]] {
+@@ -429,6 +500,7 @@
+     pipeline_workers.WaitForRequests();
+     urgent_pipeline_workers.WaitForRequests();
+     pipeline_optimizer.WaitForRequests();
++    built_behind.clear(); // (No other thread is at work)
+     disk_caches.clear();
+     curr_disk_cache =
+         disk_caches.emplace_back(std::make_shared<ShaderDiskCache>(*this, GetProgramID()));
+@@ -454,6 +526,8 @@
+     urgent_pipeline_workers.WaitForRequests();
+     pipeline_optimizer.WaitForRequests();
+ 
++    built_behind.clear();
++
+     // Search for an existing manager
+     size_t new_pos = 0;
+     for (new_pos = 0; new_pos < disk_caches.size(); new_pos++) {
+@@ -502,6 +576,174 @@
+     }
+ }
+ 
++GraphicsPipeline* PipelineCache::ChooseLoop(const PipelineInfo& info, GraphicsPipeline& own) {
++    auto& meanwhile = own.meanwhile;
++    if (!meanwhile.loop) {
++        if (own.IsDone() || own.IsPending()) {
++            return nullptr;
++        }
++        const u64 fragment_id = info.state.shader_ids[ProgramType::FS];
++        if (!curr_disk_cache->HasLoopForm(fragment_id)) {
++            return nullptr;
++        }
++        const auto& stages = own.Stages();
++        Shader* const vertex = stages[ProgramType::VS];
++        // What a loop pipeline takes from the vertex shader. The driver compiles that for every set
++        // of values once in each of the two caches, and then no more for the fragment shaders to
++        // come that take the same.
++        const bool writes_color = info.GetFinalColorWriteMask(instance) != 0;
++        const u64 loop_varyings = curr_disk_cache->LoopVaryings(fragment_id).For(writes_color);
++        const auto seen_by_loops = [&](Shader* shader, u64 varyings) {
++            return loop_pipeline_cache && shader->IsCompiled(loop_cache_number, varyings);
++        };
++        // Whichever the draw gets sooner. (The two stages are compiled side by side. In
++        // milliseconds, medians of a Mali-G52: a vertex shader, a fragment shader for several
++        // lights, the same with a loop; and any of them that the driver has seen before.)
++        constexpr int VERTEX = 150;
++        constexpr int FRAGMENT = 265;
++        constexpr int LOOP = 100;
++        constexpr int SEEN = 15;
++        Shader* const fragment = stages[ProgramType::FS];
++        Shader* const loop = curr_disk_cache->FindLoopShader(fragment_id);
++        const bool has_vertex = vertex->IsCompiled(0, fragment->varyings.For(writes_color));
++        const int own_ms = std::max(has_vertex ? SEEN : VERTEX,
++                                    fragment->IsCompiled(0, 0) ? SEEN : FRAGMENT);
++        const int loop_ms = std::max(seen_by_loops(vertex, loop_varyings) ? SEEN : VERTEX,
++                                     loop && seen_by_loops(loop, 0) ? SEEN : LOOP);
++        // One stored as not built is on the list of BuildsBehind before the first draw with
++        // it, maybe with its build under way at a low priority: only waited for if the driver
++        // has little left to do
++        if (meanwhile.queued ? own_ms == SEEN : own_ms <= loop_ms) {
++            return nullptr;
++        }
++
++        if (!loop_pipeline_cache) {
++            loop_pipeline_cache = instance.GetDevice().createPipelineCacheUnique({});
++            loop_cache_number++;
++            loop_cache_pipelines = 0;
++        }
++        loop_cache_pipelines++;
++        last_loop_made = std::chrono::steady_clock::now();
++        meanwhile.loop = curr_disk_cache->MakeLoopPipeline(info, own, *loop_pipeline_cache,
++                                                           loop_cache_number);
++        meanwhile.fragment_id = fragment_id;
++        if (!meanwhile.stored_unbuilt) {
++            meanwhile.stored_unbuilt = true;
++            meanwhile.stored_id = info.Hash();
++            curr_disk_cache->ToggleBuilt(meanwhile.stored_id, info.state);
++        }
++    }
++    if (!meanwhile.queued && !own.IsDone()) {
++        // (Also anew, if it was taken back)
++        meanwhile.queued = true;
++        own.SetDriverCache(*driver_pipeline_cache);
++        builds_behind.Queue(own);
++    }
++    return meanwhile.loop.get();
++}
++
++void PipelineCache::TakeOverFromLoops() {
++    const auto finished = builds_behind.TakeFinished();
++    if (finished.empty()) {
++        return;
++    }
++    NoteHeapUse();
++    if (!built_behind_unsaved) {
++        built_behind_unsaved = true;
++        first_built_behind = std::chrono::steady_clock::now();
++    }
++    for (GraphicsPipeline* const pipeline : finished) {
++        auto& meanwhile = pipeline->meanwhile;
++        if (meanwhile.stored_unbuilt && Settings::values.use_disk_shader_cache) {
++            meanwhile.stored_unbuilt = false;
++            std::scoped_lock lock{built_behind_mutex};
++            built_behind.push_back({curr_disk_cache.get(), meanwhile.stored_id, pipeline->State()});
++        }
++        if (!meanwhile.loop) {
++            // Stored but not built the last time, and nothing drew with it so far
++            continue;
++        }
++        if (current_pipeline == meanwhile.loop.get()) {
++            // Another pipeline may come to have its address
++            current_pipeline = nullptr;
++        }
++        curr_disk_cache->RetireLoop(std::move(meanwhile.loop), meanwhile.fragment_id,
++                                    scheduler.CurrentTick());
++        loop_counts.taken_over++;
++    }
++}
++
++void PipelineCache::OnImageDone() {
++    image.fetch_add(1, std::memory_order_relaxed);
++    if (!curr_disk_cache) {
++        return;
++    }
++    TakeOverFromLoops();
++    const std::size_t loops_left = curr_disk_cache->FreeRetiredLoops(scheduler);
++    // It keeps what the loop pipelines were made of, about a megabyte for a hundred. The next ones
++    // of a scene find their vertex shaders there, so it stays for a while.
++    if (loop_pipeline_cache && loops_left == 0 &&
++        (loop_cache_pipelines >= 100 ||
++         std::chrono::steady_clock::now() - last_loop_made >= std::chrono::seconds{60})) {
++        loop_pipeline_cache.reset();
++        loop_cache_pipelines = 0;
++    }
++    GiveBackHeap();
++}
++
++void PipelineCache::NoteHeapUse() {
++    last_heap_use = std::chrono::steady_clock::now();
++    if (!heap_used) {
++        heap_used = true;
++        first_heap_use = last_heap_use;
++    }
++}
++
++void PipelineCache::GiveBackHeap() {
++    if (!heap_used) [[likely]] {
++        return;
++    }
++    // When a group of pipelines is through, or once in a while if there is no end to them
++    const auto now = std::chrono::steady_clock::now();
++    const bool quiet = now - last_heap_use >= std::chrono::seconds{5} &&
++                       builds_behind.CountWaiting() == 0;
++    if (!quiet && now - first_heap_use < std::chrono::seconds{30}) {
++        return;
++    }
++    heap_used = false;
++#ifdef __GLIBC__
++    // (By a thread of ordinary priority: others may need the allocator meanwhile)
++    pipeline_workers.QueueWork([] { malloc_trim(0); });
++#endif
++}
++
++void PipelineCache::CountFrame() {
++    auto& counts = loop_counts;
++    if (++counts.frames < 300) {
++        return;
++    }
++    counts.frames = 0;
++    const u32 draws = std::exchange(counts.draws, 0);
++    const u32 taken_over = std::exchange(counts.taken_over, 0);
++    std::array<u32, 2> waits, total, longest;
++    for (u32 i = 0; i < 2; i++) {
++        waits[i] = counts.waits[i].exchange(0);
++        total[i] = counts.total_us[i].exchange(0);
++        longest[i] = counts.longest_us[i].exchange(0);
++    }
++    if (draws + taken_over + waits[0] + waits[1] == 0 || !curr_disk_cache) {
++        return;
++    }
++    const auto [pipelines, loops, loop_shaders] = curr_disk_cache->CountPipelines();
++    LOG_INFO(Render_Vulkan,
++                "Loop pipelines in 300 frames: {} draws; {} waits for one, {:.1f} ms, longest "
++                "{:.1f}; {} waits for others, {:.1f} ms, longest {:.1f}; {} exact ones took over, "
++                "{} to be built; now {} pipelines, {} loop pipelines, {} loop shaders",
++                draws, waits[1], total[1] / 1e3, longest[1] / 1e3, waits[0], total[0] / 1e3,
++                longest[0] / 1e3, taken_over, builds_behind.CountWaiting(), pipelines, loops,
++                loop_shaders);
++}
++
+ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built, u32 vertices) {
+     MICROPROFILE_SCOPE(Vulkan_Bind);
+ 
+@@ -517,11 +759,37 @@
+         current_pipeline->IsDone() &&
+         std::memcmp(&info.state, &current_info.state, sizeof(info.state)) == 0 &&
+         (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyPipelineLookup) == 0;
+-    GraphicsPipeline* const pipeline =
++    GraphicsPipeline* pipeline =
+         same_as_before ? current_pipeline : curr_disk_cache->GetPipeline(info);
++    // (From draw to draw a loop pipeline stays what it is: only OnImageDone puts another in its
++    // place, and leaves no current pipeline then)
++    GraphicsPipeline* loop_owner = same_as_before ? current_loop_owner : nullptr;
++    if (!pipeline->IsDone() && !pipeline->IsPending() && !pipeline->meanwhile.queued) {
++        // Usually just made. But one stored as not built that FinishBuilds took back was made
++        // with a driver's cache that is gone since.
++        pipeline->SetDriverCache(*driver_pipeline_cache);
++    }
++    if (!same_as_before && UseLoopPipelines() && (wait_built || pipeline->meanwhile.loop)) {
++        if (GraphicsPipeline* const loop = ChooseLoop(info, *pipeline)) {
++            loop_owner = pipeline;
++            pipeline = loop;
++        }
++    }
++    const bool is_loop = loop_owner != nullptr;
++    if (is_loop) {
++        loop_counts.draws++;
++        loop_owner->meanwhile.draws.fetch_add(1, std::memory_order_relaxed);
++        loop_owner->meanwhile.image.store(image.load(std::memory_order_relaxed),
++                                          std::memory_order_relaxed);
++    }
+     SaveDriverPipelineDiskCacheWhenDue();
+-    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
+-        return false;
++    if (!pipeline->IsDone()) {
++        if (!pipeline->IsPending()) {
++            NoteHeapUse();
++        }
++        if (!pipeline->TryBuild(wait_built)) {
++            return false;
++        }
+     }
+ 
+     const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
+@@ -553,7 +821,7 @@
+         }
+         last_bound_state = info.state;
+     }
+-    scheduler.Record([this, is_dirty, pipeline_dirty, pipeline, vertices,
++    scheduler.Record([this, is_dirty, pipeline_dirty, pipeline, vertices, is_loop,
+                       current_dynamic = current_info.dynamic_info, dynamic = info.dynamic_info,
+                       descriptor_sets = bound_descriptor_sets, offsets = offsets,
+                       current_rasterization = current_info.state.rasterization,
+@@ -661,9 +929,21 @@
+                 CITRA_TRACE_SCOPE("Vulkan::WaitPipeline");
+                 CITRA_HITCH_SCOPE_ANY_THREAD(ShaderCompile);
+                 const auto start = std::chrono::steady_clock::now();
++                builds_behind.DrawWaits();
+                 const bool built_here = pipeline->BuildNowOrWait();
++                builds_behind.DrawGoesOn();
+                 const std::chrono::duration<double, std::milli> waited =
+                     std::chrono::steady_clock::now() - start;
++                if (UseLoopPipelines()) {
++                    // (Only this thread adds to these)
++                    const u32 us = static_cast<u32>(waited.count() * 1000.0);
++                    loop_counts.waits[is_loop].fetch_add(1, std::memory_order_relaxed);
++                    loop_counts.total_us[is_loop].fetch_add(us, std::memory_order_relaxed);
++                    auto& longest = loop_counts.longest_us[is_loop];
++                    if (us > longest.load(std::memory_order_relaxed)) {
++                        longest.store(us, std::memory_order_relaxed);
++                    }
++                }
+                 if (waited.count() >= 4.0) {
+                     LOG_INFO(Render_Vulkan,
+                              "A draw of {} vertices waited {:.1f} ms for its pipeline ({})",
+@@ -680,6 +960,7 @@
+ 
+     current_info = info;
+     current_pipeline = pipeline;
++    current_loop_owner = loop_owner;
+     current_pipeline_cache = curr_disk_cache.get();
+     scheduler.MarkStateNonDirty(StateFlags::Pipeline | StateFlags::DescriptorSets);
+ 
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -121,6 +121,13 @@
+     void UseFragmentShader(const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user,
+                            bool depth_from_viewport, bool host_scissor, bool color_unused);
+ 
++    /// For loop pipelines: an image for a screen is complete. The pipelines built since the last
++    /// one take the places of their loop pipelines here, and nowhere else, so that nothing is
++    /// drawn in two ways within an image.
++    void OnImageDone();
++    /// Once a VBlank, for the log
++    void CountFrame();
++
+     /// Queries which channels need min/max blend emulation in the fragment shader
+     void QueryBlendEmulation(const Pica::RegsInternal& regs, bool& rgb_emulation,
+                              bool& alpha_emulation) const;
+@@ -192,6 +199,29 @@
+     /// Returns the transferable shader dir
+     std::string GetTransferableDir() const;
+ 
++    /// Returns once nothing is being recorded or built that uses the driver's cache in use now.
++    /// Builds behind loop pipelines that are not begun are taken back: there can be many
++    /// seconds of them, and the next draw asks for them again.
++    void FinishBuilds();
++
++    /// The pipeline that is to draw in the place of `own`, which is built behind it; nothing if
++    /// the draw is to have, and maybe wait for, its own
++    GraphicsPipeline* ChooseLoop(const PipelineInfo& info, GraphicsPipeline& own);
++
++    /// Gives the places of loop pipelines to the pipelines built since this was last called
++    void TakeOverFromLoops();
++
++    /// What sees to it that nothing is compiled twice at the same time, if anything does
++    PipelineBuilds* BuildOrder() {
++        return UseLoopPipelines() ? &pipeline_builds : nullptr;
++    }
++
++    /// Compiling leaves holes in the heaps of all the threads that do it, tens of megabytes, which
++    /// the allocator does not give back by itself. NoteHeapUse: there may be new ones.
++    /// GiveBackHeap, once an image: gives them back some time after.
++    void NoteHeapUse();
++    void GiveBackHeap();
++
+ private:
+     const Instance& instance;
+     Scheduler& scheduler;
+@@ -214,14 +244,54 @@
+     /// and the next cache to load them puts them on its own list. Finishing them first held up
+     /// loading a save state for as long as the driver took over all of them.
+     std::atomic_bool closing{false};
++    PipelineBuilds pipeline_builds;
+     Common::ThreadWorker pipeline_workers;
+     /// Build the pipelines that a draw waits for, so that those never queue behind the rest
+     Common::ThreadWorker urgent_pipeline_workers;
+     Common::ThreadWorker shader_workers;
+     /// Builds in one piece, at its leisure, the pipelines that were put together from parts
+     Common::ThreadWorker pipeline_optimizer;
++
++    /// For UseLoopPipelines. The loop pipelines are built with a cache of their own, which is never
++    /// stored: they would be about two thirds as large again as the pipelines the file is for,
++    /// and are of no use once those are built. The vertex shaders are compiled for both.
++    /// Its number counts the caches there were (Shader::NoteCompiled).
++    vk::UniquePipelineCache loop_pipeline_cache;
++    u32 loop_cache_number{};
++    u32 loop_cache_pipelines{}; ///< Built with it
++    std::chrono::steady_clock::time_point last_loop_made{};
++    /// Since the heap was last trimmed: whether the driver has compiled anything, and when
++    bool heap_used{};
++    std::chrono::steady_clock::time_point first_heap_use{};
++    std::chrono::steady_clock::time_point last_heap_use{};
++    std::atomic<u32> image{1};  ///< Counts the images for the screens
++    BuildsBehind builds_behind{pipeline_optimizer, image};
++    /// Pipelines that were built behind a loop pipeline and are not in the stored cache of the
++    /// driver yet, as entries of the disk cache's list
++    struct BuiltBehind {
++        ShaderDiskCache* disk_cache;
++        u64 id;
++        StaticPipelineInfo state;
++    };
++    std::mutex built_behind_mutex;
++    std::vector<BuiltBehind> built_behind;
++    bool built_behind_unsaved{};
++    std::chrono::steady_clock::time_point first_built_behind{};
++    struct LoopCounts {
++        u32 frames{};
++        u32 draws{};
++        u32 taken_over{};
++        /// Of the render thread: how often and how long it stood still for a loop pipeline [1]
++        /// and for another one [0]
++        std::array<std::atomic<u32>, 2> waits{};
++        std::array<std::atomic<u32>, 2> total_us{};
++        std::array<std::atomic<u32>, 2> longest_us{};
++    } loop_counts;
++
+     PipelineInfo current_info{};
+     GraphicsPipeline* current_pipeline{};
++    /// The pipeline that current_pipeline draws in the place of, if it is a loop pipeline
++    GraphicsPipeline* current_loop_owner{};
+     /// The cache current_pipeline is from: it is only good for another draw while that is
+     /// still the one in use
+     const ShaderDiskCache* current_pipeline_cache{};
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <array>
+ #include <cstdlib>
+ #include <cmath>
+ #include "common/alignment.h"
+@@ -252,6 +254,14 @@
+     res_cache.TickFrame();
+     runtime.FreeRetired();
+     ++frame_count;
++    if (UseLoopPipelines()) {
++        // A game that does not copy its images to the screens gets rid of loop pipelines too
++        if (vblanks_since_image++ >= 8) {
++            vblanks_since_image = 0;
++            pipeline_cache.OnImageDone();
++        }
++        pipeline_cache.CountFrame();
++    }
+     in_place_data.OnFrame();
+     kept_data.OnFrame();
+     if (watch_data) {
+@@ -1600,6 +1610,23 @@
+     if (PeelGL::BottomScale()) {
+         res_cache.SetScreens(pica.regs.framebuffer_config[0], pica.regs.framebuffer_config[1]);
+     }
++    if (UseLoopPipelines() && vblanks_since_image != 0) {
++        // Once a VBlank at most: an image that is drawn while VBlanks go by ends with this
++        const PAddr output = config.GetPhysicalOutputAddress();
++        const auto is_shown = [output](const Pica::FramebufferConfig& screen) {
++            const u32 size = screen.stride * screen.height;
++            return std::ranges::any_of(
++                std::array<PAddr, 4>{screen.address_left1, screen.address_left2,
++                                     screen.address_right1, screen.address_right2},
++                [&](PAddr shown) {
++                    return shown != 0 && output >= shown && output - shown < size;
++                });
++        };
++        if (std::ranges::any_of(pica.regs.framebuffer_config, is_shown)) {
++            vblanks_since_image = 0;
++            pipeline_cache.OnImageDone();
++        }
++    }
+     const bool done = res_cache.AccelerateDisplayTransfer(config);
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "transfer");
+     return done;
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.h
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.h
+@@ -259,6 +259,9 @@
+     };
+     BoundTarget bound_target{};
+ 
++    /// VBlanks since the pipeline cache was last told that an image is complete (UseLoopPipelines)
++    u32 vblanks_since_image{};
++
+     /// Which targets the game draws anew all the time: one of those can go a frame without
+     /// a small draw whose pipeline is still being built, one that is drawn to once cannot.
+     /// The frames are counted by TickFrame; kept for each colour buffer are the last two it
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include "common/common_paths.h"
+ #include "common/file_util.h"
+ #include "common/hash.h"
+@@ -14,6 +16,7 @@
+ #include "video_core/frame_state_dump.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
++#include "video_core/renderer_vulkan/vk_scheduler.h"
+ #include "video_core/renderer_vulkan/vk_shader_disk_cache.h"
+ #include "video_core/renderer_vulkan/vk_shader_timing.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+@@ -262,6 +265,11 @@
+ } // Anonymous namespace
+ #endif
+ 
++/// New fragment shaders are written as before if nothing needs the other forms
++static SPIRV::FragmentForm NewFragmentForm() {
++    return UseLoopPipelines() ? SPIRV::FragmentForm::Clean : SPIRV::FragmentForm::Original;
++}
++
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+     const Pica::RegsInternal& regs, const Pica::Shader::UserConfig& user, bool depth_from_viewport,
+     bool host_scissor, bool color_unused) {
+@@ -308,11 +316,24 @@
+     const auto [it, new_shader] = fragment_shaders.try_emplace(fs_config_hash, parent.instance);
+     auto& shader = it->second;
+ 
++    const auto form = legacy_rounding ? SPIRV::FragmentForm::Original : NewFragmentForm();
++    const bool as_spirv =
++        parent.profile.vk_use_spirv_generator && !fs_config.UsesSpirvIncompatibleConfig();
++
++    if (!shader.loop_form_noted) [[unlikely]] {
++        shader.loop_form_noted = true;
++        if (UseLoopPipelines() && variant == 0 && !legacy_rounding && !full_combiners &&
++            as_spirv && !parent.profile.has_fragment_shader_barycentric &&
++            SPIRV::HasLightLoop(fs_config)) {
++            loop_shaders.try_emplace(fs_config_hash, fs_config, Shader::TakenVaryings{});
++        }
++    }
++
+     if (new_shader) {
+         LOG_NEW_OBJECT(Render_Vulkan, "New FS config {:016X}", fs_config_hash);
+ 
+         parent.shader_workers.QueueWork([fs_config, user, this, &shader, fs_config_hash, variant,
+-                                         legacy_rounding, full_combiners,
++                                         legacy_rounding, full_combiners, form,
+                                          queued = ShaderTiming::Clock::now()]() {
+             CITRA_TRACE_SCOPE("Vulkan::CompileFS");
+             CITRA_HITCH_SCOPE(ShaderCompile);
+@@ -321,7 +342,8 @@
+             std::vector<u32> spirv;
+             const bool use_spirv = parent.profile.vk_use_spirv_generator;
+             if (use_spirv && !fs_config.UsesSpirvIncompatibleConfig()) {
+-                spirv = SPIRV::GenerateFragmentShader(fs_config, parent.profile, !full_combiners);
++                spirv = SPIRV::GenerateFragmentShader(
++                    fs_config, parent.profile, !full_combiners, form);
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+                 if (variant & Common::TraceMarkers::RelaxedShaderPrecision) {
+                     spirv = RelaxPrecision(spirv);
+@@ -436,7 +458,8 @@
+         it.value() = std::make_unique<GraphicsPipeline>(
+             parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+             *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers, Parts(),
+-            &parent.urgent_pipeline_workers, &parent.closing);
++            &parent.urgent_pipeline_workers, &parent.closing, &parent.builds_behind, 0,
++            parent.BuildOrder());
+     }
+ 
+     if (known_graphic_pipelines.emplace(hash).second) {
+@@ -454,6 +477,78 @@
+     return it.value().get();
+ }
+ 
++Shader* ShaderDiskCache::FindLoopShader(u64 fragment_id) {
++    const auto it = loop_shaders.find(fragment_id);
++    return it != loop_shaders.end() ? it->second.shader.get() : nullptr;
++}
++
++std::unique_ptr<GraphicsPipeline> ShaderDiskCache::MakeLoopPipeline(const PipelineInfo& info,
++                                                                    const GraphicsPipeline& own,
++                                                                    vk::PipelineCache cache,
++                                                                    u32 cache_number) {
++    LoopShader& loop = loop_shaders.at(info.state.shader_ids[ProgramType::FS]);
++    if (!loop.shader) {
++        loop.shader = std::make_unique<Shader>(parent.instance);
++        loop.shader->varyings = loop.varyings;
++        loop.on_worker.store(true, std::memory_order_relaxed);
++        parent.shader_workers.QueueWork([this, &loop] {
++            CITRA_TRACE_SCOPE("Vulkan::CompileFS");
++            CITRA_HITCH_SCOPE(ShaderCompile);
++            CITRA_TRACE_COUNT(ShaderCompiles);
++            loop.shader->module =
++                CompileSPV(SPIRV::GenerateFragmentShader(loop.config, parent.profile, true,
++                                                         SPIRV::FragmentForm::Loop),
++                           parent.instance.GetDevice());
++            loop.shader->MarkDone();
++            loop.on_worker.store(false, std::memory_order_release);
++        });
++    }
++    loop.users++;
++    loops_alive++;
++    auto stages = own.Stages();
++    stages[ProgramType::FS] = loop.shader.get();
++    return std::make_unique<GraphicsPipeline>(
++        parent.instance, parent.renderpass_cache, info, cache, *parent.pipeline_layout, stages,
++        &parent.pipeline_workers, nullptr, &parent.urgent_pipeline_workers, &parent.closing,
++        &parent.builds_behind, cache_number, parent.BuildOrder());
++}
++
++void ShaderDiskCache::RetireLoop(std::unique_ptr<GraphicsPipeline> loop, u64 fragment_id,
++                                 u64 tick) {
++    retired_loops.push_back({std::move(loop), fragment_id, tick});
++}
++
++std::size_t ShaderDiskCache::FreeRetiredLoops(Scheduler& scheduler) {
++    std::erase_if(retired_loops, [&](RetiredLoop& retired) {
++        LoopShader& loop = loop_shaders.at(retired.fragment_id);
++        // (One that a worker still has on its list was built by the render thread itself)
++        if (!scheduler.IsFree(retired.tick) || !retired.pipeline->IsOffLists() ||
++            loop.on_worker.load(std::memory_order_acquire)) {
++            return false;
++        }
++        retired.pipeline.reset();
++        if (--loop.users == 0) {
++            loop.shader.reset();
++        }
++        loops_alive--;
++        return true;
++    });
++    return loops_alive;
++}
++
++void ShaderDiskCache::ToggleBuilt(u64 id, const StaticPipelineInfo& state) {
++    AppendPLConfig(pl_cache, {.version = PLConfigEntry::EXPECTED_VERSION, .pl_info = state}, id);
++}
++
++ShaderDiskCache::Counts ShaderDiskCache::CountPipelines() const {
++    return {
++        .pipelines = graphics_pipelines.size(),
++        .loops = loops_alive,
++        .loop_shaders = static_cast<std::size_t>(std::ranges::count_if(
++            loop_shaders, [](const auto& entry) { return entry.second.shader != nullptr; })),
++    };
++}
++
+ PipelineParts* ShaderDiskCache::Parts() {
+     const bool in_one_piece =
+         (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::MonolithicPipelines) != 0;
+@@ -1343,7 +1438,8 @@
+             !entry->fs_config.UsesSpirvIncompatibleConfig()) {
+             // Use SPIRV generator directly
+ 
+-            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile, true);
++            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile, true,
++                                                  NewFragmentForm());
+             shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+         } else {
+             // Use GLSL generator then convert to SPIRV
+@@ -1615,7 +1711,9 @@
+         // Those read so far may be on the workers' lists already
+         parent.pipeline_workers.WaitForRequests();
+         parent.urgent_pipeline_workers.WaitForRequests();
++        static_cast<void>(parent.builds_behind.Drop());
+         parent.pipeline_optimizer.WaitForRequests();
++        static_cast<void>(parent.builds_behind.TakeFinished());
+         graphics_pipelines.clear();
+         loaded_cached_pipelines.clear();
+     };
+@@ -1667,6 +1765,19 @@
+     u32 without_fragment_shader = 0;
+     u32 without_geometry_shader = 0;
+ 
++    // The pipelines that a loop pipeline drew for when the title was closed (ToggleBuilt).
++    // Loading does not wait for them: they are built behind the draws, as they would have been.
++    std::unordered_set<u64> listed, unbuilt;
++    if (UseLoopPipelines() && !Parts()) {
++        auto [offset, header] = pl_cache.ReadNextHeader(curr.Header(), curr.Position());
++        for (u32 i = 1; i < tot_entries && header.Valid(); i++) {
++            if (!unbuilt.erase(header.Id()) && !listed.insert(header.Id()).second) {
++                unbuilt.insert(header.Id());
++            }
++            std::tie(offset, header) = pl_cache.ReadNextHeader(header, offset);
++        }
++    }
++
+     // There is only one entry type in the pipeline info cache,
+     // no need to keep track of anything.
+     for (int i = 1; i < tot_entries; i++) {
+@@ -1784,7 +1895,17 @@
+             it_pl.value() = std::make_unique<GraphicsPipeline>(
+                 parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+                 *parent.pipeline_layout, shaders, &parent.pipeline_workers, Parts(),
+-                &parent.urgent_pipeline_workers, &parent.closing);
++                &parent.urgent_pipeline_workers, &parent.closing, &parent.builds_behind, 0,
++                parent.BuildOrder());
++
++            if (unbuilt.contains(curr.Id())) {
++                auto& meanwhile = it_pl.value()->meanwhile;
++                meanwhile.stored_id = curr.Id();
++                meanwhile.stored_unbuilt = true;
++                meanwhile.queued = true;
++                parent.builds_behind.Queue(*it_pl.value());
++                continue;
++            }
+ 
+             // The cached shaders are compiled above, so a pipeline that is not built yet was queued
+             if (!it_pl.value()->TryBuild(false, false)) {
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
+@@ -19,10 +19,12 @@
+ #include "video_core/shader/generator/pica_fs_config.h"
+ #include "video_core/shader/generator/profile.h"
+ #include "video_core/shader/generator/shader_gen.h"
++#include "video_core/shader/generator/spv_fs_shader_gen.h"
+ 
+ namespace Vulkan {
+ 
+ class PipelineCache;
++class Scheduler;
+ 
+ class ShaderDiskCache {
+ public:
+@@ -42,6 +44,40 @@
+ 
+     GraphicsPipeline* GetPipeline(const PipelineInfo& info);
+ 
++    // For loop pipelines (UseLoopPipelines), all by the thread that records the draws:
++
++    /// Whether a pipeline with this fragment shader can have a loop pipeline
++    [[nodiscard]] bool HasLoopForm(u64 fragment_id) {
++        return loop_shaders.contains(fragment_id) && !Parts();
++    }
++    /// The loop form of the fragment shader, if a loop pipeline has it now
++    [[nodiscard]] Shader* FindLoopShader(u64 fragment_id);
++    /// Shader::varyings of that form, whether it is there now or not
++    [[nodiscard]] const Shader::TakenVaryings& LoopVaryings(u64 fragment_id) const {
++        return loop_shaders.at(fragment_id).varyings;
++    }
++    /// Makes a pipeline that differs from `own` only in that its fragment shader is the loop form
++    std::unique_ptr<GraphicsPipeline> MakeLoopPipeline(const PipelineInfo& info,
++                                                       const GraphicsPipeline& own,
++                                                       vk::PipelineCache cache, u32 cache_number);
++    /// Keeps a loop pipeline until the GPU is done with all that was recorded up to `tick`
++    void RetireLoop(std::unique_ptr<GraphicsPipeline> loop, u64 fragment_id, u64 tick);
++    /// Returns how many loop pipelines are left
++    std::size_t FreeRetiredLoops(Scheduler& scheduler);
++
++    /// Turns around whether the pipeline is noted in the stored list as built. (Any thread.)
++    /// It is not if the list has its entry an even number of times: once when it was first
++    /// asked for, once more when it was put behind a loop pipeline, and again when the stored
++    /// cache of the driver has it. Versions that know nothing of this skip an entry they have.
++    void ToggleBuilt(u64 id, const StaticPipelineInfo& state);
++
++    struct Counts {
++        std::size_t pipelines;
++        std::size_t loops;
++        std::size_t loop_shaders;
++    };
++    [[nodiscard]] Counts CountPipelines() const;
++
+     /// Waits until the pipelines queued while loading the cache are built
+     void WaitLoadCachedPipelines();
+ 
+@@ -372,6 +408,29 @@
+ 
+     std::unordered_map<u64, Shader> fragment_shaders;
+ 
++    /// The fragment shaders that have a loop form, and that form while loop pipelines use it.
++    /// They have to outlive the pipelines.
++    struct LoopShader {
++        Pica::Shader::FSConfig config;
++        std::unique_ptr<Shader> shader{};
++        Shader::TakenVaryings varyings{};
++        u32 users{};
++        /// A worker has yet to end what it does with `shader`
++        std::atomic_bool on_worker{};
++
++        explicit LoopShader(const Pica::Shader::FSConfig& config_,
++                            const Shader::TakenVaryings& varyings_)
++            : config{config_}, varyings{varyings_} {}
++    };
++    std::unordered_map<u64, LoopShader> loop_shaders;
++    struct RetiredLoop {
++        std::unique_ptr<GraphicsPipeline> pipeline;
++        u64 fragment_id;
++        u64 tick;
++    };
++    std::vector<RetiredLoop> retired_loops;
++    std::size_t loops_alive{}; ///< With those that are retired
++
+     std::unordered_map<size_t, Shader> fixed_geometry_shaders;
+     std::unordered_set<u64> known_geometry_shaders;
+ 
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -3,6 +3,9 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include <algorithm>
++#include <optional>
++#include <type_traits>
++#include <utility>
+ #include <boost/container/small_vector.hpp>
+ #include "common/trace_markers.h"
+ #include "video_core/shader/generator/pica_fs_config.h"
+@@ -20,16 +23,23 @@
+ constexpr u32 SPIRV_VERSION_1_3 = 0x00010300;
+ 
+ FragmentModule::FragmentModule(const FSConfig& config_, const Profile& profile_,
+-                               bool half_combiners_)
++                               bool half_combiners_, FragmentForm form)
+     : Sirit::Module{SPIRV_VERSION_1_3}, config{config_}, profile{profile_},
+       use_fragment_shader_barycentric{profile.has_fragment_shader_barycentric &&
+                                       config.lighting.enable},
+-      half_combiners{half_combiners_} {
++      half_combiners{half_combiners_},
++      // (The others do not interpolate the quaternions themselves)
++      clean{form != FragmentForm::Original && !use_fragment_shader_barycentric},
++      light_loop{clean && form == FragmentForm::Loop && HasLightLoop(config_)} {
+     config.ApplyProfile(profile_);
+     DefineArithmeticTypes();
+     DefineUniformStructs();
+     DefineInterface();
+     for (u32 i = 0; i < NUM_TEX_UNITS; i++) {
++        if (clean && (i != 3 || !config.proctex.enable)) {
++            // Sampled in place (TexUnit)
++            continue;
++        }
+         DefineTexSampler(i);
+     }
+     DefineEntryPoint();
+@@ -39,6 +49,14 @@
+ 
+ void FragmentModule::Generate() {
+     AddLabel(OpLabel());
++    if (light_loop) {
++        // (Before anything else in the function)
++        constexpr auto FUNCTION = spv::StorageClass::Function;
++        loop_diffuse = DefineVar<false>(vec_ids.Get(3), FUNCTION);
++        loop_specular = DefineVar<false>(vec_ids.Get(3), FUNCTION);
++        loop_fresnel = DefineVar<false>(f32_id, FUNCTION);
++        loop_index = DefineVar<false>(u32_id, FUNCTION);
++    }
+ 
+     legacy_rounding =
+         (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyStageRounding) != 0;
+@@ -70,7 +88,11 @@
+     }
+ 
+     // Write shader bytecode to emulate all enabled PICA lights
+-    WriteLighting();
++    if (clean) {
++        WriteLightingClean();
++    } else {
++        WriteLighting();
++    }
+ 
+     relaxed = half_combiners;
+ 
+@@ -83,7 +105,11 @@
+ 
+     // Write shader bytecode to emulate PICA TEV stages
+     for (u32 index = 0; index < config.texture.tev_stages.size(); ++index) {
+-        WriteTevStage(index);
++        if (clean) {
++            WriteTevStageClean(index);
++        } else {
++            WriteTevStage(index);
++        }
+     }
+ 
+     relaxed = false;
+@@ -1039,28 +1065,10 @@
+     u32 texcoord_num = texture_unit == 2 && config.texture.texture2_use_coord1 ? 1 : texture_unit;
+     const Id texcoord{OpLoad(vec_ids.Get(2), texcoord_id[texcoord_num])};
+ 
+-    const auto& texture_border_color = config.texture.texture_border_color[texture_unit];
+-    if (texture_border_color.enable_s || texture_border_color.enable_t) {
+-        const Id texcoord_s{OpCompositeExtract(f32_id, texcoord, 0)};
+-        const Id texcoord_t{OpCompositeExtract(f32_id, texcoord, 1)};
+-
+-        const Id s_lt_zero{OpFOrdLessThan(bool_id, texcoord_s, ConstF32(0.0f))};
+-        const Id s_gt_one{OpFOrdGreaterThan(bool_id, texcoord_s, ConstF32(1.0f))};
+-        const Id t_lt_zero{OpFOrdLessThan(bool_id, texcoord_t, ConstF32(0.0f))};
+-        const Id t_gt_one{OpFOrdGreaterThan(bool_id, texcoord_t, ConstF32(1.0f))};
+-
+-        Id cond{};
+-        if (texture_border_color.enable_s && texture_border_color.enable_t) {
+-            cond = OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(4), s_lt_zero, s_gt_one,
+-                                                       t_lt_zero, t_gt_one));
+-        } else if (texture_border_color.enable_s) {
+-            cond = OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(2), s_lt_zero, s_gt_one));
+-        } else if (texture_border_color.enable_t) {
+-            cond = OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(2), t_lt_zero, t_gt_one));
+-        }
+-
++    const Id outside{OutsideOfTexture(texture_unit, texcoord)};
++    if (Sirit::ValidId(outside)) {
+         OpSelectionMerge(not_border_label, spv::SelectionControlMask::MaskNone);
+-        OpBranchConditional(cond, border_label, not_border_label);
++        OpBranchConditional(outside, border_label, not_border_label);
+ 
+         AddLabel(border_label);
+         const Id border_color{
+@@ -1070,6 +1078,34 @@
+         AddLabel(not_border_label);
+     }
+ 
++    OpReturnValue(SampleTexture(texture_unit, texcoord));
++    OpFunctionEnd();
++}
++
++Id FragmentModule::OutsideOfTexture(u32 texture_unit, Id texcoord) {
++    const auto& texture_border_color = config.texture.texture_border_color[texture_unit];
++    if (!texture_border_color.enable_s && !texture_border_color.enable_t) {
++        return {};
++    }
++    const Id texcoord_s{OpCompositeExtract(f32_id, texcoord, 0)};
++    const Id texcoord_t{OpCompositeExtract(f32_id, texcoord, 1)};
++
++    const Id s_lt_zero{OpFOrdLessThan(bool_id, texcoord_s, ConstF32(0.0f))};
++    const Id s_gt_one{OpFOrdGreaterThan(bool_id, texcoord_s, ConstF32(1.0f))};
++    const Id t_lt_zero{OpFOrdLessThan(bool_id, texcoord_t, ConstF32(0.0f))};
++    const Id t_gt_one{OpFOrdGreaterThan(bool_id, texcoord_t, ConstF32(1.0f))};
++
++    if (texture_border_color.enable_s && texture_border_color.enable_t) {
++        return OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(4), s_lt_zero, s_gt_one,
++                                                   t_lt_zero, t_gt_one));
++    }
++    if (texture_border_color.enable_s) {
++        return OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(2), s_lt_zero, s_gt_one));
++    }
++    return OpAny(bool_id, OpCompositeConstruct(bvec_ids.Get(2), t_lt_zero, t_gt_one));
++}
++
++Id FragmentModule::SampleTexture(u32 texture_unit, Id texcoord) {
+     // PICA's LOD formula for 2D textures.
+     // This LOD formula is the same as the LOD lower limit defined in OpenGL.
+     // f(x, y) >= max{m_u, m_v, m_w}
+@@ -1155,7 +1191,7 @@
+             LOG_CRITICAL(Render, "Unhandled texture type {:x}",
+                          config.texture.texture0_type.Value());
+             UNIMPLEMENTED();
+-            ret_val = zero_vec;
++            ret_val = ConstF32(0.f, 0.f, 0.f, 0.f);
+             break;
+         }
+         break;
+@@ -1169,9 +1205,618 @@
+         UNREACHABLE();
+         break;
+     }
++    return ret_val;
++}
+ 
+-    OpReturnValue(ret_val);
+-    OpFunctionEnd();
++Id FragmentModule::SampleUnit(u32 texture_unit) {
++    if (texture_unit == 0 &&
++        config.texture.texture0_type == TexturingRegs::TextureConfig::Disabled) {
++        return ConstF32(0.f, 0.f, 0.f, 0.f);
++    }
++    const u32 texcoord_num =
++        texture_unit == 2 && config.texture.texture2_use_coord1 ? 1 : texture_unit;
++    const Id texcoord{OpLoad(vec_ids.Get(2), texcoord_id[texcoord_num])};
++    const Id outside{OutsideOfTexture(texture_unit, texcoord)};
++    const Id color{SampleTexture(texture_unit, texcoord)};
++    if (!Sirit::ValidId(outside)) {
++        return color;
++    }
++    const Id border_color{
++        GetShaderDataMember(vec_ids.Get(4), ConstS32(28), ConstU32(texture_unit))};
++    return OpSelect(vec_ids.Get(4),
++                    OpCompositeConstruct(bvec_ids.Get(4), outside, outside, outside, outside),
++                    border_color, color);
++}
++
++Id FragmentModule::TexUnit(u32 texture_unit) {
++    Id& color = tex_unit_color[texture_unit];
++    if (Sirit::ValidId(color)) {
++        return color;
++    }
++    // What is not a combiner's is in full precision
++    const bool was_relaxed = std::exchange(relaxed, false);
++    if (texture_unit != 3) {
++        color = SampleUnit(texture_unit);
++    } else if (config.proctex.enable) {
++        color = OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[3]);
++    } else {
++        color = ConstF32(0.f, 0.f, 0.f, 0.f);
++    }
++    relaxed = was_relaxed;
++    return color;
++}
++
++Id FragmentModule::LightMember(Id light, s32 member) {
++    // (The distance attenuation's bias and scale and the light's distance are single numbers)
++    const Id type = member < 5 || member == 6 ? vec_ids.Get(3) : f32_id;
++    return GetShaderDataMember(type, ConstS32(24), light, ConstS32(member));
++}
++
++// The lighting without what is worked out twice or for nothing. One body serves both forms: the
++// lights one after the other, where every choice is made while the shader is written, and a loop
++// over them, where a choice that differs between the lights is a bit of a constant.
++void FragmentModule::WriteLightingClean() {
++    const auto& lighting = config.lighting;
++    if (!lighting.enable) {
++        return;
++    }
++    using Sampler = LightingRegs::LightingSampler;
++    using Input = LightingRegs::LightingLutInput;
++    const Id v3 = vec_ids.Get(3);
++    const Id v4 = vec_ids.Get(4);
++    const Id one = ConstF32(1.f);
++    const Id zero = ConstF32(0.f);
++    const u32 count = lighting.src_num;
++
++    // The normal and the tangent
++    const auto perturbation = [&] {
++        const Id texel = TexUnit(lighting.bump_selector);
++        const Id texel_rgb = OpVectorShuffle(v3, texel, texel, 0, 1, 2);
++        return OpFSub(v3, OpVectorTimesScalar(v3, texel_rgb, ConstF32(2.f)),
++                      ConstF32(1.f, 1.f, 1.f));
++    };
++    Id surface_normal = ConstF32(0.f, 0.f, 1.f);
++    Id surface_tangent = ConstF32(1.f, 0.f, 0.f);
++    if (lighting.bump_mode == LightingRegs::LightingBumpMode::NormalMap) {
++        surface_normal = perturbation();
++        if (lighting.bump_renorm) {
++            const Id x = OpCompositeExtract(f32_id, surface_normal, 0);
++            const Id y = OpCompositeExtract(f32_id, surface_normal, 1);
++            const Id z_squared = OpFSub(f32_id, one, OpFma(f32_id, x, x, OpFMul(f32_id, y, y)));
++            surface_normal =
++                OpCompositeConstruct(v3, x, y, OpSqrt(f32_id, OpFMax(f32_id, z_squared, zero)));
++        }
++    } else if (lighting.bump_mode == LightingRegs::LightingBumpMode::TangentMap) {
++        surface_tangent = perturbation();
++    }
++    const Id quat = OpNormalize(v4, OpLoad(v4, normquat_id));
++    const auto rotate = [&](Id v) {
++        const Id q = OpVectorShuffle(v3, quat, quat, 0, 1, 2);
++        const Id inner = OpFAdd(v3, OpCross(v3, q, v),
++                                OpVectorTimesScalar(v3, v, OpCompositeExtract(f32_id, quat, 3)));
++        return OpFAdd(v3, v, OpVectorTimesScalar(v3, OpCross(v3, q, inner), ConstF32(2.f)));
++    };
++    const Id normal = rotate(surface_normal);
++    // Only this configuration reads the tangent
++    const bool has_tangent = lighting.config == LightingRegs::LightingConfig::Config7;
++    const Id tangent = has_tangent ? rotate(surface_tangent) : Id{};
++
++    Id shadow{};
++    Id shadow_rgb{};
++    if (lighting.enable_shadow) {
++        shadow = TexUnit(lighting.shadow_selector);
++        if (lighting.shadow_invert) {
++            shadow = OpFSub(v4, ConstF32(1.f, 1.f, 1.f, 1.f), shadow);
++        }
++        shadow_rgb = OpVectorShuffle(v3, shadow, shadow, 0, 1, 2);
++    }
++    const Id view = OpLoad(v3, view_id);
++    const Id norm_view = OpNormalize(v3, view);
++
++    // A choice that may differ between the lights
++    struct Choice {
++        bool any{};
++        bool all{true};
++        Id on{};
++    };
++    Id loop_light{};
++    const auto choice = [&](u32 light_index, auto get) {
++        Choice result;
++        u32 mask = 0;
++        for (u32 i = 0; i < count; i++) {
++            if (light_loop || i == light_index) {
++                const bool value = get(lighting.lights[i]);
++                result.any |= value;
++                result.all &= value;
++                mask |= u32{value} << i;
++            }
++        }
++        if (result.any && !result.all) {
++            const Id shifted = OpShiftRightLogical(u32_id, ConstU32(mask), loop_light);
++            result.on = OpINotEqual(bool_id, OpBitwiseAnd(u32_id, shifted, ConstU32(1u)),
++                                    ConstU32(0u));
++        }
++        return result;
++    };
++    // Writes only what can be chosen
++    const auto pick = [&](const Choice& from, Id type, auto yes, auto no) -> Id {
++        if (!from.any) {
++            return no();
++        }
++        if (from.all) {
++            return yes();
++        }
++        const Id a = yes();
++        const Id b = no();
++        const Id condition = type.value == v3.value
++                                 ? OpCompositeConstruct(bvec_ids.Get(3), from.on, from.on, from.on)
++                                 : from.on;
++        return OpSelect(type, condition, a, b);
++    };
++    // Products in which no id stands for one
++    const auto times = [&](Id a, Id b) -> Id {
++        if (!Sirit::ValidId(a)) {
++            return b;
++        }
++        return Sirit::ValidId(b) ? OpFMul(f32_id, a, b) : a;
++    };
++    const auto scaled = [&](Id vector, Id scale) {
++        return Sirit::ValidId(scale) ? OpVectorTimesScalar(v3, vector, scale) : vector;
++    };
++
++    // The sums over the lights, without the alpha: the lights add nothing to that
++    Id diffuse_sum{};
++    Id specular_sum{};
++    Id fresnel{};
++    const bool fresnel_used =
++        lighting.lut_fr.enable &&
++        LightingRegs::IsLightingSamplerSupported(lighting.config, Sampler::Fresnel) &&
++        (lighting.enable_primary_alpha || lighting.enable_secondary_alpha);
++
++    if (!Sirit::ValidId(texture_buffer_lut_lf)) {
++        // (Before the loop: what is loaded in it is not there after it)
++        texture_buffer_lut_lf = OpLoad(image_buffer_id, texture_buffer_lut_lf_id);
++    }
++
++    // One light: the number `light_index`, or in the loop any of them. `num` is what the game
++    // calls it.
++    const auto write_light = [&](u32 light_index, Id num) {
++        using Light = std::remove_cvref_t<decltype(lighting.lights[0])>;
++        const auto is_lit = [](const Light& l) {
++            return !l.specular_0_zero || !l.specular_1_zero || !l.diffuse_zero || !l.ambient_zero;
++        };
++        const bool has_spot = LightingRegs::IsLightingSamplerSupported(
++            lighting.config, Sampler::SpotlightAttenuation);
++        const auto of_light = [&](auto get) { return choice(light_index, get); };
++        const Choice directional = of_light([](const Light& l) { return l.directional != 0; });
++        const Choice two_sided = of_light([](const Light& l) { return l.two_sided_diffuse != 0; });
++        const Choice specular_0 = of_light([](const Light& l) { return !l.specular_0_zero; });
++        const Choice specular_1 = of_light([](const Light& l) { return !l.specular_1_zero; });
++        const Choice diffuse = of_light([](const Light& l) { return !l.diffuse_zero; });
++        const Choice ambient = of_light([](const Light& l) { return !l.ambient_zero; });
++        const Choice distance_attenuation =
++            of_light([&](const Light& l) { return is_lit(l) && l.dist_atten_enable; });
++        const Choice spot_attenuation =
++            of_light([&](const Light& l) { return has_spot && is_lit(l) && l.spot_atten_enable; });
++        const Choice geometric_0 =
++            of_light([](const Light& l) { return l.geometric_factor_0 && !l.specular_0_zero; });
++        const Choice geometric_1 =
++            of_light([](const Light& l) { return l.geometric_factor_1 && !l.specular_1_zero; });
++
++        // Vectors and their products, each worked out where it is first asked for
++        const auto once = [](Id& kept, auto make) {
++            if (!Sirit::ValidId(kept)) {
++                kept = make();
++            }
++            return kept;
++        };
++        Id to_light{};
++        const auto get_to_light = [&] {
++            return once(to_light, [&] { return OpFAdd(v3, LightMember(num, 4), view); });
++        };
++        const Id light_vector = pick(
++            directional, v3, [&] { return LightMember(num, 4); },
++            [&] { return OpNormalize(v3, get_to_light()); });
++        const Id n_dot_l = OpDot(f32_id, light_vector, normal);
++        const auto by_sides = [&](const Choice& sides, Id x) {
++            return pick(
++                sides, f32_id, [&] { return OpFAbs(f32_id, x); },
++                [&] { return OpFMax(f32_id, x, zero); });
++        };
++        Id dot_product{};
++        const auto get_dot_product = [&] {
++            return once(dot_product, [&] { return by_sides(two_sided, n_dot_l); });
++        };
++        // For the positions in the tables the original form asks the light in the place of this
++        // light's number whether it is two-sided, not this one. So that a draw looks the same
++        // with either, this does too.
++        std::optional<Choice> table_two_sided;
++        const auto by_table_sides = [&](Id x) {
++            if (!table_two_sided) {
++                table_two_sided = of_light(
++                    [&](const Light& l) { return lighting.lights[l.num].two_sided_diffuse != 0; });
++            }
++            return by_sides(*table_two_sided, x);
++        };
++        Id half_vector{};
++        const auto get_half_vector = [&] {
++            return once(half_vector, [&] { return OpFAdd(v3, norm_view, light_vector); });
++        };
++        Id norm_half{};
++        const auto get_norm_half = [&] {
++            return once(norm_half, [&] { return OpNormalize(v3, get_half_vector()); });
++        };
++        Id n_dot_h{};
++        const auto get_n_dot_h = [&] {
++            return once(n_dot_h, [&] { return OpDot(f32_id, normal, get_norm_half()); });
++        };
++
++        // The value of a table at a position of 0..1 or, signed, of -1..1: the entry there plus
++        // the way to the next one times the difference between them. The attenuation tables have
++        // one for each light.
++        const auto look_up = [&](u32 table, bool of_each_light, Id position, bool is_signed) {
++            const Id entry_position =
++                OpFMul(f32_id, position, ConstF32(is_signed ? 128.f : 256.f));
++            const Id entry_floor =
++                OpFClamp(f32_id, OpFloor(f32_id, entry_position),
++                         ConstF32(is_signed ? -128.f : 0.f), ConstF32(is_signed ? 127.f : 255.f));
++            Id index = OpConvertFToS(i32_id, entry_floor);
++            const Id delta = OpFSub(f32_id, entry_position, entry_floor);
++            if (is_signed) {
++                // The negative positions are in the second half
++                index = OpBitwiseAnd(i32_id, index, ConstS32(255));
++            }
++            Id offset{};
++            if (of_each_light && light_loop) {
++                const Id row = OpIAdd(u32_id, ConstU32(table / 4),
++                                      OpShiftRightLogical(u32_id, num, ConstU32(2u)));
++                offset = GetShaderDataMember(i32_id, ConstS32(18), row,
++                                             OpBitwiseAnd(u32_id, num, ConstU32(3u)));
++            } else {
++                if (of_each_light) {
++                    table += lighting.lights[light_index].num;
++                }
++                offset = GetShaderDataMember(i32_id, ConstS32(18),
++                                             ConstS32(static_cast<s32>(table / 4)),
++                                             ConstS32(static_cast<s32>(table % 4)));
++            }
++            const Id entry =
++                OpImageFetch(v4, texture_buffer_lut_lf, OpIAdd(i32_id, offset, index));
++            return OpFma(f32_id, OpCompositeExtract(f32_id, entry, 1), delta,
++                         OpCompositeExtract(f32_id, entry, 0));
++        };
++        const auto look_up_lut = [&](Sampler sampler, const auto& lut, bool of_each_light) {
++            Id x{};
++            switch (lut.type) {
++            case Input::NH:
++                x = get_n_dot_h();
++                break;
++            case Input::VH:
++                x = OpDot(f32_id, norm_view, get_norm_half());
++                break;
++            case Input::NV:
++                x = OpDot(f32_id, normal, norm_view);
++                break;
++            case Input::LN:
++                x = n_dot_l;
++                break;
++            case Input::SP:
++                x = OpDot(f32_id, light_vector, LightMember(num, 6));
++                break;
++            case Input::CP:
++                if (has_tangent) {
++                    const Id on_plane = OpFSub(
++                        v3, get_norm_half(), OpVectorTimesScalar(v3, normal, get_n_dot_h()));
++                    x = OpDot(f32_id, on_plane, tangent);
++                } else {
++                    x = zero;
++                }
++                break;
++            default:
++                LOG_CRITICAL(HW_GPU, "Unknown lighting LUT input {}",
++                             static_cast<u32>(lut.type.Value()));
++                x = zero;
++                break;
++            }
++            const Id value = look_up(static_cast<u32>(sampler), of_each_light,
++                                     lut.abs_input ? by_table_sides(x) : x, !lut.abs_input);
++            return lut.GetScale() == 1.f ? value
++                                         : OpFMul(f32_id, ConstF32(lut.GetScale()), value);
++        };
++        // (No id for a table that is not in use, which counts as one)
++        const auto term = [&](Sampler sampler, const auto& lut) {
++            return lut.enable && LightingRegs::IsLightingSamplerSupported(lighting.config, sampler)
++                       ? look_up_lut(sampler, lut, false)
++                       : Id{};
++        };
++
++        Id attenuation{};
++        if (distance_attenuation.any) {
++            attenuation = pick(
++                distance_attenuation, f32_id,
++                [&] {
++                    // The length of a directional light's vector comes with the uniforms
++                    const Id length = pick(
++                        directional, f32_id, [&] { return LightMember(num, 5); },
++                        [&] { return OpLength(f32_id, get_to_light()); });
++                    const Id position =
++                        OpFma(f32_id, LightMember(num, 8), length, LightMember(num, 7));
++                    return look_up(static_cast<u32>(Sampler::DistanceAttenuation), true,
++                                   OpFClamp(f32_id, position, zero, one), false);
++                },
++                [&] { return one; });
++        }
++        if (fresnel_used && (light_loop || light_index == count - 1)) {
++            // Only that of the last light counts
++            fresnel = look_up_lut(Sampler::Fresnel, lighting.lut_fr, false);
++            if (light_loop) {
++                OpStore(loop_fresnel, fresnel);
++            }
++        }
++        if (spot_attenuation.any) {
++            const Id value = pick(
++                spot_attenuation, f32_id,
++                [&] { return look_up_lut(Sampler::SpotlightAttenuation, lighting.lut_sp, true); },
++                [&] { return one; });
++            attenuation = times(attenuation, value);
++        }
++        Id geometric_factor{};
++        if (geometric_0.any || geometric_1.any) {
++            const Id half_squared = OpDot(f32_id, get_half_vector(), get_half_vector());
++            geometric_factor =
++                OpSelect(f32_id, OpFOrdEqual(bool_id, half_squared, zero), zero,
++                         OpFMin(f32_id, OpFDiv(f32_id, get_dot_product(), half_squared), one));
++        }
++        const auto with_geometric_factor = [&](const Choice& wanted, Id v) {
++            return pick(
++                wanted, v3, [&] { return OpVectorTimesScalar(v3, v, geometric_factor); },
++                [&] { return v; });
++        };
++
++        // A term of a light whose colour for it is black is left out. Black times something is not
++        // enough for that: the light's vectors may have no direction (one that is switched on and
++        // never set up, at the origin like a view vector the game leaves out), and what is worked
++        // out with those is no number.
++        const auto if_has = [&](const Choice& has, Id v) {
++            return pick(
++                has, v3, [&] { return v; }, [&] { return ConstF32(0.f, 0.f, 0.f); });
++        };
++
++        Id specular{};
++        if (specular_0.any) {
++            const Id distribution = term(Sampler::Distribution0, lighting.lut_d0);
++            specular =
++                with_geometric_factor(geometric_0, scaled(LightMember(num, 0), distribution));
++            if (specular_1.any) {
++                specular = if_has(specular_0, specular);
++            }
++        }
++        if (specular_1.any) {
++            const Id red = term(Sampler::ReflectRed, lighting.lut_rr);
++            Id green = term(Sampler::ReflectGreen, lighting.lut_rg);
++            Id blue = term(Sampler::ReflectBlue, lighting.lut_rb);
++            const Id distribution = term(Sampler::Distribution1, lighting.lut_d1);
++            Id color = LightMember(num, 1);
++            if (Sirit::ValidId(green) || Sirit::ValidId(blue)) {
++                // The two take the value of red where they have no table
++                const Id r = Sirit::ValidId(red) ? red : one;
++                green = Sirit::ValidId(green) ? green : r;
++                blue = Sirit::ValidId(blue) ? blue : r;
++                color = OpFMul(v3, OpCompositeConstruct(v3, r, green, blue), color);
++                color = scaled(color, distribution);
++            } else {
++                color = scaled(color, times(red, distribution));
++            }
++            color = with_geometric_factor(geometric_1, color);
++            specular = Sirit::ValidId(specular)
++                           ? OpFAdd(v3, specular, if_has(specular_1, color))
++                           : color;
++        }
++
++        const auto shadowed = [&](bool enable, Id v) {
++            const Choice wanted = of_light([&](const Light& l) {
++                return enable && lighting.enable_shadow && l.shadow_enable;
++            });
++            return pick(
++                wanted, v3, [&] { return OpFMul(v3, v, shadow_rgb); }, [&] { return v; });
++        };
++        const auto add = [&](const Choice& has, Id& sum, Id variable, Id v) {
++            v = if_has(has, v);
++            if (light_loop) {
++                OpStore(variable, OpFAdd(v3, OpLoad(v3, variable), v));
++            } else {
++                sum = Sirit::ValidId(sum) ? OpFAdd(v3, sum, v) : v;
++            }
++        };
++        if (diffuse.any || ambient.any) {
++            Id color{};
++            if (diffuse.any) {
++                color = shadowed(lighting.shadow_primary,
++                                 OpVectorTimesScalar(v3, LightMember(num, 2), get_dot_product()));
++            }
++            if (ambient.any) {
++                const Id ambient_color = LightMember(num, 3);
++                color = Sirit::ValidId(color)
++                            ? OpFAdd(v3, if_has(diffuse, color), ambient_color)
++                            : ambient_color;
++            }
++            add(of_light([](const Light& l) { return !l.diffuse_zero || !l.ambient_zero; }),
++                diffuse_sum, loop_diffuse, scaled(color, attenuation));
++        }
++        if (Sirit::ValidId(specular)) {
++            Id scale = attenuation;
++            if (lighting.clamp_highlights) {
++                scale = times(OpFSign(f32_id, get_dot_product()), scale);
++            }
++            add(of_light([](const Light& l) { return !l.specular_0_zero || !l.specular_1_zero; }),
++                specular_sum, loop_specular,
++                shadowed(lighting.shadow_secondary, scaled(specular, scale)));
++        }
++    };
++
++    if (light_loop) {
++        const Id black = ConstF32(0.f, 0.f, 0.f);
++        OpStore(loop_diffuse, black);
++        OpStore(loop_specular, black);
++        OpStore(loop_fresnel, one);
++        OpStore(loop_index, ConstU32(0u));
++
++        const Id header = OpLabel();
++        const Id body = OpLabel();
++        const Id next = OpLabel();
++        const Id end = OpLabel();
++        OpBranch(header);
++        AddLabel(header);
++        loop_light = OpLoad(u32_id, loop_index);
++        // To unroll it is what would take the driver its time
++        OpLoopMerge(end, next, spv::LoopControlMask::DontUnroll);
++        OpBranch(body);
++        AddLabel(body);
++        // The numbers of the lights, three bits each
++        u32 numbers = 0;
++        bool in_order = true;
++        for (u32 i = 0; i < count; i++) {
++            numbers |= static_cast<u32>(lighting.lights[i].num.Value()) << (i * 3);
++            in_order &= lighting.lights[i].num == i;
++        }
++        Id num = loop_light;
++        if (!in_order) {
++            const Id at = OpIMul(u32_id, loop_light, ConstU32(3u));
++            num = OpBitwiseAnd(u32_id, OpShiftRightLogical(u32_id, ConstU32(numbers), at),
++                               ConstU32(7u));
++        }
++        write_light(0, num);
++        const Id following = OpIAdd(u32_id, loop_light, ConstU32(1u));
++        OpStore(loop_index, following);
++        OpBranch(next);
++        AddLabel(next);
++        OpBranchConditional(OpULessThan(bool_id, following, ConstU32(count)), header, end);
++        AddLabel(end);
++        diffuse_sum = OpLoad(v3, loop_diffuse);
++        specular_sum = OpLoad(v3, loop_specular);
++        fresnel = fresnel_used ? OpLoad(f32_id, loop_fresnel) : Id{};
++    } else {
++        for (u32 i = 0; i < count; i++) {
++            write_light(i, ConstU32(static_cast<u32>(lighting.lights[i].num.Value())));
++        }
++    }
++
++    // The alpha, and the ambient light of the scene
++    const Id shadow_alpha = lighting.shadow_alpha && Sirit::ValidId(shadow)
++                                ? OpCompositeExtract(f32_id, shadow, 3)
++                                : Id{};
++    const auto alpha_for = [&](bool enable) {
++        const Id alpha = enable ? times(fresnel, shadow_alpha) : Id{};
++        return Sirit::ValidId(alpha) ? alpha : one;
++    };
++    const Id primary_alpha = alpha_for(lighting.enable_primary_alpha);
++    const Id secondary_alpha = alpha_for(lighting.enable_secondary_alpha);
++    const Id global_ambient = GetShaderDataMember(v3, ConstS32(23));
++    const Id primary_rgb = Sirit::ValidId(diffuse_sum) ? OpFAdd(v3, diffuse_sum, global_ambient)
++                                                       : global_ambient;
++    const Id secondary_rgb =
++        Sirit::ValidId(specular_sum) ? specular_sum : ConstF32(0.f, 0.f, 0.f);
++    const Id zero_vec = ConstF32(0.f, 0.f, 0.f, 0.f);
++    const Id one_vec = ConstF32(1.f, 1.f, 1.f, 1.f);
++    primary_fragment_color =
++        OpFClamp(v4, OpCompositeConstruct(v4, primary_rgb, primary_alpha), zero_vec, one_vec);
++    secondary_fragment_color =
++        OpFClamp(v4, OpCompositeConstruct(v4, secondary_rgb, secondary_alpha), zero_vec, one_vec);
++}
++
++// A combiner stage with only what its operation reads, a clamp only where a value can be outside
++// of 0..1, no factors of one, and colour and alpha rounded together
++void FragmentModule::WriteTevStageClean(s32 index) {
++    using Operation = TevStageConfig::Operation;
++    const TexturingRegs::TevStageConfig stage = config.texture.tev_stages[index];
++    const bool passes_on = stage.color_op == Operation::Replace &&
++                           stage.alpha_op == Operation::Replace &&
++                           stage.color_source1 == TevStageConfig::Source::Previous &&
++                           stage.alpha_source1 == TevStageConfig::Source::Previous &&
++                           stage.color_modifier1 == TevStageConfig::ColorModifier::SourceColor &&
++                           stage.alpha_modifier1 == TevStageConfig::AlphaModifier::SourceAlpha &&
++                           stage.GetColorMultiplier() == 1 && stage.GetAlphaMultiplier() == 1;
++    const Id v4 = vec_ids.Get(4);
++    if (!passes_on) {
++        const auto inputs = [](Operation operation) {
++            switch (operation) {
++            case Operation::Replace:
++                return 1;
++            case Operation::Lerp:
++            case Operation::MultiplyThenAdd:
++            case Operation::AddThenMultiply:
++                return 3;
++            default:
++                return 2;
++            }
++        };
++        // (AddThenMultiply clamps the sum itself)
++        const auto gives_0_to_1 = [](Operation operation) {
++            return operation == Operation::Replace || operation == Operation::Modulate ||
++                   operation == Operation::Lerp || operation == Operation::AddThenMultiply;
++        };
++        const Id no_color = ConstF32(0.f, 0.f, 0.f);
++        const Id no_alpha = ConstF32(0.f);
++
++        const int color_inputs = inputs(stage.color_op);
++        color_results_1 = AppendColorModifier(stage.color_modifier1, stage.color_source1, index);
++        color_results_2 = color_inputs > 1 ? AppendColorModifier(stage.color_modifier2,
++                                                                 stage.color_source2, index)
++                                           : no_color;
++        color_results_3 = color_inputs > 2 ? AppendColorModifier(stage.color_modifier3,
++                                                                 stage.color_source3, index)
++                                           : no_color;
++        stays_inside = gives_0_to_1(stage.color_op);
++        const Id color = AppendColorCombiner(stage.color_op);
++
++        Id output{};
++        if (stage.color_op == Operation::Dot3_RGBA) {
++            // The result of Dot3_RGBA goes to the alpha as well
++            const Id rounded = Byteround(color, 3);
++            output = OpVectorShuffle(v4, rounded, rounded, 0, 1, 2, 0);
++        } else {
++            const int alpha_inputs = inputs(stage.alpha_op);
++            alpha_results_1 =
++                AppendAlphaModifier(stage.alpha_modifier1, stage.alpha_source1, index);
++            alpha_results_2 = alpha_inputs > 1 ? AppendAlphaModifier(stage.alpha_modifier2,
++                                                                     stage.alpha_source2, index)
++                                               : no_alpha;
++            alpha_results_3 = alpha_inputs > 2 ? AppendAlphaModifier(stage.alpha_modifier3,
++                                                                     stage.alpha_source3, index)
++                                               : no_alpha;
++            stays_inside = gives_0_to_1(stage.alpha_op);
++            const Id alpha = AppendAlphaCombiner(stage.alpha_op);
++            if (!IsSnapped(color) && !IsSnapped(alpha)) {
++                output = Byteround(OpCompositeConstruct(v4, color, alpha), 4);
++            } else {
++                const Id rounded_color = Byteround(color, 3);
++                output = OpCompositeConstruct(v4, rounded_color, Byteround(alpha, 1));
++            }
++        }
++        stays_inside = false;
++
++        const f32 color_scale = static_cast<f32>(stage.GetColorMultiplier());
++        const f32 alpha_scale = static_cast<f32>(stage.GetAlphaMultiplier());
++        if (color_scale != 1.f || alpha_scale != 1.f) {
++            const Id scales = ConstF32(color_scale, color_scale, color_scale, alpha_scale);
++            output = OpFClamp(v4, OpFMul(v4, output, scales), ConstF32(0.f, 0.f, 0.f, 0.f),
++                              ConstF32(1.f, 1.f, 1.f, 1.f));
++        }
++        combiner_output = Snapped(output);
++    }
++
++    combiner_buffer = next_combiner_buffer;
++    const bool updates_color = config.TevStageUpdatesCombinerBufferColor(index);
++    const bool updates_alpha = config.TevStageUpdatesCombinerBufferAlpha(index);
++    if (updates_color && updates_alpha) {
++        next_combiner_buffer = combiner_output;
++    } else if (updates_color || updates_alpha) {
++        const bool snapped = IsSnapped(combiner_output) && IsSnapped(next_combiner_buffer);
++        const Id rgb_from = updates_color ? combiner_output : next_combiner_buffer;
++        const Id alpha_from = updates_alpha ? combiner_output : next_combiner_buffer;
++        const Id buffer = OpVectorShuffle(v4, rgb_from, alpha_from, 0, 1, 2, 7);
++        next_combiner_buffer = snapped ? Snapped(buffer) : buffer;
++    }
+ }
+ 
+ Id FragmentModule::ProcTexSampler() {
+@@ -1457,13 +2102,13 @@
+     case Source::SecondaryFragmentColor:
+         return secondary_fragment_color;
+     case Source::Texture0:
+-        return OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[0]);
++        return TextureColor(0);
+     case Source::Texture1:
+-        return OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[1]);
++        return TextureColor(1);
+     case Source::Texture2:
+-        return OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[2]);
++        return TextureColor(2);
+     case Source::Texture3:
+-        return OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[3]);
++        return TextureColor(3);
+     case Source::PreviousBuffer:
+         return combiner_buffer;
+     case Source::Constant:
+@@ -1688,7 +2333,7 @@
+     }
+ 
+     // Clamp result to 0.0, 1.0, which leaves what is known of a value passed on as it is
+-    const Id clamped{OpFClamp(vec_ids.Get(3), color, zero_vec, one_vec)};
++    const Id clamped{stays_inside ? color : OpFClamp(vec_ids.Get(3), color, zero_vec, one_vec)};
+     return passed_on ? Note(clamped, KnownOf(color)) : clamped;
+ }
+ 
+@@ -1772,7 +2417,7 @@
+         break;
+     }
+ 
+-    const Id clamped{OpFClamp(f32_id, color, ConstF32(0.f), ConstF32(1.f))};
++    const Id clamped{stays_inside ? color : OpFClamp(f32_id, color, ConstF32(0.f), ConstF32(1.f))};
+     return passed_on ? Note(clamped, KnownOf(color)) : clamped;
+ }
+ 
+@@ -1919,9 +2564,15 @@
+     }
+ }
+ 
++bool HasLightLoop(const FSConfig& config) {
++    return config.lighting.enable && config.lighting.src_num > 1 &&
++           config.framebuffer.alpha_test_func != FramebufferRegs::CompareFunc::Never &&
++           !config.framebuffer.color_unused;
++}
++
+ std::vector<u32> GenerateFragmentShader(const FSConfig& config, const Profile& profile,
+-                                        bool half_combiners) {
+-    FragmentModule module{config, profile, half_combiners};
++                                        bool half_combiners, FragmentForm form) {
++    FragmentModule module{config, profile, half_combiners, form};
+     module.Generate();
+     return module.Assemble();
+ }
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.h
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.h
+@@ -30,6 +30,18 @@
+     std::array<Id, 3> ids;
+ };
+ 
++/// How a fragment shader is written. All of them give the same colours.
++enum class FragmentForm : u8 {
++    Original, ///< The lights one after the other, a function for each texture unit
++    Clean,    ///< The same without what is worked out twice or for nothing
++    /// As Clean, with one loop over the lights. The driver has it compiled in about a third of
++    /// the time, and the GPU takes longer over it. Without several lights the same as Clean.
++    Loop,
++};
++
++/// Whether the Loop form of the shader is another one than the Clean form
++[[nodiscard]] bool HasLightLoop(const FSConfig& config);
++
+ class FragmentModule : public Sirit::Module {
+     static constexpr u32 NUM_TEV_STAGES = 6;
+     static constexpr u32 NUM_LIGHTS = 8;
+@@ -38,7 +50,8 @@
+     static constexpr u32 NUM_NON_PROC_TEX_UNITS = 3;
+ 
+ public:
+-    explicit FragmentModule(const FSConfig& config, const Profile& profile, bool half_combiners);
++    explicit FragmentModule(const FSConfig& config, const Profile& profile, bool half_combiners,
++                            FragmentForm form = FragmentForm::Original);
+     ~FragmentModule();
+ 
+     /// Emits SPIR-V bytecode corresponding to the provided pica fragment configuration
+@@ -54,6 +67,34 @@
+     /// Writes the code to emulate fragment lighting
+     void WriteLighting();
+ 
++    /// The same for the clean forms: for one light after the other, or for one loop over them
++    void WriteLightingClean();
++
++    /// Writes a combiner stage for the clean forms
++    void WriteTevStageClean(s32 index);
++
++    /// Loads a member of a light's uniforms
++    [[nodiscard]] Id LightMember(Id light, s32 member);
++
++    /// Whether a fragment gets the border colour of the texture unit; no id if none can
++    [[nodiscard]] Id OutsideOfTexture(u32 texture_unit, Id texcoord);
++
++    /// Samples the texture of a unit that is not procedural
++    [[nodiscard]] Id SampleTexture(u32 texture_unit, Id texcoord);
++
++    /// The colour of a texture unit that is not procedural, without a function and without a branch
++    /// for the border
++    [[nodiscard]] Id SampleUnit(u32 texture_unit);
++
++    /// The colour of a texture unit for the clean forms: sampled once, however often it is used
++    [[nodiscard]] Id TexUnit(u32 texture_unit);
++
++    /// The colour of a texture unit
++    [[nodiscard]] Id TextureColor(u32 texture_unit) {
++        return clean ? TexUnit(texture_unit)
++                     : OpFunctionCall(vec_ids.Get(4), sample_tex_unit_func[texture_unit]);
++    }
++
+     /// Writes the code to emulate fog
+     void WriteFog();
+ 
+@@ -334,6 +375,16 @@
+     /// Whether the combiners work in half precision, and whether that is what is being written
+     bool half_combiners{};
+     bool relaxed{};
++    /// FragmentForm::Clean or Loop, and whether there is a loop over the lights
++    bool clean{};
++    bool light_loop{};
++    /// The combiner being written gives nothing outside of 0..1 (clean forms)
++    bool stays_inside{};
++    Id tex_unit_color[NUM_TEX_UNITS]{};
++    Id loop_diffuse{};
++    Id loop_specular{};
++    Id loop_fresnel{};
++    Id loop_index{};
+ 
+     Id void_id{};
+     Id bool_id{};
+@@ -406,9 +457,11 @@
+  * @param config ShaderCacheKey object generated for the current Pica state, used for the shader
+  *               configuration (NOTE: Use state in this struct only, not the Pica registers!)
+  * @param half_combiners whether the combiners are marked as needing no more than half precision
++ * @param form how the shader is written
+  * @returns The words of the SPIR-V module
+  */
+ std::vector<u32> GenerateFragmentShader(const FSConfig& config, const Profile& profile,
+-                                        bool half_combiners);
++                                        bool half_combiners,
++                                        FragmentForm form = FragmentForm::Original);
+ 
+ } // namespace Pica::Shader::Generator::SPIRV

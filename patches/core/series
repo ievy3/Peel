@@ -29,3 +29,7 @@
 29-second-pass.patch
 30-state-tables.patch
 31-own-clock.patch
+32-system-files.patch
+33-gpu-timing.patch
+34-cache-syncs.patch
+35-vertex-log2.patch

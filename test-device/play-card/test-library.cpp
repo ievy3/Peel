@@ -1722,7 +1722,42 @@ for i in range(5):
                 assert(pick.gameHalf && pick.shared.titleId=="0004000000123400");
                 assert(pick.index(peel::halfRow,true)==1 && !pick.index(peel::halfRow,false));
                 pick.game[peel::options[peel::halfRow].key]="off";assert(!pick.index(peel::halfRow,true));
-                pick.prepare({});assert(!pick.gameHalf);
+                {
+                    // The slider only starts on with MaliSX2, and an own choice still wins.
+                    auto luigi=pick;
+                    luigi.local=true;
+                    assert(luigi.preset.size()==1 && !luigi.index(DISPLAY_SLIDER,true) && !luigi.gameDefault(DISPLAY_SLIDER));
+                    luigi.global["peel_vulkan_driver"]="malisx2";
+                    luigi.global["peel_renderer"]="opengl";
+                    assert(!luigi.index(DISPLAY_SLIDER,true) && !luigi.gameDefault(DISPLAY_SLIDER));
+                    luigi.game["peel_renderer"]="vulkan";
+                    assert(luigi.index(DISPLAY_SLIDER,true) && luigi.gameDefault(DISPLAY_SLIDER) && !luigi.index(DISPLAY_SLIDER,false));
+                    luigi.game["peel_3d_slider"]="off";assert(!luigi.index(DISPLAY_SLIDER,true));
+                    luigi.game.erase("peel_3d_slider");
+                    luigi.game["peel_vulkan_driver"]="arm";assert(!luigi.index(DISPLAY_SLIDER,true));
+                }
+                {
+                    // A driver to start with changes nothing on OpenGL, which stays the default, and an own choice wins.
+                    for(const char* name:{"CTR-P-BFGK","CTR-P-BFGE","CTR-P-A2BA"}) {
+                        auto fast=pick;
+                        fast.preset=peel::presetFor(name,0);fast.local=true;
+                        assert(!fast.index(peel::rendererRow,true) && !fast.usesMaliSX2());
+                        fast.game["peel_renderer"]="vulkan";
+                        assert(fast.usesMaliSX2() && fast.gameDefault(DISPLAY_VK_DRIVER) && !fast.index(DISPLAY_VK_DRIVER,false));
+                        fast.global["peel_vulkan_driver"]="arm";assert(fast.usesMaliSX2());
+                        fast.game["peel_vulkan_driver"]="arm";assert(!fast.usesMaliSX2());
+                    }
+                    for(const char* name:{"","CTR-P-A2AA","CTR-P-BFGKX","KTR-P-BFGK"})assert(peel::presetFor(name,0).empty());
+                }
+                pick.preset={{"peel_3d_slider","on"}};
+                assert(pick.index(DISPLAY_SLIDER,true) && !pick.index(DISPLAY_SLIDER,false) && !pick.index(DISPLAY_TIMING,true));
+                pick.local=true;assert(pick.gameDefault(DISPLAY_SLIDER) && pick.value(DISPLAY_SLIDER,peel::EN).rfind("Game default",0)==0);
+                pick.global["peel_3d_slider"]="off";assert(pick.index(DISPLAY_SLIDER,true));
+                pick.game["peel_3d_slider"]="off";assert(!pick.index(DISPLAY_SLIDER,true));
+                assert(pick.value(DISPLAY_SLIDER,peel::EN)=="Off");
+                assert(peel::presetRead(peel::presetText(pick.preset).c_str())==pick.preset && peel::presetRead(nullptr).empty());
+                pick.global.clear();pick.local=false;
+                pick.prepare({});assert(!pick.gameHalf && pick.preset.empty());
                 fs::remove("Mansion.cci");
             }
             {

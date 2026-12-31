@@ -2,7 +2,7 @@
 
 These patches turn the core of the v0.2.10 source archive into the Peel core. They are sorted by feature. Through v0.2.11 there was one patch for each development round, kept in the folders `r25.2` to `r35net`. The sorted patches give byte for byte the same sources.
 
-[build-core.sh](../../test-device/state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../test-device/state), [shared-font.h](../../test-device/r29/shared-font.h) and [peel_lcd.h](../../test-device/lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../drivers/vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch` and [opengl/16-romfs-reads.patch](opengl/16-romfs-reads.patch) in that order.
+[build-core.sh](../../test-device/state/build-core.sh) copies four whole files ([peel_state_core.inc, peel_state_stream.h](../../test-device/state), [shared-font.h](../../test-device/r29/shared-font.h) and [peel_lcd.h](../../test-device/lcd/peel_lcd.h)), then applies every line of [series](series) from the core root with `--fuzz=0`. A patch that only applies at other lines than it says is refused. The OpenGL build adds [dynamic-scaling.patch](dynamic/dynamic-scaling.patch) and then [opengl/series](opengl/series) to the finished tree. Both series reject offsets and fuzz. The Vulkan core is built from a copy of the finished tree with [core-0300-vulkan.patch](../../drivers/vulkan/BUILD.md), the dynamic patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch` and [opengl/16-romfs-reads.patch](opengl/16-romfs-reads.patch) in that order.
 
 ## Patches
 
@@ -39,10 +39,15 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | [29-second-pass](29-second-pass.patch) | Compare a second scene pass by the registers and float uniforms that changed since the draw before, instead of a hash and a copy of all of them for each draw |
 | [30-state-tables](30-state-tables.patch) | Write the page tables of a save state in blocks. The bytes in the state stay the same |
 | [31-own-clock](31-own-clock.patch) | Leave a game that times its own frames out of the VBlank pacing, so that the threads it sleeps for can run (#111) |
+| [32-system-files](32-system-files.patch) | Leave the system files that every start writes to normal writeback. Saves are still synced (#107) |
+| [33-gpu-timing](33-gpu-timing.patch) | Let the frontend turn on the model of the 3DS GPU's own timing |
+| [34-cache-syncs](34-cache-syncs.patch) | Sync the OpenGL shader cache at most once a minute (#107) |
+| [35-vertex-log2](35-vertex-log2.patch) | Correct log2 of values below one in the arm64 vertex shader compiler |
 | [27-bottom-selection](opengl/27-bottom-selection.patch) | Prefer a matching lower-screen copy without resizing shared images |
 | [28-vert-targets](opengl/28-vert-targets.patch) | Recognize doubled-width upper viewports and padded LCD transfers for Vert+ |
 | [29-vert-crop](opengl/29-vert-crop.patch) | Track the cropped upper image independently of the cached texture height |
 | [30-scene-pressure](opengl/30-scene-pressure.patch) | Stabilize doubled Vert+ transitions and retire cold GL programs under memory pressure in skip mode |
+| [31-vert-effects](opengl/31-vert-effects.patch) | Leave effect passes inside the upper image and the short batches of dense menus unscaled with Vert+ (#119) |
 | [dynamic/dynamic-scaling](dynamic/dynamic-scaling.patch) | Automatic scale, for the OpenGL and Vulkan cores |
 | [opengl/series](opengl/series) 13–16 | Same-size saves, ARM64 indexed reads, viewport seams and concurrent RomFS and compressed reads (16 is also in the Vulkan core) |
 | [opengl/series](opengl/series) 17–25 | Shader jobs, bounded waits, scene preview, presentation, copy and vertex work, shader import and stand-in budget |

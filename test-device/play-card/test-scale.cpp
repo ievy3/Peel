@@ -283,6 +283,36 @@ static void verticalExpansion() {
     assert(!FlatOverlay(glyphs));
     assert(!OverlayBounds(-1.f,1.f,-0.3f,0.3f));
     assert(!OverlayBounds(0.f,0.3f,-1.f,1.f));
+    assert(CoversPanel(-1.f,1.f,-1.f,1.f) && !CoversPanel(-1.f,1.f,-0.5f,1.f));
+    {
+        // The bloom of a frame: a shadow map, the world, the picture copied out, small quads
+        // and copies of them, one quad over the panel, then the icons and the display.
+        VertCompose bloom;
+        for (int frame=0;frame<3;++frame) {
+            bloom.target(0x18000000,0x68000);
+            bloom.copied(0x18028000,true);bloom.scene();assert(!bloom.keeps());
+            bloom.copied(0x18000000,true);assert(bloom.keeps());
+            bloom.copied(0x18060000,true);assert(bloom.keeps());
+            bloom.finish(true);assert(!bloom.keeps());
+            bloom.copied(0x18004000,false);
+        }
+        // A copy kept for the next frame changes nothing. Neither does one of another buffer.
+        bloom.copied(0x18000000,true);bloom.copied(0x18004000,false);
+        bloom.copied(0x18068000,true);assert(!bloom.keeps());
+        bloom.copied(0x18000000,true);assert(bloom.keeps());
+        // Icons over a copied picture: kept in the first frame only.
+        bloom.copied(0x18004000,false);
+        bloom.copied(0x18000000,true);assert(!bloom.keeps());
+        bloom.finish(true);
+        bloom.copied(0x18000000,true);assert(bloom.keeps());
+    }
+    {
+        FlatMix mix;
+        mix.longer=16;mix.shorter=5;mix.tick();assert(mix.fixed);
+        mix.tick();assert(mix.fixed); // No flat draws: a held 30 Hz frame
+        mix.longer=9;mix.shorter=5;mix.tick();assert(!mix.fixed);
+        mix.longer=7;mix.tick();assert(!mix.fixed);
+    }
     for (int i=0;i<60;++i) {
         if (!(i%4)) scene.observe(100);
         scene.tick(1);

@@ -113,8 +113,19 @@ enum { B_FB,B_CRTC,B_SX,B_SY,B_SW,B_SH,B_X,B_Y,B_W,B_H,B_PROPS };
 struct border_plane { uint32_t id,prop[B_PROPS]; };
 static struct border_plane border_live[2];
 
+// Planes that made the display controller storm (platforms/rgds/rgds-storm.h).
+static uint32_t plane_bad[8];
+static int plane_bad_n;
+static int plane_is_bad(uint32_t id) {
+    for(int i=0;i<plane_bad_n;i++) if(plane_bad[i]==id) return 1;
+    return 0;
+}
+static void plane_mark_bad(uint32_t id) {
+    if(id && !plane_is_bad(id) && plane_bad_n<8) plane_bad[plane_bad_n++]=id;
+}
+
 static int border_candidate(struct border_plane *out,const drmModePlane *p) {
-    if(!(p->possible_crtcs&scr[0].crtc_mask)) return 0;
+    if(!(p->possible_crtcs&scr[0].crtc_mask) || plane_is_bad(p->plane_id)) return 0;
     for(int i=0;i<2;i++) if(p->plane_id==border_live[i].id) {
         *out=border_live[i];
         return 1;

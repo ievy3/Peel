@@ -1063,7 +1063,7 @@ _GRAPHICS_VALUES = {
     "filter":"off soft classic rgb", "strength":"25 50 75 100", "screen":"both top bottom",
     "color":"off on", "output":"default 1 2", "upscaling":"off sgsr1 sgsr1_edge",
     "sampling":"GameControlled NearestNeighbor Linear", "accurate":"disabled enabled",
-    "model":"old new", "clock":"50 75 100 125 150", "pace":"off auto 2",
+    "model":"old new", "clock":"50 75 100 125 150", "slider":"0 1", "timing":"disabled enabled", "pace":"off auto 2",
     "compile":"2 3", "cache":"default 512M 1G 2G", "geometry":"0 1 2",
     **dict.fromkeys(("skip","half","reuse","dedup","depth","ahead"),"0 1")
 }
@@ -1210,11 +1210,13 @@ def runtime_samples(text):
         info["menu_rss_kib"]=dict(zip(("before","after"),map(int,rss[-1])))
     platform=re.findall(r"^\[platform\] os=(\d{1,3}(?:\.\d{1,3}){2}(?:-rc\d{1,3})?) "
                         r"kernel=(\d{1,3}(?:\.\d{1,3}){2}(?:-banana)?)(?:[-+._a-zA-Z0-9]{0,48}) "
-                        r"selected=(none|bundled|easypsp) renderer=(opengl|vulkan)$",text,re.M)
+                        r"selected=(none|bundled|easypsp|malisx2) renderer=(opengl|vulkan)$",text,re.M)
     if platform:
         info["platform"]=dict(zip(("os","kernel","selected_driver","renderer"),platform[-1]))
     renderer=re.findall(r"^\[renderer\] requested=vulkan used=(vulkan|opengl) reason=(ok|auto_scale|no_core|no_driver|incomplete_driver|other_kernel|unexpected_gpu|failed_before|gpu_busy|driver_error|no_picture)$",text,re.M)
     if renderer: info["renderer"]=dict(zip(("used","reason"),renderer[-1]))
+    driver=re.findall(r"^\[vulkan-driver\] requested=malisx2 reason=(ok|missing|failed_before)$",text,re.M)
+    if driver: info["vulkan_driver"]={"requested":"malisx2","reason":driver[-1]}
     guard=re.findall(r"^\[memory-guard\] available_kib=(\d{1,9}) swap_free_kib=(\d{1,9})$",text,re.M)
     if guard and re.search(r"^\[launcher\] exit=\d{1,3} memory_guard=1$",text,re.M):
         info["memory_at_guard"]=dict(zip(("available_kib","swap_free_kib"),map(int,guard[-1])))

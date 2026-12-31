@@ -163,6 +163,7 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
         add(to_string(p.index(i,true)));
     // Measurements on another renderer never mix. OpenGL keeps the records of earlier versions.
     if(p.index(rendererRow,true)) { add("vulkan"); stamp("runtime/azahar_vulkan_libretro.so"); }
+    if(p.index(rendererRow,true) && p.index(DISPLAY_VK_DRIVER,true)) { add("malisx2"); stamp("runtime/vulkan/malisx2/lib/libvulkan_malisx2.so"); }
     // Preserve existing comparison histories when both effects are disabled.
     if (p.index(FILTER_MODE,true) || p.index(FILTER_COLOR,true)) {
         add("lcd");
@@ -174,6 +175,8 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
         add("skip-lookahead");
     if(p.index(DISPLAY_SCALING,true))add("nearest-output");
     if(p.index(DISPLAY_LATENCY,true))add("short-audio-queue");
+    if(p.index(DISPLAY_SLIDER,true))add("3d-slider");
+    if(p.index(DISPLAY_TIMING,true))add("gpu-timing");
     add(p.shared.profile);
     auto plugin=field(p.game,"peel_3gx");
     if(!plugin.empty()) {

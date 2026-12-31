@@ -1,0 +1,204 @@
+Keep the small quads of bloom and other effects built inside the upper picture's own buffer where the game's copies expect them, and leave the short batches of a dense menu with the rest of it (#119).
+
+diff --git a/src/video_core/peel_vert.h b/src/video_core/peel_vert.h
+--- a/src/video_core/peel_vert.h
++++ b/src/video_core/peel_vert.h
+@@ -37,6 +37,10 @@
+     return right > left && top > bottom && right - left < 1.5f && top - bottom < 1.8f;
+ }
+ 
++inline bool CoversPanel(float left, float right, float bottom, float top) {
++    return left <= -0.98f && right >= 0.98f && bottom <= -0.98f && top >= 0.98f;
++}
++
+ // Some pause screens are composed over a fully rendered world. Count
+ // the trailing software quads and their coverage, not the background's
+ // triangle count. A row of counters alone is not a menu.
+@@ -62,7 +66,7 @@
+ };
+ 
+ template <typename Batch>
+-bool FlatOverlay(const Batch& batch, FlatLayer* layer = nullptr) {
++bool FlatOverlay(const Batch& batch, FlatLayer* layer = nullptr, bool* covers = nullptr) {
+     if (batch.size() < 3 || batch.size() > 12) return false;
+     float l = 1.f, r = -1.f, b = 1.f, t = -1.f;
+     for (const auto& vertex : batch) {
+@@ -74,12 +78,57 @@
+         b = std::min(b, p.y);
+         t = std::max(t, p.y);
+     }
++    if (covers) *covers = CoversPanel(l, r, b, t);
+     if (layer) layer->add(std::max(l, -1.f), std::min(r, 1.f),
+                           std::max(b, -1.f), std::min(t, 1.f));
+     return l >= -1.01f && r <= 1.01f && b >= -1.01f && t <= 1.01f &&
+            OverlayBounds(l, r, b, t);
+ }
+ 
++// Bloom and similar effects are often built in a corner of the panel's own
++// buffer: the picture is copied out, small quads are drawn and copied out in
++// turn, then one quad puts the result over the whole panel. Those small quads
++// must stay where the copies expect them, although they look like icons.
++struct VertCompose {
++    unsigned begin{}, end{};
++    bool open{}, held{}, loose{};
++    void target(unsigned address, unsigned bytes) {
++        begin = address;
++        end = address + bytes;
++    }
++    // A copy out of the panel's buffer, to a texture or to the display.
++    void copied(unsigned source, bool texture) {
++        if (source < begin || source >= end) return;
++        if (texture) open = true;
++        else finish(false);
++    }
++    // A small quad drawn meanwhile. True to leave it where the game put it.
++    bool keeps() {
++        if (!open) return false;
++        held = true;
++        return !loose;
++    }
++    // Small quads that reached the display with no covering quad over them
++    // were icons after all. From then on their size tells them apart again.
++    void finish(bool covered) {
++        if (open && held) loose = !covered;
++        open = held = false;
++    }
++    // The world is drawn after this copy: a shadow map or a reflection.
++    void scene() { open = held = false; }
++};
++
++// A menu drawn with most of its text and frames in long batches keeps them in
++// place. Its few short batches must not be moved away from the rest.
++struct FlatMix {
++    unsigned shorter{}, longer{};
++    bool fixed{};
++    void tick() {
++        if (shorter + longer) fixed = longer >= 8 && longer >= 2 * shorter;
++        shorter = longer = 0;
++    }
++};
++
+ // Decide once per frame. A single transient pass is not a scene, and
+ // alternating 30 Hz draws or a short fade should not switch the panel.
+ enum class VertLayout { Standard, Doubled, Inset };
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -1646,11 +1646,16 @@
+     return wide_axis;
+ }
+ 
+-bool PicaCore::SmallTopOverlay(bool is_indexed) {
++bool PicaCore::SmallTopOverlay(bool is_indexed, bool* covers) {
+     DrawBox box;
++    if (!SmallDrawBox(is_indexed, box, true)) {
++        return false;
++    }
++    if (covers) {
++        *covers = PeelGL::CoversPanel(box.left, box.right, box.bottom, box.top);
++    }
+     // Leave full-screen effects and backgrounds covering the panel.
+-    return SmallDrawBox(is_indexed, box, true) &&
+-           PeelGL::OverlayBounds(box.left, box.right, box.bottom, box.top);
++    return PeelGL::OverlayBounds(box.left, box.right, box.bottom, box.top);
+ }
+ 
+ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -174,7 +174,7 @@
+     void LoadWidePatch(u64 program_id);
+     s8 TopProjectionAxis();
+     s8 TopProjectionOrigin() const { return vert_origin; }
+-    bool SmallTopOverlay(bool is_indexed);
++    bool SmallTopOverlay(bool is_indexed, bool* covers = nullptr);
+ 
+     void SetInterruptHandler(Service::GSP::InterruptHandler& signal_interrupt);
+ 
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -713,6 +713,8 @@
+ }
+ namespace {
+ PeelGL::VertScene vert;
++PeelGL::VertCompose compose;
++PeelGL::FlatMix flat_mix;
+ std::atomic<bool> vert_display{};
+ }
+ extern "C" unsigned peel_vert_status() {
+@@ -812,6 +814,7 @@
+     if (const int mode = PeelGL::VertMode()) {
+         vert_display.store(vert.active, std::memory_order_relaxed);
+         vert.tick(mode);
++        flat_mix.tick();
+     }
+     if (PeelGL::RequestedScaleMode()) {
+         // The configured internal scale is the ceiling for this game.
+@@ -2157,17 +2160,38 @@
+             // recognized by depth-tested, lit geometry on the top target.
+             const bool perspective = using_depth_fb &&
+                                      (pica.TopProjectionAxis() == 1 || !regs.lighting.disable);
+-            if (perspective) vert.observe(regs.pipeline.num_vertices, layout);
++            if (perspective) {
++                vert.observe(regs.pipeline.num_vertices, layout);
++                compose.scene();
++            }
++            if (using_color_fb) {
++                const auto& fb = regs.framebuffer.framebuffer;
++                compose.target(fb.GetColorBufferPhysicalAddress(),
++                               fb.GetWidth() * fb.GetHeight() *
++                                   Pica::FramebufferRegs::BytesPerColorPixel(fb.color_format));
++            }
+             bool overlay = false;
+             if (using_color_fb && !using_depth_fb && regs.lighting.disable) {
+                 vert.flat = true;
++                bool covers = false;
++                const u32 count = accelerate ? regs.pipeline.num_vertices
++                                             : static_cast<u32>(vertex_batch.size());
+                 if (!accelerate) {
+-                    const bool small = PeelGL::FlatOverlay(vertex_batch, &vert.layer);
++                    const bool small = PeelGL::FlatOverlay(vertex_batch, &vert.layer, &covers);
+                     overlay = small && !vert.layer.panel && !vert.layered;
+-                } else if (vert.active && !vert.layered && regs.pipeline.num_vertices >= 3 &&
+-                           regs.pipeline.num_vertices <= 12) {
+-                    overlay = pica.SmallTopOverlay(is_indexed);
++                } else if (vert.active && (!vert.layered || compose.open) && count >= 3 &&
++                           count <= 12) {
++                    overlay = pica.SmallTopOverlay(is_indexed, &covers) && !vert.layered;
++                }
++                if (count > 12) {
++                    ++flat_mix.longer;
++                } else if (overlay && compose.keeps()) {
++                    overlay = false;
++                } else if (overlay) {
++                    ++flat_mix.shorter;
+                 }
++                if (covers) compose.finish(true);
++                overlay &= !flat_mix.fixed;
+             }
+             if (vert.active) {
+                 // Vertical clip coordinates are X on the rotated top LCD.
+@@ -2811,6 +2835,11 @@
+ 
+ bool RasterizerOpenGL::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+     GL_THREAD_HOP_RESULT(AccelerateDisplayTransfer(config));
++    if (PeelGL::VertMode()) {
++        // (Tiled to tiled is a texture to come, anything else is on its way to the display)
++        compose.copied(config.GetPhysicalInputAddress(),
++                       !config.input_linear && config.dont_swizzle);
++    }
+     static const bool filter_tiled_downscales = [] {
+         const char* value = std::getenv("PEEL_NATIVE_TEXTURE_DOWNSCALE");
+         return !value || std::string_view{value} != "0";
+@@ -2821,6 +2850,9 @@
+ 
+ bool RasterizerOpenGL::AccelerateTextureCopy(const Pica::DisplayTransferConfig& config) {
+     GL_THREAD_HOP_RESULT(AccelerateTextureCopy(config));
++    if (PeelGL::VertMode()) {
++        compose.copied(config.GetPhysicalInputAddress(), true);
++    }
+     return res_cache.AccelerateTextureCopy(config);
+ }
+ 

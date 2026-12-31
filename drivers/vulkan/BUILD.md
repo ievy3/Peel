@@ -6,7 +6,7 @@ Both renderer cores include LCD filters and select fixed or automatic scaling at
 The [Vulkan patches](../../patches/vulkan/) start with `core-0300-vulkan.patch`, which applies to the [core patch series](../../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
-The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch` and `pipeline-wait.patch` follow in that order.
+The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch`, `left-over-bindings.patch`, `loop-first.patch` and `shader-inputs.patch` follow in that order.
 After them comes `16-romfs-reads.patch` of the [OpenGL series](../../patches/core/opengl/), unchanged. Threads that read game files at the same time share its cache safely.
 The stream buffer keeps one range per submission until it wraps. A new range waits for the previous use only when its submission is still pending.
 
@@ -23,6 +23,18 @@ The patch also leaves the feature off when the device is created: with it on, th
 `pipeline-wait.patch` keeps a state load from waiting for every stored pipeline, twice, when the driver's cache does not match, as after an update.
 The renderer that goes leaves out the builds it has not started. The new one waits for builds of older caches before it queues its own, not after.
 Draws still wait for the pipelines they need, so nothing is missing from the picture.
+
+`clip-distance.patch` leaves the ClipDistance attribute out of the shaders on a Mali. The GPU has no such clipping, and Arm's driver does not offer it.
+MaliSX2 does, with a discard in every fragment shader, so the GPU can no longer skip hidden fragments early. The depth range still clips at z <= 0.
+
+`command-memory.patch` resets a command buffer as soon as the GPU is done with it, not when its turn comes again. Until then it keeps the driver's memory of its last use, about 50 MiB in all with MaliSX2.
+
+Three patches shorten the stops at the first visit to a scene, when the driver compiles its shaders (#107). No draw is left out for them.
+`left-over-bindings.patch` clears the vertex bindings that an earlier draw left in the pipeline key. They made second pipelines of the very same.
+`loop-first.patch` gives a new fragment shader for several lights a form with one loop over the lights first. It compiles in about a third of the time and gives the same colors, but takes the GPU longer.
+The usual form is built behind the game by one thread of low priority and takes over between two images. Builds that would compile the same shader at the same time follow one another.
+`shader-inputs.patch` lets every fragment shader read all values of the vertex shader in a branch that is never taken. Arm's driver compiles a vertex shader again for each new set of values that is read.
+PEEL_VK_LOOP_FS=0 and PEEL_VK_FS_KEEP=0 turn the last two off. PEEL_VK_URGENT=1 to 4 sets the threads for the pipelines that a draw waits for.
 
 `state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.
@@ -66,6 +78,21 @@ kernel. A new BananaOS kernel needs a new module. Until then it uses the driver
 of an installed EasyPSP (a separate app) if that one matches, or OpenGL.
 panfrost is unloaded for the game and
 loaded again afterwards. A watcher does it if the launcher is killed.
+
+### MaliSX2 (test)
+
+`peel_vulkan_driver = malisx2` replaces libmali with MaliSX2, an MIT-licensed
+Vulkan driver by bmdhacks that runs on the same mali_kbase.ko. `vulkan.sh malisx2`
+looks for `runtime/vulkan/malisx2/lib/malisx2.json` and `libvulkan_malisx2.so`.
+[malisx2/build.sh](malisx2/build.sh) builds the library from the pinned sources with
+[Peel's patches](../../patches/malisx2/README.md), and `malisx2/SHA256SUMS` pins it. package.py
+takes it from `build/vulkan-driver/malisx2`. The module, the loader and the switch
+of the GPU stay those of the folder above. Arm's driver is the default.
+
+Without the files, Vulkan runs on Arm's driver and the game says so. A start
+without a picture ends in OpenGL that time and leaves `malisx2-failed`. Later
+launches use Vulkan with Arm's driver until the player changes the setting. The
+log has `[vulkan-driver] requested=malisx2 reason=ok|missing|failed_before`.
 
 run-peel writes one line to last.log when the player chose Vulkan:
 `[renderer] requested=vulkan used=opengl reason=no_driver`. The log of a Vulkan

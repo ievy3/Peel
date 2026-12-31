@@ -1,0 +1,40 @@
+Sync the OpenGL shader cache at most once a minute, not every time its queue runs empty (#107).
+
+diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+--- a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+@@ -281,6 +281,7 @@
+     void Run() {
+         Common::SetCurrentThreadName("GL cache write");
+         bool sync_transferable = false, sync_precompiled = false;
++        auto synced = std::chrono::steady_clock::now();
+         std::unique_lock lock{mutex};
+         while (true) {
+             wake.wait(lock, [&] { return stop || !jobs.empty(); });
+@@ -298,13 +299,20 @@
+             }
+             lock.lock();
+             if (jobs.empty() && (sync_transferable || sync_precompiled)) {
+-                // (In a hurry the data is still in the page cache; only a power cut loses it)
+-                if (!hurry) {
+-                    lock.unlock();
+-                    Sync(sync_transferable, sync_precompiled);
+-                    lock.lock();
++                // While a new scene brings shaders in, the queue runs empty again and again, and a
++                // sync each time holds up what the game reads from the same card for seconds. So at
++                // most one a minute. Until then, and in a hurry, the data is in the page cache,
++                // which the kernel writes out by itself; only a power cut loses it
++                const auto now = std::chrono::steady_clock::now();
++                if (hurry || now - synced >= std::chrono::seconds{60}) {
++                    if (!hurry) {
++                        lock.unlock();
++                        Sync(sync_transferable, sync_precompiled);
++                        lock.lock();
++                        synced = std::chrono::steady_clock::now();
++                    }
++                    sync_transferable = sync_precompiled = false;
+                 }
+-                sync_transferable = sync_precompiled = false;
+             }
+             queued_bytes -= std::min(queued_bytes, job.bytes.size() + job.content.size());
+             busy = false;
