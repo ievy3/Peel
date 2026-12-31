@@ -16,7 +16,7 @@
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -76,7 +76,7 @@ Search by game name or title ID, filter by device and compare performance report
 | --- | --- | --- |
 | Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
+| Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
 
 Retroid Pocket Duo and Lite Plus are not supported.
 
