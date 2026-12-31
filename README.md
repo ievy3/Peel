@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel license GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">A standalone Nintendo 3DS emulator for dual-screen BananaOS handhelds: the Anbernic RG DS series and, in beta, the Retroid Pocket Duo Lite.</p>
+<p align="center">A standalone Nintendo 3DS emulator for dual-screen BananaOS handhelds: the Anbernic RG DS series and, in beta, the Retroid Pocket Duo Lite and Android.</p>
 <p align="center"><sub>Peel is independent of Nintendo. Nintendo 3DS is a trademark of Nintendo.</sub></p>
 
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite (beta)</a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk">Android (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -100,6 +100,16 @@ Use this package only with BananaOS for the Duo Lite, started from an SD card.
 3. Put your own decrypted games or homebrew in `roms/3ds/`, then open **Peel** in BananaOS. If it is missing, go to the BananaOS home screen once.
 
 Saves and settings stay in `peel-duolite/`. The app does not check for updates. It uses the graphics drivers of the operating system, and PNG borders are not supported. [Details (Korean)](platforms/duolite/README.ko.md)
+
+### Android (beta)
+
+For Android 9 or later on a 64-bit ARM device with OpenGL ES 3.2. It has been tested only on one phone (LG V50) and one device with two screens (AYN Thor).
+
+1. Install the [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) and allow access to files when it first opens.
+2. Put your own decrypted games or homebrew in `roms/3ds/` on the internal storage or the SD card. Saves and settings stay in `Peel/` on the internal storage.
+3. In a game, choose a layout with **Screens** and open the menu with **F**.
+
+On Qualcomm devices, **Screens → GPU driver** in the library installs a Vulkan driver ZIP that you downloaded yourself. The app does not check for updates, and some features of the handheld version are missing. [Details (Korean)](docs/android.ko.md)
 
 <details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 

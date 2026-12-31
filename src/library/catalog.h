@@ -290,6 +290,10 @@ struct Catalog {
     // A missing end marker can also mean power loss. Offer a local report once,
     // without guessing why the previous session stopped or submitting anything.
     void interruptedRun(const fs::path& path=PEEL_DATA_ROOT "/last.log") {
+#ifdef PEEL_NO_DIAGNOSTICS
+        (void)path;
+        return;
+#endif
         if(!prefs.diagnostics() || welcome || updates.reading() || tools.open)return;
         struct stat st{};
         if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || st.st_size<=0)return;

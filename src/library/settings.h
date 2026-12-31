@@ -41,6 +41,9 @@ inline const array<Setting,DISPLAY_END> options{{
 #if PEEL_MAX_SCALE >= 3
       ,Choice("3","3×")
 #endif
+#if PEEL_MAX_SCALE >= 6
+      ,Choice("4","4×"), Choice("5","5×"), Choice("6","6×")
+#endif
      }, 1},
     {"peel_screen_fit", {"Top screen fit","상단 화면 맞춤","上屏显示","上螢幕顯示"},
      {"Changes the shape of the top image. F + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 F + L3로 바꿉니다.","仅调整上屏画面。游戏中按 F + L3 切换。","只調整上螢幕畫面。遊戲中按 F + L3 切換。"},

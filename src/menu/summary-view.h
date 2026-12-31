@@ -52,7 +52,7 @@ void scaleDiagram(const Catalog& m,const Labels& words,int mode,bool available) 
     rowText(0,tr({"Last session","최근 실행","最近运行","最近執行"}),24,344,40,16,muted,224);
     if (last>=0 && (last&1)) {
         string stats=tr({"Changes","배율 전환","切换次数","切換次數"});
-        rowText(0,stats+"   "+to_string(last>>16),329,344,40,17,paper,285,2);
+        rowText(0,stats+"   "+to_string(scale_changes(unsigned(last))),329,344,40,17,paper,285,2);
     }
     string result=last<0?tr({"No auto scale record","자동 배율 기록 없음","暂无自动记录","暫無自動記錄"}):
         !(last&1) || (last&16)?tr({"Unsupported • Fixed","미지원  ·  고정 배율 유지","不支持 · 固定","不支援 · 固定"}):

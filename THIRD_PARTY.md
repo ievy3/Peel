@@ -100,6 +100,10 @@ The app package includes three files that keep their own licences: `libmali.so.1
 
 Starting with 0.3.5 it also includes `libvulkan_malisx2.so`, the [MaliSX2](https://github.com/bmdhacks/malisx2) Vulkan driver by ARMSX2 and bmdhacks with parts of Mesa, under the MIT licence and with [Peel's changes](patches/malisx2/README.md). [LICENSES.txt](drivers/vulkan/malisx2/LICENSES.txt) has its sources and the licences of all parts.
 
+## Android beta
+
+The APK also includes the NDK's C++ library `libc++_shared.so`, under Apache-2.0 with LLVM exceptions, FreeType and libpng under their own licences, and [libadrenotools](https://github.com/bylaws/libadrenotools) with linkernsbypass by Billy Laws, under the BSD 2-Clause licence. Its Vulkan core contains glslang, SPIRV-Tools, sirit, Vulkan Memory Allocator and the Vulkan headers. The licence texts are in the APK under `assets/app/runtime/licenses/`. The APK contains no GPU driver. The release's Android source archive has the source of all parts.
+
 ## Finding the sources for the release
 
 Follow the [build instructions](test-device/README.md#build-from-pinned-inputs) with the [v0.2.10 archive](https://github.com/ievy3/Peel-3DS/releases/download/v0.2.10/Peel-3DS-v0.2.10-source.tar.gz) and [v0.2.11 app tree](https://github.com/ievy3/Peel-3DS/tree/v0.2.11/test-device). The [v0.1.0 tree](https://github.com/ievy3/Peel-3DS/tree/v0.1.0/test-device) contains the original input test, artwork packaging and build instructions.

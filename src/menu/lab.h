@@ -3,6 +3,7 @@
 #include "../include/peel_paths.h"
 #include "../settings.h"
 #include "timing.h"
+#include "scale-readout.h"
 #include <charconv>
 #include <sys/stat.h>
 

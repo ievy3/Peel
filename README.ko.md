@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 라이선스 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">BananaOS를 쓰는 듀얼스크린 게임기용 독립 실행형 Nintendo 3DS 에뮬레이터입니다. Anbernic RG DS series를 지원하며 Retroid Pocket Duo Lite는 시험판을 제공합니다.</p>
+<p align="center">BananaOS를 쓰는 듀얼스크린 게임기용 독립 실행형 Nintendo 3DS 에뮬레이터입니다. Anbernic RG DS series를 지원하며 Retroid Pocket Duo Lite와 안드로이드는 시험판을 제공합니다.</p>
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite용(시험판)</a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk">안드로이드용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -100,6 +100,16 @@ SD 카드에서 실행하는 Duo Lite용 BananaOS에만 설치하세요.
 3. 직접 덤프하고 복호화한 게임이나 홈브루를 `roms/3ds/`에 넣고 BananaOS에서 **Peel**을 여세요. 보이지 않으면 BananaOS 홈 화면으로 한 번 이동하세요.
 
 세이브와 설정은 `peel-duolite/`에 저장됩니다. 앱에서 업데이트를 확인하지 않습니다. 그래픽 드라이버는 운영체제에 있는 것을 사용하며 PNG 여백 배경은 지원하지 않습니다. [자세한 안내](platforms/duolite/README.ko.md)
+
+### 안드로이드 (시험판)
+
+안드로이드 9 이상, 64비트 ARM, OpenGL ES 3.2 기기에서 쓸 수 있습니다. 화면이 하나인 폰(LG V50)과 두 개인 기기(AYN Thor) 한 대씩에서만 확인했습니다.
+
+1. [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk)를 받아 설치하고, 처음 열 때 파일 접근 권한을 허용하세요.
+2. 직접 덤프하고 복호화한 게임이나 홈브루를 내장 저장소나 SD 카드의 `roms/3ds/`에 넣으세요. 세이브와 설정은 내장 저장소의 `Peel/`에 저장됩니다.
+3. 게임 중 **화면** 버튼으로 배치를 고르고, **F** 버튼으로 메뉴를 엽니다.
+
+퀄컴 기기에서는 목록의 **화면 → GPU 드라이버**에서 직접 받은 Vulkan 드라이버 ZIP을 설치할 수 있습니다. 앱에서 업데이트를 확인하지 않으며, 휴대기판의 일부 기능은 아직 없습니다. [자세한 안내](docs/android.ko.md)
 
 <details><summary>RG DS series용 설치 파일 확인 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 

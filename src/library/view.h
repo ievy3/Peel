@@ -76,7 +76,8 @@ struct View {
         logo(pngFile("logo.png")) {
         setLanguage(lang);
         if (logo.empty()) logo=pngFile("icon.png");
-        if (logo.w>160) logo=rnds::resize(logo,160,160);
+        const int most=w>1024 ? px(112) : 160; // the start page draws it 112 wide
+        if (logo.w>most) logo=rnds::resize(logo,most,most);
         // TextStyle sizes are already in panel pixels (px), and renderLine uses scale 1.
         // Applying the panel scale again would measure a different CJK pixel size.
         rnds::setFallbackFont(rnds::Font::load(

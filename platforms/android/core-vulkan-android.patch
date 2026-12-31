@@ -1,0 +1,518 @@
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -370,6 +370,11 @@
+ 
+     // Now run device capability detection with dispatcher initialized
+     CreateDevice();
++#ifdef __ANDROID__
++    // CreateVulkanDevice() enables neither of these. Mali and Xclipse drivers offer them.
++    fragment_shader_barycentric = false;
++    fragment_shader_interlock = false;
++#endif
+     Pica::Shader::Generator::GLSL::invariant_position = true;
+ 
+     // LibRetro-specific: Validate function pointers are actually available
+@@ -455,6 +460,8 @@
+     WaitPresent();
+     device.waitIdle();
+ 
++    if (label_buffer)
++        vmaDestroyBuffer(instance.GetAllocator(), label_buffer, label_allocation);
+     if (nearest_image)
+         vmaDestroyImage(instance.GetAllocator(), nearest_image, nearest_allocation);
+     // Destroy frame resources
+@@ -797,7 +804,7 @@
+     if (LibRetro::VkBridge::Active()) {
+         // Copy the frame into the shared (dma-buf) image, in order on the renderer's own
+         // scheduler, and wait for it so the GL side can read it right away.
+-        const bool direct = LibRetro::VkBridge::DirectScanout();
++        const bool direct = !LibRetro::VkBridge::CopiesToImage();
+         u32 row_texels = 0;
+         const vk::Buffer scanout{
+             direct ? reinterpret_cast<VkBuffer>(LibRetro::VkBridge::AcquireCopyBuffer(
+@@ -984,7 +991,29 @@
+         if (dst) {
+             const vk::Image src = frame->image;
+             const u32 w = frame->width, h = frame->height;
+-            scheduler.Record([src, dst, w, h](vk::CommandBuffer cmdbuf) {
++            auto labels = std::make_shared<std::vector<LibRetro::VkBridge::Overlay>>();
++            if (LibRetro::VkBridge::DirectScanout()) {
++                *labels = LibRetro::VkBridge::TakeOverlays();
++            }
++            if (!labels->empty() && !label_buffer && !label_failed) {
++                const vk::BufferCreateInfo info{
++                    .size = LABEL_BYTES,
++                    .usage = vk::BufferUsageFlagBits::eTransferSrc |
++                             vk::BufferUsageFlagBits::eTransferDst,
++                };
++                VmaAllocationCreateInfo alloc{};
++                alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
++                VkBuffer buffer{};
++                if (vmaCreateBuffer(instance.GetAllocator(),
++                                    reinterpret_cast<const VkBufferCreateInfo*>(&info), &alloc,
++                                    &buffer, &label_allocation, nullptr) == VK_SUCCESS) {
++                    label_buffer = buffer;
++                } else {
++                    label_failed = true;
++                }
++            }
++            scheduler.Record([src, dst, w, h, labels,
++                              label = label_buffer](vk::CommandBuffer cmdbuf) {
+                 const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+                 const std::array pre{
+                     vk::ImageMemoryBarrier{
+@@ -1021,6 +1050,45 @@
+                 };
+                 cmdbuf.copyImage(src, vk::ImageLayout::eTransferSrcOptimal, dst,
+                                  vk::ImageLayout::eTransferDstOptimal, copy);
++                // What Peel shows over the game. An image takes it by way of a buffer.
++                if (label) {
++                    boost::container::static_vector<vk::BufferImageCopy, 4> parts;
++                    const auto transfer = vk::PipelineStageFlagBits::eTransfer;
++                    vk::MemoryBarrier order{
++                        .srcAccessMask = vk::AccessFlagBits::eTransferRead |
++                                         vk::AccessFlagBits::eTransferWrite,
++                        .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
++                    };
++                    cmdbuf.pipelineBarrier(transfer, transfer, {}, order, {}, {});
++                    u64 at = 0;
++                    for (const auto& one : *labels) {
++                        const u32 x = one.box[0], y = one.box[1], ow = one.box[2], oh = one.box[3];
++                        const u64 bytes = one.pixels.size() * sizeof(u32);
++                        if (x + ow > w || y + oh > h || at + bytes > LABEL_BYTES ||
++                            parts.size() == parts.capacity()) {
++                            continue;
++                        }
++                        constexpr u64 most = 65536; // of one updateBuffer
++                        for (u64 done = 0; done < bytes; done += most) {
++                            cmdbuf.updateBuffer(label, at + done, std::min(most, bytes - done),
++                                                one.pixels.data() + done / sizeof(u32));
++                        }
++                        parts.push_back({
++                            .bufferOffset = at,
++                            .imageSubresource = copy.dstSubresource,
++                            .imageOffset = {s32(x), s32(y), 0},
++                            .imageExtent = {ow, oh, 1},
++                        });
++                        at += bytes;
++                    }
++                    if (!parts.empty()) {
++                        order.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
++                        order.dstAccessMask = vk::AccessFlagBits::eTransferRead;
++                        cmdbuf.pipelineBarrier(transfer, transfer, {}, order, {}, {});
++                        cmdbuf.copyBufferToImage(label, dst, vk::ImageLayout::eTransferDstOptimal,
++                                                 parts);
++                    }
++                }
+                 const std::array post{
+                     vk::ImageMemoryBarrier{
+                         .srcAccessMask = vk::AccessFlagBits::eTransferRead,
+@@ -1057,10 +1125,14 @@
+             scheduler.Flush(done);
+             // This single slot needs the strict one-image handoff. Keep synchronous
+             // export for paths that can run ahead, switch scale or use a second window.
+-            if (done && scanout && VideoCore::DeferredPresent::Defers() &&
++            if (done && LibRetro::VkBridge::DirectScanout() &&
++                VideoCore::DeferredPresent::Defers() &&
+                 VideoCore::PeelSkip::Mode() == 0 && !VideoCore::Timeline::WfpSlack() &&
+-                !PeelGL::RequestedScaleMode() &&
+-                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows) {
++#ifndef ANDROID
++                Settings::values.layout_option.GetValue() !=
++                    Settings::LayoutOption::SeparateWindows &&
++#endif
++                !PeelGL::RequestedScaleMode()) {
+                 // Let the decoder work on the next list while the worker submits
+                 // the copy. The consumer still needs its fence before scanout.
+                 pending_copy = tick;
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -199,6 +199,10 @@
+     // LibRetro output texture (replaces swapchain)
+     vk::Image nearest_image{};
+     VmaAllocation nearest_allocation{};
++    static constexpr u64 LABEL_BYTES = 2 * 96 * 1024 * sizeof(u32); // two of Peel's overlays
++    vk::Buffer label_buffer{};
++    VmaAllocation label_allocation{};
++    bool label_failed{};
+     bool nearest_failed{};
+     vk::Image output_image{};
+     vk::ImageView output_image_view{};
+--- a/src/citra_libretro/vk_gl_bridge.cpp
++++ b/src/citra_libretro/vk_gl_bridge.cpp
+@@ -17,6 +17,11 @@
+ #include "citra_libretro/vk_gl_bridge.h"
+ #include "common/logging/log.h"
+ 
++#ifdef __ANDROID__
++#include <android/hardware_buffer.h>
++#include <vulkan/vulkan_android.h>
++#endif
++
+ namespace LibRetro::VkBridge {
+ namespace {
+ 
+@@ -50,6 +55,16 @@
+ 
+ constexpr size_t SLOTS = 3;
+ 
++// The frontend's library is not in the global symbol scope on Android.
++void* FrontendSymbol(const char* name) {
++#ifdef __ANDROID__
++    static void* const frontend = dlopen("libpeel_game.so", RTLD_NOW | RTLD_NOLOAD);
++    if (frontend)
++        return dlsym(frontend, name);
++#endif
++    return dlsym(RTLD_DEFAULT, name);
++}
++
+ struct Slot {
+     VkImage image = VK_NULL_HANDLE;
+     VkDeviceMemory memory = VK_NULL_HANDLE;
+@@ -72,6 +87,7 @@
+ };
+ struct ScanoutSlot {
+     VkBuffer buffer = VK_NULL_HANDLE;
++    VkImage image = VK_NULL_HANDLE; // Android
+     VkDeviceMemory memory = VK_NULL_HANDLE;
+     uint32_t generation = 0;
+ };
+@@ -356,6 +372,8 @@
+ 
+ void DestroyScanout(ScanoutSlot& slot) {
+     State& s = S();
++    if (slot.image)
++        s.DestroyImage(s.device, slot.image, nullptr);
+     if (slot.buffer)
+         s.DestroyBuffer(s.device, slot.buffer, nullptr);
+     if (slot.memory)
+@@ -363,6 +381,73 @@
+     slot = {};
+ }
+ 
++#ifdef __ANDROID__
++// Android's displays read AHardwareBuffers, which Vulkan takes as images.
++bool ImportHardwareBuffer(ScanoutSlot& slot, const ScanoutInfo& info) {
++    State& s = S();
++    if (slot.image) {
++        s.DeviceWaitIdle(s.device);
++        DestroyScanout(slot);
++    }
++    using Find = AHardwareBuffer* (*)(int);
++    static const auto find = reinterpret_cast<Find>(FrontendSymbol("peel_ahb_from_fd_v1"));
++    static const auto get_properties = Dev<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(
++        "vkGetAndroidHardwareBufferPropertiesANDROID");
++    AHardwareBuffer* const buffer = find ? find(info.fd) : nullptr;
++    if (!buffer || !get_properties) {
++        LOG_CRITICAL(Render_Vulkan, "VkBridge: no hardware buffer for the display");
++        return false;
++    }
++    VkAndroidHardwareBufferPropertiesANDROID props{
++        VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
++    VkResult result = get_properties(s.device, buffer, &props);
++    if (result == VK_SUCCESS) {
++        VkExternalMemoryImageCreateInfo external{
++            VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
++        external.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
++        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
++        ci.pNext = &external;
++        ci.imageType = VK_IMAGE_TYPE_2D;
++        ci.format = VK_FORMAT_R8G8B8A8_UNORM;
++        ci.extent = {info.width, info.height, 1};
++        ci.mipLevels = 1;
++        ci.arrayLayers = 1;
++        ci.samples = VK_SAMPLE_COUNT_1_BIT;
++        ci.tiling = VK_IMAGE_TILING_OPTIMAL;
++        ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
++                   VK_IMAGE_USAGE_SAMPLED_BIT;
++        ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++        ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++        result = s.CreateImage(s.device, &ci, nullptr, &slot.image);
++    }
++    if (result == VK_SUCCESS) {
++        VkImportAndroidHardwareBufferInfoANDROID import{
++            VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID};
++        import.buffer = buffer;
++        VkMemoryDedicatedAllocateInfo dedicated{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
++        dedicated.pNext = &import;
++        dedicated.image = slot.image;
++        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
++        ai.pNext = &dedicated;
++        ai.allocationSize = props.allocationSize;
++        ai.memoryTypeIndex =
++            props.memoryTypeBits ? static_cast<u32>(__builtin_ctz(props.memoryTypeBits)) : 0;
++        result = s.AllocateMemory(s.device, &ai, nullptr, &slot.memory);
++    }
++    if (result == VK_SUCCESS)
++        result = s.BindImageMemory(s.device, slot.image, slot.memory, 0);
++    if (result != VK_SUCCESS) {
++        LOG_CRITICAL(Render_Vulkan, "VkBridge: display buffer import failed: {}",
++                     static_cast<int>(result));
++        DestroyScanout(slot);
++        return false;
++    }
++    slot.generation = info.generation;
++    LOG_INFO(Render_Vulkan, "VkBridge: display buffer {}x{} imported", info.width, info.height);
++    return true;
++}
++#endif
++
+ bool ImportScanout(ScanoutSlot& slot, const ScanoutInfo& info) {
+     State& s = S();
+     constexpr auto handle_type = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+@@ -459,18 +544,27 @@
+ 
+     if (DirectScanout()) {
+         s.acquire_scanout = reinterpret_cast<decltype(s.acquire_scanout)>(
+-            dlsym(RTLD_DEFAULT, "peel_vk_scanout_acquire_v2"));
++            FrontendSymbol("peel_vk_scanout_acquire_v2"));
+         s.submit_scanout = reinterpret_cast<decltype(s.submit_scanout)>(
+-            dlsym(RTLD_DEFAULT, "peel_vk_scanout_submit_v2"));
++            FrontendSymbol("peel_vk_scanout_submit_v2"));
+         if (!s.acquire_scanout || !s.submit_scanout) {
+             LOG_CRITICAL(Render_Vulkan, "VkBridge: the frontend offers no scanout buffers");
+             return false;
+         }
+     }
+ 
++#ifdef __ANDROID__
++    // The frontend may open a driver that the player installed.
++    using Open = void* (*)();
++    if (const auto open = reinterpret_cast<Open>(FrontendSymbol("peel_vulkan_open_v1")))
++        s.libvulkan = open();
++    if (!s.libvulkan)
++        s.libvulkan = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
++#else
+     s.libvulkan = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
++#endif
+     if (!s.libvulkan) {
+-        LOG_CRITICAL(Render_Vulkan, "VkBridge: cannot load libvulkan.so.1: {}", dlerror());
++        LOG_CRITICAL(Render_Vulkan, "VkBridge: cannot load the Vulkan library: {}", dlerror());
+         return false;
+     }
+     s.gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+@@ -501,9 +595,15 @@
+         s.gipa(s.instance, "vkGetPhysicalDeviceMemoryProperties"))(s.gpu, &s.mem_props);
+ 
+     const char* required[] = {
++#ifdef __ANDROID__
++        VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
++        VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
++        VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
++#else
+         VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+         VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+         VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
++#endif
+     };
+     retro_vulkan_context ctx{};
+     if (!CreateVulkanDevice(&ctx, s.instance, s.gpu, VK_NULL_HANDLE, s.gipa, required,
+@@ -598,6 +698,10 @@
+ 
+ uint64_t AcquireCopyTarget(uint32_t width, uint32_t height) {
+     State& s = S();
++    if (DirectScanout()) {
++        uint32_t row = 0;
++        return AcquireCopyBuffer(width, height, &row);
++    }
+     if (!s.active || width == 0 || height == 0)
+         return 0;
+     Slot& slot = s.slots[s.next_slot];
+@@ -616,6 +720,14 @@
+     return reinterpret_cast<uint64_t>(slot.image);
+ }
+ 
++bool CopiesToImage() {
++#ifdef __ANDROID__
++    return true;
++#else
++    return !DirectScanout();
++#endif
++}
++
+ uint64_t AcquireCopyBuffer(uint32_t width, uint32_t height, uint32_t* row_texels) {
+     State& s = S();
+     s.scanout_index = -1;
+@@ -633,6 +745,12 @@
+         return 0;
+     }
+     ScanoutSlot& slot = s.scanout[index];
++#ifdef __ANDROID__
++    if (slot.generation != info.generation && !ImportHardwareBuffer(slot, info))
++        return 0;
++    s.scanout_index = index;
++    return reinterpret_cast<uint64_t>(slot.image);
++#endif
+     if (slot.generation != info.generation && !ImportScanout(slot, info))
+         return 0;
+     *row_texels = info.pitch / 4;
+@@ -646,7 +764,7 @@
+ 
+ std::vector<Overlay> TakeOverlays() {
+     using Fn = int (*)(int, int*, uint32_t*, int);
+-    static const Fn take = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "peel_vk_overlay_v1"));
++    static const Fn take = reinterpret_cast<Fn>(FrontendSymbol("peel_vk_overlay_v1"));
+     constexpr int MOST = 96 * 1024;
+     std::vector<Overlay> found;
+     if (!take)
+@@ -667,7 +785,7 @@
+ 
+ void ReportFailure(const char* why) {
+     using Fn = void (*)(const char*);
+-    if (const auto tell = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "peel_vk_failed_v1")))
++    if (const auto tell = reinterpret_cast<Fn>(FrontendSymbol("peel_vk_failed_v1")))
+         tell(why);
+ }
+ 
+--- a/src/citra_libretro/vk_gl_bridge.h
++++ b/src/citra_libretro/vk_gl_bridge.h
+@@ -31,6 +31,9 @@
+ /// copied into them through an imported VkBuffer (for drivers that import but do not export).
+ bool DirectScanout();
+ 
++/// Whether the frame goes to the image of AcquireCopyTarget. On Android also in direct mode.
++bool CopiesToImage();
++
+ /// Direct mode: the frontend's current KMS buffer as a VkBuffer (cast to uint64_t), or 0.
+ /// row_texels is the length of one of its rows in pixels.
+ uint64_t AcquireCopyBuffer(uint32_t width, uint32_t height, uint32_t* row_texels);
+--- a/src/video_core/gpu.cpp
++++ b/src/video_core/gpu.cpp
+@@ -174,7 +174,7 @@
+         // (Prototype, asked for by the environment: see VideoCore::GlRenderThread)
+         return true;
+     }
+-#if defined(__ANDROID__) && defined(__aarch64__)
++#if defined(__ANDROID__) && defined(__aarch64__) && !defined(HAVE_LIBRETRO)
+     return Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::OpenGL &&
+            (Common::TraceMarkers::Experiments2() & Common::TraceMarkers::LegacyGpuDecoding) == 0;
+ #else
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -401,7 +401,7 @@
+ 
+ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
+                                     bool flipped) {
+-#ifdef ANDROID
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO)
+     // The screens are drawn as large as they are in the game's own pixels, and the display's
+     // hardware enlarges the picture, as the console sends its pictures to its displays. Not where
+     // the enlarging is done here: by an upscaler, in steps of whole pixels or without filtering
+@@ -432,7 +432,7 @@
+             const bool sideways = frame_rotation == 90 || frame_rotation == 270;
+             u32 frame_width = sideways ? layout.height : layout.width;
+             u32 frame_height = sideways ? layout.width : layout.height;
+-#ifdef ANDROID
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO)
+             if (window.IsOutputReduced()) {
+                 frame_width = window.Extent().width;
+                 frame_height = window.Extent().height;
+@@ -1494,7 +1494,7 @@
+     }
+ #endif
+ 
+-#ifdef ANDROID
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO)
+     // The secondary window always exists on Android. Without a second screen it sits on a
+     // hidden display, where drawing and presenting every frame would be wasted work.
+     const bool use_secondary_window =
+@@ -1544,7 +1544,7 @@
+     }
+ #endif
+ 
+-#ifdef ANDROID
++#if defined(ANDROID) && !defined(HAVE_LIBRETRO)
+     if (use_secondary_window) {
+         if (present_image) {
+             const auto& secondary_layout = secondary_window->GetFramebufferLayout();
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.h
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.h
+@@ -215,7 +215,7 @@
+     vk::Pipeline cursor_pipeline{};
+     vk::UniquePipelineLayout cursor_pipeline_layout{};
+     bool isSecondaryWindow;
+-    bool secondaryWindowEnabled;
++    bool secondaryWindowEnabled{};
+     /// The factor last given to the rasterizer for a top screen shown at another shape than
+     /// the console's, for saying so when it changes
+     f32 last_wide_factor{1.f};
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -9,6 +9,7 @@
+ #ifdef __ANDROID__
+ #include <cerrno>
+ #include <sys/resource.h>
++#include <sys/syscall.h>
+ #include <unistd.h>
+ #elif defined(__linux__)
+ #include <sys/resource.h>
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -286,6 +286,22 @@
+                                                            : SPIRV::FragmentForm::Original;
+ }
+ 
++/// Whether the combiners of fragment shaders are marked as needing no more than half precision.
++/// PEEL_VK_HALF=0 or 1 decides otherwise.
++static bool HalfCombiners() {
++    static const bool wanted = [] {
++        const char* const asked = std::getenv("PEEL_VK_HALF");
++#ifdef __ANDROID__
++        // Qualcomm's driver 512.502 draws such shaders in wrong colours. (For every driver: they
++        // can be changed there, and all of them read the shaders that are stored.)
++        return asked && *asked == '1';
++#else
++        return !(asked && *asked == '0');
++#endif
++    }();
++    return wanted;
++}
++
+ /// For Shader::varyings
+ static Shader::TakenVaryings NameVaryings(const Instance& instance, SPIRV::Varyings varyings,
+                                           const Shader& shader) {
+@@ -390,7 +406,8 @@
+             const bool use_spirv = parent.profile.vk_use_spirv_generator;
+             if (use_spirv && !fs_config.UsesSpirvIncompatibleConfig()) {
+                 spirv = SPIRV::GenerateFragmentShader(
+-                    fs_config, parent.profile, !full_combiners, form, read_all);
++                    fs_config, parent.profile,
++                    !full_combiners && HalfCombiners(), form, read_all);
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+                 if (variant & Common::TraceMarkers::RelaxedShaderPrecision) {
+                     spirv = RelaxPrecision(spirv);
+@@ -543,7 +560,8 @@
+             CITRA_HITCH_SCOPE(ShaderCompile);
+             CITRA_TRACE_COUNT(ShaderCompiles);
+             loop.shader->module =
+-                CompileSPV(SPIRV::GenerateFragmentShader(loop.config, parent.profile, true,
++                CompileSPV(SPIRV::GenerateFragmentShader(loop.config, parent.profile,
++                                                         HalfCombiners(),
+                                                          SPIRV::FragmentForm::Loop,
+                                                          ReadAllVaryings(parent.instance)),
+                            parent.instance.GetDevice());
+@@ -1490,7 +1508,8 @@
+ 
+             const auto form = NewFragmentForm(parent.instance);
+             const bool read_all = ReadAllVaryings(parent.instance);
+-            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile, true, form,
++            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile,
++                                                  HalfCombiners(), form,
+                                                   read_all);
+             shader.varyings = NameVaryings(
+                 parent.instance,
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -163,6 +163,12 @@
+         UNIMPLEMENTED();
+     }
+ 
++#ifdef __ANDROID__
++    // Without this limit Qualcomm's driver 512.502 showed wrong colours in blocks, probably for
++    // values a little above one. The target would limit them to the same colour anyway.
++    color = OpFClamp(vec_ids.Get(4), color, ConstF32(0.f, 0.f, 0.f, 0.f),
++                     ConstF32(1.f, 1.f, 1.f, 1.f));
++#endif
+     // Write output color
+     OpStore(color_id, color);
+     if (read_all) {

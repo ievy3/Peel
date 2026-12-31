@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="storage_title">파일 접근 권한이 필요합니다</string>
+    <string name="storage_text">Peel은 이 기기나 SD 카드의 roms/3ds 폴더에서 직접 덤프한 게임을 읽고, 세이브와 설정을 Peel 폴더에 저장합니다.</string>
+    <string name="storage_button">설정 열기</string>
+    <string name="stopped_title">Peel이 멈췄습니다</string>
+    <string name="user_title">기본 사용자 전용</string>
+    <string name="user_text">Peel은 이 기기의 기본 사용자에서만 동작합니다. 보안 폴더, 업무 프로필, 추가 사용자 계정에서는 실행할 수 없습니다.</string>
+    <string name="retry">다시 시작</string>
+    <string name="screens">화면 배치</string>
+    <string name="screens_key">화면</string>
+    <string name="two">두 화면 모두 쓰기</string>
+    <string name="layout">배치</string>
+    <string-array name="layouts_wide"><item>크게 + 작게</item><item>나란히</item><item>위아래</item><item>한 화면만</item><item>크게 + 두 화면</item></string-array>
+    <string-array name="layouts_tall"><item>위아래</item><item>한 화면만</item></string-array>
+    <string name="main_screen">주 화면</string>
+    <string-array name="main_screens"><item>위 화면</item><item>아래 화면</item></string-array>
+    <string name="small_place">작은 화면 위치</string>
+    <string-array name="corners"><item>오른쪽 위</item><item>오른쪽 아래</item><item>왼쪽 위</item><item>왼쪽 아래</item></string-array>
+    <string name="small_size">작은 화면 크기</string>
+    <string name="over">버튼을 그림 위에 겹치기</string>
+    <string-array name="on_off"><item>켜기</item><item>끄기</item></string-array>
+    <string name="turn">화면 방향</string>
+    <string-array name="turns"><item>자동</item><item>가로</item><item>세로</item></string-array>
+    <string name="close">닫기</string>
+    <string name="driver">GPU 드라이버</string>
+    <string name="driver_system">시스템</string>
+    <string name="driver_about">그래픽 API를 Vulkan으로 정한 게임에 쓰입니다. Download와 Peel/drivers 폴더의 드라이버 ZIP이 여기에 나옵니다. 길게 누르면 지울 수 있습니다.</string>
+    <string name="driver_install">설치</string>
+    <string name="driver_add">파일에서 설치…</string>
+    <string name="driver_remove">%s을(를) 지울까요?</string>
+    <string name="driver_installing">드라이버를 설치하는 중…</string>
+    <string name="driver_bad">이 기기에 맞는 GPU 드라이버 파일이 아닙니다.</string>
+    <string name="driver_android">더 새로운 안드로이드가 필요한 드라이버입니다.</string>
+    <string name="driver_ready">%s 드라이버를 설치하고 골랐습니다.</string>
+    <string name="driver_failed">%s 드라이버로 화면이 나오지 않아 시스템 드라이버로 돌아갔습니다.</string>
+    <string name="back">뒤로</string>
+</resources>

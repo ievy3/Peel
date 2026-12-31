@@ -72,12 +72,18 @@ static ssize_t log_take(void* unused,const char* p,size_t n) {
     pthread_mutex_unlock(&log_queue.lock);
     return (ssize_t)n;
 }
+static struct sigaction log_before[NSIG];
 // The last lines tell why it crashed. No lock: the thread that crashed may hold it.
 static void log_crashed(int number) {
+    // Another handler set since then may have called this one, so SA_RESETHAND is not enough to end here.
+    sigaction(number,&log_before[number],NULL);
     size_t n=log_queue.used, tail=LOG_QUEUE_BYTES-log_queue.head;
     if (n<=LOG_QUEUE_BYTES && log_put(log_queue.bytes+log_queue.head,n<tail?n:tail) && n>tail)
         log_put(log_queue.bytes,n-tail);
-    raise(number); // SA_RESETHAND brought the default action back
+#ifdef PEEL_CRASHED
+    PEEL_CRASHED(number);
+#endif
+    raise(number);
 }
 // Waits until what was logged so far has gone to the card, at most this long
 static void log_drain(FILE* stream,int ms) {
@@ -115,7 +121,7 @@ static FILE* log_open(const char* path) {
     fclose(plain);
     struct sigaction crash={.sa_handler=log_crashed,.sa_flags=(int)SA_RESETHAND};
     static const int numbers[]={SIGSEGV,SIGBUS,SIGILL,SIGFPE,SIGABRT};
-    for (size_t i=0;i<sizeof numbers/sizeof *numbers;i++) sigaction(numbers[i],&crash,NULL);
+    for (size_t i=0;i<sizeof numbers/sizeof *numbers;i++) sigaction(numbers[i],&crash,&log_before[numbers[i]]);
     return queued;
 }
 static void checkpoint_log(void) {

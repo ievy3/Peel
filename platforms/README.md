@@ -8,6 +8,8 @@ See [Build](../docs/build.md) for dependencies, caches and optional core reuse.
 | RG DS and RG DS Plus | `bash build.sh --target rgds out/rgds` | Bundled Mesa | `/data/peel` | Enabled |
 | Duo Lite | `bash build.sh --target duolite out/duolite` | System Mesa | `/data/peel-duolite` | Disabled |
 
+The Android app has its own build scripts. See [Android](../docs/android.ko.md) (Korean).
+
 Omitting `--target` selects RG DS. The two RG DS models share a build. Their input
 hook detects the built-in stick layout at runtime. The RG DS build still honors
 `/data/3ds-dev` for existing installations.

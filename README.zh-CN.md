@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 许可证 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">一款适用于 BananaOS 双屏掌机的独立 Nintendo 3DS 模拟器，支持 Anbernic RG DS series，并为 Retroid Pocket Duo Lite 提供测试版。</p>
+<p align="center">一款适用于 BananaOS 双屏掌机的独立 Nintendo 3DS 模拟器，支持 Anbernic RG DS series，并为 Retroid Pocket Duo Lite 和 Android 提供测试版。</p>
 <p align="center"><sub>Peel 是独立项目，与任天堂无关联。Nintendo 3DS 是任天堂的商标。</sub></p>
 
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · 正式版</strong></a> · BananaOS 0.7.0、0.8.0 和 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>下载 RG DS series 版</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite 测试版</a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>下载 RG DS series 版</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite 测试版</a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk">Android 测试版</a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Night Rally"></a>
@@ -100,6 +100,16 @@
 3. 将自己导出并解密的游戏或自制程序放入 `roms/3ds/`，然后在 BananaOS 中打开 **Peel**。如果没有显示，请先回到 BananaOS 主界面一次。
 
 存档和设置保存在 `peel-duolite/`。应用不会检查更新。图形驱动使用系统自带的版本，不支持 PNG 边框。[详细说明（韩文）](platforms/duolite/README.ko.md)
+
+### Android（测试版）
+
+适用于 Android 9 或更新版本、支持 OpenGL ES 3.2 的 64 位 ARM 设备。目前仅在一部手机（LG V50）和一台双屏设备（AYN Thor）上测试过。
+
+1. 安装 [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk)，首次打开时允许访问文件。
+2. 将自己导出并解密的游戏或自制程序放入内部存储或 SD 卡的 `roms/3ds/`。存档和设置保存在内部存储的 `Peel/`。
+3. 游戏中用 **Screens** 按钮选择屏幕布局，用 **F** 按钮打开菜单。
+
+在高通设备上，可在游戏库的 **Screens → GPU driver** 中安装自行下载的 Vulkan 驱动 ZIP。应用不会检查更新，掌机版的部分功能尚未提供。[详细说明（韩文）](docs/android.ko.md)
 
 <details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 
