@@ -4,6 +4,7 @@
 # EasyPSP when only that was built for the running kernel (after a BananaOS update). The kernel
 # has one GPU driver at a time, so panfrost, which everything else uses, is put back when the game ends.
 #   vulkan.sh pick          prints the driver folder, or the reason on stdout with exit code 1. Changes nothing.
+#   vulkan.sh malisx2       prints the ICD file of the MaliSX2 driver, which runs on the same mali_kbase.ko, or fails
 #   vulkan.sh load DIR PID  swaps panfrost for DIR's driver on behalf of the launcher PID
 #   vulkan.sh restore PID   puts panfrost back for this launcher
 #   vulkan.sh watch PID     waits until the launcher PID is gone, however it ended, and restores for it if needed
@@ -46,7 +47,7 @@ switchable() {
 # Check the selected bundle before taking Panfrost down. Both known ICDs
 # refer to a sibling library; the EasyPSP shim also needs libmali.
 usable() {
-    python3 -ISB - "$1" 2>/dev/null <<'PY'
+    python3 -ISB - "$@" 2>/dev/null <<'PY'
 import json, os, sys
 
 # Inspect files without loading them or running any code from the bundle.
@@ -59,12 +60,20 @@ def check(path, kind):
         sys.exit(1)
 
 os.chdir(sys.argv[1])
-check("mali_kbase.ko", 1)
+malisx2 = sys.argv[2:] == ["malisx2"]
+if not malisx2:
+    check("mali_kbase.ko", 1)
 os.chdir("lib")
-if os.stat("mali.json").st_size > 16384:
+icd = "malisx2.json" if malisx2 else "mali.json"
+if os.stat(icd).st_size > 16384:
     sys.exit(1)
-with open("mali.json", encoding="utf-8") as f:
+with open(icd, encoding="utf-8") as f:
     library = json.load(f)["ICD"]["library_path"]
+if malisx2:
+    if library != "./libvulkan_malisx2.so":
+        sys.exit(1)
+    check(library, 3)
+    sys.exit(0)
 if library not in ("./libmali.so.1", "./libMaliVulkan.so.1"):
     sys.exit(1)
 check("libvulkan.so.1", 3)
@@ -98,6 +107,10 @@ pick)
     fi
     [ -z "$(fuser /dev/dri/renderD* 2>/dev/null)" ] || { echo gpu_busy; exit 1; }
     echo "$found" ;;
+malisx2)
+    # Only the library: the module, the loader and the switch are those of the folder that pick chose.
+    usable "$own/malisx2" malisx2 || exit 1
+    echo "$own/malisx2/lib/malisx2.json" ;;
 load)
     case "$3" in ''|*[!0-9]*) exit 1 ;; esac
     switchable || exit 1

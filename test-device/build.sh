@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild the Mesa driver, both cores and menus in a fresh extraction.
 # MESA_DRIVER=<directory> takes a finished mesa/build.sh output instead of building the driver again.
-# GPU_DRIVER=<directory> adds the Vulkan driver binaries of vulkan/driver/SHA256SUMS. Without it the
-# package has no Vulkan driver of its own.
+# GPU_DRIVER=<directory> adds the Vulkan driver binaries of vulkan/driver/SHA256SUMS and
+# malisx2/lib/libvulkan_malisx2.so. Without it the package has no Vulkan driver of its own.
 set -euo pipefail
 (($# == 2)) || { echo "Usage: build.sh <source directory> <new ZIP>" >&2; exit 2; }
 src=$(realpath "${1:?extracted source directory with current standalone files}")

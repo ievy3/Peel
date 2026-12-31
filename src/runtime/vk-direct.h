@@ -43,7 +43,7 @@ static void vk_late(int step) {
     FILE *f=fopen("/proc/meminfo","re");
     if(f) { while(fgets(line,sizeof line,f) && sscanf(line,"MemAvailable: %ld",&left)!=1){} fclose(f); }
     say("Vulkan scanout fence late: %d s, available_kib=%ld",step*5,left);
-    fflush(logf_);
+    log_drain(logf_,200);
 }
 static void vk_wait(int i) {
     struct fence_wait w;

@@ -546,10 +546,15 @@ static Launch choose(int argc, char** argv) {
     unsetenv("PEEL_GAME_HALF");
     unsetenv("PEEL_GAME_CPU_GS");
     unsetenv("PEEL_GAME_LOOKAHEAD");
+    unsetenv("PEEL_GAME_PRESET");
+    unsetenv("PEEL_MII_REGISTER");
     try {
+        // The player makes the first Mii there.
+        if(Catalog::isMaker(chosen.file))setenv("PEEL_MII_REGISTER","0",1);
         peel::ConsoleInfo::apply();
         model.prefs.prepare(chosen.file);
         if(model.prefs.gameLookahead)setenv("PEEL_GAME_LOOKAHEAD","1",1);
+        if(!model.prefs.preset.empty())setenv("PEEL_GAME_PRESET",peel::presetText(model.prefs.preset).c_str(),1);
         if(model.prefs.gameHalf)setenv("PEEL_GAME_HALF","1",1);
         if(model.prefs.gameCpuGeometry)setenv("PEEL_GAME_CPU_GS","1",1);
         auto ctx=peel::lab::context(model.prefs,chosen.file);

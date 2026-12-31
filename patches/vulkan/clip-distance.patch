@@ -1,0 +1,18 @@
+--- a/src/video_core/renderer_vulkan/vk_instance.h
++++ b/src/video_core/renderer_vulkan/vk_instance.h
+@@ -277,9 +277,13 @@
+         return properties.limits.maxTexelBufferElements;
+     }
+ 
+-    /// Returns true if shaders can declare the ClipDistance attribute
++    /// Returns true if shaders can declare the ClipDistance attribute at no cost. A Mali has no
++    /// such clipping: a driver that offers it all the same has every fragment shader discard,
++    /// which keeps the GPU from skipping hidden fragments before they are shaded. Arm's own
++    /// driver does not offer it, and the depth range clips at z <= 0 either way.
+     bool IsShaderClipDistanceSupported() const {
+-        return features.shaderClipDistance;
++        static constexpr u32 VENDOR_ARM = 0x13B5;
++        return features.shaderClipDistance && properties.vendorID != VENDOR_ARM;
+     }
+ 
+     /// Returns true if triangle fan is an accepted primitive topology

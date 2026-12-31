@@ -6,7 +6,7 @@ td=$(cd "$(dirname "$0")" && pwd)
 src=$(realpath "${1:?extracted v0.1.4 source directory}")
 output=$(realpath -m "${2:?new ZIP path}")
 # runtime/ holds one core per renderer. runtime/mesa is the complete output of mesa/build.sh.
-# runtime/vulkan-driver has the binaries listed in vulkan/driver/SHA256SUMS.
+# runtime/vulkan-driver has the binaries listed in vulkan/driver/SHA256SUMS and malisx2/lib/libvulkan_malisx2.so.
 new=$(realpath "${3:?directory with r35net cores, the built Mesa driver and runtime/vulkan-driver}")
 (cd "$new" && grep -E '  runtime/azahar_(vulkan_)?libretro\.so$' "$td/r35net/SHA256SUMS" | sha256sum -c -)
 drivers=$td

@@ -106,7 +106,7 @@ fi
 if [ -r "$settings" ]; then
     peel_setting() {
         # Like the library: the last line of each file counts, and an invalid value
-        # falls through to the layer below (game, Peel settings, BananaOS settings).
+        # falls through to the layer below (game, what Peel starts this game with, Peel settings, BananaOS settings).
         awk -v key="$1" -v allowed="${2:-}" '
             function take() {
                 if (found && (!allowed || candidate ~ allowed)) value = candidate
@@ -124,13 +124,20 @@ if [ -r "$settings" ]; then
                 found = 1
             }
             END { take(); print value }
-        ' "$settings" "$defaults" "$profile"
+        ' "$settings" "$defaults" - "$profile" <<PRESET
+${PEEL_GAME_PRESET:-}
+PRESET
     }
     # The dynamic linker reads the symbol and relocation tables before the
     # frontend needs the code. Hint the selected core's prefix while the
     # remaining options and GPU are set up. Never wait for the helper.
     requested_renderer=$(peel_setting peel_renderer '^(opengl|vulkan)$')
     hint_core=$core
+    requested_driver=$(peel_setting peel_vulkan_driver '^(arm|malisx2)$')
+    # Some starting values are only for games on MaliSX2.
+    case "$requested_renderer:$requested_driver" in
+        vulkan:malisx2) PEEL_GAME_PRESET=$(printf '%s\n' "${PEEL_GAME_PRESET:-}" | sed 's/ = with-malisx2$/ = on/') ;;
+    esac
     if [ "$requested_renderer" = vulkan ]; then hint_core=$runtime/azahar_vulkan_libretro.so; fi
     if [ -f "$hint_core" ] && [ -s "$hint_core" ]; then
         python3 -ISB - "$hint_core" >/dev/null 2>&1 <<'PY' &
@@ -254,6 +261,9 @@ $1 = \"$2\""
         old) add_override citra_is_new_3ds "Old 3DS" ;;
     esac
     [ -z "$cpu_clock" ] || add_override citra_cpu_clock_percentage "$cpu_clock"
+    # At 1% a game believes 3D is on. The core still shows, and draws, the left eye only.
+    case $(peel_setting peel_3d_slider '^(on|off)$') in on) add_override citra_factor_3d 1 ;; off) add_override citra_factor_3d 0 ;; esac
+    case $(peel_setting peel_gpu_timing '^(on|off)$') in on) add_override citra_simulate_3ds_gpu_timings enabled ;; esac
     [ -z "$texture_sampling" ] || add_override citra_texture_sampling "$texture_sampling"
     # Register the sensor backend on boot. L2 and R2 remain ZL and ZR until tilt is enabled.
     export PEEL_TILT_DEADZONE="${deadzone:-15}"
@@ -499,6 +509,7 @@ renderer=opengl
 renderer_reason=''
 driver_source=none
 vulkan_mark=$state/vulkan-failed
+driver_reason=''
 if [ "${requested_renderer:-}" = vulkan ]; then
     if [ ! -r "$runtime/azahar_vulkan_libretro.so" ]; then
         renderer_reason=no_core
@@ -518,7 +529,22 @@ if [ "${requested_renderer:-}" = vulkan ]; then
             "$runtime"/vulkan/*) driver_source=bundled ;;
             *) driver_source=easypsp ;;
         esac
+        vulkan_icd=$vulkan_dir/lib/mali.json
         vulkan_key="$(uname -r) $vulkan_dir $(cat "$runtime/../VERSION" 2>/dev/null)"
+        # MaliSX2 has a mark of its own: when it showed no picture, later launches use Vulkan with Arm's driver.
+        if [ "${requested_driver:-}" = malisx2 ]; then
+            if ! icd=$(sh "$runtime/vulkan.sh" malisx2); then
+                driver_reason=missing
+            elif [ "$(cat "$state/malisx2-failed" 2>/dev/null)" = "$vulkan_key malisx2" ]; then
+                driver_reason=failed_before
+            else
+                driver_reason=ok
+                driver_source=malisx2
+                vulkan_icd=$icd
+                vulkan_key="$vulkan_key malisx2"
+                vulkan_mark=$state/malisx2-failed
+            fi
+        fi
         if [ "$(cat "$vulkan_mark" 2>/dev/null)" = "$vulkan_key" ]; then
             renderer_reason=failed_before
         elif sh "$runtime/vulkan.sh" load "$vulkan_dir" $$ 2>/dev/null; then
@@ -552,12 +578,45 @@ fi
 
 # Bound kernel evidence to this launch, including when a PID has been reused.
 read -r started_at unused < /proc/uptime || started_at=''
+# Mesa keeps the list of known shaders in a file that it maps and writes to while drawing. When a slow card is
+# writing that page out, the next write to it stops every thread that asks for memory, for seconds (#107). So the game
+# gets the list in memory, next to links to the database on the card. It is written back when the game has ended.
+# Without it, as after a power cut, shaders are only looked up a little slower.
+index_dir=''
+index_in_memory() {
+    index_card=$MESA_SHADER_CACHE_DIR/mesa_shader_cache_db
+    [ "$MESA_DISK_CACHE_DATABASE" = 1 ] && [ "${MESA_DISK_CACHE_DATABASE_NUM_PARTS:-}" = 16 ] || return 0
+    index_dir=$(mktemp -d /run/peel-index.XXXXXX 2>/dev/null) || { index_dir=''; return 0; }
+    index_live=$index_dir/mesa_shader_cache_db
+    if mkdir "$index_live"; then
+        part=0
+        while [ "$part" -lt 16 ]; do
+            mkdir -p "$index_card/part$part" && ln -s "$index_card/part$part" "$index_live/part$part" || break
+            part=$((part + 1))
+        done
+        if [ "$part" = 16 ] && { [ ! -f "$index_card/index" ] || cp "$index_card/index" "$index_live/index"; }; then
+            return 0
+        fi
+    fi 2>/dev/null
+    rm -rf "$index_dir"
+    index_dir=''
+}
+index_to_card() {
+    [ -n "$index_dir" ] || return 0
+    if [ -s "$index_live/index" ] && ! cmp -s "$index_live/index" "$index_card/index"; then
+        cp "$index_live/index" "$index_card/index.new" && mv -f "$index_card/index.new" "$index_card/index" ||
+            rm -f "$index_card/index.new"
+    fi 2>/dev/null
+    rm -rf "$index_dir"
+    index_dir=''
+}
 # PAN_JM_OVERLAP goes to the game process only (the subshell becomes Peel by exec, so game_pid is Peel's pid).
 start_game() {
     (
         [ "$system_gpu" = 0 ] && [ "$gpu_overlap" = 1 ] && export PAN_JM_OVERLAP=1
         case "$renderer_reason" in
-            ''|ok) ;;
+            ''|ok)
+                case "$driver_reason" in ''|ok) ;; *) export PEEL_RENDERER_NOTE=arm_driver ;; esac ;;
             incomplete_driver) export PEEL_RENDERER_NOTE=no_driver ;;
             *) export PEEL_RENDERER_NOTE="$renderer_reason" ;;
         esac
@@ -575,7 +634,7 @@ start_game() {
             fi
             if [ "$system_gpu" = 0 ]; then
                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
-                export VK_DRIVER_FILES="$vulkan_dir/lib/mali.json" VK_ICD_FILENAMES="$vulkan_dir/lib/mali.json"
+                export VK_DRIVER_FILES="$vulkan_icd" VK_ICD_FILENAMES="$vulkan_icd"
             fi
             export PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export PEEL_RENDERER_MARK="$vulkan_mark"
@@ -590,11 +649,13 @@ start_game() {
                 *) [ "${PEEL_GAME_LOOKAHEAD:-0}" = 1 ] || export PEEL_GL_SHADER_AHEAD=0 ;;
             esac
         fi
+        [ -z "$index_dir" ] || export MESA_SHADER_CACHE_DIR="$index_dir"
         exec "$frontend" "$core" "$1" </dev/null
     ) &
     game_pid=$!
 }
 stop_asked=0
+[ "$renderer" = vulkan ] || index_in_memory
 start_game "$1"
 trap 'stop_asked=1; kill -TERM "$game_pid" 2>/dev/null || :' HUP INT TERM
 # Keep the guard from the tested launcher. A failed read must never kill the game.
@@ -655,8 +716,10 @@ while :; do
     [ -z "$record" ] || : > "$record"
     gles_mark=$(mktemp /run/peel-picture.XXXXXX 2>/dev/null) || gles_mark=''
     export PEEL_RENDERER_MARK="$gles_mark"
+    index_in_memory
     start_game "$1"
 done
+index_to_card
 # No picture on OpenGL either: the game did not start, Vulkan was not the reason.
 if [ -n "${gles_mark:-}" ] && [ -f "$gles_mark" ]; then rm -f "$gles_mark" "$vulkan_mark"; fi
 read -r ended_at unused < /proc/uptime || ended_at=''
@@ -703,6 +766,9 @@ if [ -f "$PEEL_LOG" ]; then
     fi
     if [ -n "$renderer_reason" ]; then
         printf '\n[renderer] requested=vulkan used=%s reason=%s\n' "$renderer" "$renderer_reason" >> "$PEEL_LOG" || :
+    fi
+    if [ -n "$driver_reason" ]; then
+        printf '\n[vulkan-driver] requested=malisx2 reason=%s\n' "$driver_reason" >> "$PEEL_LOG" || :
     fi
     if [ "${title_recovery:-}" = failed ]; then
         printf '\n[title-recovery] failed\n' >> "$PEEL_LOG" || :

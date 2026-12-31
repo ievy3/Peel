@@ -880,17 +880,21 @@ static void test_save_status(void) {
     struct save_status s;
     assert(!save_status_take(&s));
     // Completed saves leave nothing to report.
-    save_status_begin();save_status_end(0);assert(!save_status_take(&s));
+    save_status_begin(0);save_status_end(0);assert(!save_status_take(&s));
     // Cut short by a watchdog, the memory guard or a power cut.
-    save_status_begin();
+    save_status_begin(0);
     assert(save_status_take(&s) && s.state=='b' && !save_status_take(&s));
-    save_status_begin();save_status_end(4);
+    save_status_begin(0);save_status_end(4);
     assert(save_status_take(&s) && s.state=='f' && s.code==4);
+    // A power-off after sleep that the card was too slow for.
+    save_status_begin(1);assert(save_status_take(&s) && s.state=='b' && s.code==SAVE_SLEEP_SLOW);
+    save_status_begin(1);save_status_end(0);assert(!save_status_take(&s));
     char path[320];assert(save_status_path(path,sizeof path,0));
     f=fopen(path,"w");assert(f);fputs("2 x",f);fclose(f);
     assert(!save_status_take(&s) && access(path,F_OK));
-    const struct save_status all[]={{'b',0},{'f',4},{'f',6},{'f',SAVE_SKIP_MEMORY},{'f',SAVE_SKIP_OTHER}};
-    for(int i=0;i<5;i++)for(int lang=0;lang<4;lang++) {
+    const struct save_status all[]={{'b',0},{'f',4},{'f',6},{'f',SAVE_SKIP_MEMORY},{'f',SAVE_SKIP_OTHER},
+        {'b',SAVE_SLEEP_SLOW},{'f',SAVE_SLEEP_SLOW}};
+    for(int i=0;i<7;i++)for(int lang=0;lang<4;lang++) {
         const char *text=save_status_text(all[i],lang);
         assert(*text && strlen(text)<127);
         for(int other=0;other<lang;other++)assert(strcmp(text,save_status_text(all[i],other)));
@@ -1024,28 +1028,45 @@ static void test_storm(void) {
     long long n=1000;
     double t=10;
     // Two panels at 60 Hz, then one short burst.
-    for(int i=0;i<100;i++,t+=5,n+=600)assert(!storm_sample(&w,n,t,STORM_RATE));
+    for(int i=0;i<100;i++,t+=STORM_PERIOD,n+=120*STORM_PERIOD)assert(!storm_sample(&w,n,t,STORM_RATE));
     assert(w.next==t);
-    n+=157330*5; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=5;
-    n+=600; assert(!storm_sample(&w,n,t,STORM_RATE) && !w.high); t+=5;
+    n+=157330*STORM_PERIOD; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=STORM_PERIOD;
+    n+=120*STORM_PERIOD; assert(!storm_sample(&w,n,t,STORM_RATE) && !w.high); t+=STORM_PERIOD;
     // A pause during a storm needs a fresh measurement.
-    n+=157330*5; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=60;
+    n+=157330*STORM_PERIOD; assert(!storm_sample(&w,n,t,STORM_RATE)); t+=60;
     n+=157330*60; assert(!storm_sample(&w,n,t,STORM_RATE) && !w.high);
     // The restarts are bounded even when the storm never stops.
     int restarts=0;
     for(int i=0;i<200;i++) {
-        t+=5; n+=157330*5;
+        t+=STORM_PERIOD; n+=157330*STORM_PERIOD;
         long long rate=storm_sample(&w,n,t,STORM_RATE);
         if(rate) { assert(rate==157330); restarts++; storm_done(&w); }
     }
     assert(restarts==STORM_LIMIT);
     // No display line on this kernel, and a counter that went backwards.
     w=(struct storm_watch){0};
-    for(int i=0;i<5;i++)assert(!storm_sample(&w,-1,10+5*i,STORM_RATE));
+    for(int i=0;i<5;i++)assert(!storm_sample(&w,-1,10+STORM_PERIOD*i,STORM_RATE));
     w=(struct storm_watch){0};
     assert(!storm_sample(&w,1000000000,10,STORM_RATE));
-    assert(!storm_sample(&w,5,15,STORM_RATE) && !w.high);
+    assert(!storm_sample(&w,5,10+STORM_PERIOD,STORM_RATE) && !w.high);
     puts("PASS display interrupt storm rate, pauses and bounded restarts");
+
+    // The planes noted for the next game.
+    static const struct { const char *text; int ok,bad; } notes[]={
+        {"53 47 41",1,2},{"53",0,0},{"",0,0},{"x",0,0},{"0 41",0,0},{"41 41",0,1}};
+    for(unsigned i=0;i<sizeof notes/sizeof *notes;i++) {
+        uint32_t use=0;
+        plane_bad_n=0;
+        FILE *f=fmemopen((void*)(notes[i].text[0]?notes[i].text:" "),strlen(notes[i].text)+!notes[i].text[0],"r");
+        assert(f);
+        assert(storm_list(f,&use)==notes[i].ok && plane_bad_n==notes[i].bad);
+        fclose(f);
+        if(notes[i].ok) assert(use==53 && plane_is_bad(41) && plane_is_bad(47) && !plane_is_bad(53));
+    }
+    for(uint32_t i=1;i<20;i++) plane_mark_bad(i);
+    assert(plane_bad_n==8);
+    plane_bad_n=0;
+    puts("PASS planes that stormed are noted, a damaged note is ignored");
 }
 static void test_timing(void) {
     // Drive the same KMS callback used by the presenter, including both CRTCs.
@@ -1108,8 +1129,8 @@ static void test_timing(void) {
 static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
-        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,2};
+        {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}};
+    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,5};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
     assert(display_advanced_count()==4 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
@@ -1306,6 +1327,14 @@ int main(int argc,char** argv) {
     assert(card_open(profile) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && !ahead.index && ahead.custom);
     assert(card_change(DISPLAY_LOOKAHEAD,0,-1) && card_get(DISPLAY_LOOKAHEAD,0,&ahead) && ahead.index);
     unsetenv("PEEL_GAME_LOOKAHEAD");
+    card_close();
+    struct card_row slider;
+    setenv("PEEL_GAME_PRESET","peel_3d_slider = on\n",1);
+    assert(card_open(profile) && card_get(DISPLAY_SLIDER,0,&slider) && slider.index && !slider.custom);
+    assert(card_get(DISPLAY_TIMING,0,&slider) && !slider.index);
+    assert(card_change(DISPLAY_SLIDER,1,-1) && card_get(DISPLAY_SLIDER,0,&slider) && !slider.index && slider.custom);
+    assert(card_change(DISPLAY_SLIDER,0,-1) && card_get(DISPLAY_SLIDER,0,&slider) && slider.index && !slider.custom);
+    unsetenv("PEEL_GAME_PRESET");
     card_close();
     assert(card_open(profile));
     int inherited;

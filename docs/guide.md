@@ -12,13 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.4
+### Getting started with 0.3.5
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.4 notes and credits](releases/v0.3.4.md) · [Read notes on the device](#whats-new)
+[Full 0.3.5 notes and credits](releases/v0.3.5.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.4, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.5, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -154,7 +154,7 @@ Choose one of five slots with **Left/Right** in the pause menu and press **A** t
 
 In the library, press **F** then **Down**. In **Game tools → Quick resume**, press **A** to cycle through **Off** (default), **Ask first** (previously On) and **Automatic**. Both enabled modes save when you quit with **F + START** or **Quit game**. Automatic loads the latest quick state on launch. An emergency checkpoint still prompts you to choose. If restoration fails, Peel starts normally and skips quick saving for this session to protect the original file. Save in game.
 
-On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game. When memory is low, Peel may save without a preview. You can still resume from that state.
+On BananaOS 0.8.1, opening the lid after sleep resumes your session. If the system powers off after sleep, Peel tries to write a quick state for games with **Ask first** or **Automatic** enabled. The shutdown window is short. Low memory or a slow card can prevent a new save. Keep saving in-game. When memory is low, Peel may save without a preview. You can still resume from that state. If a slow card cuts the save short, Peel tells you at the next start and recommends a faster SD card.
 
 To start fresh, press **F → Restart game** and confirm with **A**. Press **B** to cancel. Restarting discards unsaved progress without writing a quick state.
 
@@ -256,7 +256,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 ## Mii and presentation settings in 0.3.2
 
-Open **System → Mii** in the library and press A. Choose a Mii for all games or use the per-game settings to pick a different one. **Auto** uses the first valid personal Mii saved in Mii Maker. Without one it uses the built-in Mii. You can rename the built-in Mii, select a specific profile or use **Ask each time**. The selection applies to games that call the emulated Mii selector. Games reading the shared database directly use their own selection rules.
+Open **System → Mii** in the library and press A. Choose a Mii for all games or use the per-game settings to pick a different one. **Auto (saved Mii)** uses the first valid Mii saved on the console. Without one it uses the built-in Mii. You can rename the built-in Mii, select a specific profile or use **Ask each time**. The selection applies to games that call the emulated Mii selector. Some games read the console's Mii list directly. When that list is missing or completely empty, Peel adds its built-in Mii as a game starts. It never changes a list that has anything in it. Mii Maker always starts without this step.
 
 ### Mii setup
 
@@ -314,6 +314,7 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
 - **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a short notice in the library or pause menu. Confirm and relaunch. It may be faster or slower depending on the game. If you have a problem, switch back to OpenGL. Recording and Vert+ require OpenGL.
 - **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
+- **Vulkan driver** has two choices under **Graphics → Advanced**. **Arm** is the default. **MaliSX2 (test)** is an open driver that Peel changed for this GPU. Some games run faster or stop less at new scenes with it, others run slower, so choose it per game: press **Y** first, then relaunch. Monster Hunter 4 Ultimate and Pokémon Ultra Moon start with MaliSX2 when you choose Vulkan. It uses more memory. If no picture appears, Peel starts on OpenGL that time and on Arm's driver from then on, until you change the setting. The first launch with the other driver builds its shaders again.
 - **Vulkan borders** use a spare hardware layer for a color or PNG. The border follows screen swaps. If there are too few layers, the bars stay black.
 - **Screen filter** works on both renderers. Choose LCD Soft for fine lines, LCD Classic for a grid or LCD RGB for colored stripes. Set **Filter strength** to 25%, 50%, 75% or 100%. **Color correction** works even with the filter off. Use **Apply to** to select the top, bottom or both. Both effects follow the selected game screen when swapped. Relaunch after changes.
 - **Shader Log** writes `peel-gles.log` in the save root on normal exit. First visits can stall even with the new options. In the library, Skip draws may shorten waits but some objects can appear late.

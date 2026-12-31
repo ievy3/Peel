@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel 是独立项目，与任天堂无关联。Nintendo 3DS 是任天堂的商标。</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.4"><strong>v0.3.4 · 正式版</strong></a> · BananaOS 0.7.0、0.8.0 和 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · 正式版</strong></a> · BananaOS 0.7.0、0.8.0 和 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>下载 RG DS series 版</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite 测试版</a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>下载 RG DS series 版</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite 测试版</a> · <a href="#安装到-bananaos">安装方法</a> · <a href="docs/guide.zh-CN.md">使用指南</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png"><img src="assets/screenshots/v0.3.1/library-rally-top-zh-cn.png" width="48%" alt="Peel 游戏库中展示八款虚构游戏，当前选中 Night Rally"></a>
@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## v0.3.4 更新内容
+## v0.3.5 更新内容
 
-- 修复部分游戏加载无法结束的问题，以及 **Vulkan** 下两个导致突然退出的原因。
-- 正常启动后，两种渲染器占用的内存都减少了。
-- 紧急保存时游戏暂停的时间更短。如果自动保存失败，下次启动时会说明原因。
-- 显示故障拖慢游戏时，Peel 会重新启动屏幕。闲置时也可以关闭屏幕。
+- 使用 **Vulkan** 时，首次进入新场景的停顿缩短。两种渲染器因存储卡较慢造成的停顿也有所减少。
+- 可以为每款游戏选择 **Vulkan 驱动**：Arm 或 MaliSX2（测试）。不同驱动的游戏性能可能有差异。默认渲染器仍为 OpenGL ES。
+- 修复开启 4:3 视野扩展后部分过场动画出现色带的问题。
+- 需要主机 Mii 的游戏，即使没有创建过 Mii 也能运行。
 
-[0.3.4 完整更新说明与致谢（英文）](docs/releases/v0.3.4.md) · [上一版 · v0.3.3](https://github.com/ievy3/Peel/releases/tag/v0.3.3)
+[0.3.5 完整更新说明与致谢（英文）](docs/releases/v0.3.5.md) · [上一版 · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
 
 ## 主要功能
 
@@ -74,8 +74,8 @@
 
 | 设备 | 支持状态 | 安装包 |
 | --- | --- | --- |
-| Anbernic **RG DS Plus** | 已在实机上测试 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
-| Anbernic **RG DS** | 实验性支持，仅在软件环境下验证了 640×480 布局 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Anbernic **RG DS Plus** | 已在实机上测试 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
+| Anbernic **RG DS** | 实验性支持，仅在软件环境下验证了 640×480 布局 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Retroid Pocket **Duo Lite** | 测试版，已在一台设备上测试，需手动更新 | [Duo Lite 版](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
 
 不支持 Retroid Pocket Duo 和 Lite Plus。
@@ -84,7 +84,7 @@
 
 **从 v0.1.4 或更新版本升级**时，请连接 Wi-Fi，在 **X → 系统 → START** 中[检查更新](docs/guide.zh-CN.md#应用内更新)。如需测试版，请选择 **更新通道 → 测试版**，旧版本请开启 **包括预发布版**。
 
-1. 从[发布页面](https://github.com/ievy3/Peel/releases/tag/v0.3.4)下载适用于 BananaOS 的 AArch64 安装 ZIP。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
+1. 从[发布页面](https://github.com/ievy3/Peel/releases/tag/v0.3.5)下载适用于 BananaOS 的 AArch64 安装 ZIP。关闭掌机，取出第一张 SD 卡。如果卡上有 `peel/` 或 `3ds-dev/` 目录，请先备份。
 2. 将 ZIP 解压到**第一张卡的数据分区根目录**。合并已有的 `store/` 目录，只覆盖 Peel 文件。请保留 `store/tiles/` 中启动脚本的原文件名。
 3. 将自己导出并解密的游戏或自制程序放入任意一张卡的 `roms/3ds/` 目录。安装包不含游戏或主机密钥。
 4. 插回 SD 卡并开机，打开 [**Apps → Peel**](test-device/tile.png)，按 **A** 启动游戏。游戏库为空时，可选择 **自制软件 → 屏幕和按键测试** 测试按键和触屏。
@@ -101,7 +101,7 @@
 
 存档和设置保存在 `peel-duolite/`。应用不会检查更新。图形驱动使用系统自带的版本，不支持 PNG 边框。[详细说明（韩文）](platforms/duolite/README.ko.md)
 
-<details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+<details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 
 ## Mii 设置（v0.3.2）
 
@@ -132,4 +132,4 @@ Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的�
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
-[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
+[构建](docs/build.md) · [测试](test-device/README.md) · [运行时源码](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)

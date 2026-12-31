@@ -395,8 +395,7 @@ def validate(app, tag, legacy=False):
     if "vulkan_core" in meta:
         files["runtime/azahar_vulkan_libretro.so"] = meta["vulkan_core"].get("sha256")
         files["runtime/vulkan.sh"] = meta["standalone_sha256"].get("vulkan.sh")
-    if "vulkan_driver" in meta:
-        driver = meta["vulkan_driver"]
+    for driver in (meta[key] for key in ("vulkan_driver", "malisx2_driver") if key in meta):
         files.update({"runtime/" + driver["path"] + name: digest for name, digest in driver["sha256"].items()})
     if not legacy:
         if number(tag) >= number("v0.2.9-dev"):

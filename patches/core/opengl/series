@@ -22,3 +22,4 @@ depth-sampling.patch
 28-vert-targets.patch
 29-vert-crop.patch
 30-scene-pressure.patch
+31-vert-effects.patch

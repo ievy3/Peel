@@ -740,15 +740,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.3.4-dev";
+        u.current="v0.3.5-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.3.4");
+        assert(std::getline(notesFile,row) && row=="v0.3.5");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.5").items.size());
-        assert(!ReleaseNotes::parse("v0.3.4\nnew\tshort","v0.3.4").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.6").items.size());
+        assert(!ReleaseNotes::parse("v0.3.5\nnew\tshort","v0.3.5").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -764,7 +764,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.3.4"; again.showNewVersion();
+        a.current="v0.3.5"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
@@ -787,7 +787,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.3.4 123 digest");
+        a.message("available v0.3.5 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -807,9 +807,9 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.3.4" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.3.5" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.3.4");
+        assert(a.worker<0 && a.notes().tag=="v0.3.5");
         again.key(Key::B);
         a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
@@ -1722,7 +1722,42 @@ for i in range(5):
                 assert(pick.gameHalf && pick.shared.titleId=="0004000000123400");
                 assert(pick.index(peel::halfRow,true)==1 && !pick.index(peel::halfRow,false));
                 pick.game[peel::options[peel::halfRow].key]="off";assert(!pick.index(peel::halfRow,true));
-                pick.prepare({});assert(!pick.gameHalf);
+                {
+                    // The slider only starts on with MaliSX2, and an own choice still wins.
+                    auto luigi=pick;
+                    luigi.local=true;
+                    assert(luigi.preset.size()==1 && !luigi.index(DISPLAY_SLIDER,true) && !luigi.gameDefault(DISPLAY_SLIDER));
+                    luigi.global["peel_vulkan_driver"]="malisx2";
+                    luigi.global["peel_renderer"]="opengl";
+                    assert(!luigi.index(DISPLAY_SLIDER,true) && !luigi.gameDefault(DISPLAY_SLIDER));
+                    luigi.game["peel_renderer"]="vulkan";
+                    assert(luigi.index(DISPLAY_SLIDER,true) && luigi.gameDefault(DISPLAY_SLIDER) && !luigi.index(DISPLAY_SLIDER,false));
+                    luigi.game["peel_3d_slider"]="off";assert(!luigi.index(DISPLAY_SLIDER,true));
+                    luigi.game.erase("peel_3d_slider");
+                    luigi.game["peel_vulkan_driver"]="arm";assert(!luigi.index(DISPLAY_SLIDER,true));
+                }
+                {
+                    // A driver to start with changes nothing on OpenGL, which stays the default, and an own choice wins.
+                    for(const char* name:{"CTR-P-BFGK","CTR-P-BFGE","CTR-P-A2BA"}) {
+                        auto fast=pick;
+                        fast.preset=peel::presetFor(name,0);fast.local=true;
+                        assert(!fast.index(peel::rendererRow,true) && !fast.usesMaliSX2());
+                        fast.game["peel_renderer"]="vulkan";
+                        assert(fast.usesMaliSX2() && fast.gameDefault(DISPLAY_VK_DRIVER) && !fast.index(DISPLAY_VK_DRIVER,false));
+                        fast.global["peel_vulkan_driver"]="arm";assert(fast.usesMaliSX2());
+                        fast.game["peel_vulkan_driver"]="arm";assert(!fast.usesMaliSX2());
+                    }
+                    for(const char* name:{"","CTR-P-A2AA","CTR-P-BFGKX","KTR-P-BFGK"})assert(peel::presetFor(name,0).empty());
+                }
+                pick.preset={{"peel_3d_slider","on"}};
+                assert(pick.index(DISPLAY_SLIDER,true) && !pick.index(DISPLAY_SLIDER,false) && !pick.index(DISPLAY_TIMING,true));
+                pick.local=true;assert(pick.gameDefault(DISPLAY_SLIDER) && pick.value(DISPLAY_SLIDER,peel::EN).rfind("Game default",0)==0);
+                pick.global["peel_3d_slider"]="off";assert(pick.index(DISPLAY_SLIDER,true));
+                pick.game["peel_3d_slider"]="off";assert(!pick.index(DISPLAY_SLIDER,true));
+                assert(pick.value(DISPLAY_SLIDER,peel::EN)=="Off");
+                assert(peel::presetRead(peel::presetText(pick.preset).c_str())==pick.preset && peel::presetRead(nullptr).empty());
+                pick.global.clear();pick.local=false;
+                pick.prepare({});assert(!pick.gameHalf && pick.preset.empty());
                 fs::remove("Mansion.cci");
             }
             {

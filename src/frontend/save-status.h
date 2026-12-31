@@ -6,7 +6,9 @@
 // is written before each one and removed once it is complete. The next launch
 // reports what is left. A record still marked "begin" was cut short.
 struct save_status { char state; int code; };
-enum { SAVE_SKIP_MEMORY = 100, SAVE_SKIP_OTHER = 101 };
+enum { SAVE_SKIP_MEMORY = 100, SAVE_SKIP_OTHER = 101, SAVE_SLEEP_SLOW = 102 };
+// A power-off after sleep leaves eight seconds. From here on the card is too slow for it.
+enum { SLEEP_SAVE_SLOW_SECONDS = 5 };
 
 static int save_status_path(char *path,size_t size,int make) {
     const char *key=slots_ready?strrchr(slots.item[0].path,'/'):NULL;
@@ -27,7 +29,7 @@ static void save_status_write(char state,int code) {
     fprintf(f,"1 %c %d\n",state,code);
     fclose(f);
 }
-static void save_status_begin(void) { save_status_write('b',0); }
+static void save_status_begin(int sleep) { save_status_write('b',sleep?SAVE_SLEEP_SLOW:0); }
 static void save_status_end(int rc) {
     char path[320];
     if(rc)save_status_write('f',rc);
@@ -47,6 +49,11 @@ static int save_status_take(struct save_status *s) {
     return ok;
 }
 static const char *save_status_text(struct save_status s,int lang) {
+    if(s.code==SAVE_SLEEP_SLOW)return s.state=='b'?
+        pm_pick(lang,"Sleep save ran out of time. Use a faster SD card","절전 저장 시간 초과 · 빠른 SD카드를 사용하세요",
+            "休眠保存超时，请使用更快的 SD 卡","休眠儲存逾時，請使用更快的 SD 卡"):
+        pm_pick(lang,"Sleep save was slow. Use a faster SD card","절전 저장이 느립니다 · 빠른 SD카드를 사용하세요",
+            "休眠保存较慢，请使用更快的 SD 卡","休眠儲存較慢，請使用更快的 SD 卡");
     if(s.state=='b')return pm_pick(lang,"Last auto-save was interrupted","지난 자동 저장이 중간에 끊겼습니다",
         "上次自动保存被中断","上次自動儲存被中斷");
     if(s.code==SAVE_SKIP_MEMORY)return pm_pick(lang,"Last auto-save skipped: low memory","지난 자동 저장 건너뜀: 메모리 부족",

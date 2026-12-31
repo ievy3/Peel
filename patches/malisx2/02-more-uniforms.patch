@@ -1,0 +1,30 @@
+--- a/src/vk/mali_shader.c
++++ b/src/vk/mali_shader.c
+@@ -593,6 +593,7 @@
+ /* The FAU block may hold this many words once the uniform-buffer words are
+  * added; the rest is left for constants the backend promotes. */
+ #define UBO_PUSH_FAU_LIMIT 48
++#define UBO_PUSH_MAX_FAUS 32
+ #define UBO_PUSH_MAX_BYTES MALI_UBO_PUSH_MAX_BYTES
+ 
+ struct ubo_push_ctx {
+@@ -677,7 +678,7 @@
+    nir_shader_intrinsics_pass(nir, ubo_push_intr, nir_metadata_all, &ctx);
+ 
+    const unsigned n = BITSET_COUNT(ctx.used);
+-   if (!n || n > MALI_MAX_UBO_PUSH_FAUS || s->fau.total_count + n > UBO_PUSH_FAU_LIMIT)
++   if (!n || n > UBO_PUSH_MAX_FAUS || s->fau.total_count + n > UBO_PUSH_FAU_LIMIT)
+       return;
+ 
+    const unsigned words_per_buf = UBO_PUSH_MAX_BYTES / 8;
+--- a/src/vk/mali_shader.h
++++ b/src/vk/mali_shader.h
+@@ -236,7 +236,7 @@
+  * and on v11 the part of a buffer they may come from (ARMSX2's constant
+  * buffers are smaller). v7 has its own byte limit (mali_shader.c
+  * V7_UBO_PUSH_MAX_BYTES). */
+-#define MALI_MAX_UBO_PUSH_FAUS 32
++#define MALI_MAX_UBO_PUSH_FAUS MALI_FAU_WORD_COUNT
+ #define MALI_UBO_PUSH_MAX_BYTES 1024
+ 
+ /* The uniform-buffer copy in a draw's vertex/tiler stream: scratch

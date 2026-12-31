@@ -4,6 +4,11 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
 overlay() { patch --batch --forward --fuzz=0 -p1 -d "$1" < "$2.patch"; }
+# Duo Lite keeps its own first visits (duo-first-visit). The looped light shaders of RG DS and the
+# patch on top of them change the same code, so take both out, last one first.
+for name in shader-inputs loop-first; do
+    patch --batch --reverse --fuzz=0 -p1 -d "$out/vulkan/core-src" < "$here/../../patches/vulkan/$name.patch"
+done
 # Apply the common Lite overlays to both renderer trees.
 for tree in "$out/core-src" "$out/vulkan/core-src"; do
     for name in duo-resolution duo-prelude duo-forward duo-shaders; do overlay "$tree" "$here/$name"; done

@@ -88,6 +88,7 @@ struct Blocks {
 // blocks keep the extra memory near 2 MiB.
 class Writer final : public std::streambuf {
     static constexpr unsigned Slots = 4, Workers = 2;
+    static constexpr uint64_t Early = 1 << 20;
     struct Slot : Blocks { size_t count = 0; };
     using Context = std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)>;
     File& file;
@@ -102,6 +103,7 @@ class Writer final : public std::streambuf {
     bool stopping = false;
     std::atomic<bool> failed{false};
     uint64_t queued = 0; // bytes
+    uint64_t stored_bytes = sizeof(Header), started = Early; // file offsets
     Header h;            // touched by whoever writes the block at `written`
 
     Slot& slot(uint64_t sequence) { return (*slots)[sequence % Slots]; }
@@ -119,8 +121,19 @@ class Writer final : public std::streambuf {
         if (failed) return;
         const uint32_t stored = n;
         if (!file.write_all(&stored, sizeof stored) || !file.write_all(s.packed.data(), n)) failed = true;
+        stored_bytes += sizeof stored + n;
+        start_writeback();
         h.digest = XXH64(s.plain.data(), s.count, h.digest);
         h.length += s.count;
+    }
+    // Let the storage work while the rest is compressed, so the final fsync has
+    // little left. A full queue can still hold up this writer, nobody else. Commit still syncs
+    // before it renames. The first MiB is left out, since finish() writes its header.
+    void start_writeback() {
+        const uint64_t end = stored_bytes & ~uint64_t{0xffff};
+        if (end < started + Early) return;
+        sync_file_range(file.fd, started, end - started, SYNC_FILE_RANGE_WRITE);
+        started = end;
     }
     void work(ZSTD_CCtx* context) {
         // The emulation thread can be bound to one CPU.

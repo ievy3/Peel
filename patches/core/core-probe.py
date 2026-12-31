@@ -107,7 +107,7 @@ if args.vulkan_tree:
     # cannot tell if fixed mode ever supplies its screen addresses.
     vk_transfer = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',
                           '    CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");',
-                          '    const bool done = res_cache.AccelerateDisplayTransfer(config);',
+                          '    if (UseLoopPipelines() && vblanks_since_image != 0) {',
                           args.vulkan_tree).split('\n', 1)[1]
     pieces['vk_screen_probe'] = """
 namespace PeelGL {

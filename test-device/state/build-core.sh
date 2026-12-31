@@ -59,6 +59,11 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$vk/kept-vertices.patch"
     patch --batch --fuzz=0 -p1 < "$vk/null-texture.patch"
     patch --batch --fuzz=0 -p1 < "$vk/pipeline-wait.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/clip-distance.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/command-memory.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/left-over-bindings.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/loop-first.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/shader-inputs.patch"
     # The file reads are renderer independent. The OpenGL series applies the same patch.
     patch --batch --fuzz=0 -p1 < "$patches/opengl/16-romfs-reads.patch"
     cp "$vk/peel_vk_scale.h" src/video_core/renderer_vulkan/

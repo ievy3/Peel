@@ -1,0 +1,39 @@
+--- a/src/vk/mali_jm.h
++++ b/src/vk/mali_jm.h
+@@ -1167,7 +1167,13 @@
+  */
+ #define MALI_JM_HEAP_SLOTS_MAX 32
+ #define MALI_JM_HEAP_SLOTS 4
++#if PAN_ARCH >= 9
+ #define MALI_JM_HEAP_SLOTS_GROWN 16
++#else
++/* A slot keeps 2 MiB or more until the device goes, and the G52 systems have
++ * 1 GiB of memory. */
++#define MALI_JM_HEAP_SLOTS_GROWN 8
++#endif
+ #define MALI_JM_HEAP_GROW_WINDOW 32
+ #define MALI_JM_HEAP_GROW_HITS 8
+ #define MALI_JM_HEAP_CHUNK (2ull << 20)
+--- a/src/vk/mali_jm_cmd_buffer.c
++++ b/src/vk/mali_jm_cmd_buffer.c
+@@ -90,14 +90,16 @@
+  * mali_cmd_slabs_finish. */
+ #define MALI_CMD_FREE_SLABS_MAX 512
+ 
+-/* v7: blocks larger than half a slab and at most 1 MiB, such as a draw's
++/* v7: blocks larger than half a slab and at most 256 KiB, such as a draw's
+  * varying buffers (vertex count times varying stride), are carved from
+- * 1 MiB slabs the device keeps for reuse instead of a dedicated BO each,
++ * 256 KiB slabs (every command buffer with such a draw holds at least one,
++ * so 1 MiB ones cost an application with many small submissions a lot of
++ * memory it never touched) the device keeps for reuse instead of a dedicated BO each,
+  * which costs an mmap and a GPU MMU update per allocation and an munmap
+  * and MMU flush per reset. Big slabs sit at the tail of free_slabs,
+  * standard ones at the head; at most this many big ones are kept. */
+-#define MALI_CMD_BIG_SLAB_SIZE (1024 * 1024)
+-#define MALI_CMD_FREE_BIG_SLABS_MAX 32
++#define MALI_CMD_BIG_SLAB_SIZE (256 * 1024)
++#define MALI_CMD_FREE_BIG_SLABS_MAX 128
+ 
+ /* A slab of command memory: CPU and GPU read/write (the GPU writes job
+  * headers back), CPU-uncached, written and never read by the CPU. */

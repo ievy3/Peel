@@ -47,7 +47,23 @@ inline bool setName(Record& out,const std::string& name) {
     return true;
 }
 
-// Only the personal Mii table is read. Never create or update console extdata.
+// The core's standard Mii, as the console's own one: first page and slot, always a favourite.
+// mii-register.h fills in the system ID and the address of this console.
+inline Record builtIn() {
+    Record r{0x03,0x00,0x00,0x30, 0,0,0,0,0,0,0,0, 0x98,0x39,0x1E,0xE4, 0,0,0,0,0,0, 0,0, 0xA6,0x40};
+    constexpr unsigned char look[]={0x40,0x40,0x00,0x00,0x21,0x01,0x02,0x68,0x44,0x18,0x26,0x34,0x46,0x14,
+                                    0x81,0x12,0x17,0x68,0x0D,0x00,0x00,0x29,0x00,0x52,0x48,0x50};
+    memcpy(r.data()+46,look,sizeof look);
+    for(auto at:{26,72})for(int i=0;i<4;i++)r[at+i*2]="Peel"[i];
+    return r;
+}
+// Peel's own entry stays out of the choices until Mii Maker changes it. "Default" already offers it.
+inline bool isBuiltIn(const Record& r) {
+    auto own=builtIn();
+    return !memcmp(r.data()+12,own.data()+12,4) && !memcmp(r.data()+46,own.data()+46,46);
+}
+
+// Only the console's own Mii table is read here.
 inline unsigned short crc16(const unsigned char* data,size_t n) {
     unsigned short crc=0;
     for(size_t i=0;i<n;i++){
@@ -74,6 +90,7 @@ inline List readList(const char* file) {
         Record r;
         memcpy(r.data(),table.data()+8+i*r.size(),r.size());
         if(r[0]!=3 || !(r[12]|r[13]|r[14]|r[15]) || r[46]>128 || r[47]>128)continue;
+        if(isBuiltIn(r))continue;
         auto name=label(r);
         if(name.empty())continue;
         char id[9];

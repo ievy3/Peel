@@ -1,0 +1,376 @@
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -590,7 +590,7 @@
+         Shader* const vertex = stages[ProgramType::VS];
+         // What a loop pipeline takes from the vertex shader. The driver compiles that for every set
+         // of values once in each of the two caches, and then no more for the fragment shaders to
+-        // come that take the same.
++        // come that take the same (PEEL_VK_FS_KEEP).
+         const bool writes_color = info.GetFinalColorWriteMask(instance) != 0;
+         const u64 loop_varyings = curr_disk_cache->LoopVaryings(fragment_id).For(writes_color);
+         const auto seen_by_loops = [&](Shader* shader, u64 varyings) {
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -265,9 +265,41 @@
+ } // Anonymous namespace
+ #endif
+ 
++/// Arm's driver compiles a vertex shader for every set of values that a fragment shader takes of it
++static bool CompilesVertexShadersBySets(const Instance& instance) {
++    return instance.GetDriverID() == vk::DriverId::eArmProprietary;
++}
++
++/// For that driver new fragment shaders take all values, so that it compiles a vertex shader once.
++/// PEEL_VK_FS_KEEP=0: only those that they need. (Stored ones stay as they are.)
++static bool ReadAllVaryings(const Instance& instance) {
++    static const bool wanted = [] {
++        const char* const asked = std::getenv("PEEL_VK_FS_KEEP");
++        return !(asked && *asked == '0');
++    }();
++    return wanted && CompilesVertexShadersBySets(instance);
++}
++
+ /// New fragment shaders are written as before if nothing needs the other forms
+-static SPIRV::FragmentForm NewFragmentForm() {
+-    return UseLoopPipelines() ? SPIRV::FragmentForm::Clean : SPIRV::FragmentForm::Original;
++static SPIRV::FragmentForm NewFragmentForm(const Instance& instance) {
++    return UseLoopPipelines() || ReadAllVaryings(instance) ? SPIRV::FragmentForm::Clean
++                                                           : SPIRV::FragmentForm::Original;
++}
++
++/// For Shader::varyings
++static Shader::TakenVaryings NameVaryings(const Instance& instance, SPIRV::Varyings varyings,
++                                          const Shader& shader) {
++    using Taken = Shader::TakenVaryings;
++    if (!CompilesVertexShadersBySets(instance)) {
++        // Nothing is known of the others: one set for all, so that a vertex shader counts as
++        // compiled once it was
++        return {Taken::ALL, Taken::ALL};
++    }
++    if (varyings == SPIRV::Varyings::None) {
++        return {Taken::NONE, Taken::NONE};
++    }
++    const u64 own = static_cast<u64>(reinterpret_cast<std::uintptr_t>(&shader));
++    return {varyings == SPIRV::Varyings::All ? Taken::ALL : own, own + 1};
+ }
+ 
+ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
+@@ -316,16 +348,31 @@
+     const auto [it, new_shader] = fragment_shaders.try_emplace(fs_config_hash, parent.instance);
+     auto& shader = it->second;
+ 
+-    const auto form = legacy_rounding ? SPIRV::FragmentForm::Original : NewFragmentForm();
++    const auto form = legacy_rounding ? SPIRV::FragmentForm::Original
++                                      : NewFragmentForm(parent.instance);
++    const bool read_all = ReadAllVaryings(parent.instance);
+     const bool as_spirv =
+         parent.profile.vk_use_spirv_generator && !fs_config.UsesSpirvIncompatibleConfig();
++    if (new_shader) {
++        shader.varyings = NameVaryings(
++            parent.instance,
++            as_spirv ? SPIRV::VaryingsOf(fs_config, parent.profile, form, read_all)
++                     : SPIRV::Varyings::Some,
++            shader);
++    }
+ 
+     if (!shader.loop_form_noted) [[unlikely]] {
+         shader.loop_form_noted = true;
+         if (UseLoopPipelines() && variant == 0 && !legacy_rounding && !full_combiners &&
+             as_spirv && !parent.profile.has_fragment_shader_barycentric &&
+             SPIRV::HasLightLoop(fs_config)) {
+-            loop_shaders.try_emplace(fs_config_hash, fs_config, Shader::TakenVaryings{});
++            // (Without `read_all` it takes the same values as the other form)
++            loop_shaders.try_emplace(
++                fs_config_hash, fs_config,
++                NameVaryings(parent.instance,
++                             SPIRV::VaryingsOf(fs_config, parent.profile,
++                                               SPIRV::FragmentForm::Loop, read_all),
++                             shader));
+         }
+     }
+ 
+@@ -333,7 +380,7 @@
+         LOG_NEW_OBJECT(Render_Vulkan, "New FS config {:016X}", fs_config_hash);
+ 
+         parent.shader_workers.QueueWork([fs_config, user, this, &shader, fs_config_hash, variant,
+-                                         legacy_rounding, full_combiners, form,
++                                         legacy_rounding, full_combiners, form, read_all,
+                                          queued = ShaderTiming::Clock::now()]() {
+             CITRA_TRACE_SCOPE("Vulkan::CompileFS");
+             CITRA_HITCH_SCOPE(ShaderCompile);
+@@ -343,7 +390,7 @@
+             const bool use_spirv = parent.profile.vk_use_spirv_generator;
+             if (use_spirv && !fs_config.UsesSpirvIncompatibleConfig()) {
+                 spirv = SPIRV::GenerateFragmentShader(
+-                    fs_config, parent.profile, !full_combiners, form);
++                    fs_config, parent.profile, !full_combiners, form, read_all);
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+                 if (variant & Common::TraceMarkers::RelaxedShaderPrecision) {
+                     spirv = RelaxPrecision(spirv);
+@@ -497,7 +544,8 @@
+             CITRA_TRACE_COUNT(ShaderCompiles);
+             loop.shader->module =
+                 CompileSPV(SPIRV::GenerateFragmentShader(loop.config, parent.profile, true,
+-                                                         SPIRV::FragmentForm::Loop),
++                                                         SPIRV::FragmentForm::Loop,
++                                                         ReadAllVaryings(parent.instance)),
+                            parent.instance.GetDevice());
+             loop.shader->MarkDone();
+             loop.on_worker.store(false, std::memory_order_release);
+@@ -1367,6 +1415,8 @@
+                     const auto spirv = std::span<const u32>(
+                         reinterpret_cast<const u32*>(spirv_data), spirv_size / sizeof(u32));
+ 
++                    iter_spirv->second.varyings =
++                        NameVaryings(parent.instance, SPIRV::VaryingsOf(spirv), iter_spirv->second);
+                     iter_spirv->second.module = CompileSPV(spirv, parent.instance.GetDevice());
+                     iter_spirv->second.MarkDone();
+ 
+@@ -1438,8 +1488,13 @@
+             !entry->fs_config.UsesSpirvIncompatibleConfig()) {
+             // Use SPIRV generator directly
+ 
+-            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile, true,
+-                                                  NewFragmentForm());
++            const auto form = NewFragmentForm(parent.instance);
++            const bool read_all = ReadAllVaryings(parent.instance);
++            spirv = SPIRV::GenerateFragmentShader(entry->fs_config, parent.profile, true, form,
++                                                  read_all);
++            shader.varyings = NameVaryings(
++                parent.instance,
++                SPIRV::VaryingsOf(entry->fs_config, parent.profile, form, read_all), shader);
+             shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+         } else {
+             // Use GLSL generator then convert to SPIRV
+@@ -1454,6 +1509,7 @@
+                 continue;
+             }
+ 
++            shader.varyings = NameVaryings(parent.instance, SPIRV::Varyings::Some, shader);
+             spirv = CompileGLSL(code_glsl, vk::ShaderStageFlagBits::eFragment);
+             shader.module = CompileSPV(spirv, parent.instance.GetDevice());
+         }
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
+ #include <algorithm>
++#include <cstring>
+ #include <optional>
+ #include <type_traits>
+ #include <utility>
+@@ -23,14 +24,15 @@
+ constexpr u32 SPIRV_VERSION_1_3 = 0x00010300;
+ 
+ FragmentModule::FragmentModule(const FSConfig& config_, const Profile& profile_,
+-                               bool half_combiners_, FragmentForm form)
++                               bool half_combiners_, FragmentForm form, bool read_all_)
+     : Sirit::Module{SPIRV_VERSION_1_3}, config{config_}, profile{profile_},
+       use_fragment_shader_barycentric{profile.has_fragment_shader_barycentric &&
+                                       config.lighting.enable},
+       half_combiners{half_combiners_},
+       // (The others do not interpolate the quaternions themselves)
+       clean{form != FragmentForm::Original && !use_fragment_shader_barycentric},
+-      light_loop{clean && form == FragmentForm::Loop && HasLightLoop(config_)} {
++      light_loop{clean && form == FragmentForm::Loop && HasLightLoop(config_)},
++      read_all{read_all_ && clean} {
+     config.ApplyProfile(profile_);
+     DefineArithmeticTypes();
+     DefineUniformStructs();
+@@ -47,8 +49,15 @@
+ 
+ FragmentModule::~FragmentModule() = default;
+ 
++/// Names in a shader that tell what it takes from the vertex shader, for VaryingsOf
++constexpr std::string_view READS_ALL = "reads_all";
++constexpr std::string_view READS_NONE = "reads_none";
++
+ void FragmentModule::Generate() {
+-    AddLabel(OpLabel());
++    const Id start{AddLabel(OpLabel())};
++    if (read_all && VaryingsOf(config, profile, FragmentForm::Clean, true) == Varyings::None) {
++        Name(start, READS_NONE);
++    }
+     if (light_loop) {
+         // (Before anything else in the function)
+         constexpr auto FUNCTION = spv::StorageClass::Function;
+@@ -156,10 +165,41 @@
+ 
+     // Write output color
+     OpStore(color_id, color);
++    if (read_all) {
++        WriteReadAll();
++    }
+     OpReturn();
+     OpFunctionEnd();
+ }
+ 
++void FragmentModule::WriteReadAll() {
++    const Id vec2{vec_ids.Get(2)};
++    const Id vec4{vec_ids.Get(4)};
++    const Id read{Name(OpLabel(), READS_ALL)};
++    const Id done{OpLabel()};
++    // The reference value of the alpha test is eight bits of a register, 0 to 255. No compiler can
++    // know that, and none may turn the branch into something that is always worked out.
++    const Id never{
++        OpSLessThan(bool_id, GetShaderDataMember(i32_id, ConstS32(1)), ConstS32(0))};
++    OpSelectionMerge(done, spv::SelectionControlMask::DontFlatten);
++    OpBranchConditional(never, read, done);
++    AddLabel(read);
++    const Id primary{OpLoad(vec4, primary_color_id)};
++    const Id uv0{OpLoad(vec2, texcoord_id[0])};
++    const Id uv1{OpLoad(vec2, texcoord_id[1])};
++    const Id uv2{OpLoad(vec2, texcoord_id[2])};
++    const Id uv0_w{OpLoad(f32_id, texcoord0_w_id)};
++    const Id normquat{OpLoad(vec4, normquat_id)};
++    const Id view{OpLoad(vec_ids.Get(3), view_id)};
++    Id sum{OpFAdd(vec4, primary, OpCompositeConstruct(vec4, uv0, uv1))};
++    sum = OpFAdd(vec4, sum, OpCompositeConstruct(vec4, uv2, uv0_w, uv0_w));
++    sum = OpFAdd(vec4, sum, normquat);
++    sum = OpFAdd(vec4, sum, OpVectorShuffle(vec4, view, view, 0, 1, 2, 0));
++    OpStore(color_id, sum);
++    OpBranch(done);
++    AddLabel(done);
++}
++
+ void FragmentModule::WriteDepth() {
+     const Id input_pointer_id{TypePointer(spv::StorageClass::Input, f32_id)};
+     const Id gl_frag_coord_z{
+@@ -2564,6 +2604,45 @@
+     }
+ }
+ 
++Varyings VaryingsOf(const FSConfig& config, const Profile& profile, FragmentForm form,
++                    bool read_all) {
++    // As Generate goes about it
++    if (config.framebuffer.alpha_test_func == FramebufferRegs::CompareFunc::Never ||
++        config.framebuffer.color_unused) {
++        return Varyings::None;
++    }
++    const bool clean = form != FragmentForm::Original &&
++                       !(profile.has_fragment_shader_barycentric && config.lighting.enable);
++    return read_all && clean && config.texture.fog_mode != TexturingRegs::FogMode::Gas
++               ? Varyings::All
++               : Varyings::Some;
++}
++
++Varyings VaryingsOf(std::span<const u32> spirv) {
++    // The names come before everything that has a meaning
++    constexpr std::size_t HEADER_WORDS = 5;
++    for (std::size_t at = HEADER_WORDS; at < spirv.size();) {
++        const std::size_t words = spirv[at] >> 16;
++        const auto op = static_cast<spv::Op>(spirv[at] & 0xFFFF);
++        if (words == 0 || at + words > spirv.size() || op == spv::Op::OpDecorate ||
++            op == spv::Op::OpTypeVoid) {
++            break;
++        }
++        if (op == spv::Op::OpName && words > 2) {
++            const char* const text = reinterpret_cast<const char*>(&spirv[at + 2]);
++            const std::string_view name{text, strnlen(text, (words - 2) * sizeof(u32))};
++            if (name == READS_ALL) {
++                return Varyings::All;
++            }
++            if (name == READS_NONE) {
++                return Varyings::None;
++            }
++        }
++        at += words;
++    }
++    return Varyings::Some;
++}
++
+ bool HasLightLoop(const FSConfig& config) {
+     return config.lighting.enable && config.lighting.src_num > 1 &&
+            config.framebuffer.alpha_test_func != FramebufferRegs::CompareFunc::Never &&
+@@ -2571,8 +2650,8 @@
+ }
+ 
+ std::vector<u32> GenerateFragmentShader(const FSConfig& config, const Profile& profile,
+-                                        bool half_combiners, FragmentForm form) {
+-    FragmentModule module{config, profile, half_combiners, form};
++                                        bool half_combiners, FragmentForm form, bool read_all) {
++    FragmentModule module{config, profile, half_combiners, form, read_all};
+     module.Generate();
+     return module.Assemble();
+ }
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.h
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.h
+@@ -5,6 +5,8 @@
+ #pragma once
+ 
+ #include <array>
++#include <span>
++#include <string_view>
+ #include <utility>
+ #include <vector>
+ #include <sirit/sirit.h>
+@@ -39,6 +41,21 @@
+     Loop,
+ };
+ 
++/// What a fragment shader takes of the values that the vertex shader hands over
++enum class Varyings : u8 {
++    Some, ///< What its configuration needs
++    All,  ///< Every component of every one, most of them in a branch that is never taken
++    None,
++};
++
++/// What the shader written for these takes. `read_all`: see GenerateFragmentShader.
++[[nodiscard]] Varyings VaryingsOf(const FSConfig& config, const Profile& profile, FragmentForm form,
++                                  bool read_all);
++
++/// The same of a finished shader. Of one that was written without `read_all` it is not known, and
++/// this gives Some.
++[[nodiscard]] Varyings VaryingsOf(std::span<const u32> spirv);
++
+ /// Whether the Loop form of the shader is another one than the Clean form
+ [[nodiscard]] bool HasLightLoop(const FSConfig& config);
+ 
+@@ -51,7 +68,7 @@
+ 
+ public:
+     explicit FragmentModule(const FSConfig& config, const Profile& profile, bool half_combiners,
+-                            FragmentForm form = FragmentForm::Original);
++                            FragmentForm form = FragmentForm::Original, bool read_all = false);
+     ~FragmentModule();
+ 
+     /// Emits SPIR-V bytecode corresponding to the provided pica fragment configuration
+@@ -73,6 +90,10 @@
+     /// Writes a combiner stage for the clean forms
+     void WriteTevStageClean(s32 index);
+ 
++    /// Reads everything the vertex shader hands over, in a branch that is never taken: after the
++    /// colour is stored, which it would replace
++    void WriteReadAll();
++
+     /// Loads a member of a light's uniforms
+     [[nodiscard]] Id LightMember(Id light, s32 member);
+ 
+@@ -378,6 +399,8 @@
+     /// FragmentForm::Clean or Loop, and whether there is a loop over the lights
+     bool clean{};
+     bool light_loop{};
++    /// See GenerateFragmentShader; only for the clean forms
++    bool read_all{};
+     /// The combiner being written gives nothing outside of 0..1 (clean forms)
+     bool stays_inside{};
+     Id tex_unit_color[NUM_TEX_UNITS]{};
+@@ -458,10 +481,16 @@
+  *               configuration (NOTE: Use state in this struct only, not the Pica registers!)
+  * @param half_combiners whether the combiners are marked as needing no more than half precision
+  * @param form how the shader is written
++ * @param read_all has the Clean and Loop forms take every value that the vertex shader hands over.
++ *                 Arm's compiler works a vertex shader out anew for every set of components that
++ *                 the fragment shaders paired with it use, also where that use is never reached,
++ *                 and with this they all use the same. A shader that writes no colour uses none and
++ *                 stays that way.
+  * @returns The words of the SPIR-V module
+  */
+ std::vector<u32> GenerateFragmentShader(const FSConfig& config, const Profile& profile,
+                                         bool half_combiners,
+-                                        FragmentForm form = FragmentForm::Original);
++                                        FragmentForm form = FragmentForm::Original,
++                                        bool read_all = false);
+ 
+ } // namespace Pica::Shader::Generator::SPIRV

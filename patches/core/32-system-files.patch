@@ -1,0 +1,52 @@
+Leave the system files that the core writes at every start to normal writeback, so that a slow card does not stop the game while they are written. Saves are still synced (#107). A damaged play coin file counts as missing.
+
+diff --git a/src/common/peel_save_sync.h b/src/common/peel_save_sync.h
+--- a/src/common/peel_save_sync.h
++++ b/src/common/peel_save_sync.h
+@@ -99,6 +99,18 @@ inline bool FsyncPath(const std::string& path, bool directory) {
+ }
+ #endif
+ 
++/// Files the core writes again by itself while a game starts: console settings, the StreetPass
++/// event log, the notification list and play coins. Forcing them out stalls every other access to
++/// a slow card for seconds, so normal kernel writeback handles them. Everything else is still
++/// synced, such as the StreetPass messages, which share a system save with the event log.
++inline bool IsSystemFile(const std::string& path) {
++    return path.rfind("/nand/data/") != std::string::npos &&
++           (path.ends_with("/sysdata/00010017/00000000/config") ||
++            path.ends_with("/sysdata/00010026/00000000/eventlog.dat") ||
++            path.ends_with("/sysdata/00010035/00000000/news.db") ||
++            path.ends_with("/extdata/00048000/F000000B/user/gamecoin.dat"));
++}
++
+ struct State {
+     std::mutex m;
+     std::condition_variable work_cv;
+@@ -199,7 +211,8 @@ inline void WorkerLoop(State* s) {
+ inline void NoteDirty(const std::string& path) {
+ #ifdef PEEL_SAVE_SYNC_POSIX
+     using namespace detail;
+-    if (path.empty() || path.rfind("fd://", 0) == 0 || g_dead.load() || !Enabled()) {
++    if (path.empty() || path.rfind("fd://", 0) == 0 || g_dead.load() || !Enabled() ||
++        IsSystemFile(path)) {
+         return;
+     }
+     State& s = Get();
+diff --git a/src/core/hle/service/ptm/ptm.cpp b/src/core/hle/service/ptm/ptm.cpp
+--- a/src/core/hle/service/ptm/ptm.cpp
++++ b/src/core/hle/service/ptm/ptm.cpp
+@@ -262,8 +262,13 @@ static GameCoin ReadGameCoinData() {
+ 
+     auto gamecoin = std::move(gamecoin_result).Unwrap();
+     GameCoin gamecoin_data;
+-    gamecoin->Read(0, sizeof(GameCoin), reinterpret_cast<u8*>(&gamecoin_data));
++    const auto read = gamecoin->Read(0, sizeof(GameCoin), reinterpret_cast<u8*>(&gamecoin_data));
+     gamecoin->Close();
++    if (!read.Succeeded() || *read != sizeof(GameCoin) ||
++        gamecoin_data.magic != default_game_coin.magic) {
++        LOG_ERROR(Service_PTM, "The game coin data is damaged, using the default");
++        return default_game_coin;
++    }
+     return gamecoin_data;
+ }
+ 

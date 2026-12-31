@@ -3,6 +3,7 @@
 #include <array>
 #include <fcntl.h>
 #include <map>
+#include <sstream>
 #include <utility>
 #include "graphics.h"
 #include "play-card/mii-profiles.h"
@@ -208,6 +209,24 @@ inline const array<Setting,DISPLAY_END> options{{
       "减少音频缓冲。如有断音请关闭。重启游戏后生效。",
       "減少音訊緩衝。如有斷音請關閉。重啟遊戲後生效。"},
      {off,on},0},
+    {"peel_vulkan_driver", {"Vulkan driver","Vulkan 드라이버","Vulkan 驱动","Vulkan 驅動程式"},
+     {"Speed can differ by game with each driver. MaliSX2 is an open test driver. Vulkan only. Relaunch to apply.",
+      "드라이버마다 게임 성능이 다를 수 있습니다. MaliSX2는 시험용입니다. Vulkan 전용, 재실행 시 적용됩니다.",
+      "不同驱动的游戏性能可能有差异。MaliSX2 是测试用开源驱动。仅用于 Vulkan，重启游戏后生效。",
+      "不同驅動程式的遊戲效能可能有差異。MaliSX2 是測試用開源驅動程式。僅用於 Vulkan，重啟遊戲後生效。"},
+     {Choice("arm","Arm"),{"malisx2",{"MaliSX2 (test)","MaliSX2 (시험)","MaliSX2 (测试)","MaliSX2 (測試)"}}},0},
+    {"peel_3d_slider", {"3D slider at 1%","3D 슬라이더 1%","3D 滑块 1%","3D 滑桿 1%"},
+     {"Some games draw less with 3D slightly on. The picture stays flat. Others may slow down.",
+      "3D를 살짝 켜면 덜 그리는 게임이 있습니다. 화면은 평면 그대로이며 다른 게임은 느려질 수 있습니다.",
+      "部分游戏微开 3D 时绘制更少，画面仍为平面。其他游戏可能变慢。",
+      "部分遊戲微開 3D 時繪製更少，畫面仍為平面。其他遊戲可能變慢。"},
+     {off,on},0},
+    {"peel_gpu_timing", {"3DS GPU timing","3DS GPU 시간 재현","3DS GPU 时序","3DS GPU 時序"},
+     {"Waits as long as a 3DS GPU would. Can steady games that set their own pace.",
+      "3DS GPU가 걸렸을 시간만큼 기다립니다. 스스로 속도를 맞추는 게임이 고르게 돌 수 있습니다.",
+      "按 3DS GPU 的耗时等待，可让自行控制节奏的游戏更平稳。",
+      "依 3DS GPU 的耗時等待，可讓自行控制節奏的遊戲更平穩。"},
+     {off,on},0},
 #ifdef PEEL_IDLE_HEADER
     {"peel_idle_dim", {"Dim bottom screen","하단 화면 자동 어둡게","下屏自动变暗","下螢幕自動變暗"},
      {"Dims the bottom screen without input. Any input lights it again. Restart to apply.",
@@ -240,6 +259,8 @@ inline bool gameGraphics(int i) { return i==halfRow || i==gpuRow; }
 inline bool sharedGraphics(int i) { return i>=graphicsRow && i<=modRow && !gameGraphics(i); }
 // Written by run-peel when Vulkan showed no picture. Choosing Vulkan again tries again.
 inline const fs::path rendererMark=PEEL_DATA_ROOT "/vulkan-failed";
+// The same for the MaliSX2 driver alone. Games stay on Vulkan with Arm's driver then.
+inline const fs::path driverMark=PEEL_DATA_ROOT "/malisx2-failed";
 inline constexpr int interfaceRow=sections[2], themeRow=interfaceRow+1, stickRow=sections[3];
 inline constexpr int languageRow=themeRow+1, regionRow=languageRow+1;
 inline bool consoleLocale(int i) {return i==languageRow || i==regionRow;}
@@ -321,15 +342,47 @@ inline int graphicsOverride(const Values& game,int row) {
     if(it==game.end())return -1;
     return it->second=="on"?1:it->second=="off"?0:-1;
 }
+// The product code of a game in any region: CTR-x-, three letters of the game and one of the region.
+inline bool isCode(const string& code,const char* game) {
+    return code.size()==10 && code.compare(0,4,"CTR-")==0 && code[5]=='-' && code.compare(6,3,game)==0;
+}
 // Luigi's Mansion 2 (Dark Moon) draws its 3D screen at twice the width it shows and the GPU cannot
 // keep up. Its product code is CTR-x-AGG plus a letter for the region. Only this game starts with
 // half-scale targets on. An explicit choice for the game always wins.
-inline bool halfByDefault(const string& code) {
-    return code.size()==10 && code.compare(0,4,"CTR-")==0 && code.compare(5,4,"-AGG")==0;
-}
+inline bool halfByDefault(const string& code) { return isCode(code,"AGG"); }
 // Match the application header, independent of filename and container.
 inline bool lookaheadByDefault(uint64_t title) {
     return title==0x000400000011C500ULL;
+}
+// Settings a game starts with, as measured on RG DS Plus. They stand between the global value and the
+// game's own profile, so a choice made for the game always wins. X in the game's settings returns here.
+// The value "with-malisx2" means On when the game runs on that driver, and no preset otherwise.
+inline Values presetFor(const string& code,uint64_t title) {
+    (void)title;
+    // The driver when the player chose Vulkan. It never chooses the renderer, which stays OpenGL.
+    // Monster Hunter 4 Ultimate (BFG) runs faster with MaliSX2. Pokemon Ultra Moon (A2B) stops less in new scenes.
+#ifndef PEEL_IDLE_HEADER // Duo Lite has one driver.
+    if(isCode(code,"BFG") || isCode(code,"A2B")) return {{"peel_vulkan_driver","malisx2"}};
+#endif
+    // Luigi's Mansion 2 draws its scene twice with 3D off and once with the slider at 1%. MaliSX2
+    // needs that to keep its speed. Arm's driver keeps it either way and starts slower with the slider on.
+    if(halfByDefault(code)) return {{"peel_3d_slider","with-malisx2"}};
+    return {};
+}
+// One "key = value" a line, for run-peel and the pause menu.
+inline string presetText(const Values& preset) {
+    string out;
+    for(auto& kv:preset) out+=kv.first+" = "+kv.second+"\n";
+    return out;
+}
+inline Values presetRead(const char* text) {
+    Values preset;
+    std::istringstream in(text?text:"");
+    for(string line;getline(in,line);) {
+        auto at=line.find(" = ");
+        if(at!=string::npos && at) preset[line.substr(0,at)]=line.substr(at+3);
+    }
+    return preset;
 }
 inline const fs::path namesPath=PEEL_DATA_ROOT "/names.conf";
 inline string displayName(const Values& names,const string& id) {
@@ -487,6 +540,7 @@ struct Preferences {
     graphics::Shared shared;
     bool gameLookahead=false;
     bool gameCpuGeometry=false;
+    Values preset; // Other settings this game starts with.
     bool gameHalf=false; // This game starts with half-scale targets on.
     void prepare(const fs::path& file) {
         std::error_code ec;
@@ -496,8 +550,11 @@ struct Preferences {
         // Keep explicit profiles, but skip renderer defaults tuned for other hardware.
         if(!file.empty())banana::readProductCode(file,&title);
         gameHalf=gameLookahead=gameCpuGeometry=false;
+        preset.clear();
 #else
-        gameHalf=!file.empty() && halfByDefault(banana::readProductCode(file,&title));
+        const string code=file.empty()?string():banana::readProductCode(file,&title);
+        gameHalf=halfByDefault(code);
+        preset=presetFor(code,title);
         gameLookahead=lookaheadByDefault(title);
         gameCpuGeometry=title==0x0004000000153200ULL;
 #endif
@@ -530,13 +587,26 @@ struct Preferences {
                         "舊版模組從下方目錄讀取 code.bps 和 exheader.bin。"}.get(lang);
         return options[modRow].help.get(lang);
     }
+    bool hasPreset(int i) const {
+        auto it=preset.find(options[i].key);
+        return it!=preset.end() && (it->second!="with-malisx2" || usesMaliSX2());
+    }
+    bool usesMaliSX2() const {
+        auto is=[&](const char* key,const char* value) {
+            for(int i=0;i<int(options.size());i++)
+                if(options[i].key==key) return options[i].choices[index(i,true)].value==value;
+            return false;
+        };
+        return is("peel_renderer","vulkan") && is("peel_vulkan_driver","malisx2");
+    }
     bool gameDefault(int i) const {
         if(i==halfRow) return gameHalf;
+        if(hasPreset(i)) return true;
         return ((i==DISPLAY_LOOKAHEAD && gameLookahead) || (i==gpuRow && gameCpuGeometry)) &&
                graphicsOverride(global,i)<0 && graphicsOverride(system,i)<0;
     }
     std::string value(int i,Language lang) const {
-        if (local && gameDefault(i) && graphicsOverride(game,i)<0)
+        if (local && gameDefault(i) && !game.count(options[i].key))
             return string(Text{"Game default","게임 기본값","游戏默认","遊戲預設"}.get(lang))+" · "+options[i].choices[index(i,true)].title.get(lang);
         if (gameGraphics(i) && local && graphicsOverride(game,i)<0)
             return string(Text{"Global","전체","全局","全域"}.get(lang))+" · "+options[i].choices[index(i,false)].title.get(lang);
@@ -573,7 +643,7 @@ struct Preferences {
         return global.count(key)?global.at(key):"";
     }
     string miiOption(const string& id,Language lang) const {
-        if(id.empty() || id=="auto")return Text{"Auto (Mii Maker)","자동 (Mii Maker)","自动 (Mii Maker)","自動 (Mii Maker)"}.get(lang);
+        if(id.empty() || id=="auto")return Text{"Auto (saved Mii)","자동 (저장된 Mii)","自动 (已保存的 Mii)","自動 (已儲存的 Mii)"}.get(lang);
         if(id=="ask")return Text{"Ask each time","매번 선택","每次询问","每次詢問"}.get(lang);
         for(auto& p:miis)if(p.id==id)return p.name;
         auto name=miiValue("peel_mii_name");
@@ -641,6 +711,7 @@ struct Preferences {
         game=loadOptional(path,&gameReadable);
         row=0;
         local=gameHalf=gameLookahead=gameCpuGeometry=false;
+        preset.clear();
         failed=!gameReadable || !globalReadable;
     }
 
@@ -651,15 +722,16 @@ struct Preferences {
         if (i==modRow) return 0;
         if (i>=graphicsRow && i<gpuRow) return shared.index(i-graphicsRow);
         const auto& o=options[i];
-        for (auto layer:{&game,&global,&system,&base}) {
+        for (auto layer:{&game,&preset,&global,&system,&base}) {
             if (layer==skip) continue;
             if (layer==&base && !consoleLocale(i)) continue;
             if (globalOnly(i) && layer!=&global) continue;
-            if (layer==&game && !includeGame) continue;
+            if ((layer==&game || layer==&preset) && !includeGame) continue;
             auto it=layer->find(o.key);
             if (it==layer->end()) continue;
+            const string wanted=layer==&preset && it->second=="with-malisx2" && usesMaliSX2()?"on":it->second;
             for (size_t j=0;j<o.choices.size();++j)
-                if (it->second==o.choices[j].value) return int(j);
+                if (wanted==o.choices[j].value) return int(j);
             // An unknown value falls through to the layer below, as in run-peel.
         }
         if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
@@ -707,7 +779,10 @@ struct Preferences {
         failed=next!=layer && (!(local?gameReadable:globalReadable) || target.empty() ||
                                  !unchanged(target,layer) || !save(target,next));
         if (!failed) layer.swap(next);
-        if (!failed && row==rendererRow) { error_code ec; fs::remove(rendererMark,ec); }
+        if (!failed && (row==rendererRow || row==DISPLAY_VK_DRIVER)) {
+            error_code ec;
+            fs::remove(row==rendererRow?rendererMark:driverMark,ec);
+        }
     }
 };
 } // namespace peel

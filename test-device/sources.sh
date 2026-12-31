@@ -25,6 +25,7 @@ stage_app() {
     mkdir -p "$dest/patches"
     cp -a -- "$root/patches/core" "$dest/patches/"
     cp -a -- "$root/patches/vulkan/." "$dest/vulkan/"
+    cp -a -- "$root/patches/malisx2" "$dest/vulkan/malisx2/patches"
     cp -a -- "$root/patches/ui/"*.patch "$dest/play-card/"
     cp -a -- "$app_dir"/../src/menu/*.{cpp,h} "$runtime"/*.h "$dest/play-card/"
     cp -a -- "$runtime"/{play.sh,run-peel,manage.py} "$dest/"

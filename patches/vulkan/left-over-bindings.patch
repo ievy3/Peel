@@ -1,0 +1,14 @@
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -567,6 +567,11 @@
+     binding.fixed.Assign(1);
+     binding.byte_count.Assign(offset);
+ 
++    // The pipelines are told apart by the whole layout. What an earlier draw with more bindings
++    // left behind this one's would make another pipeline of the very same.
++    std::fill(layout.bindings.begin() + layout.binding_count, layout.bindings.end(),
++              VertexBinding{});
++
+     stream_buffer.Commit(offset);
+ }
+ 
