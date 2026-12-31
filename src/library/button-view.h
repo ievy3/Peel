@@ -137,6 +137,9 @@ inline void ButtonEditor::draw(map_painter paint,Language lang) const {
         if(other>=0)txt(247,y+24,16,354,cursor==j?bg:warning,
             string(tr({"Also on ","중복 버튼  ","已分配给 ","已指派給 "}))+inputs[other],2);
     }
+#ifdef PEEL_TOP_SIZE
+    if(pages()>1)action(194,422,216,false,tr({"Next page","다음 페이지","下一页","下一頁"}));
+#endif
     action(20,422,164,false,tr({"B  Cancel","B  취소","B  取消","B  取消"}));
     action(420,422,200,true,grid?tr({"START  Apply","START  적용","START  应用","START  套用"}):
         tr({"A  Choose","A  선택","A  选择","A  選擇"}));

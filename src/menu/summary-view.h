@@ -129,6 +129,7 @@ void performanceSummary(const Labels& words,const Catalog& m) {
         mark(0,x+17,277,22,i?MARK_FPS:MARK_SPEED,i?gold:mint);
         string title=i?tr({"Display FPS","표시 FPS","显示帧率","顯示幀率"}):
                        tr({"Emulation speed","게임 속도","模拟速度","模擬速度"});
+        Literal test(*this);
         rowText(0,(advice?"B   ":"")+title,x+49,267,42,17,muted,231);
         auto key=i?"fps":"speed";
         auto old=value(0,key),latest=value(1,key);

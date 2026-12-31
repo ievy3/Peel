@@ -17,6 +17,8 @@ struct Damage {
 };
 class Display {
 public:
+    // Another size for the upper panel, before the next present().
+    bool upper(int width, int height);
     bool open(const std::string &top, std::string &error);
     int width() const { return w; }
     int height() const { return h; }
@@ -27,7 +29,9 @@ public:
     void restartPanels() {}
 
 private:
-    struct Page { uint32_t fb = 0; uint8_t *px = nullptr; Damage missed; } page[2][2];
-    int fd = -1, w = 0, h = 0, pending = 0, front = 0;
+    struct Page { uint32_t fb = 0, handle = 0; uint8_t *px = nullptr; size_t size = 0; Damage missed; } page[2][2], old[2];
+    bool make(Page &p, int width, int height);
+    void drop(Page &p);
+    int fd = -1, w = 0, h = 0, topW = 0, topH = 0, pending = 0, front = 0;
 };
 }

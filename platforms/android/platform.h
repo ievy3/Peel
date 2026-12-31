@@ -7,6 +7,9 @@
 #define PEEL_STICK_PAD "Peel Android Gamepad"
 #define PEEL_MAX_SCALE 6
 #define PEEL_UPDATES 0
+#define PEEL_UPDATE_PAGE "github.com/ievy3/Peel/releases"
+#define PEEL_LICENSES "APK  /  assets  /  app  /  runtime  /  licenses"
+#define PEEL_TOP_SIZE(w, h) kms_upper((w), (h)) // host/kms.h: the library fills the window and is touched everywhere
 #define PEEL_NO_DIAGNOSTICS // the report needs Python
 #define PEEL_TITLE_DEFAULTS 0
 #define PEEL_MII_SD2 0

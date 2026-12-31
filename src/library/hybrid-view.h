@@ -27,6 +27,7 @@ void stickPanel(const Labels& words,const StickWizard& c) {
     textAt(0,tr({"Check travel in each direction.","방향별 입력 범위를 확인하세요.","检查每个方向的行程。","檢查每個方向的行程。"}),30,213,18,muted,315);
     for(int i=0;i<2;i++) {
         Nudge left(*this,-side());
+        Literal axis(*this);
         textAt(0,string(i?"Y   ":"X   ")+(c.connected?std::to_string(c.raw[i]):"—"),30+i*145,267,18,paper,143);
     }
     auto disc=[&](int a,int b,int r,uint32_t col){box(0,a-r,b-r,2*r,2*r,r,col);};

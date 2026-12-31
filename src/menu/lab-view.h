@@ -4,6 +4,7 @@
 // Included inside View. The picture is a fit preview, never a simulation of GPU quality.
 template<class Panel>
 void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
+    Literal names(*this);
     using namespace peel::lab;
     const auto& c=m.lab;
     const auto& d=c.data;
@@ -298,6 +299,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
         rowText(1,"‹",20,370,46,27,gold,47,1);
         rowText(1,"›",571,370,46,27,gold,47,1);
     }
+    if(touch) hint=peel::withoutKeys(hint,words.lang);
     if(c.page==2 && !c.confirm && !c.details && !c.error && !c.saved) {
         rowText(1,hint,24,370,46,15,muted,302,1);
         cardButton(340,370,278,46,"START",tr({"Performance data","성능 학습 기록","性能记录","效能紀錄"}));

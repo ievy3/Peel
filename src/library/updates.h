@@ -90,6 +90,10 @@ struct Updates {
             auto b=line.find('"',a+1);
             if (b!=string::npos && b-a<=32) return line.substr(a+1,b-a-1);
         }
+#ifdef PEEL_UPDATE_PAGE // an app that is installed as a whole
+        std::ifstream version(dir/"VERSION");
+        if (version>>line) return "v"+line;
+#endif
         return {};
     }
     static bool verifies(const fs::path& dir) {
@@ -264,7 +268,12 @@ struct Updates {
             }
         }
     }
-    void show() { open=true; row=0; confirm=false; ++revision; }
+    void show() {
+        open=true; row=0; confirm=false; ++revision;
+#ifdef PEEL_UPDATE_PAGE
+        fail("unavailable"); // the page says where new versions are
+#endif
+    }
     void key(Key k) {
         if (busy()) return;
         ++revision;
@@ -274,6 +283,9 @@ struct Updates {
             if (confirm) confirm=false; else open=false;
             return;
         }
+#ifdef PEEL_UPDATE_PAGE
+        return;
+#endif
         if (k==Key::UP || k==Key::DOWN) {
             row=(row+(k==Key::UP?4:1))%5; confirm=false;
             return;

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Keep the keycap, label and touch area together, as in the pause footer.
 void cardButton(int x,int y,int w,int h,const string& key,const string& label,bool primary=false) {
+    if(touch) {
+        box(1,x,y,w,h,12,primary?gold:0x25262e);
+        rowText(1,label,x+6,y,h,primary && w>=185?int(PEEL_ACTION):17,primary?ink:paper,w-12,1);
+        return;
+    }
     const int cap=rnds::utf8to32(key).size()>1?63:25;
     int size=primary && w>=185?int(PEEL_ACTION):16;
     int width=int(fitLine(label,size,w-cap-30).width/scale);
@@ -64,7 +69,7 @@ void playCard(const Labels& words,const Catalog& m) {
     rowText(1,tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),24,12,50,21,gold,155);
     cardButton(184,12,135,50,"↑",tr({"Tools","관리","管理","管理"}));
     cardButton(325,12,179,50,"↓",tr({"Game tools","게임 도구","游戏工具","遊戲工具"}));
-    rowText(1,"L / R",510,12,50,16,muted,100,2);
+    if(!touch) rowText(1,"L / R",510,12,50,16,muted,100,2);
     box(1,22,72,330,250,16,tile);
     if (pinned) panel(1,40,240,320,31,80,312,234);
     else {

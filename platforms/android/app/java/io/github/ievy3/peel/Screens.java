@@ -3,6 +3,10 @@ package io.github.ievy3.peel;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** The player's choice of how the two 3DS screens share the window, and the places that follow from it. */
 class Screens {
@@ -15,6 +19,11 @@ class Screens {
     private final SharedPreferences store;
     int wide, tall, corner, small, turn; // turn: 0 automatic, 1 landscape, 2 portrait
     boolean swap, over;
+    boolean keys; // the 3DS buttons in the library too
+    boolean tick; // a short vibration under a button
+    int clear;    // how much of a picture shows through a button on it
+    static final int[] SOLID = {25, 50, 75, 100};
+    int solid() { return SOLID[clear] * 255 / 100; }
     int two; // the second display: -1 not chosen, 0 no, 1 yes
 
     Screens(Context c) {
@@ -27,13 +36,53 @@ class Screens {
         swap = store.getBoolean("swap", false);
         over = store.getBoolean("over", true);
         two = store.getInt("two", -1);
+        keys = store.getBoolean("keys", false);
+        tick = store.getBoolean("tick", true);
+        clear = in(store.getInt("clear", 1), SOLID.length);
+        for (int i = 0; i < 2; i++) read(moves.get(i), store.getString(MOVES[i], ""));
+    }
+
+    /** Where the player has put a button: how far from Peel's own place, in parts of the window, and its size in percent. */
+    static final class Moved {
+        final float x, y;
+        final int size;
+        Moved(float x, float y, int size) { this.x = x; this.y = y; this.size = size; }
+    }
+    private static final String[] MOVES = {"buttons_wide", "buttons_tall"};
+    private final List<Map<Integer, Moved>> moves = Arrays.asList(new TreeMap<>(), new TreeMap<>());
+    Moved moved(boolean upright, int code) { return moves.get(upright ? 1 : 0).get(code); }
+    void move(boolean upright, int code, Moved m) {
+        if (m == null) moves.get(upright ? 1 : 0).remove(code);
+        else moves.get(upright ? 1 : 0).put(code, m);
+    }
+    boolean moved(boolean upright) { return !moves.get(upright ? 1 : 0).isEmpty(); }
+    void reset(boolean upright) { moves.get(upright ? 1 : 0).clear(); }
+
+    private static void read(Map<Integer, Moved> out, String text) {
+        for (String one : text.split(";")) {
+            String[] v = one.split(",");
+            if (v.length != 4) continue;
+            try {
+                float x = Float.parseFloat(v[1]), y = Float.parseFloat(v[2]);
+                if (Math.abs(x) <= 1 && Math.abs(y) <= 1)
+                    out.put(Integer.parseInt(v[0]), new Moved(x, y, Math.max(50, Math.min(200, Integer.parseInt(v[3])))));
+            } catch (NumberFormatException e) { /* this one stays where Peel puts it */ }
+        }
+    }
+    private static String text(Map<Integer, Moved> all) {
+        StringBuilder s = new StringBuilder();
+        for (Map.Entry<Integer, Moved> e : all.entrySet())
+            s.append(e.getKey()).append(',').append(e.getValue().x).append(',').append(e.getValue().y).append(',').append(e.getValue().size).append(';');
+        return s.toString();
     }
 
     private static int in(int v, int count) { return v >= 0 && v < count ? v : 0; }
 
     void save() {
         store.edit().putInt("wide", wide).putInt("tall", tall).putInt("corner", corner).putInt("small", small)
-            .putInt("turn", turn).putBoolean("swap", swap).putBoolean("over", over).putInt("two", two).apply();
+            .putInt("turn", turn).putBoolean("swap", swap).putBoolean("over", over).putInt("two", two)
+            .putBoolean("keys", keys).putBoolean("tick", tick).putInt("clear", clear)
+            .putString(MOVES[0], text(moves.get(0))).putString(MOVES[1], text(moves.get(1))).apply();
     }
 
     private static void put(int[] out, int at, float x, float y, float w, float h) {
@@ -57,14 +106,15 @@ class Screens {
         return first + second;
     }
 
-    /** One screen in each of two windows of W by H, with the page panels in rects[8..15] as well. */
-    void both(int[] out, int W0, int H0, int W1, int H1) {
+    /** One screen in each of two windows of W by H, with the page panels in rects[8..15] as well. The library fills the upper one. */
+    void both(int[] out, int W0, int H0, int W1, int H1, boolean library) {
         for (int i = 0; i < 2; i++) {
             int W = i == 0 ? W0 : W1, H = i == 0 ? H0 : H1, panel = swap ? 1 - i : i;
             float w = Math.min(W, H * SHAPE[panel]), h = w / SHAPE[panel];
             put(out, panel * 4, (W - w) / 2, (H - h) / 2, w, h);
             w = Math.min(W, H * 4f / 3);
             put(out, 8 + i * 4, (W - w) / 2, (H - w * 0.75f) / 2, w, w * 0.75f);
+            if (library && i == 0) put(out, 8, 0, 0, W, H);
         }
         out[18] = 0;
     }

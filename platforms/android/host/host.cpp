@@ -24,7 +24,7 @@ namespace {
 JavaVM *vm;
 jobject activity; // under `owner`: Android may replace the Activity while its program runs
 std::mutex owner;
-jmethodID onExit, onVolume;
+jmethodID onExit, onVolume, onPage;
 int link_ = -1, commands[2] = {-1, -1};
 std::string socketPath;
 
@@ -100,6 +100,13 @@ void *program(void *) {
 } // namespace
 
 void audio_shown(bool shown); // audio.cpp
+void page_shown(bool on) {
+    auto *e = env();
+    jobject a = self(e);
+    e->CallVoidMethod(a, onPage, jboolean(on));
+    e->ExceptionClear();
+    e->DeleteLocalRef(a);
+}
 extern "C" {
 void peel_crashed(int number) { // in a signal handler
     const wire w{WIRE_STATUS, uint32_t(128 + number)};
@@ -136,18 +143,19 @@ FILE *peel_popen(const char *command, const char *mode) {
 }
 
 #define NATIVE(ret, name, ...) JNIEXPORT ret JNICALL Java_io_github_ievy3_peel_PanelActivity_##name(JNIEnv *e, jclass, ##__VA_ARGS__)
-NATIVE(void, start, jobject self, jstring path, jstring run, jint w, jint h, jfloat hz) {
+NATIVE(void, start, jobject self, jstring path, jstring run, jboolean library, jint w, jint h, jfloat hz) {
     e->GetJavaVM(&vm);
     activity = e->NewGlobalRef(self);
     jclass c = e->GetObjectClass(self);
     onExit = e->GetMethodID(c, "onExit", "()V");
     onVolume = e->GetMethodID(c, "onVolume", "(I)I");
+    onPage = e->GetMethodID(c, "onPage", "(Z)V");
     const char *p = e->GetStringUTFChars(path, nullptr), *r = e->GetStringUTFChars(run, nullptr);
     socketPath = p;
     // The core looks up some functions of the frontend among the global symbols.
     Dl_info info;
     if (dladdr(reinterpret_cast<void *>(peel_exit), &info)) dlopen(info.dli_fname, RTLD_NOW | RTLD_GLOBAL);
-    if (!input_start(r)) __android_log_print(ANDROID_LOG_ERROR, "Peel", "Input: %s", strerror(errno));
+    if (!input_start(r, library)) __android_log_print(ANDROID_LOG_ERROR, "Peel", "Input: %s", strerror(errno));
     e->ReleaseStringUTFChars(path, p);
     e->ReleaseStringUTFChars(run, r);
     if (!pipe2(commands, O_NONBLOCK | O_CLOEXEC)) dup2(commands[0], 0);
@@ -169,10 +177,11 @@ NATIVE(void, window, jint which, jobject surface) {
     kms_window(which, w);
     if (w) ANativeWindow_release(w);
 }
-NATIVE(void, layout, jintArray rects) { // game top, game bottom, page top, page bottom
+NATIVE(void, layout, jintArray rects) { // Controls.rects
     kms_layout l;
     e->GetIntArrayRegion(rects, 0, sizeof l / sizeof(jint), reinterpret_cast<jint *>(&l));
     kms_set_layout(&l);
+    input_wake(); // the library may have to draw in another size
 }
 NATIVE(void, key, jint code, jboolean down) { input_key(code, down); }
 NATIVE(void, axes, jint first, jfloat x, jfloat y) {
@@ -180,9 +189,16 @@ NATIVE(void, axes, jint first, jfloat x, jfloat y) {
     input_axes(first, int(x * k), int(y * k));
 }
 NATIVE(jboolean, touch, jint window, jint what, jfloat x, jfloat y) {
-    float px = 0, py = 0;
-    if (what && !kms_touch(window, what == 1, x, y, &px, &py)) return JNI_FALSE;
-    input_touch(what != 0, px, py);
+    static int panel[2]; // of the touch in each window
+    float px = -1, py = -1;
+    int &p = panel[window];
+    if (what == 1) p = kms_touch(window, 1, x, y, &px, &py) ? 1 : 0;
+    else if (what && p && !kms_touch(window, 0, x, y, &px, &py)) return JNI_FALSE; // its picture has gone
+    if (what && !p) {
+        if (!input_upper()) return JNI_FALSE;
+        if (!kms_touch_upper(window, x, y, &px, &py) && (what == 1 || px == -1)) return JNI_FALSE;
+    }
+    input_touch(p, what != 0, px, py);
     return JNI_TRUE;
 }
 NATIVE(void, release) { input_release(); }

@@ -37,7 +37,7 @@ import java.nio.file.StandardCopyOption;
 
 /** One window with both panels of the handheld. The program in it is started by host/host.cpp. */
 abstract class PanelActivity extends Activity implements SurfaceHolder.Callback {
-    static native void start(PanelActivity self, String socket, String run, int w, int h, float hz);
+    static native void start(PanelActivity self, String socket, String run, boolean library, int w, int h, float hz);
     /** The running program belongs to this Activity from now on. */
     static native void adopt(PanelActivity self);
     static native void window(int which, Surface surface);
@@ -215,15 +215,23 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT}[controls.screens.turn]);
     }
 
+    private boolean keys;
     private void openSheet() {
         if (closeSheet()) return;
+        keys = controls.screens.keys;
         sheet = new ScreenSheet(this, controls.screens, LowerScreen.find(this) != null, controls.two(),
             game() || !Drivers.possible() ? null : this::pickDriver, () -> {
             boolean two = controls.two();
+            if (keys != controls.screens.keys && controls.screens.keys) controls.show(true);
+            keys = controls.screens.keys;
             second();
             controls.arrange();
             if (two != controls.two()) { closeSheet(); openSheet(); }
-        }, this::closeSheet);
+        }, this::closeSheet, game() && !controls.two() ? () -> {
+            closeSheet();
+            command("MENU_OPEN"); // the game waits meanwhile
+            controls.edit(new ButtonEditor(root, controls));
+        } : null, !game());
         int width = Math.min(Math.round(320 * getResources().getDisplayMetrics().density), root.getWidth() * 9 / 10);
         // From the top: a row stays under the finger when the number of rows changes.
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(width, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -275,6 +283,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         if (sheet != null) sheet.fill();
+        controls.edit(null);
     }
 
     private void fullscreen() { fullscreen(getWindow()); }
@@ -320,7 +329,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         // Peel's panels are 4:3. Text and the game's frame are drawn at the size they have on this screen.
         int panel = Math.max(640, Math.min(1280, controls.pageWidth())) & ~15;
         float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
-        start(this, getIntent().getStringExtra("socket"), run.getPath(), panel, panel * 3 / 4, hz);
+        start(this, getIntent().getStringExtra("socket"), run.getPath(), !game(), panel, panel * 3 / 4, hz);
     }
     @Override public void surfaceDestroyed(SurfaceHolder h) { if (owner == this) window(0, null); }
 
@@ -331,6 +340,9 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         finish();
         overridePendingTransition(0, 0);
     }
+
+    /** Peel's menu or another page has covered the game, or has gone. */
+    void onPage(boolean on) { runOnUiThread(() -> { if (controls != null) controls.page(on); }); }
 
     /** Peel's volume row: percent of the media volume after a step up, down or none. */
     int onVolume(int step) {
@@ -371,6 +383,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (e.getRepeatCount() > 0) return true;
             if (sheet != null) { if (!down) closeSheet(); return true; }
+            if (controls.editing()) { if (!down) controls.edit(null); return true; }
             if (!game()) key(Controls.B, down);
             else if (!down) command("MENU_TOGGLE");
             return true;

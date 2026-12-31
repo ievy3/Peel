@@ -14,7 +14,8 @@ import java.util.List;
 
 /**
  * Decides where the two panels are, draws the 3DS buttons beside them and sends touches either to a button
- * or to the lower panel. The buttons go away while a gamepad is used and come back with a touch beside the panels.
+ * or to the panels. The buttons go away while a gamepad is used and come back with a touch beside the panels.
+ * The library is made for the finger: it fills the window and has the 3DS buttons only if the player wants them.
  */
 class Controls extends View {
     // linux/input-event-codes.h
@@ -26,6 +27,7 @@ class Controls extends View {
         int code, pointer = -1, held; // held: the cross's directions, bit 0 up, 1 down, 2 left, 3 right
         float x, y, w, h, dx, dy;
         String label;
+        boolean clear; // over a picture
         boolean near(float px, float py, float margin) {
             return Math.abs(px - x) <= w / 2 + margin && Math.abs(py - y) <= h / 2 + margin;
         }
@@ -34,8 +36,8 @@ class Controls extends View {
     private final boolean game;
     private final List<Button> buttons = new ArrayList<>();
     // x, y, w, h: game upper, game lower, page upper, page lower, a second picture of the game, which one that is,
-    // 1 with two displays, 1 with the game's screens changed over
-    private final int[] rects = new int[23];
+    // 1 with two displays, 1 with the game's screens changed over, 1 while there are no buttons at all
+    private final int[] rects = new int[24];
     final Screens screens;
     Runnable openScreens;
     private final String screensLabel;
@@ -43,8 +45,9 @@ class Controls extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF shape = new RectF();
     private Rect inset = new Rect();
-    private boolean shown = true;
+    private boolean shown = true, gamepad;
     private int panelPointer = -1;
+    private ButtonEditor editor;
 
     Controls(Context c, boolean game) {
         super(c);
@@ -62,6 +65,8 @@ class Controls extends View {
     void lower(int w, int h) {
         // A device with two displays has buttons of its own. A touch on the upper one brings these up.
         if (w > 0 && lowerW == 0) { release(); shown = false; }
+        if (w > 0) edit(null);
+        else if (lowerW > 0) { shown = true; gamepad = false; }
         lowerW = w; lowerH = h;
         arrange(inset);
     }
@@ -70,8 +75,10 @@ class Controls extends View {
     int pageWidth() { return two() ? Math.min(rects[10], rects[14]) : rects[10]; }
     void arrange() { arrange(inset); }
 
+    /** A gamepad is in use, or a finger again. */
     void show(boolean on) {
-        if (shown == on) return;
+        if (editor != null || shown == on && gamepad != on) return;
+        gamepad = !on;
         shown = on;
         release();
         arrange(inset);
@@ -93,6 +100,90 @@ class Controls extends View {
         buttons.add(b);
     }
 
+    /** The four face buttons are moved together. */
+    private static int group(int code) { return code == B || code == X || code == Y ? A : code; }
+    private boolean upright() { return getHeight() >= getWidth(); }
+
+    /** x, y, w, h around the buttons that belong together. */
+    private RectF around(int group) {
+        RectF r = null;
+        for (Button b : buttons) if (group(b.code) == group) {
+            RectF one = new RectF(b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2);
+            if (r == null) r = one; else r.union(one);
+        }
+        return r;
+    }
+
+    /** Peel's menu covers the game. It needs the places that the buttons were moved to. */
+    private boolean page;
+    void page(boolean on) {
+        page = on;
+        if (game && screens.moved(upright())) arrange(inset);
+    }
+
+    /** Puts the buttons where the player wants them, inside the window. */
+    private void place() {
+        for (Button b : new ArrayList<>(buttons)) {
+            if (group(b.code) != b.code) continue;
+            Screens.Moved m = screens.moved(upright(), b.code);
+            if (m == null || page && editor == null) continue;
+            RectF r = around(b.code);
+            float x = r.centerX(), y = r.centerY(), k = m.size / 100f, hw = r.width() * k / 2, hh = r.height() * k / 2;
+            float nx = Math.max(inset.left + hw, Math.min(getWidth() - inset.right - hw, x + m.x * getWidth()));
+            float ny = Math.max(inset.top + hh, Math.min(getHeight() - inset.bottom - hh, y + m.y * getHeight()));
+            for (Button o : buttons) if (group(o.code) == b.code) {
+                o.x = nx + (o.x - x) * k; o.y = ny + (o.y - y) * k;
+                o.w *= k; o.h *= k;
+            }
+        }
+        for (Button b : buttons) for (int i = 0; i < 5; i++) {
+            int at = i < 2 ? i * 4 : i == 4 ? 16 : -1;
+            if (at >= 0 && rects[at + 2] > 0 && b.x + b.w / 2 > rects[at] && b.x - b.w / 2 < rects[at] + rects[at + 2]
+                && b.y + b.h / 2 > rects[at + 1] && b.y - b.h / 2 < rects[at + 1] + rects[at + 3]) b.clear = true;
+        }
+    }
+
+    /** Moving the buttons of a game with the finger. */
+    void edit(ButtonEditor e) {
+        ButtonEditor before = editor;
+        if (before == e) return;
+        editor = null;
+        if (before != null) before.closed();
+        editor = e;
+        if (e != null) { gamepad = false; shown = true; }
+        arrange(inset);
+    }
+    /** The next group, for one that lies where it cannot be touched. */
+    int after(int group) {
+        List<Integer> all = new ArrayList<>();
+        for (Button b : buttons) if (group(b.code) == b.code) all.add(b.code);
+        return all.get((all.indexOf(group) + 1) % all.size());
+    }
+    boolean editing() { return editor != null; }
+    /** The group of buttons at a place, or 0. */
+    int find(float x, float y) {
+        int best = 0;
+        float least = Float.MAX_VALUE, slack = 8 * getResources().getDisplayMetrics().density;
+        for (Button b : buttons) {
+            RectF r = around(group(b.code));
+            r.inset(-slack, -slack);
+            float d = (r.centerX() - x) * (r.centerX() - x) + (r.centerY() - y) * (r.centerY() - y);
+            if (r.contains(x, y) && d < least) { least = d; best = group(b.code); }
+        }
+        return best;
+    }
+    RectF place(int group) { return around(group); }
+    /** The middle of a group in the arrangement that Peel chooses. */
+    float[] origin(int group) {
+        Screens.Moved m = screens.moved(upright(), group);
+        screens.move(upright(), group, null);
+        arrange(inset);
+        RectF r = around(group);
+        screens.move(upright(), group, m);
+        arrange(inset);
+        return new float[]{r.centerX(), r.centerY()};
+    }
+
     private void faces(float x, float y, float r) {
         float d = r * 0.62f, s = r * 0.7f;
         add(A, "A", x + d, y, s, s);
@@ -112,11 +203,44 @@ class Controls extends View {
         int left = safe.left, top = safe.top, w = W - left - safe.right, h = H - top - safe.bottom;
         rects[21] = two() ? 1 : 0;
         rects[22] = two() && screens.swap ? 1 : 0;
-        if (h >= w) portrait(left, top, w, h);
+        boolean only = !game && !(shown && screens.keys);
+        rects[23] = only && !gamepad && !two() ? 1 : 0;
+        if (only) library(left, top, w, h);
+        else if (h >= w) portrait(left, top, w, h);
         else landscape(left, top, w, h);
-        if (two()) screens.both(rects, W, H, lowerW, lowerH);
+        if (two()) screens.both(rects, W, H, lowerW, lowerH, !game);
+        if (game) place();
+        else for (Button b : buttons) b.clear = over;
         PanelActivity.layout(rects);
         invalidate();
+    }
+
+    /** The library without buttons. The upper page takes all the space that the lower one leaves. */
+    private void library(int left, int top, int w, int h) {
+        over = false;
+        float dp = getResources().getDisplayMetrics().density, bar = 44 * dp, kh = 32 * dp, kw = 84 * dp;
+        if (two()) {
+            panel(2, left, top, w); // Screens.both has the real ones
+            add(SCREENS, screensLabel, left + kw * 0.62f, top + h - kh * 0.8f, kw, kh);
+            return;
+        }
+        if (h >= w) {
+            int p = (int) Math.min(w, (h - bar) * 2 / 3), x = left + (w - p) / 2, low = p * 3 / 4;
+            int high = Math.min((int) (h - bar) - low, p * 2);
+            int y = top + ((int) (h - bar) - low - high) / 2;
+            panel(2, x, y, p);
+            rects[11] = high;
+            panel(3, x, y + high, p);
+            // Below the panels: a swipe that leaves the app begins here and not on a game.
+            add(SCREENS, screensLabel, left + w / 2f, y + high + low + bar / 2, kw, kh);
+        } else {
+            int p = (int) Math.min(w / 2, (h - bar) * 4 / 3), high = Math.min(h, p * 2), x = left + w / 2 - p, low = p * 3 / 4;
+            panel(2, x, top + (h - high) / 2, p);
+            rects[11] = high;
+            int y = top + (int) (h - bar - low) / 2;
+            panel(3, x + p, y, p);
+            add(SCREENS, screensLabel, x + p * 1.5f, y + low + bar / 2, kw, kh);
+        }
     }
 
     private void portrait(int left, int top, int w, int h) {
@@ -179,11 +303,12 @@ class Controls extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (!shown) return;
+        if (editor != null) editor.draw(c, rects);
+        int solid = screens.solid();
         for (Button b : buttons) {
             boolean on = b.pointer >= 0;
             shape.set(b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2);
-            paint.setColor(on && b.code >= 0 ? 0xffffa334 : over ? 0x80292a33 : 0xff292a33);
+            paint.setColor(on && b.code >= 0 ? 0xffffa334 : (b.clear ? solid << 24 : 0xff000000) | 0x292a33);
             if (b.code == CROSS) {
                 float a = b.w / 6, round = b.w / 14;
                 c.drawRoundRect(b.x - a, shape.top, b.x + a, shape.bottom, round, round, paint);
@@ -198,18 +323,18 @@ class Controls extends View {
             }
             c.drawRoundRect(shape, b.h / 2, b.h / 2, paint);
             if (b.code == STICK) {
-                paint.setColor(on ? 0xffffa334 : over ? 0xa04a4b57 : 0xff4a4b57);
+                paint.setColor(on ? 0xffffa334 : (b.clear ? Math.min(255, solid + 32) << 24 : 0xff000000) | 0x4a4b57);
                 c.drawCircle(b.x + b.dx * b.w * 0.24f, b.y + b.dy * b.w * 0.24f, b.w * 0.26f, paint);
                 continue;
             }
-            paint.setColor(on ? 0xff121215 : 0xfff9f5ec);
+            paint.setColor(on ? 0xff121215 : (b.clear ? Math.min(255, solid + 96) << 24 : 0xff000000) | 0xf9f5ec);
             paint.setTextSize(Math.min(b.h * 0.46f, b.w / Math.max(1, b.label.length()) * 1.25f));
             c.drawText(b.label, b.x, b.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
+        if (editor != null) editor.frame(c, this);
     }
 
     private Button at(float x, float y) {
-        if (!shown) return null;
         Button best = null;
         float least = Float.MAX_VALUE;
         for (Button b : buttons) {
@@ -244,7 +369,13 @@ class Controls extends View {
         invalidate();
     }
 
+    /** A short tick under the finger, if the player and Android's own setting allow it. */
+    private void tick() {
+        if (screens.tick) performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
     private void hold(Button b, int held) {
+        if ((held & ~b.held) != 0) tick();
         for (int i = 0; i < 4; i++)
             if (((held ^ b.held) >> i & 1) != 0) PanelActivity.key(UP + i, (held >> i & 1) != 0);
         b.held = held;
@@ -258,6 +389,7 @@ class Controls extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (editor != null) { editor.touch(e, this); return true; }
         int i = e.getActionIndex(), id = e.getPointerId(i);
         float x = e.getX(i), y = e.getY(i);
         switch (e.getActionMasked()) {
@@ -266,10 +398,14 @@ class Controls extends View {
                 Button b = at(x, y);
                 if (b != null) {
                     b.pointer = id;
-                    if (b.code >= 0) PanelActivity.key(b.code, true);
+                    if (b.code >= 0) { tick(); PanelActivity.key(b.code, true); }
                     else move(b, x, y);
-                } else if (panelPointer < 0 && panelTouch(x, y, true)) panelPointer = id;
-                else if (!shown) show(true);
+                } else if (!game && screens.keys && !shown) show(true);
+                else if (panelPointer < 0 && panelTouch(x, y, true)) {
+                    panelPointer = id;
+                    // In the library the finger takes over from the gamepad at once.
+                    if (!game && gamepad && !two() && !screens.keys) { gamepad = false; rects[23] = 1; PanelActivity.layout(rects); }
+                } else if (!shown || gamepad) show(true);
                 break;
             }
             case MotionEvent.ACTION_MOVE:

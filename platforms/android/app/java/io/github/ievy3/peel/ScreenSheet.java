@@ -16,16 +16,19 @@ class ScreenSheet extends ScrollView {
     private final Runnable changed, close;
     private final float dp = getResources().getDisplayMetrics().density;
 
-    private final boolean second, two;
+    private final boolean second, two, library; // library: no game runs
+    private final Runnable edit;
     private final Drivers drivers;
     private final java.util.function.Consumer<android.net.Uri> pick;
     private boolean list; // the page of the GPU drivers
     private String removing;
 
     /** pick asks for a driver file. Null while a game runs: it has opened its driver already. */
-    ScreenSheet(Context c, Screens s, boolean second, boolean two, java.util.function.Consumer<android.net.Uri> pick, Runnable changed, Runnable close) {
+    ScreenSheet(Context c, Screens s, boolean second, boolean two, java.util.function.Consumer<android.net.Uri> pick, Runnable changed, Runnable close,
+                Runnable edit, boolean library) {
         super(c);
         this.pick = pick;
+        this.edit = edit; this.library = library;
         drivers = new Drivers(c);
         this.second = second; this.two = two;
         screens = s; this.changed = changed; this.close = close;
@@ -104,14 +107,24 @@ class ScreenSheet extends ScrollView {
                 () -> screens.small = (screens.small + 1) % Screens.SMALL.length);
         }
         if (!upright) row(R.string.over, R.array.on_off, screens.over ? 0 : 1, () -> screens.over = !screens.over);
+        if (edit != null) action(R.string.edit, edit);
+        row(getContext().getString(R.string.solid), Screens.SOLID[screens.clear] + "%",
+            () -> screens.clear = (screens.clear + 1) % Screens.SOLID.length);
+        row(R.string.tick, R.array.on_off, screens.tick ? 0 : 1, () -> screens.tick = !screens.tick);
         row(R.string.turn, R.array.turns, screens.turn, () -> screens.turn = (screens.turn + 1) % 3);
         }
+        if (library) row(R.string.keys, R.array.on_off, screens.keys ? 0 : 1, () -> screens.keys = !screens.keys);
         if (pick != null) {
             String d = drivers.current();
             row(getContext().getString(R.string.driver), d.isEmpty() ? getContext().getString(R.string.driver_system) : drivers.title(d),
                 () -> list = true);
         }
         button(R.string.close, close);
+    }
+
+    /** A row that leads away from the sheet. */
+    private void action(int label, Runnable to) {
+        row(getContext().getString(label), "", () -> {}).setOnClickListener(v -> to.run());
     }
 
     private GradientDrawable round(int color) {

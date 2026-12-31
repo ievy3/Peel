@@ -113,7 +113,29 @@ EGLDisplay display() {
 int outputOf(int panel, bool page) { return layout.two ? page || !layout.turned ? panel : 1 - panel : 0; }
 
 struct Box { double x, y, w, h; };
+// The size of the upper page's rectangle, in pixels of a panel that is as wide or as high.
+void upperSize(int &w, int &h) {
+    const kms_rect &r = layout.page[0];
+    w = panelW; h = panelH;
+    if (r.w <= 0 || r.h <= 0) return;
+    // Within a few pixels of 4:3 it is a panel like the other.
+    if (r.h * panelW > (panelH + 8) * r.w) h = int(int64_t(panelW) * r.h / r.w) & ~1;
+    else if (r.w * panelH > (panelW + 8) * r.h) w = int(int64_t(panelH) * r.w / r.h) & ~1;
+}
+// A page has the size of the panel, or already that of a rectangle which has just changed.
+Box ofPage(const kms_rect &r, double w, double h) {
+    const double k = std::min(r.w / w, r.h / h);
+    return {r.x + (r.w - w * k) / 2, r.y + (r.h - h * k) / 2, w * k, h * k};
+}
 Box inPanel(const Plane &p, const kms_rect &r) {
+    int uw, uh;
+    upperSize(uw, uh);
+    if (&r == &layout.page[0] && (uw != panelW || uh != panelH)) {
+        const double W = std::max<double>(panelW, double(p.v[P_W - 100])), H = std::max<double>(panelH, double(p.v[P_H - 100]));
+        const Box b = ofPage(r, W, H);
+        const double k = b.w / W;
+        return {b.x + int32_t(p.v[P_X - 100]) * k, b.y + int32_t(p.v[P_Y - 100]) * k, p.v[P_W - 100] * k, p.v[P_H - 100] * k};
+    }
     const double kx = double(r.w) / panelW, ky = double(r.h) / panelH;
     return {r.x + int32_t(p.v[P_X - 100]) * kx, r.y + int32_t(p.v[P_Y - 100]) * ky, p.v[P_W - 100] * kx, p.v[P_H - 100] * ky};
 }
@@ -240,7 +262,7 @@ struct Compositor {
             const int panel = p.crtc == CRTC ? 0 : 1;
             if (i > 1 && panel != layout.which) continue;
             if (outputOf(panel, page) != out) continue;
-            const kms_rect r = i > 1 ? layout.second : page ? layout.page[panel] : layout.game[panel];
+            const kms_rect &r = i > 1 ? layout.second : page ? layout.page[panel] : layout.game[panel];
             auto it = fbs.find(p.fb);
             if (r.w <= 0 || r.h <= 0 || it == fbs.end()) continue;
             Fb &f = *it->second;
@@ -300,7 +322,7 @@ struct Compositor {
             }
             return false;
         }();
-        if (page != pageShown) { pageShown = page; dirty = true; }
+        if (page != pageShown) { pageShown = page; dirty = true; page_shown(page); }
         const bool any = surfaces[0] != EGL_NO_SURFACE || surfaces[1] != EGL_NO_SURFACE;
         if (any && (dirty || (rescan && ticks % 2 == 0))) {
             for (auto &p : planes) {
@@ -428,6 +450,18 @@ int kms_touch(int window, int begin, double x, double y, float *px, float *py) {
         return 1;
     }
     return 0;
+}
+int kms_touch_upper(int window, double x, double y, float *px, float *py) {
+    std::lock_guard l(mx);
+    const kms_rect &r = layout.page[0];
+    if (!pageShown || outputOf(0, true) != window || r.w <= 0 || r.h <= 0) return 0;
+    *px = float((x - r.x) / r.w); *py = float((y - r.y) / r.h);
+    return *px >= 0 && *px <= 1 && *py >= 0 && *py <= 1;
+}
+int kms_upper(int *w, int *h) {
+    std::lock_guard l(mx);
+    upperSize(*w, *h);
+    return layout.touch;
 }
 uint32_t kms_primary(uint32_t crtc) { return PLANE + (crtc - CRTC); }
 int kms_open(void) {

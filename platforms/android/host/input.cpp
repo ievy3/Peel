@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One gamepad and the lower panel's touchscreen as event devices. The app writes input_event records into
-// two FIFOs in PEEL_RUN/input. ioctl() on them answers what the kernel would.
+// One gamepad and the panels' touchscreens as event devices. The app writes input_event records into
+// FIFOs in PEEL_RUN/input. ioctl() on them answers what the kernel would.
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -26,7 +26,7 @@ struct Device {
     unsigned long keys[KEY_MAX / 64 + 1] = {}, axes[ABS_MAX / 64 + 1] = {}, down[KEY_MAX / 64 + 1] = {};
     int value[ABS_MAX + 1] = {};
     void has(unsigned long *set, int bit) { set[bit / 64] |= 1ul << (bit % 64); }
-} pad{PEEL_STICK_PAD}, touch{"Peel lower panel"};
+} pad{PEEL_STICK_PAD}, touches[]{{"Peel upper panel"}, {"Peel lower panel"}};
 std::mutex mx;
 
 bool put(Device &d, const input_event *e, int n) {
@@ -49,7 +49,7 @@ void write(Device &d, const input_event *e, int n) {
     while (::read(d.fd, old, sizeof old) > 0) {}
     const input_event dropped = {.type = EV_SYN, .code = SYN_DROPPED, .value = 0};
     put(d, &dropped, 1);
-    if (&d != &touch) return;
+    if (&d == &pad) return;
     const bool on = held(d, BTN_TOUCH);
     const input_event now[] = {
         {.type = EV_ABS, .code = ABS_MT_SLOT, .value = 0},
@@ -77,15 +77,18 @@ bool make(Device &d, const std::string &dir, int number, const std::string &bus)
 }
 } // namespace
 
-bool input_start(const char *run) {
+bool input_start(const char *run, bool library) {
     const std::string dir = run;
     for (const char *s : {"", "/input", "/sysinput", "/devices"}) mkdir((dir + s).c_str(), 0700);
     for (int c = BTN_SOUTH; c <= BTN_THUMBR; c++) pad.has(pad.keys, c);
     for (int c = BTN_DPAD_UP; c <= BTN_DPAD_RIGHT; c++) pad.has(pad.keys, c);
     for (int a : {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_HAT0X, ABS_HAT0Y}) pad.has(pad.axes, a);
-    touch.has(touch.keys, BTN_TOUCH);
-    for (int a : {ABS_X, ABS_Y, ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_MT_POSITION_X, ABS_MT_POSITION_Y}) touch.has(touch.axes, a);
-    return make(pad, dir, 0, "gamepad") && make(touch, dir, 1, PEEL_BOTTOM_BUS);
+    for (auto &touch : touches) {
+        touch.has(touch.keys, BTN_TOUCH);
+        for (int a : {ABS_X, ABS_Y, ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_MT_POSITION_X, ABS_MT_POSITION_Y}) touch.has(touch.axes, a);
+    }
+    if (library ? !make(touches[0], dir, 2, "upper") : unlink((dir + "/input/event2").c_str()) && errno != ENOENT) return false;
+    return make(pad, dir, 0, "gamepad") && make(touches[1], dir, 1, PEEL_BOTTOM_BUS);
 }
 void input_key(int code, bool pressed) {
     if (code < 0 || code > KEY_MAX) return;
@@ -108,8 +111,10 @@ void input_axes(int first, int x, int y) { // ABS_X, ABS_RX or ABS_HAT0X and the
     }
     if (n) write(pad, e, n);
 }
-void input_touch(bool pressed, float x, float y) { // 0..1 on the lower panel
+void input_touch(int panel, bool pressed, float x, float y) { // 0..1 on the panel
     std::lock_guard l(mx);
+    Device &touch = touches[panel];
+    if (touch.fd < 0) return;
     const bool was = held(touch, BTN_TOUCH);
     if (!pressed && !was) return;
     input_event e[6];
@@ -132,7 +137,13 @@ void input_touch(bool pressed, float x, float y) { // 0..1 on the lower panel
 void input_release() {
     for (int c = BTN_SOUTH; c <= BTN_DPAD_RIGHT; c++) input_key(c, false);
     input_axes(ABS_X, 0, 0); input_axes(ABS_RX, 0, 0); input_axes(ABS_HAT0X, 0, 0);
-    input_touch(false, 0, 0);
+    for (int i = 0; i < 2; i++) input_touch(i, false, 0, 0);
+}
+bool input_upper() { return touches[0].fd >= 0; }
+// An empty report. Whoever waits for input looks around once.
+void input_wake() {
+    std::lock_guard l(mx);
+    if (touches[0].fd >= 0) put(touches[0], nullptr, 0);
 }
 
 extern "C" int peel_ioctl(int fd, unsigned long request, void *arg) {
@@ -141,7 +152,8 @@ extern "C" int peel_ioctl(int fd, unsigned long request, void *arg) {
     if (_IOC_TYPE(request) != 'E') return (ioctl)(fd, request, arg);
     struct stat s;
     if (fstat(fd, &s)) return -1;
-    Device *d = s.st_ino == pad.inode ? &pad : s.st_ino == touch.inode ? &touch : nullptr;
+    Device *d = s.st_ino == pad.inode ? &pad : s.st_ino == touches[1].inode ? &touches[1] :
+                touches[0].fd >= 0 && s.st_ino == touches[0].inode ? &touches[0] : nullptr;
     if (!d) { errno = ENOTTY; return -1; }
     const unsigned nr = _IOC_NR(request), size = _IOC_SIZE(request);
     std::lock_guard l(mx);
@@ -158,7 +170,7 @@ extern "C" int peel_ioctl(int fd, unsigned long request, void *arg) {
         const int a = nr - _IOC_NR(EVIOCGABS(0));
         input_absinfo i{};
         i.value = d->value[a];
-        if (d == &touch) i.maximum = touchMax;
+        if (d != &pad) i.maximum = touchMax;
         else if (a == ABS_HAT0X || a == ABS_HAT0Y) { i.minimum = -1; i.maximum = 1; }
         else { i.minimum = -32767; i.maximum = 32767; }
         *static_cast<input_absinfo *>(arg) = i;

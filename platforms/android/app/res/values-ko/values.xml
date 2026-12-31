@@ -36,4 +36,10 @@
     <string name="driver_ready">%s 드라이버를 설치하고 골랐습니다.</string>
     <string name="driver_failed">%s 드라이버로 화면이 나오지 않아 시스템 드라이버로 돌아갔습니다.</string>
     <string name="back">뒤로</string>
+    <string name="edit">버튼 위치·크기 바꾸기</string>
+    <string name="edit_reset">처음대로</string>
+    <string name="edit_done">완료</string>
+    <string name="solid">그림 위 버튼 진하기</string>
+    <string name="tick">버튼 진동</string>
+    <string name="keys">게임 목록에도 버튼 표시</string>
 </resources>

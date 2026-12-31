@@ -46,4 +46,10 @@
     <string name="driver_failed">%s showed no picture. Peel uses the system driver again.</string>
     <string name="back">Back</string>
     <color name="icon_card">#efeff3</color>
+    <string name="edit">Move and resize buttons</string>
+    <string name="edit_reset">Reset</string>
+    <string name="edit_done">Done</string>
+    <string name="solid">Opacity over the picture</string>
+    <string name="tick">Vibrate on touch</string>
+    <string name="keys">Buttons in the library too</string>
 </resources>
