@@ -16,7 +16,7 @@
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -76,7 +76,7 @@
 | --- | --- | --- |
 | Anbernic **RG DS Plus** | 실기 테스트 완료 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Anbernic **RG DS** | 실험적 지원. 640×480 화면 배치만 소프트웨어로 확인 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Retroid Pocket **Duo Lite** | 시험판. 기기 한 대에서 확인, 수동 업데이트 | [Duo Lite용](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
+| Retroid Pocket **Duo Lite** | 시험판. 기기 한 대에서 확인, 수동 업데이트 | [Duo Lite용](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
 
 Retroid Pocket Duo와 Lite Plus는 지원하지 않습니다.
 

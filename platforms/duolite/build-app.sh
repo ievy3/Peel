@@ -73,6 +73,8 @@ for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
         grep -qw "$name" <<<"$symbols" ||
             { echo "Rebuild the Duo Lite cores for 0.3.4 (missing $name in $lib)." >&2; exit 1; }
     done
+    grep -aFq citra_simulate_3ds_gpu_timings "$lib" ||
+        { echo "Rebuild both Duo Lite cores for 0.3.5." >&2; exit 1; }
 done
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"

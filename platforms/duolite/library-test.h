@@ -65,6 +65,7 @@ static int duo_test(bool panels=false) {
     require(string(PEEL_APP_ROOT)=="/data/store/apps/peel-duolite","Duo Lite launcher path");
     require(!model.prefs.gameCpuGeometry && !model.prefs.gameHalf && !model.prefs.gameLookahead,
             "Unexpected per-title renderer default");
+    require(model.prefs.preset.empty() && !model.prefs.hasPreset(DISPLAY_VK_DRIVER),"Unexpected per-title preset");
     puts("PASS Duo Lite ARM picker, homebrew list, Korean settings, padded scanout and both sticks");
     return 0;
 }
