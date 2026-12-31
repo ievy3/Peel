@@ -184,6 +184,7 @@ PY
     [ "${PEEL_RETRY:-}" != safe ] || accurate_mul=on
     resolution_pattern='^(0[.]75|1|1[.]25|1[.]5|1[.]75|2)$'
     if [ "$max_scale" -ge 3 ]; then resolution_pattern='^(0[.]75|1|1[.]25|1[.]5|1[.]75|2|3)$'; fi
+    if [ "$max_scale" -ge 6 ]; then resolution_pattern='^(0[.]75|1|1[.]25|1[.]5|1[.]75|2|3|4|5|6)$'; fi
     resolution=$(peel_setting peel_resolution "$resolution_pattern")
     upscaling=$(peel_setting peel_upscaling '^(off|sgsr1|sgsr1_edge)$')
     # Both renderers read these once when compiling the presentation shaders.
@@ -209,6 +210,7 @@ PY
     case "$resolution" in
         0.75|1|1.25|1.5|1.75|2) ;;
         3) [ "$max_scale" -ge 3 ] || resolution= ;;
+        4|5|6) [ "$max_scale" -ge 6 ] || resolution= ;;
         *) resolution= ;;
     esac
     case "$upscaling" in off|sgsr1|sgsr1_edge) ;; *) upscaling= ;; esac
@@ -269,8 +271,10 @@ $1 = \"$2\""
     export PEEL_TILT_DEADZONE="${deadzone:-15}"
     add_override citra_enable_motion enabled
     add_override citra_motion_sensitivity 1.0
-    PEEL_MII=$(peel_setting peel_mii '^(auto|default|ask|[0-9a-f]{8})$')
-    PEEL_MII_NAME=$(peel_setting peel_mii_name '^.{1,40}$')
+    # Android 9's awk does not know {8}.
+    PEEL_MII=$(peel_setting peel_mii '^(auto|default|ask|[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])$')
+    PEEL_MII_NAME=$(peel_setting peel_mii_name '^.+$')
+    [ ${#PEEL_MII_NAME} -le 40 ] || PEEL_MII_NAME=
     export PEEL_MII PEEL_MII_NAME
     if [ "$(peel_setting peel_screen_scaling '^(default|nearest)$')" = nearest ]; then export PEEL_NEAREST=1; fi
     if [ "$(peel_setting peel_low_latency '^(on|off)$')" = on ]; then export PEEL_LOW_LATENCY=1; fi
@@ -287,9 +291,10 @@ $1 = \"$2\""
     if [ -n "$overrides" ]; then
         if override=$(mktemp /run/peel-options.XXXXXX); then
             trap 'rm -f "$override"' EXIT
-            if awk -v add="$overrides" -v keys="$override_keys" '
+            # The lines go through the environment: not every awk takes a newline in -v.
+            if PEEL_ADD="$overrides" awk -v keys="$override_keys" '
                 BEGIN {
-                    print add
+                    print ENVIRON["PEEL_ADD"]
                     split(keys, keylist, " ")
                     for (i in keylist) wanted[keylist[i]] = 1
                 }

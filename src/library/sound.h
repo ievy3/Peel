@@ -219,11 +219,16 @@ class MenuAudio {
                 auto free=std::min(capacity,snd_pcm_uframes_t(avail));
                 auto queued=capacity-free;
                 if(!free){snd_pcm_wait(pcm,5);continue;}
-                if(queued>=1440) {
+#ifdef __ANDROID__
+                const size_t most=std::max<size_t>(1440,2*period);   // Bluetooth asks for more at once
+#else
+                const size_t most=1440;
+#endif
+                if(queued>=most) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(3));
                     continue;
                 }
-                frames=std::min<size_t>({frames,free,1440-queued});
+                frames=std::min<size_t>({frames,free,most-queued});
             }
             std::array<int16_t,960> block;
             player.render(block.data(),frames);

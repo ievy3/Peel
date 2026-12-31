@@ -256,6 +256,16 @@ struct Feedback {
     }
 };
 
+// A touch on the upper screen, where a device has one that belongs to the app.
+struct TopTouch {
+    bool down=false, moved=false, pulling=false;
+    int hit=-1;
+    float x0=0, y0=0, x=0, speed=0; // in 640-unit coordinates, and units in a millisecond
+    double t=0;
+    int64_t since=0;
+};
+static constexpr int holdTime=450; // ms
+
 static Launch choose(int argc, char** argv) {
     setenv("PEEL_KEYBOARD_PREF",PEEL_DATA_ROOT "/keyboard-language.cfg",0);
     peel::Preferences settings;
@@ -319,6 +329,7 @@ static Launch choose(int argc, char** argv) {
     }
     View view(display.width(), display.height(), words.lang, PEEL_TOP_WIDTH(display));
     model.columns=view.gridColumns();
+    TopTouch top;
     banana::Input input;
     // Panels off after some idle minutes, as in games. A game that died in the dark left a note.
     static screen_idle idle{};
@@ -339,9 +350,26 @@ static Launch choose(int argc, char** argv) {
     while (!model.namesChanged && !model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         int fds[32];
         int n = input.fds(fds, 32);
+#ifdef PEEL_TOP_SIZE
+        if (!display.flipPending()) {
+            // The window may turn, and a gamepad may come or go.
+            int width=0, height=0;
+            const bool touch=PEEL_TOP_SIZE(&width,&height);
+            const int before[]={view.topW,view.topH};
+            if(view.fit(width,height,touch)) {
+                model.columns=view.gridColumns();
+                model.shelfRows=view.gridRows();
+                model.onlyTouch=touch;
+                if (!display.upper(view.topW,view.topH)) throw std::runtime_error("No memory for the display");
+                if (before[0]!=view.topW || before[1]!=view.topH) top=TopTouch{}; // else a finger has just taken over
+                redraw=true;
+            }
+        }
+#endif
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
         if (redraw && !display.flipPending()) {
             minute=time(nullptr)/60;
+            view.rise=View::onShelf(model)?0:(view.topH-view.h)/2;
             view.light=model.prefs.light();
             view.animations=model.prefs.animations();
             auto next=model.prefs.interfaceLanguage();
@@ -378,7 +406,8 @@ static Launch choose(int argc, char** argv) {
                     model.playable, model.cursor+1, model.tab, model.visible.size());
             }
             banana::Damage full{0,0,view.w,view.h};
-            banana::Damage damage[] = {{0,0,view.topW,view.h},full};
+            view.keepPull(model);
+            banana::Damage damage[] = {{0,0,view.topW,view.topH},full};
             auto stamp=View::ticks();
             view.changeScene(View::sceneFor(model),stamp);
             const uint32_t* screens[] = {view.panels[0].data(),view.lowerFrame(stamp,damage[1])};
@@ -396,7 +425,8 @@ static Launch choose(int argc, char** argv) {
         if(!redraw && !display.flipPending() && view.nextTick && View::ticks()>=view.nextTick) {
             banana::Damage damage[2]{};
             auto stamp=View::ticks();
-            view.animate(stamp,damage);
+            view.animate(stamp,damage,true);
+            view.movePull(stamp,damage[0]);
             const uint32_t* screens[]={view.panels[0].data(),view.lowerFrame(stamp,damage[1])};
             if ((!damage[0].empty() || !damage[1].empty()) && !display.present(screens,damage))
                 throw std::runtime_error("Title update failed");
@@ -414,10 +444,25 @@ static Launch choose(int argc, char** argv) {
         }
         idle.limit=getenv("PEEL_SCREEN_OFF_TEST")?atof(getenv("PEEL_SCREEN_OFF_TEST")):model.prefs.screenOff()*60;
         if (idle.limit>0) timeout=timeout<0?1000:std::min(timeout,1000);
+        if (top.down && !top.moved && top.hit>=0) {
+            const int left=int(std::max<int64_t>(0,top.since+holdTime-View::ticks()));
+            timeout=timeout<0?left:std::min(timeout,left);
+        }
         screen_idle_tick(&idle,idleClock(),0);
         if (poll(events, n+3, timeout) < 0) {
             if (errno == EINTR) continue;
             throw std::runtime_error("Input polling failed");
+        }
+        if (top.down && !top.moved && top.hit>=0 && View::ticks()-top.since>=holdTime) {
+            // Held: the play card of that game.
+            if (View::onShelf(model) && !model.searching && top.hit<int(model.visible.size())) {
+                Feedback before(model);
+                model.select(top.hit);
+                model.key(Key::MENU);
+                audio.play(before.after(model),model.prefs.menuVolume());
+                redraw=true;
+            }
+            top=TopTouch{};
         }
         if (model.tools.open && model.tools.page==2 && !display.flipPending()) redraw=true;
         if (model.tools.cal.active) model.tools.cal.pollPad(fds,n);
@@ -467,10 +512,49 @@ static Launch choose(int argc, char** argv) {
                     // Keep the D-pad available while the stick drives the live gauge.
                     if(e.code==-1 && model.editing && (model.calFocus || model.mapping.open) && !model.hub && !updates.open) return;
                     downX=-1;
+                    top=TopTouch{}; view.pull=View::Pull{};
                     Feedback before(model);
                     model.key(e.key);
                     audio.play(before.after(model),model.prefs.menuVolume());
                     redraw=true;
+#ifdef PEEL_TOP_SIZE
+                } else if (e.screen==0) {
+                    const float x=e.x*view.topW/view.w/view.scale-(view.topW-view.w)/2/view.scale, y=e.y*view.topH/view.h/view.scale;
+                    if (!View::onShelf(model)) { top=TopTouch{}; return; }
+                    if (e.type==InputEvent::TOUCH_DOWN) {
+                        if (view.pull.on) { view.pull=View::Pull{}; redraw=true; }
+                        top=TopTouch{};
+                        top.down=true; top.x0=top.x=x; top.y0=y; top.t=e.t; top.since=View::ticks();
+                        top.hit=view.shelfHit(model,int(x),int(y));
+                    } else if (!top.down) {
+                        return;
+                    } else if (e.type==InputEvent::TOUCH_MOVE) {
+                        const float dx=x-top.x0, dy=y-top.y0;
+                        if (e.t>top.t) { top.speed=.6f*top.speed+.4f*(x-top.x)/float(e.t-top.t); top.x=x; top.t=e.t; }
+                        if (!top.moved && std::max(std::abs(dx),std::abs(dy))>14) {
+                            top.moved=true;
+                            top.pulling=std::abs(dx)>std::abs(dy) && !redraw && int(model.visible.size())>model.page();
+                        }
+                        if (top.pulling) view.pullTo(model,int(dx*view.scale));
+                    } else if (e.type==InputEvent::TOUCH_UP) {
+                        Feedback before(model);
+                        if (top.pulling && view.pull.on) {
+                            if (e.t-top.t>80) top.speed=0; // it had stopped
+                            const int side=x<top.x0?1:-1;
+                            const bool far=std::abs(x-top.x0)>140 || (std::abs(top.speed)>.5f && (top.speed<0)==(side>0));
+                            const bool turn=far && side==view.pull.side && view.hasPage(model,side);
+                            view.letPull(turn);
+                            if (turn) model.select((model.cursor/model.page()+side)*model.page());
+                        } else if (!top.moved && top.hit>=0 && top.hit<int(model.visible.size())) {
+                            if (model.searching) { model.select(top.hit); model.searching=false; }
+                            else if (top.hit==model.cursor) model.key(Key::A);
+                            else model.select(top.hit);
+                        }
+                        top=TopTouch{};
+                        audio.play(before.after(model),model.prefs.menuVolume());
+                        redraw=true;
+                    }
+#endif
                 } else if (e.screen==1) {
                     int x=int(e.x/view.scale), y=int(e.y/view.scale);
                     if (e.type==InputEvent::TOUCH_DOWN) { downX=x; downY=y; }

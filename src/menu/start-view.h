@@ -19,7 +19,7 @@ void startView(const Labels& words,const Catalog& m) {
             tr({"Choose Button mapping in Controls.","입력 탭에서 버튼 배치를 선택하세요.","在输入中选择按键映射。","在輸入中選擇按鍵對應。"}),
             tr({"Keep a regular in-game save, too.","게임 자체 저장 기능도 함께 사용하세요.","也请使用游戏自带的保存功能。","也請使用遊戲內建的存檔功能。"})};
         struct Tip {const char* key;const char* text;};
-        const Tip tips[][4]={
+        Tip tips[][4]={
             {{"A",tr({"Play the selected game","선택한 게임 실행","启动所选游戏","啟動選取的遊戲"})},
              {"SELECT",tr({"Find a game by name","게임 이름 검색","按名称搜索游戏","依名稱搜尋遊戲"})},
              {"F",tr({"Open the play card and check performance","플레이 카드에서 기록과 성능 확인","打开游玩卡片查看性能","開啟遊玩卡片查看效能"})},
@@ -33,6 +33,22 @@ void startView(const Labels& words,const Catalog& m) {
              {"A × 2",tr({"Confirm the selected action","두 번 눌러 저장 또는 불러오기 확정","按两次确认操作","按兩次確認操作"})},
              {"START",tr({"Preview saved states in the library","게임 목록에서 저장된 상태 미리보기","在游戏库预览已保存的存档","在遊戲庫預覽已儲存的存檔"})}}
         };
+        if(touch) {
+            // Without buttons the first page is about the pictures of the games.
+            const Tip taps[]={
+                {tr({"2 taps","두 번 누름","点两次","點兩次"}),tr({"Play the game you tap","누른 게임 실행","启动点选的游戏","啟動點選的遊戲"})},
+                {tr({"Hold","길게 누름","长按","長按"}),tr({"Open the play card with records and tools","기록과 도구가 있는 플레이 카드 열기","打开含记录与工具的游玩卡片","開啟含紀錄與工具的遊玩卡片"})},
+                {tr({"Swipe","옆으로 밀기","滑动","滑動"}),tr({"Turn the pages of the library","게임 목록 페이지 넘기기","翻动游戏库页面","翻動遊戲庫頁面"})},
+                {tr({"SCREEN","화면","SCREEN","SCREEN"}),tr({"Screen layout, touch buttons, GPU driver","화면 배치와 터치 버튼, GPU 드라이버","屏幕布局、触摸按键、GPU 驱动","螢幕配置、觸控按鍵、GPU 驅動"})}};
+            std::copy(taps,taps+4,tips[0]);
+            const char* keys[]={tr({"Settings","설정","设置","設定"}),tr({"This game","게임별 설정","游戏设置","遊戲設定"}),
+                tr({"Tap","누름","点按","點按"}),tr({"Apply","적용","应用","套用"})};
+            for(int i=0;i<4;++i)tips[1][i].key=keys[i];
+            tips[1][3].text=tr({"Use the new layout","바꾼 배치 저장","使用新布局","使用新配置"});
+            tips[2][1].key=tr({"Tap","누름","点按","點按"});
+            tips[2][2].key=taps[0].key;
+            tips[2][3].key=tr({"Save slots","저장 슬롯","存档位","存檔位"});
+        }
         if(!p && !logo.empty())picture(0,logo,264,102,112,25);
         else {
             box(0,264,102,112,112,26,0x493322);
@@ -57,8 +73,8 @@ void startView(const Labels& words,const Catalog& m) {
         }
         box(1,22,398,88,60,12,0x25262e);
         box(1,530,398,88,60,12,0x25262e);
-        rowText(1,"L",22,398,60,18,paper,88,1);
-        rowText(1,"R",530,398,60,18,paper,88,1);
+        rowText(1,touch?"‹":"L",22,398,60,18,paper,88,1);
+        rowText(1,touch?"›":"R",530,398,60,18,paper,88,1);
         cardButton(122,398,396,60,"A",m.credits?tr({"Back","뒤로","返回","返回"}):
             tr({"Open library","게임 목록 열기","打开游戏库","開啟遊戲庫"}),true);
         return;

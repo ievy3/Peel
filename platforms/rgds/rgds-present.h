@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 static int hud_band(int y,int h) { int band=(PH-h)/2; return y<band?y:band; }
 static int hud_margin(void) {
+#ifdef PEEL_HUD_ON_PICTURE
+    return 0;
+#endif
     int x,y,w,h;
     panel_rect(0,&x,&y,&w,&h);
     int rows=margin_rows((int)(240*(FW/400.0)),hud_band(y,h),h);

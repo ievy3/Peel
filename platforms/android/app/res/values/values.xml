@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <color name="ink">#121215</color>
+    <style name="Peel" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:colorAccent">#ffa334</item>
+    </style>
+    <string name="storage_title">Peel needs access to your files</string>
+    <string name="storage_text">Peel reads your own game dumps from roms/3ds on this device or its SD card, and keeps saves and settings in the Peel folder.</string>
+    <string name="storage_button">Open the setting</string>
+    <string name="stopped_title">Peel stopped</string>
+    <string name="user_title">Main user only</string>
+    <string name="user_text">Peel works only for the first user of this device. It does not run in a work profile, a secure folder or another user account.</string>
+    <string name="retry">Start again</string>
+    <string name="screens">Screens</string>
+    <string name="screens_key">SCREEN</string>
+    <string name="two">Use both displays</string>
+    <string name="layout">Layout</string>
+    <string-array name="layouts_wide"><item>Large and small</item><item>Side by side</item><item>Above each other</item><item>One screen</item><item>Large and both</item></string-array>
+    <string-array name="layouts_tall"><item>Above each other</item><item>One screen</item></string-array>
+    <string name="main_screen">Main screen</string>
+    <string-array name="main_screens"><item>Upper</item><item>Lower</item></string-array>
+    <string name="small_place">Small screen</string>
+    <string-array name="corners"><item>Top right</item><item>Bottom right</item><item>Top left</item><item>Bottom left</item></string-array>
+    <string name="small_size">Small screen size</string>
+    <string name="over">Buttons over the picture</string>
+    <string-array name="on_off"><item>On</item><item>Off</item></string-array>
+    <string name="turn">Rotation</string>
+    <string-array name="turns"><item>Automatic</item><item>Landscape</item><item>Portrait</item></string-array>
+    <string name="close">Close</string>
+    <string name="driver">GPU driver</string>
+    <string name="driver_system">System</string>
+    <string name="driver_about">For games on Vulkan (Settings, Graphics API). ZIP packages in Download and Peel/drivers are listed here. Hold a driver to remove it.</string>
+    <string name="driver_install">Install</string>
+    <string name="driver_add">Install from a file…</string>
+    <string name="driver_remove">Remove %s?</string>
+    <string name="driver_installing">Installing the driver…</string>
+    <string name="driver_bad">This file is not a GPU driver package for this device.</string>
+    <string name="driver_android">This driver needs a newer version of Android.</string>
+    <string name="driver_ready">%s is installed and chosen.</string>
+    <string name="driver_failed">%s showed no picture. Peel uses the system driver again.</string>
+    <string name="back">Back</string>
+    <color name="icon_card">#efeff3</color>
+    <string name="edit">Move and resize buttons</string>
+    <string name="edit_reset">Reset</string>
+    <string name="edit_done">Done</string>
+    <string name="solid">Opacity over the picture</string>
+    <string name="tick">Vibrate on touch</string>
+    <string name="keys">Buttons in the library too</string>
+</resources>

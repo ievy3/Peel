@@ -139,6 +139,7 @@ struct ButtonEditor {
         if(row==1)return dualStick() && rightEnabled()?5:4;
         return row==0?3:15+cameraRow(row)+(row>=MAP_L3_ROW);
     }
+    int pages() const {return page==Choices || page==Sources?(count()+5)/6:1;}
     int option(int j) const {
         if(row==1) {
             // Keep Off last with or without the optional right-stick swap.
@@ -176,6 +177,9 @@ struct ButtonEditor {
             if(y>=422 && y<468) {
                 back=x<184;
                 if(page==Grid){reset=x>=194 && x<410; saveNow=x>=420;}
+#ifdef PEEL_TOP_SIZE // a page has six of them, and there may be no D-pad
+                else if(pages()>1 && x>=194 && x<410){cursor=(cursor/6+1)%pages()*6;return 1;}
+#endif
                 else ok=x>=420;
             }else if(page==Grid){
                 if(y>=68 && y<344 && (y-68)%39<35 && (y-68)/39<7 && (x<314||x>=326)){

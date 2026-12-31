@@ -54,7 +54,7 @@ static struct display_meter meter;
 static int trial_available, metrics_fd=-1;
 static unsigned (*scale_status)(void);
 static double t_start;
-static volatile sig_atomic_t quit_req, shot_req, menu_req, rec_req, dev_req;
+static volatile sig_atomic_t quit_req, shot_req, menu_req, menu_later, rec_req, dev_req;
 static int manual_quit, restart_game;
 // Private results consumed by play.sh. A manual load error (74) must
 // never reboot a game just because it originally resumed automatically.
@@ -839,16 +839,28 @@ static void audio_open(double rate) {
     audio_restart(0);
 }
 // 메뉴를 열 때 소리를 멈추고, 닫을 때 다시 시작한다
+#ifdef PEEL_AUDIO_PREROLL
+// The menu's short sounds never fill the queue as far as the game does.
+static void audio_threshold(long frames) {
+    snd_pcm_sw_params_t *sp; snd_pcm_sw_params_alloca(&sp);
+    if (snd_pcm_sw_params_current(pcm, sp) < 0) return;
+    snd_pcm_sw_params_set_start_threshold(pcm, sp, frames);
+    snd_pcm_sw_params(pcm, sp);
+}
+#else
+#define audio_threshold(frames) ((void)0)
+#endif
 static void audio_resume(long fill) {
     rec_pause(0);
     if (!pcm) return;
+    audio_threshold(audio_start_threshold(a_short,a_buf));
     snd_pcm_prepare(pcm);
     audio_prime(0,fill);
 }
 static void audio_pause(int on) {
     if (!on) { audio_resume(a_low); return; }
     rec_pause(1);
-    if (pcm) snd_pcm_drop(pcm);
+    if (pcm) { snd_pcm_drop(pcm); audio_threshold(1); }
 }
 static size_t audio_batch(const int16_t *d, size_t n) {
     a_frames += n;
@@ -1597,6 +1609,9 @@ static void fps_draw(int v, double rate, double nominal) {
     if (vk_direct) {
         if (!ov_begin(0,x0-k,yt-k,(4*(n-1)+5+graph)*k,7*k,bar)) return;
     } else { glBindFramebuffer(0x8D40, bufs[cur].fbo); glEnable(0x0C11); }
+#ifdef PEEL_REGION_BEGIN
+    if (!vk_direct && !rows) PEEL_REGION_BEGIN(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
+#endif
     // Erase the complete band on buffer reuse, including longer previous labels.
     if (rows>=7*k) ov_scissor(0,FH,FW,rows);
     else ov_scissor(x0-k,FH-(yt+6*k),(4*(n-1)+5+graph)*k,7*k);
@@ -1638,6 +1653,9 @@ static void fps_draw(int v, double rate, double nominal) {
         ov_scissor(x0+(4*n+2*i)*k,FH-(yt+5*k),k,height*k);ov_clear();
     }
     if (vk_direct) { ov_close(); return; }
+#ifdef PEEL_REGION_BEGIN
+    if (!rows) PEEL_REGION_END();
+#endif
     glDisable(0x0C11); glClearColor(0, 0, 0, 1); glBindFramebuffer(0x8D40, 0);
 }
 
@@ -2523,6 +2541,7 @@ static void stdin_poll(void) {
         size_t l = strlen(c); while (l && (c[l - 1] == '\r' || c[l - 1] == ' ')) c[--l] = 0;
         if (!strcmp(c, "QUIT")) quit_req = 1;
         else if (!strcmp(c, "MENU_TOGGLE")) menu_req = 1;
+        else if (!strcmp(c, "MENU_OPEN")) { if (!pause_active) menu_later = 1; }   // the app went to the background
         else if (!strcmp(c, "FAST_FORWARD")) ff_on = !ff_on;
         else if (!strcmp(c, "SCREENSHOT")) shot_req = 1;
         else if (!strcmp(c, "RECORD_TOGGLE")) rec_req = 1;
@@ -2984,6 +3003,7 @@ int main(int argc, char **argv) {
             seg_t0=t_prev;seg_cpu0=tcpu();seg_run=seg_max=0;seg_over=0;
         }
         // Wait for a real frame: r24u needs an initialized renderer to restore.
+        if (menu_later && first_frame && !resume_slot) { menu_later=0; menu_req=1; }   // a restore comes first
         int restoring=resume_slot && first_frame && frame_no>=5 && frame_no>=resume_at; if (resume_slot && resume_at && !restoring) menu_req=0;
         if (menu_req || restoring) state_shortcut=0;
         int direct=first_frame && !resume_slot ? state_shortcut : 0;

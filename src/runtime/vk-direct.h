@@ -20,7 +20,12 @@ static void vk_buf_make(int i,int w,int h) {
     struct buf *b=&bufs[i];
     struct drm_mode_create_dumb c={.width=w,.height=h,.bpp=32};
     pixels[i].active=0;
-    if(PEEL_VK_SCANOUT_FB && nearest_panel){
+#ifdef PEEL_VK_IMAGE_BUFFERS // the core draws into the buffer as an image of the frame's size
+    const int views=0;
+#else
+    const int views=PEEL_VK_SCANOUT_FB && nearest_panel;
+#endif
+    if(views){
         if(c.width<(unsigned)PW)c.width=PW;
         c.height+=2*PH;
     }

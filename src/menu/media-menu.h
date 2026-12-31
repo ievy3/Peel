@@ -4,6 +4,9 @@
 static int media_enabled(void) { return !strcmp(envs("PEEL_REC","0"),"1"); }
 enum media_reason { MEDIA_OK, MEDIA_PERMISSION, MEDIA_CORE, MEDIA_NO_IMAGE, MEDIA_NO_TAG, MEDIA_WAIT };
 static int media_reason_for(int row) {
+#ifdef PEEL_NO_RECORDING
+    if(row<2)return MEDIA_CORE;     // shown as "Unsupported"
+#endif
     if(row==1 && !rec.on && !media_enabled())return MEDIA_PERMISSION;
     if(row<2)return MEDIA_OK;
     if(row==2 && !core_camera_image)return MEDIA_CORE;
@@ -58,12 +61,15 @@ static void media_draw(struct tool_view *t,int lang) {
             "请将 PNG 图片放入 " PEEL_DATA_ROOT "/camera，再打开媒体。","請將 PNG 圖片放入 " PEEL_DATA_ROOT "/camera，再開啟媒體。"):
         TXT("Add your .bin files to " PEEL_DATA_ROOT "/amiibo and reopen Media.",PEEL_DATA_ROOT "/amiibo 폴더에 .bin 파일을 넣고 미디어를 다시 여세요.",
             "请将 .bin 文件放入 " PEEL_DATA_ROOT "/amiibo，再打开媒体。","請將 .bin 檔案放入 " PEEL_DATA_ROOT "/amiibo，再開啟媒體。");
-    if(reason==MEDIA_CORE)help=TXT("Requires a newer core.","새 코어가 필요합니다.","需要更新核心。","需要更新核心。");
+    if(reason==MEDIA_CORE && t->row<2)help=TXT("Recording is not available on this device.","이 기기에서는 녹화할 수 없습니다.",
+        "此设备不支持录制。","此裝置不支援錄影。");
+    else if(reason==MEDIA_CORE)help=TXT("Requires a newer core.","새 코어가 필요합니다.","需要更新核心。","需要更新核心。");
     t->blocked=reason!=MEDIA_OK;
     tool_help(reason?status[reason]:names[t->row],help,t->blocked);
 }
 static int media_action(int row,unsigned down) {
     if(!row) {
+        if(media_reason_for(0)!=MEDIA_OK)return 0;
         int enable=!media_enabled();
         if(setenv("PEEL_REC",enable?"1":"0",1)) return 0;
         if(!enable && rec.on) { rec_req=1;return 1; }

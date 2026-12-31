@@ -32,6 +32,8 @@ struct CheatEntry {
         }
         if(review) {
             if(k==Key::B)review=false;
+            if(k==Key::LEFT)k=Key::L; // a swipe
+            if(k==Key::RIGHT)k=Key::R;
             if(k==Key::L || k==Key::R)position=std::clamp(position+(k==Key::L?-80:80),0,int(code.size()));
             return k==Key::A;
         }
@@ -66,6 +68,7 @@ struct CheatEntry {
             if(!review&&!discard && x>=174 && x<290)return Key::X;
             if(!review&&!discard && x>=298 && x<413)return Key::Y;
         }
+        if(review && !discard && y>=200 && y<260 && x>=22 && x<618)return x<320?Key::L:Key::R;
         if(review || discard)return Key::NONE;
         if(y>=325 && y<380 && !naming && x>=22 && x<618)return x<320?Key::L:Key::R;
         int col=cols()-1;

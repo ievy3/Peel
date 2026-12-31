@@ -219,7 +219,7 @@ void toolsView(const Labels& words,const Catalog& m) {
             for(int j=-4;j<t.side+4;++j) for(int i=-4;i<t.side+4;++i) {
                 bool black=i>=0 && j>=0 && i<t.side && j<t.side && t.qr[j*t.side+i]=='1';
                 for(int k=0;k<unit;++k)
-                    std::fill_n(panels[0].data()+(y0+j*unit+k)*topW+x0+i*unit,unit,black?0:0xffffff);
+                    std::fill_n(panels[0].data()+(rise+y0+j*unit+k)*topW+x0+i*unit,unit,black?0:0xffffff);
             }
         }
         if(m.prefs.diagnostics() && !t.finding.empty()) {

@@ -60,7 +60,9 @@ struct Catalog {
         if(!namesChanged)session.notice=-1;
     }
     int columns=4;  // the view shows more on a wide upper panel
-    int page() const {return 2*columns;}
+    int shelfRows=2; // and higher
+    bool onlyTouch=false; // no buttons: "Back" is not on the shelf then, and must not leave Peel unseen
+    int page() const {return shelfRows*columns;}
     const vector<Item>& games;
     static constexpr int homebrews=3, installs=4, tabs=5, rows=5;
     int playable=0, packages=0;
@@ -290,6 +292,10 @@ struct Catalog {
     // A missing end marker can also mean power loss. Offer a local report once,
     // without guessing why the previous session stopped or submitting anything.
     void interruptedRun(const fs::path& path=PEEL_DATA_ROOT "/last.log") {
+#ifdef PEEL_NO_DIAGNOSTICS
+        (void)path;
+        return;
+#endif
         if(!prefs.diagnostics() || welcome || updates.reading() || tools.open)return;
         struct stat st{};
         if(lstat(path.c_str(),&st) || !S_ISREG(st.st_mode) || st.st_size<=0)return;
@@ -915,7 +921,7 @@ struct Catalog {
         } else if (y>=LaunchRow::shelf && y<LaunchRow::shelf+LaunchRow::height) {
             tapLaunch(x);
         } else if (y>=424 && x>=466 && updates.state==Updates::Available) updates.show();
-        else if (y>=424 && x<155) key(Key::B);
+        else if (y>=424 && x<155) {if(!onlyTouch || !query.empty())key(Key::B);}
         else if (y>=424 && x>=167 && x<465) key(Key::SELECT);
     }
 };

@@ -67,9 +67,17 @@ void software(const Labels& words,const Updates& u) {
         note=tr(channel_text::noStableNote);
     else if (u.state==Updates::Latest && !u.previews && u.reason=="older")
         note=tr(channel_text::keepNote);
+    bool byHand=false;
+#ifdef PEEL_UPDATE_PAGE // this device's own installer does it
+    if (u.error=="unavailable") {
+        byHand=true;
+        status=tr({"New versions are on GitHub","새 버전은 GitHub에서 받으세요","请在 GitHub 获取新版本","請在 GitHub 取得新版本"});
+        note=PEEL_UPDATE_PAGE;
+    }
+#endif
     header(0);
     box(0,22,84,596,288,20,0x202126);
-    uint32_t accent=u.state==Updates::Error?0xff8270:gold;
+    uint32_t accent=u.state==Updates::Error && !byHand?0xff8270:gold;
     label(0,title,0,109,18,muted,550,true);
     label(0,status,0,153,27,accent,562,true);
     if (u.state==Updates::Download) {
@@ -91,12 +99,22 @@ void software(const Labels& words,const Updates& u) {
     }
     mark(1,24,24,22,MARK_UPDATE,gold);
     rowText(1,title,58,13,44,21,paper,400);
-    rowText(1,"GitHub",461,13,44,16,muted,155,2);
+    if (!byHand) rowText(1,"GitHub",461,13,44,16,muted,155,2);
     const char* on=tr({"On","켬","开","開"});
     const char* off=tr({"Off","끔","关","關"});
     char size[32]="";
     if (!u.bytes.empty()) snprintf(size,sizeof size,"%.1f MiB",std::atof(u.bytes.c_str())/1048576);
-    for (int i=0;i<5;++i) {
+    if (byHand) {
+        const char* steps[]={
+            tr({"Download the new APK from the page above.","위 주소에서 새 APK를 받으세요.","从上面的网址下载新 APK。","從上面的網址下載新 APK。"}),
+            tr({"Open it to install over this version.","받은 파일을 열어 그대로 덮어 설치하세요.","打开文件直接覆盖安装。","開啟檔案直接覆蓋安裝。"}),
+            tr({"Do not uninstall Peel first.","먼저 Peel을 삭제하지 마세요.","请勿先卸载 Peel。","請勿先解除安裝 Peel。"})};
+        for (int i=0;i<3;++i) {
+            box(1,22,96+i*76,596,64,13,0x272831);
+            rowText(1,std::to_string(i+1),40,96+i*76,64,21,gold,40);
+            rowText(1,steps[i],84,96+i*76,64,18,paper,520);
+        }
+    } else for (int i=0;i<5;++i) {
         bool active=i==u.row, disabled=(i==3 && !available)||(i==4 && u.previous.empty());
         int y=72+i*65;
         box(1,22,y,596,56,13,active?gold:0x272831);
@@ -111,7 +129,7 @@ void software(const Labels& words,const Updates& u) {
         cardButton(22,415,124,51,"B",u.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         if (u.canRead()) cardButton(154,415,166,51,"X",tr({"What's new","변경 사항","更新说明","更新說明"}));
         if (u.canPreview()) cardButton(328,415,148,51,"Y",tr({"Preview","미리보기","预览","預覽"}));
-        if (u.worker<0 && !(u.row==3 && !available) && !(restore && u.previous.empty()))
+        if (!byHand && u.worker<0 && !(u.row==3 && !available) && !(restore && u.previous.empty()))
             cardButton(484,415,134,51,"A",u.confirm?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
     }
 }

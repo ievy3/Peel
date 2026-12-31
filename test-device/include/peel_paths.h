@@ -7,7 +7,7 @@
 #include "../../platforms/rgds/platform.h"
 #endif
 
-// The settings menu, readout labels and launcher support these two ceilings.
-#if PEEL_MAX_SCALE != 2 && PEEL_MAX_SCALE != 3
+// The settings menu, readout labels and launcher support these ceilings.
+#if PEEL_MAX_SCALE != 2 && PEEL_MAX_SCALE != 3 && PEEL_MAX_SCALE != 6
 #error "Unsupported PEEL_MAX_SCALE"
 #endif
