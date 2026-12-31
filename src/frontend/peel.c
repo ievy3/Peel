@@ -1103,6 +1103,9 @@ static void pad_after_state(int shortcut) {
     state_shortcut=0;
     pad_snapshot(shortcut);
 }
+#ifdef PEEL_IDLE_HEADER
+static void idle_poll(void);
+#endif
 // Panels off after PEEL_SCREEN_OFF idle minutes, the game goes on. The press that
 // lights them does nothing else. Volume keys belong to the system, but its level
 // record changes with each of them.
@@ -1207,6 +1210,9 @@ static void input_poll(void) {
             }
     }
     idle_step();
+#ifdef PEEL_IDLE_HEADER
+    idle_poll();
+#endif
 }
 // 시험용 자동 입력 (headless 와 같은 형식): PEEL_KEYS="프레임:버튼:유지;..." PEEL_AUTO_A="시작:주기". 시작할 때 한 번만 읽는다
 // PEEL_KEYS 가 "@파일" 이면 그 파일에서 읽는다(줄바꿈도 구분자). 이름 "T<x>,<y>" = 3DS 아래 화면(320x240) 터치, "FF" = 그 동안 빨리 감기.
@@ -1271,6 +1277,9 @@ static uint16_t pad_raw(void) {
 static uint16_t game_buttons(void) { return pad_raw() & ~resume_mask; }
 static long rss_kb(void);
 #include "diagnostic.h"
+#ifdef PEEL_SWAP_HEADER
+#include PEEL_SWAP_HEADER
+#endif
 static void game_input_poll(void) {
     int previous=game_buttons(),touching=game_touch();
     input_poll();
@@ -1287,6 +1296,9 @@ static void game_input_poll(void) {
         pointer_touch(&map_controls.pointer,&mapped,game_touch());
         if(diagnostic_enabled)diagnostic_axes(tilt.enabled && (buttons&tilt.button));
     }
+#ifdef PEEL_SWAP_HEADER
+    swap_button(((mapped.buttons|(have_auto?auto_mask():0))&SWAP_BUTTON)!=0);
+#endif
     if(!f_held && !pause_active && !menu_req && ((buttons & ~previous) || (game_touch() && !touching))) {
         uint64_t ts=(uint64_t)(now()*1000000);
         pthread_mutex_lock(&mx);
@@ -1305,7 +1317,11 @@ static uint16_t pad_state(void) {
 #include PEEL_TOUCH_HEADER
 static int16_t input_state(unsigned port, unsigned dev, unsigned idx, unsigned id) {
     if (port) return 0;
-    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0); return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
+    if (dev == RETRO_DEVICE_JOYPAD) { uint16_t m = mapped.buttons | (have_auto?auto_mask():0);
+#ifdef PEEL_SWAP_HEADER
+        m &= ~SWAP_BUTTON;
+#endif
+        return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)m : id < 16 ? (m >> id) & 1 : 0; }
     if (dev == RETRO_DEVICE_ANALOG && idx < 2 && id < 2) { int a = have_auto && idx == 0 ? auto_stick(id) : 0; return a ? (int16_t)a : idx ? (id ? mapped.ry : mapped.rx) : id ? mapped.y : mapped.x; }
     if (dev == RETRO_DEVICE_POINTER) {
         int ax = 0, ay = 0, at = have_auto && auto_on(20, &ax, &ay);
@@ -1656,6 +1672,10 @@ static void button_text(void* ctx,int screen,int x,int y,int size,int w,uint32_t
     pm_fit(line,size,1,w);
     pm_row_text(x+w*align/2.,y,align,size,1,button_color(c),line);
 }
+// What is behind the text of the menu's top page. The page has the shape of the lower panel. Where
+// the upper panel has another one, the platform fits the paused frame to that by itself and takes
+// from the page only what differs from `plain`. No `frame`: `plain` is a blurred backdrop.
+static struct { const unsigned char *frame; const uint32_t *plain; } menu_scene;
 static uint32_t *m_px; static uint32_t m_handle, m_fb; static size_t m_size; static int m_pitch;
 static int m_make_wh(int w, int h) {
     struct drm_mode_create_dumb c = {.width = w, .height = h, .bpp = 32};
@@ -1712,6 +1732,28 @@ static void m_text(int x, int y, int k, uint32_t c, const char *s) {
 static void m_ctext(int cx, int y, int k, uint32_t c, const char *s) { m_text(cx - m_textw(s, k) / 2, y, k, c, s); }
 
 #include "panel-light.h"
+#ifdef PEEL_IDLE_HEADER
+#include PEEL_IDLE_HEADER
+static struct idle_dim dim;
+static uint16_t pad_raw(void);
+static void idle_poll(void) {
+    static int16_t seen[4];
+    static uint16_t buttons;
+    static int dark;
+    if(dim.seconds<=0) return;
+    // A held button or a tilted stick is not idle. Small stick noise is.
+    // With the screens swapped, the bottom panel shows the main image.
+    int active=screens_swapped || pad_raw() || pad_raw()!=buttons || f_held || pause_active || t_down || top_touch.down;
+    // The press that lights the panels again is not passed on, but it ends the dimming too.
+    active|=dark && !idle.n;
+    dark=idle.n;
+    buttons=pad_raw();
+    for(int i=0;i<4;i++) {
+        if(abs(stick[i])>8000 || abs(stick[i]-seen[i])>2000) { active=1; seen[i]=stick[i]; }
+    }
+    idle_update(&dim,active,now());
+}
+#endif
 // BananaOS 의 음량 스크립트 (음량 키와 설정 화면이 쓰는 것과 같은 것). 돌려주는 값 = % (-1 = 모름)
 static int volume(int dir) {
     char cmd[96]; int v = -1;
@@ -2064,12 +2106,13 @@ static void menu_run(void) {
             int64_t stamp=(int64_t)(now()*1000);
             peel_aim(&motion,56+DISPLAY_TAB_WIDTH*card_tab_id(pv.page),card_row_y(pv.page,pv.n,sel)+(card_row_h(pv.page,pv.n,sel)-23)/2,stamp,card_animations_enabled());
             animating=(mapping||tools.page||advice_open||vulkan.open)?0:pause_cursor(&motion,back,m_px,m_pitch,stamp);
+            menu_scene.frame=pv.details?NULL:bg; menu_scene.plain=backdrop;
             int menu_result=platform_menu_present(1,shown_once,0);
             if (shown_once) say("menu redrawn in %.0f ms", (now() - t_draw) * 1000);
             if (!shown_once) {
                 if (menu_result) {                   // the planes refused: classic menu from here on
                     m_free(); pm_fonts_close(); hires = 0; quick=0; sel=0;
-                    free(back); free(backdrop); back = backdrop = NULL;
+                    free(back); free(backdrop); back = backdrop = NULL; menu_scene.frame=NULL; menu_scene.plain=NULL;
                     if (m_make()) { say("메뉴를 못 엶"); done = 1; continue; }
                     redraw = 1; continue;
                 }
@@ -2387,6 +2430,7 @@ static void menu_run(void) {
     room_close();
     card_close();
     touch_hold();
+    menu_scene.frame=NULL; menu_scene.plain=NULL;
     free(bg); free(thumb); free(back); free(backdrop);
     if (hires && profile && pcm) snd_pcm_drop(pcm);
     if (!quit_req) {
@@ -2726,6 +2770,9 @@ int main(int argc, char **argv) {
     right_off=!strcmp(envs("PEEL_RIGHT_STICK_OFF","0"),"1");
     vk_direct = !strcmp(envs("PEEL_VK_DIRECT", "0"), "1");
     nearest_panel = !strcmp(envs("PEEL_NEAREST","0"),"1");
+#ifdef PEEL_IDLE_HEADER
+    dim.seconds=atoi(envs("PEEL_IDLE_DIM","0"));
+#endif
     drm_open();
 #ifdef PEEL_STORM_HEADER
     storm_recall();
@@ -3343,7 +3390,9 @@ int main(int argc, char **argv) {
             if (vk_direct && !note.until) ov_off(1);
             if (fps_on) fps_draw(fps.game, fps.rate, av.timing.fps);
             if (capture_overlay) { shot_req=0; ctl_shot=0; screenshot(cur,1); }
+            const double w0 = trf ? now() : 0;
             platform_compose(cur);
+            const double w1 = trf ? now() : 0;
             if (!vk_direct) { glFlush(); rec_flushed(); }
             // A heavy 3D frame followed by a cheap update is the common
             // overwrite case. Give the ready buffer the *current* slack,
@@ -3357,6 +3406,7 @@ int main(int argc, char **argv) {
 #endif
             pub_frame = frame_no;
             publish(t0, spare ? t_prev + period - debt : 0);
+            const double w2 = trf ? now() : 0;
             if (!ff_active && clock_pacing) ff_wait(t_prev+period-debt);
             else if (!ff_active && (nodrop || d <= 0.5 * period)) {
                 // PEEL_PRESENT_WAIT=full restores the unbounded (250 ms) wait of v0.2.0.
@@ -3370,6 +3420,7 @@ int main(int argc, char **argv) {
                 wait_taken(nodrop || full_wait ? 1 : lag - (debt + (now() - t_prev) - period));
                 waited = 1;
             }
+            if (trf) fprintf(trf, "W %ld %.2f %.2f %.2f\n", frame_no, (w1 - w0) * 1000, (w2 - w1) * 1000, (now() - w2) * 1000);
             if (waited && !nodrop && !full_wait && !top_fg) {
                 if (!vk_direct) {
                     align_next_poll(d, prev_run, dt);
@@ -3460,6 +3511,9 @@ int main(int argc, char **argv) {
     say("retro_run p50 %.2f ms p99 %.2f ms, 평균 %.1f fps, maxrss %ld MB, cpu %.1f s user %.1f s sys, 첫 화면 %.2f s", p50, p99, frame_no / (t_end - t_start - first_frame),
         ru.ru_maxrss / 1024, ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6, ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6, first_frame);
     if (stf) fclose(stf);
+#ifdef PEEL_IDLE_HEADER
+    idle_wake(&dim);
+#endif
     alarm(8);                                // 코어 정리가 멈추면 그냥 끝낸다
     const int quick_enabled=!strcmp(envs("PEEL_QUICK_SAVE","0"),"1");
     const int sleep_shutdown=!manual_quit && sleep_poweroff("/run/banana/away");

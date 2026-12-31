@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel 라이선스 GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">RG DS series에 맞춰 코어와 그래픽 드라이버를 최적화한 독립 실행형 듀얼스크린 Nintendo 3DS 에뮬레이터입니다.</p>
+<p align="center">BananaOS를 쓰는 듀얼스크린 게임기용 독립 실행형 Nintendo 3DS 에뮬레이터입니다. Anbernic RG DS series를 지원하며 Retroid Pocket Duo Lite는 시험판을 제공합니다.</p>
 <p align="center"><sub>Peel은 Nintendo와 제휴하지 않은 독립 프로젝트입니다. Nintendo 3DS는 Nintendo의 상표입니다.</sub></p>
 
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.4"><strong>v0.3.4 · 정식판</strong></a> · BananaOS 0.7.0, 0.8.0 및 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>설치 ZIP 다운로드 · AArch64</strong></a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>RG DS series용 다운로드</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite용(시험판)</a> · <a href="#bananaos에-설치하기">설치 방법</a> · <a href="docs/guide.ko.md">사용 설명서</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-ko.png"><img src="assets/screenshots/v0.3.1/library-rally-top-ko.png" width="48%" alt="가상 게임 8개가 있는 Peel 라이브러리에서 선택한 Night Rally"></a>
@@ -72,9 +72,17 @@
 
 ## BananaOS에 설치하기
 
-**RG DS Plus**에서 실기 테스트를 진행했습니다. **RG DS**는 실험적으로 지원하며 640×480 화면 배치만 소프트웨어로 확인했습니다.
+| 기기 | 지원 상태 | 설치 파일 |
+| --- | --- | --- |
+| Anbernic **RG DS Plus** | 실기 테스트 완료 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Anbernic **RG DS** | 실험적 지원. 640×480 화면 배치만 소프트웨어로 확인 | [RG DS series용](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Retroid Pocket **Duo Lite** | 시험판. 기기 한 대에서 확인, 수동 업데이트 | [Duo Lite용](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
 
-**v0.1.4 이상에서 업데이트하려면** Wi-Fi에 연결하고 **X → 시스템 → START**에서 [업데이트를 확인하세요](docs/guide.ko.md#자체-업데이트). 정식판도 받으려면 **업데이트 채널 → 베타**를 선택하세요. 구버전에서는 **정식판 포함**을 켜세요.
+Retroid Pocket Duo와 Lite Plus는 지원하지 않습니다.
+
+### RG DS series
+
+**v0.1.4 이상에서 업데이트하려면** Wi-Fi에 연결하고 **X → 시스템 → START**에서 [업데이트를 확인하세요](docs/guide.ko.md#자체-업데이트). 시험판도 받으려면 **업데이트 채널 → 베타**를 선택하세요. 구버전에서는 **프리릴리즈 포함**을 켜세요.
 
 1. [릴리즈 페이지](https://github.com/ievy3/Peel/releases/tag/v0.3.4)에서 BananaOS용 AArch64 설치 ZIP을 받으세요. 기기 전원을 끄고 첫 번째 SD 카드를 꺼낸 뒤 기존 `peel/`과 `3ds-dev/` 폴더가 있다면 백업하세요.
 2. **첫 번째 카드의 데이터 파티션 최상위**에 압축을 푸세요. 기존 `store/` 폴더와 병합하고 Peel 파일만 덮어쓰세요. `store/tiles/`에 있는 런처 파일의 이름은 그대로 두세요.
@@ -83,7 +91,17 @@
 
 처음 실행한 뒤 런처를 다시 시작하면 **앱 → Peel**로 표시됩니다. 직접 지정한 이름은 유지됩니다.
 
-<details><summary>설치 파일 확인 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+### Duo Lite (시험판)
+
+SD 카드에서 실행하는 Duo Lite용 BananaOS에만 설치하세요.
+
+1. 기기 전원을 끄고 카드에 `peel-duolite/` 폴더가 있다면 백업하세요.
+2. Duo Lite용 ZIP을 **시스템 카드의 데이터 파티션 최상위**에 풀고 `store/` 폴더를 병합하세요.
+3. 직접 덤프하고 복호화한 게임이나 홈브루를 `roms/3ds/`에 넣고 BananaOS에서 **Peel**을 여세요. 보이지 않으면 BananaOS 홈 화면으로 한 번 이동하세요.
+
+세이브와 설정은 `peel-duolite/`에 저장됩니다. 앱에서 업데이트를 확인하지 않습니다. 그래픽 드라이버는 운영체제에 있는 것을 사용하며 PNG 여백 배경은 지원하지 않습니다. [자세한 안내](platforms/duolite/README.ko.md)
+
+<details><summary>RG DS series용 설치 파일 확인 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
 
 ## Mii 설정 (v0.3.2)
 
@@ -110,7 +128,7 @@ Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니
 
 ## 크레딧과 라이선스
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 RG DS Plus에 맞춰 Azahar RF 코어와 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다.
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3)가 듀얼스크린 게임기에 맞춰 Azahar RF 코어를, RG DS Plus에 맞춰 Mesa 드라이버를 수정하고 듀얼스크린 프론트엔드와 독립 앱을 개발했습니다. Duo Lite의 화면 출력 코드는 [@rzrbld](https://github.com/rzrbld)의 [Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 합니다.
 
 Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
 

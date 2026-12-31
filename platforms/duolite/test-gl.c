@@ -26,6 +26,7 @@ static void native_modes(GLuint input,GLuint fbo,int top_down) {
         glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,cols,rows);
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,out,0);
         assert(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+        duo_margins_reset(); // new storage behind the same framebuffer
         size_t bytes=(size_t)w*h*4;
         uint32_t *seen=malloc(bytes), *want=malloc(bytes);
         assert(seen && want);
@@ -34,8 +35,11 @@ static void native_modes(GLuint input,GLuint fbo,int top_down) {
             struct duo_rect t=duo_fit(w,h,s.w,s.h,0,0);
             if(upper)assert(t.y==0 && t.h==1080 && t.x==(lower?240:60));
             else assert(t.x==0 && t.w==1280 && t.y==(lower?0:96));
-            if(top_down)duo_draw_dma(input,fbo,w,h,upper,s,t,0);
-            else duo_draw(input,fbo,w,h,upper,s,t,400,480,0);
+            // The second draw keeps the margins of the first one.
+            for(int again=0;again<2;again++) {
+                if(top_down)duo_draw_dma(input,fbo,w,h,upper,s,t,0);
+                else duo_draw(input,fbo,w,h,upper,s,t,400,480,0);
+            }
             glReadPixels(0,0,cols,rows,GL_RGBA,GL_UNSIGNED_BYTE,seen);
             assert(glGetError()==GL_NO_ERROR);
             duo_copy(want,cols,w,h,upper,&src[0][0],400,s,t,0,0xff000000);

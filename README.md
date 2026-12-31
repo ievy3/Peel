@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel license GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">A standalone, dual-screen Nintendo 3DS emulator with a core and graphics driver tuned for the RG DS series.</p>
+<p align="center">A standalone Nintendo 3DS emulator for dual-screen BananaOS handhelds: the Anbernic RG DS series and, in beta, the Retroid Pocket Duo Lite.</p>
 <p align="center"><sub>Peel is independent of Nintendo. Nintendo 3DS is a trademark of Nintendo.</sub></p>
 
 
 <p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.4"><strong>v0.3.4 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>Download ZIP · AArch64</strong></a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -72,7 +72,15 @@ Search by game name or title ID, filter by device and compare performance report
 
 ## Install on BananaOS
 
-Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only the 640×480 layout has been checked in software.
+| Device | Status | Package |
+| --- | --- | --- |
+| Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
+
+Retroid Pocket Duo and Lite Plus are not supported.
+
+### RG DS series
 
 **Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START** and [check for updates](docs/guide.md#in-app-updates). To include pre-releases, choose **Update channel → Beta** or enable **Include pre-releases** in older versions.
 
@@ -83,7 +91,17 @@ Peel has been tested on **RG DS Plus**. **RG DS** support is experimental. Only 
 
 After the first launch, refresh the launcher to see **Apps → Peel**. Custom names are preserved.
 
-<details><summary>Verify the installation ZIP · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+### Duo Lite (beta)
+
+Use this package only with BananaOS for the Duo Lite, started from an SD card.
+
+1. Power off the handheld and back up `peel-duolite/` if the card already has it.
+2. Extract the Duo Lite ZIP to the **root of the system card’s data partition** and merge `store/`.
+3. Put your own decrypted games or homebrew in `roms/3ds/`, then open **Peel** in BananaOS. If it is missing, go to the BananaOS home screen once.
+
+Saves and settings stay in `peel-duolite/`. The app does not check for updates. It uses the graphics drivers of the operating system, and PNG borders are not supported. [Details (Korean)](platforms/duolite/README.ko.md)
+
+<details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
 
 ## Mii setup (v0.3.2)
 
@@ -110,7 +128,7 @@ See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 
 ## Credits and licenses
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF and Mesa for the RG DS Plus and built Peel’s dual-screen frontend and standalone app.
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF for dual-screen handhelds and Mesa for the RG DS Plus, and built Peel’s dual-screen frontend and standalone app. The Duo Lite display code builds on the [Duo Lite port](https://github.com/rzrbld/bananaos_duo) by [@rzrbld](https://github.com/rzrbld).
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 

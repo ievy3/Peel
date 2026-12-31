@@ -4,7 +4,17 @@
 #include <string.h>
 
 // Shared presentation settings follow the legacy graphics and mod rows.
-enum { DISPLAY_API=32, FILTER_MODE, FILTER_STRENGTH, FILTER_SCREEN, FILTER_COLOR, FILTER_END, DISPLAY_VERT=FILTER_END, DISPLAY_LOOKAHEAD, DISPLAY_SCALING, DISPLAY_LATENCY, DISPLAY_VK_DRIVER, DISPLAY_SLIDER, DISPLAY_TIMING, DISPLAY_END };
+enum { DISPLAY_API=32, FILTER_MODE, FILTER_STRENGTH, FILTER_SCREEN, FILTER_COLOR, FILTER_END, DISPLAY_VERT=FILTER_END, DISPLAY_LOOKAHEAD, DISPLAY_SCALING, DISPLAY_LATENCY, DISPLAY_VK_DRIVER, DISPLAY_SLIDER, DISPLAY_TIMING,
+#ifdef PEEL_IDLE_HEADER
+    DISPLAY_IDLE,
+#endif
+    DISPLAY_END };
+// Duo Lite has one Vulkan driver and dims its bottom panel.
+#ifdef PEEL_IDLE_HEADER
+#define DISPLAY_OUTPUT_PAGE {5,{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_SLIDER,DISPLAY_TIMING,DISPLAY_IDLE}}
+#else
+#define DISPLAY_OUTPUT_PAGE {5,{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}}
+#endif
 static inline int filter_row(int id) { return id>=FILTER_MODE && id<FILTER_END; }
 
 static inline int presentation_row(int id) { return filter_row(id) || id==DISPLAY_VERT || id==DISPLAY_LOOKAHEAD || id==DISPLAY_SCALING || (id>=DISPLAY_LATENCY && id<DISPLAY_END); }
@@ -33,7 +43,7 @@ static inline const struct RendererUI *display_renderer(void) {
         {6,{2,5,6,9,26,DISPLAY_VERT}}, // Top and bottom display options
         {5,{3,7,8,DISPLAY_LOOKAHEAD,10}}, // Skip, pacing, compilation, lookahead, cache
         {6,{24,25,27,28,29,30}},    // GLES switches and two overrides
-        {5,{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}},
+        DISPLAY_OUTPUT_PAGE,
     };
     static const struct RendererUI gles={
         "OpenGL ES",gles_pages,sizeof gles_pages/sizeof gles_pages[0],1,
@@ -43,7 +53,7 @@ static inline const struct RendererUI *display_renderer(void) {
         {5,{DISPLAY_API,FILTER_MODE,FILTER_STRENGTH,FILTER_SCREEN,FILTER_COLOR}},
         {5,{2,5,6,9,26}},
         {4,{3,7,8,29}},             // Skip, pacing, compilation, half-scale targets
-        {5,{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}},
+        DISPLAY_OUTPUT_PAGE,
     };
     static const struct RendererUI vulkan={
         "Vulkan",vulkan_pages,sizeof vulkan_pages/sizeof vulkan_pages[0],1,

@@ -31,22 +31,48 @@ if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$her
     exit 1
 fi
 if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/core-src < "$here/duo-graphics.patch" ||
-   ! grep -aFq 'PEEL_DUO_ASYNC_GS' cores/azahar_libretro.so; then
+   ! grep -aFq 'PEEL_DUO_ASYNC_GS' cores/azahar_libretro.so ||
+   ! grep -aFq 'PEEL_DUO_GS_FRESH' cores/azahar_libretro.so; then
     echo "Rebuild the Duo Lite OpenGL core for the current worker and geometry checks." >&2
     exit 1
 fi
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/vulkan/core-src < "$here/duo-pipelines.patch" ||
+   ! grep -aFq 'PEEL_DUO_VK_DYNAMIC' cores/azahar_vulkan_libretro.so; then
+    echo "Rebuild the Duo Lite Vulkan core with matching pipeline feature negotiation." >&2
+    exit 1
+fi
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/vulkan/core-src < "$here/duo-buffers.patch" ||
+   ! grep -aFq 'vec4 relative{}' cores/azahar_vulkan_libretro.so; then
+    echo "Rebuild the Duo Lite Vulkan core for the shorter vertex shaders." >&2
+    exit 1
+fi
+if ! patch --reverse --force --dry-run --fuzz=0 -s -p1 -d cores/vulkan/core-src < "$here/duo-first-visit.patch" ||
+   ! grep -aFq 'PEEL_VK_STANDIN' cores/azahar_vulkan_libretro.so; then
+    echo "Rebuild the Duo Lite Vulkan core for first visits and file reads." >&2
+    exit 1
+fi
+# duo-reads continues 16-romfs-reads.patch, so it is only found on a tree that has both.
+for tree in cores/core-src cores/vulkan/core-src; do
+    for overlay in duo-prelude duo-forward duo-shaders duo-reads; do
+        patch --reverse --force --dry-run --fuzz=0 -s -p1 -d "$tree" < "$here/$overlay.patch" ||
+            { echo "Rebuild both Duo Lite cores for $overlay." >&2; exit 1; }
+    done
+done
 # Older Lite builds clamp 3x to 2x even when the frontend requests 3x.
 for tree in cores/core-src cores/vulkan/core-src; do
     patch --reverse --force --dry-run --fuzz=0 -s -p1 -d "$tree" < "$here/duo-resolution.patch" ||
         { echo "Rebuild both Duo Lite cores for 3x support." >&2; exit 1; }
 done
-# Both 0.3.3 cores use the frontend's profile chooser. Alpha 04 also
-# passes the GLES overlay checks, so reject that older pair explicitly.
+# Both cores use the frontend's profile chooser and, since 0.3.4, write emergency
+# saves in the background. Older pairs pass the checks above, so reject them explicitly.
 for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
-    if ! aarch64-linux-gnu-readelf --dyn-syms -W "$lib" | grep -w peel_pick_mii_v1 >/dev/null; then
-        echo "Rebuild the Duo Lite cores for 0.3.3 (missing profile hook in $lib)." >&2
-        exit 1
-    fi
+    grep -aFq 'if (jmp_to <=' "$lib" ||
+        { echo "Rebuild both Duo Lite cores with the current shader generator." >&2; exit 1; }
+    symbols=$(aarch64-linux-gnu-readelf --dyn-syms -W "$lib")
+    for name in peel_pick_mii_v1 peel_state_begin_v1 peel_state_finish_v1; do
+        grep -qw "$name" <<<"$symbols" ||
+            { echo "Rebuild the Duo Lite cores for 0.3.4 (missing $name in $lib)." >&2; exit 1; }
+    done
 done
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"

@@ -1,0 +1,66 @@
+Vulkan first visits: ask for the shorter vertex shaders, and have the memory for vertices and
+textures there before the game needs it.
+
+--- a/src/video_core/renderer_vulkan/vk_instance.cpp
++++ b/src/video_core/renderer_vulkan/vk_instance.cpp
+@@ -737,6 +737,9 @@
+     const VmaAllocatorCreateInfo allocator_info = {
+         .physicalDevice = physical_device,
+         .device = GetDevice(),
++        // (Memory is cleared by the kernel when it is allocated: a block of 64 MiB, let alone
++        // the usual 256, is a frame or more of waiting in the middle of a game)
++        .preferredLargeHeapBlockSize = 16 * 1024 * 1024,
+         .pVulkanFunctions = &functions,
+         .instance = GetInstance(),
+         .vulkanApiVersion = TargetVulkanApiVersion,
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -723,6 +723,7 @@
+     res.use_geometry_shader = use_geometry_shader;
+     res.sanitize_mul = profile.enable_accurate_mul;
+     res.separable_shader = true;
++    res.in_place = true;
+     res.load_flags.fill(AttribLoadFlags::Float);
+ 
+     for (u32 i = 0; i < config.state.used_input_vertex_attributes; i++) {
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+@@ -103,9 +103,18 @@
+     CreateBuffers(size);
+     ReserveWatches(current_watches, WATCHES_INITIAL_RESERVE);
+     ReserveWatches(previous_watches, WATCHES_INITIAL_RESERVE);
++    // The first access to each page of what the driver maps goes through the kernel, some ten
++    // microseconds each: half of the time of the first large textures. Not in their way here.
++    first_touch = std::jthread{[at = mapped, end = mapped + stream_buffer_size](
++                                   const std::stop_token& stop) {
++        for (const u8* page = at; page < end && !stop.stop_requested(); page += 4096) {
++            static_cast<void>(*static_cast<const volatile u8*>(page));
++        }
++    }};
+ }
+ 
+ StreamBuffer::~StreamBuffer() {
++    first_touch = {};
+     device.unmapMemory(memory);
+     device.destroyBuffer(buffer);
+     device.freeMemory(memory);
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.h
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.h
+@@ -10,6 +10,8 @@
+ #include <vector>
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
++#include <thread>
++
+ namespace Vulkan {
+ 
+ enum class BufferType : u32 {
+@@ -79,6 +81,8 @@
+     u64 stream_buffer_size{}; ///< Stream buffer size.
+     vk::BufferUsageFlags usage{};
+     BufferType type;
++    /// Reads a word of every page once, see the constructor
++    std::jthread first_touch;
+ 
+     u32 offset{};       ///< Buffer iterator.
+     u32 mapped_size{};  ///< Size reserved for the current copy.

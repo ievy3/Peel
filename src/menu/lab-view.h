@@ -179,6 +179,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             panel(0,cut,0,400-2*cut,0,(480-h)/2,640,h);
         } else textAt(0,tr({"F then Y in game to pin a scene","게임에서 F를 누른 뒤 Y로 장면을 기록하세요",
                             "游戏中按 F 再按 Y 记录画面","遊戲中按 F 再按 Y 記錄畫面"}),28,223,20,paper,584,1);
+        Nudge left(*this,-side());
         box(0,18,14,252,39,10,tile);
         textAt(0,string(!c.ready()?"":c.previewA?"A   ":"B   ")+tr({"Fit preview","화면 맞춤 미리보기","显示预览","顯示預覽"}),24,21,17,gold,240,1);
         if (c.ready()) {

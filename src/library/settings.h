@@ -227,6 +227,14 @@ inline const array<Setting,DISPLAY_END> options{{
       "按 3DS GPU 的耗时等待，可让自行控制节奏的游戏更平稳。",
       "依 3DS GPU 的耗時等待，可讓自行控制節奏的遊戲更平穩。"},
      {off,on},0},
+#ifdef PEEL_IDLE_HEADER
+    {"peel_idle_dim", {"Dim bottom screen","하단 화면 자동 어둡게","下屏自动变暗","下螢幕自動變暗"},
+     {"Dims the bottom screen without input. Any input lights it again. Restart to apply.",
+      "조작이 없으면 아래 화면을 어둡게 합니다. 누르면 돌아옵니다. 재실행 시 적용됩니다.",
+      "无操作时调暗下屏，操作后恢复。重启游戏后生效。",
+      "無操作時調暗下螢幕，操作後恢復。重啟遊戲後生效。"},
+     {off,{"30",{"30 sec","30초","30 秒","30 秒"}},{"60",{"1 min","1분","1 分钟","1 分鐘"}},{"180",{"3 min","3분","3 分钟","3 分鐘"}}},2},
+#endif
 }};
 
 // Logical 640 x 480 coordinates shared by drawing and touch handling.
@@ -353,7 +361,9 @@ inline Values presetFor(const string& code,uint64_t title) {
     (void)title;
     // The driver when the player chose Vulkan. It never chooses the renderer, which stays OpenGL.
     // Monster Hunter 4 Ultimate (BFG) runs faster with MaliSX2. Pokemon Ultra Moon (A2B) stops less in new scenes.
+#ifndef PEEL_IDLE_HEADER // Duo Lite has one driver.
     if(isCode(code,"BFG") || isCode(code,"A2B")) return {{"peel_vulkan_driver","malisx2"}};
+#endif
     // Luigi's Mansion 2 draws its scene twice with 3D off and once with the slider at 1%. MaliSX2
     // needs that to keep its speed. Arm's driver keeps it either way and starts slower with the slider on.
     if(halfByDefault(code)) return {{"peel_3d_slider","with-malisx2"}};

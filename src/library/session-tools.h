@@ -104,7 +104,11 @@ struct SessionTools {
     bool previous=false,review=false,successfulTrial=false;
     bool rendererTried=false; // the other API failed as well
     peel::Values recovered;
-    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT,DISPLAY_LOOKAHEAD,DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING};
+    static constexpr int fields[]={0,1,2,3,5,6,7,8,9,13,14,15,16,17,peel::halfRow,peel::gpuRow,peel::rendererRow,DISPLAY_VERT,DISPLAY_LOOKAHEAD,DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING
+#ifdef PEEL_IDLE_HEADER
+        ,DISPLAY_IDLE
+#endif
+    };
     static fs::path checkpoint(const peel::Preferences& p) {
         return fs::path(p.path).replace_extension(".good");
     }
@@ -155,6 +159,9 @@ struct SessionTools {
             prior.emplace(options[DISPLAY_VK_DRIVER].key,"arm");
             prior.emplace(options[DISPLAY_SLIDER].key,off.value);
             prior.emplace(options[DISPLAY_TIMING].key,off.value);
+#ifdef PEEL_IDLE_HEADER
+            prior.emplace(options[DISPLAY_IDLE].key,options[DISPLAY_IDLE].choices[options[DISPLAY_IDLE].initial].value);
+#endif
         }
         if(!prior.empty())prior.emplace(options[DISPLAY_VERT].key,off.value);
         if(!prior.empty())prior.emplace("peel_bottom_min",options[0].choices[lab::defaultBottomMinimum].value);

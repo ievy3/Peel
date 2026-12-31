@@ -13,6 +13,7 @@ static struct duo_surface duo_frames[2][NBUF],duo_menu[2][2];
 static void duo_allocate(struct duo_surface *target,int s,int software) {
     struct buf *b=&target->gl;
     if(b->fb)return;
+    duo_margins_reset();
     unsigned w=scr[s].mode.hdisplay,h=scr[s].mode.vdisplay;
     if(!software){buf_make(b,w,h,0);return;}
     struct drm_mode_create_dumb c={.width=w,.height=h,.bpp=32};
@@ -68,17 +69,23 @@ static void layout_apply(int b) {
 }
 static int duo_width(int s){return s?PW:scr[0].mode.vdisplay;}
 static int duo_height(int s){return s?PH:scr[0].mode.hdisplay;}
-static struct duo_rect duo_dest(int image,int sw,int sh) {
-    int s=image^screens_swapped;
+static struct duo_rect duo_dest(int image,int s,int sw,int sh) {
     int w=duo_width(s),h=duo_height(s);
+    // Swapped, the touch picture sits on the wide panel and follows the fit too. The fits that
+    // crop leave it whole, since buttons near its edges must stay in reach.
+    if(image && !s) {
+        if(fit_mode==FIT_16_10)return duo_fit(w,h,16,10,0,0);
+        return duo_fit(w,h,sw,sh,fit_mode==FIT_STRETCH,0);
+    }
     if(!image && fit_mode==FIT_16_10)return duo_fit(w,h,16,10,0,top_edge);
     if(!image && fit_mode==FIT_HALF)return duo_fit(w,h,1024,690,0,top_edge);
     return duo_fit(w,h,sw,sh,!image && (fit_mode==FIT_STRETCH || fit_mode==FIT_CROP),image?0:top_edge);
 }
-static void duo_source_rect(int image,struct duo_rect* from,struct duo_rect* to) {
+// Panel s shows the image. The menu keeps the top image on the upper panel when they are swapped.
+static void duo_source_rect(int image,int s,struct duo_rect* from,struct duo_rect* to) {
     screen_rect(image,&from->x,&from->y,&from->w,&from->h);
     if(!image && fit_mode==FIT_CROP) {
-        int w=duo_width(screens_swapped),h=duo_height(screens_swapped);
+        int w=duo_width(s),h=duo_height(s);
         if(from->w*h>from->h*w) {
             int keep=from->h*w/h;
             from->x+=(from->w-keep)/2;from->w=keep;
@@ -87,23 +94,61 @@ static void duo_source_rect(int image,struct duo_rect* from,struct duo_rect* to)
             from->y+=(from->h-keep)/2;from->h=keep;
         }
     }
-    *to=duo_dest(image,from->w,from->h);
+    *to=duo_dest(image,s,from->w,from->h);
+}
+static uint32_t duo_background(int image) {
+    return (!image && top_art>BORDER_PNG && top_art<BORDER_N)?border_rgb[top_art]:0;
+}
+// Trace only: when the GPU finished the game image and its composition.
+static long frame_no;
+#include <linux/sync_file.h>
+static struct { long frame; int fd[2]; } duo_done[16];
+static double duo_fence_time(int fd) {
+    struct sync_fence_info one[4]={0};
+    struct sync_file_info info={.num_fences=4,.sync_fence_info=(uintptr_t)one};
+    if(fd<0 || ioctl(fd,SYNC_IOC_FILE_INFO,&info) || info.status!=1)return 0;
+    uint64_t last=0;
+    for(unsigned i=0;i<info.num_fences && i<4;i++)if(one[i].timestamp_ns>last)last=one[i].timestamp_ns;
+    return last*1e-9-t_start;
+}
+static void duo_trace(int slot,int stage,int fence,long frame) {
+    if(!trf)return;
+    if(!stage) {
+        if(duo_done[slot].frame)
+            fprintf(trf,"S %ld %.4f %.4f\n",duo_done[slot].frame,
+                    duo_fence_time(duo_done[slot].fd[0]),duo_fence_time(duo_done[slot].fd[1]));
+        for(int i=0;i<2;i++)if(duo_done[slot].frame && duo_done[slot].fd[i]>=0)close(duo_done[slot].fd[i]);
+        duo_done[slot].frame=frame;duo_done[slot].fd[1]=-1;
+    }
+    duo_done[slot].fd[stage]=fence>=0?fcntl(fence,F_DUPFD_CLOEXEC,0):-1;
 }
 // Compose on the producer thread before publishing the slot. The present
 // thread uses the framebuffer IDs and submitted fence, never GL state.
 static void platform_compose(int b) {
     struct buf *in=&bufs[b];
     struct dma_buf_sync sync={.flags=DMA_BUF_SYNC_START|DMA_BUF_SYNC_READ};
+    static int gpu_wait=-1;
+    if(gpu_wait<0)gpu_wait=strcmp(envs("PEEL_DUO_GPU_WAIT","1"),"0")!=0;
     if(vk_direct) {
+        duo_trace(frame_no&15,0,vk_fence[b],frame_no);
+        // Let the GPU order the composition after the game image. Waiting here
+        // would put emulation, decoding and rendering one after another.
+        if(gpu_wait && duo_fences && vk_fence[b]>=0) {
+            int rc=duo_wait_fence(egl_dpy,vk_fence[b]);
+            if(rc)vk_fence[b]=-1;
+            if(rc<0)die("Duo GPU fence wait failed");
+            if(!rc){gpu_wait=0;say("Duo GPU fence wait unavailable, waiting on the CPU");}
+        }
         vk_wait(b);
         if(!duo_gpu && ioctl(in->dma_fd,DMA_BUF_IOCTL_SYNC,&sync))die("Vulkan DMA read start");
     }
+    const int swapped=screens_swapped;
     for(int s=0;s<2;s++) {
-        int image=s^screens_swapped;
+        int image=s^swapped;
         struct duo_rect from,to;
-        duo_source_rect(image,&from,&to);
+        duo_source_rect(image,s,&from,&to);
         struct buf *out=&duo_frames[s][b].gl;
-        uint32_t bg=(!image && top_art>BORDER_PNG && top_art<BORDER_N)?border_rgb[top_art]:0;
+        uint32_t bg=duo_background(image);
         if(vk_direct && !duo_gpu)
             duo_copy((uint32_t*)out->map,out->stride/4,duo_width(s),duo_height(s),!s,
                      (const uint32_t*)in->map,in->stride/4,from,to,1,bg);
@@ -113,7 +158,7 @@ static void platform_compose(int b) {
             duo_draw(in->tex,out->fbo,duo_width(s),duo_height(s),!s,from,to,FW,FH,bg);
     }
     if(duo_gpu) {
-        // The source fence has signalled. Reuse the slot's fence for
+        // The source fence has signalled or the GPU waits for it. Reuse the slot's fence for
         // both GPU reads. vk_wait also covers a frame dropped before KMS.
         if(vk_fence[b]>=0)close(vk_fence[b]);
         vk_fence[b]=-1;
@@ -121,6 +166,7 @@ static void platform_compose(int b) {
             int fd=duo_draw_fence(egl_dpy);
             if(fd>=0) {
                 vk_fence[b]=fd;
+                duo_trace(frame_no&15,1,fd,frame_no);
                 return;
             }
             say("Duo fence export failed, using synchronous composition");
