@@ -10,13 +10,19 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-167645" alt="Peel license GPL-3.0-or-later"></a>
 </p>
 
-<p align="center">A standalone Nintendo 3DS emulator for dual-screen BananaOS handhelds: the Anbernic RG DS series and, in beta, the Retroid Pocket Duo Lite and Android.</p>
+<p align="center">A standalone Nintendo 3DS emulator for the Anbernic RG DS series and, in beta, the Retroid Pocket Duo Lite and Android phones and dual-screen handhelds.</p>
 <p align="center"><sub>Peel is independent of Nintendo. Nintendo 3DS is a trademark of Nintendo.</sub></p>
 
+## Choose your device
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
+| Device | System | Status | Download |
+| --- | --- | --- | --- |
+| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0 or 0.8.1 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0 or 0.8.1 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Retroid Pocket **Duo Lite** | BananaOS for the Duo Lite, on an SD card | Beta. Tested on one device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [Install](#duo-lite-beta) |
+| **Android** phone or dual-screen handheld | Android 9 or later, 64-bit ARM, OpenGL ES 3.2 | Beta. Tested on an LG V50 and an AYN Thor | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [Install](#android-beta) |
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip">Duo Lite (beta)</a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk">Android (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+The Duo Lite package does not support the Retroid Pocket Duo or Lite Plus.
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -26,7 +32,7 @@
   <a href="assets/screenshots/v0.3.1/resume-bottom-en.png"><img src="assets/screenshots/v0.3.1/resume-bottom-en.png" width="48%" alt="Game tools with Quick resume set to Automatic"></a>
 </p>
 
-<p align="center">Peel v0.3.1 · Select a game in the library (left). Press <kbd>F</kbd> then <kbd>↓</kbd> to open Game tools (right) and set Quick resume to Automatic.<br><sub>The eight fictional games use AI-generated icons. No games are included.</sub></p>
+<p align="center">Peel v0.3.1 on the RG DS series · Select a game in the library (left). Press <kbd>F</kbd> then <kbd>↓</kbd> to open Game tools (right) and set Quick resume to Automatic.<br><sub>The eight fictional games use AI-generated icons. No games are included.</sub></p>
 
 <details><summary>View Quick settings</summary>
 
@@ -46,19 +52,36 @@
 
 ## New in v0.3.5
 
+- The first **Android** beta is out. On one screen it offers several layouts and touch buttons, and on two it shows one 3DS screen on each.
+
+On the RG DS series:
+
 - New scenes stop the game for less time with **Vulkan**, and pauses caused by a slow card are shorter with both renderers.
 - **Vulkan driver** lets you choose between Arm and MaliSX2 (test) for each game. Speed can differ by game with each driver. OpenGL ES stays the default renderer.
 - 4:3 Vert+ no longer leaves color bands in some cutscenes.
 - Games that need a Mii on the console now find one, even if you never made one.
 
-[Full 0.3.5 notes and credits](docs/releases/v0.3.5.md) · [Previous release · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
+[Full 0.3.5 notes, including Duo Lite and Android](https://github.com/ievy3/Peel/releases/tag/v0.3.5) · [Previous release · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
 
 ## Features
 
 - Browse games on the top screen and use the touchscreen to launch them, mark favorites or adjust the picture.
 - Set resolution, screen fit and mods per game. Use the on-screen keyboard for text and **L2** or **R2** with the left stick for optional tilt controls.
 - Each game has five save slots. Enable Quick Resume to save separately when you quit. Save in-game regularly, especially before quitting.
-- Turn on cheats from the built-in list or add your own Gateway codes per game. Built-in cheats are off by default and not guaranteed to work. Back up your save first.
+- Turn on cheats from the built-in list or add your own Gateway codes per game. Built-in cheats are not available on Android yet. They are off by default and not guaranteed to work. Back up your save first.
+
+### Differences by device
+
+| | RG DS series | Duo Lite (beta) | Android (beta) |
+| --- | --- | --- | --- |
+| Screens | Two | Two | One or two |
+| Highest internal resolution | 2× | 3× | 6× |
+| Vulkan driver | Arm or MaliSX2 (test) | From the system | From the system, or your own ZIP on Qualcomm devices |
+| Updates | In the app | By hand | By hand |
+| CIA installation, backups, built-in cheats | Yes | Yes | Not yet |
+| Saves and settings | `peel/` | `peel-duolite/` | `Peel/` on the internal storage |
+
+OpenGL ES is the default renderer on every device.
 
 ## Community settings
 
@@ -73,15 +96,6 @@ Search by game name or title ID, filter by device and compare performance report
 <a id="install-on-bananaos"></a>
 
 ## Install
-
-| Device | Status | Package |
-| --- | --- | --- |
-| Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
-| Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
-| **Android** 9 or later | Beta. Tested on an LG V50 and an AYN Thor, updated by hand | [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) |
-
-Retroid Pocket Duo and Lite Plus are not supported.
 
 ### RG DS series
 
@@ -114,13 +128,19 @@ For Android 9 or later on a 64-bit ARM device with OpenGL ES 3.2. It has been te
 
 On Qualcomm devices, **SCREEN → GPU driver** in the library installs a Vulkan driver ZIP that you downloaded yourself. The app does not check for updates, and some features of the handheld version are missing. [Details (Korean)](docs/android.ko.md)
 
-<details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
+<details><summary>Verify your download · SHA-256</summary>
+
+RG DS series: `5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776`
+
+Other files: [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-DuoLite) · [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-Android)
+
+</details>
 
 ## Mii setup (v0.3.2)
 
-Peel does not include Mii Maker or console system files. Use your own legally obtained files.
+Peel does not include Mii Maker or console system files. Use your own legally obtained files. The Android beta cannot import system files yet.
 
-1. To display Mii faces, put one unencrypted `.app` file with Title ID `0004009B00010202` (for example, `00000000.app`) in `peel/mii/` on SD2.
+1. To display Mii faces, put one unencrypted `.app` file with Title ID `0004009B00010202` (for example, `00000000.app`) in `peel/mii/` on SD2 (RG DS series) or `peel-duolite/mii/` (Duo Lite).
 2. In the library, press **X** to open global settings. Go to **System → Mii → Import system files**, select **Mii face data** and press **X**. Check for **Installed**.
 3. To create or edit Miis, also put your decrypted `MiiMaker.cxi` in `roms/3ds/` on either card. Reopen Peel and choose **System → Mii → Mii Maker**.
 
@@ -137,12 +157,14 @@ See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 | In game | **F + L3** / **F + Y** | Cycle screen fit / Toggle FPS |
 | In game | **F + START** | Quit to the library |
 
+On **Android**, tap a game to select it and tap it again to play. Hold it for its play card and swipe to turn the page. In a game, the **F** touch button works the same way. If the buttons are hidden, touch the upper display outside the picture.
+
 [User guide](docs/guide.md) · [CIA installation](docs/guide.md#cia) · [Graphics and mods](docs/guide.md#graphics-and-mod-profiles) · [Saves and troubleshooting](docs/guide.md#saves-troubleshooting-and-removal)
 
 ## Credits and licenses
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF for dual-screen handhelds and Mesa for the RG DS Plus, and built Peel’s dual-screen frontend and standalone app. The Duo Lite display code builds on the [Duo Lite port](https://github.com/rzrbld/bananaos_duo) by [@rzrbld](https://github.com/rzrbld).
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF for dual-screen handhelds and Mesa for the RG DS Plus, and built Peel’s dual-screen frontend, standalone app and Android version. The Duo Lite display code builds on the [Duo Lite port](https://github.com/rzrbld/bananaos_duo) by [@rzrbld](https://github.com/rzrbld).
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · Source for [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz) and [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
