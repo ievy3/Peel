@@ -70,13 +70,16 @@
 
 <a id="安装到-bananaos-070"></a>
 
-## 安装到 BananaOS
+<a id="安装到-bananaos"></a>
+
+## 安装
 
 | 设备 | 支持状态 | 安装包 |
 | --- | --- | --- |
 | Anbernic **RG DS Plus** | 已在实机上测试 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Anbernic **RG DS** | 实验性支持，仅在软件环境下验证了 640×480 布局 | [RG DS series 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Retroid Pocket **Duo Lite** | 测试版，已在一台设备上测试，需手动更新 | [Duo Lite 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
+| **Android** 9 或更新版本 | 测试版，已在 LG V50 和 AYN Thor 上测试，需手动更新 | [Android 版](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) |
 
 不支持 Retroid Pocket Duo 和 Lite Plus。
 

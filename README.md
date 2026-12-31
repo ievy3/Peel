@@ -70,13 +70,16 @@ Search by game name or title ID, filter by device and compare performance report
 
 <a id="install-on-bananaos-070"></a>
 
-## Install on BananaOS
+<a id="install-on-bananaos"></a>
+
+## Install
 
 | Device | Status | Package |
 | --- | --- | --- |
 | Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) |
+| **Android** 9 or later | Beta. Tested on an LG V50 and an AYN Thor, updated by hand | [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) |
 
 Retroid Pocket Duo and Lite Plus are not supported.
 
