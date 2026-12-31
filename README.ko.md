@@ -101,7 +101,7 @@ SD 카드에서 실행하는 Duo Lite용 BananaOS에만 설치하세요.
 
 세이브와 설정은 `peel-duolite/`에 저장됩니다. 앱에서 업데이트를 확인하지 않습니다. 그래픽 드라이버는 운영체제에 있는 것을 사용하며 PNG 여백 배경은 지원하지 않습니다. [자세한 안내](platforms/duolite/README.ko.md)
 
-<details><summary>RG DS series용 설치 파일 확인 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+<details><summary>RG DS series용 설치 파일 확인 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 
 ## Mii 설정 (v0.3.2)
 

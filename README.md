@@ -101,7 +101,7 @@ Use this package only with BananaOS for the Duo Lite, started from an SD card.
 
 Saves and settings stay in `peel-duolite/`. The app does not check for updates. It uses the graphics drivers of the operating system, and PNG borders are not supported. [Details (Korean)](platforms/duolite/README.ko.md)
 
-<details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+<details><summary>Verify the RG DS series ZIP · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 
 ## Mii setup (v0.3.2)
 

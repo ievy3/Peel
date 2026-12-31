@@ -101,7 +101,7 @@
 
 存档和设置保存在 `peel-duolite/`。应用不会检查更新。图形驱动使用系统自带的版本，不支持 PNG 边框。[详细说明（韩文）](platforms/duolite/README.ko.md)
 
-<details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87</code></details>
+<details><summary>验证 RG DS series 安装包 · SHA-256</summary><code>5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776</code></details>
 
 ## Mii 设置（v0.3.2）
 
