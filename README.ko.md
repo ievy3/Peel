@@ -83,14 +83,6 @@ RG DS series에서 바뀐 점:
 
 기본 렌더러는 모든 기기에서 OpenGL ES입니다.
 
-## 게임별 설정 공유
-
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=ko"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings · 게임별 설정 공유"></a></p>
-
-게임 이름이나 타이틀 ID로 검색하고 기기별로 설정을 비교해 보세요. 잘 맞는 값은 게임별 설정에 직접 입력할 수 있습니다. 앱에서 설정을 바로 내려받고 공유하는 기능은 [후속 업데이트](https://github.com/ievy3/Peel/milestone/14)에서 추가할 계획입니다.
-
-[Peel Settings](https://ievy3.github.io/Peel-Settings/?lang=ko) · [내 설정 공유하기](https://github.com/ievy3/Peel-Settings/issues/new?template=share-settings-ko.yml)
-
 <a id="bananaos-070에-설치하기"></a>
 
 <a id="bananaos에-설치하기"></a>

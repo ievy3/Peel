@@ -83,14 +83,6 @@ On the RG DS series:
 
 OpenGL ES is the default renderer on every device.
 
-## Community settings
-
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=en"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings — Share settings that run well"></a></p>
-
-Search by game name or title ID, filter by device and compare performance reports. Enter the values you want to try in the game’s settings. In-app downloads and sharing are [planned for a later release](https://github.com/ievy3/Peel/milestone/14).
-
-[Peel Settings](https://ievy3.github.io/Peel-Settings/?lang=en) · [Share your settings](https://github.com/ievy3/Peel-Settings/issues/new?template=share-settings.yml)
-
 <a id="install-on-bananaos-070"></a>
 
 <a id="install-on-bananaos"></a>
