@@ -83,14 +83,6 @@ RG DS series 的更新：
 
 所有设备的默认渲染器均为 OpenGL ES。
 
-## 游戏设置分享
-
-<p align="center"><a href="https://ievy3.github.io/Peel-Settings/?lang=zh-CN"><img src="assets/screenshots/settings/peel-settings.png" width="720" alt="Peel Settings · 分享游戏设置"></a></p>
-
-按游戏名或标题 ID 搜索，选择设备并比较实测结果。找到合适的设置后，可以手动填入游戏的单独设置中。计划在[后续版本](https://github.com/ievy3/Peel/milestone/14)中加入在应用内下载和分享设置的功能。
-
-[Peel Settings](https://ievy3.github.io/Peel-Settings/?lang=zh-CN) · [分享我的设置](https://github.com/ievy3/Peel-Settings/issues/new?template=share-settings-zh-cn.yml)
-
 <a id="安装到-bananaos-070"></a>
 
 <a id="安装到-bananaos"></a>
