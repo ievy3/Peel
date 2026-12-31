@@ -14,9 +14,9 @@
 <p align="center"><sub>Peel is independent of Nintendo. Nintendo 3DS is a trademark of Nintendo.</sub></p>
 
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.4"><strong>v0.3.4 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/tag/v0.3.5"><strong>v0.3.5 · Stable</strong></a> · BananaOS 0.7.0, 0.8.0 and 0.8.1</p>
 
-<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
+<p align="center"><a href="https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip"><strong>Download for RG DS series</strong></a> · <a href="https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip">Duo Lite (beta)</a> · <a href="#install-on-bananaos">Install</a> · <a href="docs/guide.md">User guide</a></p>
 
 <p align="center">
   <a href="assets/screenshots/v0.3.1/library-rally-top-en.png"><img src="assets/screenshots/v0.3.1/library-rally-top-en.png" width="48%" alt="Eight fictional games in the Peel library with Night Rally selected"></a>
@@ -44,14 +44,14 @@
 </p>
 </details>
 
-## New in v0.3.4
+## New in v0.3.5
 
-- Fixes endless loading in some games, and two causes of sudden exits with **Vulkan**.
-- Both renderers use less memory after a normal start.
-- Emergency saves pause the game for less time. If an automatic save fails, the next launch says why.
-- Peel restarts the screens when a display fault slows the game, and can turn them off when idle.
+- New scenes stop the game for less time with **Vulkan**, and pauses caused by a slow card are shorter with both renderers.
+- **Vulkan driver** lets you choose between Arm and MaliSX2 (test) for each game. Speed can differ by game with each driver. OpenGL ES stays the default renderer.
+- 4:3 Vert+ no longer leaves color bands in some cutscenes.
+- Games that need a Mii on the console now find one, even if you never made one.
 
-[Full 0.3.4 notes and credits](docs/releases/v0.3.4.md) · [Previous release · v0.3.3](https://github.com/ievy3/Peel/releases/tag/v0.3.3)
+[Full 0.3.5 notes and credits](docs/releases/v0.3.5.md) · [Previous release · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
 
 ## Features
 
@@ -74,8 +74,8 @@ Search by game name or title ID, filter by device and compare performance report
 
 | Device | Status | Package |
 | --- | --- | --- |
-| Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
-| Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-BananaOS-aarch64.zip) |
+| Anbernic **RG DS Plus** | Tested on the device | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
+| Anbernic **RG DS** | Experimental. Only the 640×480 layout has been checked in software | [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) |
 | Retroid Pocket **Duo Lite** | Beta. Tested on one device, updated by hand | [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-DuoLite-v0.3.4-beta1.zip) |
 
 Retroid Pocket Duo and Lite Plus are not supported.
@@ -84,7 +84,7 @@ Retroid Pocket Duo and Lite Plus are not supported.
 
 **Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START** and [check for updates](docs/guide.md#in-app-updates). To include pre-releases, choose **Update channel → Beta** or enable **Include pre-releases** in older versions.
 
-1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.4). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
+1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.5). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Keep the original launcher filename in `store/tiles/`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel**](test-device/tile.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
@@ -132,4 +132,4 @@ See the [Mii setup guide](docs/guide.md#mii-setup) for the `system.zip` option.
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.4/Peel-3DS-v0.3.4-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · [Runtime source](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
