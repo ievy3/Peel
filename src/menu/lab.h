@@ -170,7 +170,7 @@ inline string context(const Preferences& p,const fs::path& rom,bool learning=fal
         add("lcd");
         for (int i=FILTER_MODE;i<FILTER_END;++i) add(to_string(p.index(i,true)));
     }
-    if (!p.index(rendererRow,true) && p.index(DISPLAY_VERT,true))
+    if (p.index(DISPLAY_VERT,true))
         add("vert+"+to_string(p.index(DISPLAY_VERT,true)));
     if (!p.index(rendererRow,true) && p.index(8,true) && p.index(DISPLAY_LOOKAHEAD,true))
         add("skip-lookahead");

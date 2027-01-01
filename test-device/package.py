@@ -203,8 +203,8 @@ def package(src, dest, rebuilt=False):
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
-    manifest["core_note"] += " Both cores include fixed and automatic scaling, the per-game shared font patch and LCD filters."
-    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode, bounded presentation waits and optional 4:3 Vert+."
+    manifest["core_note"] += " Both cores include fixed and automatic scaling, optional 4:3 Vert+, the per-game shared font patch and LCD filters."
+    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode and bounded presentation waits."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
                                            "standalone/vulkan/auto-scale.patch",
@@ -218,6 +218,7 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/left-over-bindings.patch",
                                            "standalone/vulkan/loop-first.patch",
                                            "standalone/vulkan/shader-inputs.patch",
+                                           "standalone/vulkan/vert-plus.patch",
                                            "standalone/patches/core/opengl/16-romfs-reads.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
@@ -415,8 +416,8 @@ def package(src, dest, rebuilt=False):
     manifest["vulkan_core"]["sha256"] = sha(vulkan)
     if not all(b"peel_dynamic_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])) or b"peel-scale renderer=vulkan" not in vulkan:
         raise SystemExit("Dynamic scale support missing")
-    if not all(b"peel_vert_status\0" in blob for blob in (opengl, files[RUNTIME + "peel"])):
-        raise SystemExit("OpenGL Vert+ support missing")
+    if not all(b"peel_vert_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])):
+        raise SystemExit("Vert+ support missing")
     manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
     manifest["prerelease"] = rebuilt or RELEASE.endswith("-dev")
     if rebuilt:

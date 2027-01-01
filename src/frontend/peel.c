@@ -2852,7 +2852,7 @@ int main(int argc, char **argv) {
     }
     if (!core) die("dlopen core: %s", dlerror());
     const char *vert = envs("PEEL_VERT_PLUS","off");
-    if (!vk_direct && (!strcmp(vert,"auto") || !strcmp(vert,"on")))
+    if (!strcmp(vert,"auto") || !strcmp(vert,"on"))
         vert_status = dlsym(core,"peel_vert_status");
     rooms_bind(core);
     mod_select=dlsym(core,"peel_mod_select");
