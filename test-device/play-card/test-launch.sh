@@ -397,6 +397,39 @@ echo 0.8.2 > platform/version
 sh ./run-peel Demo.3dsx
 test "$(wc -l < attempts)" = 5
 grep -Fxq '[menu-trim] status=unsupported_os' data/peel/last.log
+# Since 0.8.3 the menu frees its own memory, in later versions too.
+for v in 0.8.3 0.8.10-rc1 0.9.0 0.9.0-beta 1.0.0; do
+    echo $v > platform/version
+    sh ./run-peel Demo.3dsx
+    grep -Fxq '[menu-trim] status=system' data/peel/last.log
+done
+test "$(wc -l < attempts)" = 5
+# The BananaOS game list names only the file. The library prepares the launch, unless a tool asks for a direct start.
+mv library picker; profile=$PEEL_GAME_SETTINGS
+cat > library <<'LIBRARY'
+#!/bin/sh
+echo "$PWD|$*" >> prepared
+[ -z "${unknown:-}" ] || { export PEEL_DIRECT=1 PEEL_GAME_SETTINGS="$unknown"; exec sh ./run-peel "$2"; }
+LIBRARY
+chmod +x library
+(cd / && env -u PEEL_GAME_SETTINGS sh "$tmp/run-peel" "$tmp/Demo.3dsx")
+grep -Fxq "$(pwd -P)|--start $(readlink -f Demo.3dsx)" prepared
+rm game-ran
+env -u PEEL_GAME_SETTINGS unknown="$profile" sh ./run-peel Demo.3dsx
+test -f game-ran
+test "$(wc -l < prepared)" = 2
+PEEL_DIRECT=1 sh ./run-peel Demo.3dsx
+env -u PEEL_GAME_SETTINGS PEEL_DIRECT=1 sh ./run-peel Demo.3dsx || :
+env -u PEEL_GAME_SETTINGS PEEL_SUPERVISED=1 sh ./run-peel Demo.3dsx || :
+test "$(wc -l < prepared)" = 2
+# A game that ended well goes back to BananaOS. One that failed goes to the library, which explains it.
+mv picker library; rm -f picker-returned
+PEEL_FROM_MENU=1 sh ./play.sh Demo.3dsx 0 123 ""
+test ! -e picker-returned
+expected_fit=wrong PEEL_FROM_MENU=1 sh ./play.sh Demo.3dsx 0 123 ""
+test -e picker-returned
+rm prepared
+echo 'PASS start from the BananaOS game list'
 # Use fixture data and a disposable child. Never put the host under pressure.
 sed -e 's|/proc/meminfo|./fake-meminfo|g' -e '/^guard_stop=0/a touch "$PEEL_LOG"' run-peel > guard-test
 printf 'MemAvailable: 55200 kB\nSwapFree: 0 kB\n' > fake-meminfo
@@ -525,7 +558,7 @@ unset expected_zone
 g=$tmp/gpu; mkdir -p "$g/modules/panfrost" "$g/devfreq" "$g/arm/0.0.9/lib" "$g/arm/0.0.4/lib"
 echo simple_ondemand > "$g/devfreq/governor"
 mkdir -p "$g/attach/fde60000.gpu"
-sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
+sed -i -e "s|^drivers=.*|drivers=$g/arm|" -e "s|^system=.*|system=$g/system.ko|" -e "s|^gpu=.*|gpu=$g/devfreq|" -e "s|^policy=.*|policy=$g/policy|" \
     -e "s|^modules=.*|modules=$g/modules|" -e "s|^attach=.*|attach=$g/attach|" -e "s|^owner=.*|owner=$g/owner|" -e "s|^kept=.*|kept=$g/kept|" runtime/vulkan.sh
 sed -i "s|/run/peel-picture|$tmp/run/peel-picture|" run-peel
 for n in rmmod:'rm -f "$g/policy"; rmdir "$g/modules/$1"' insmod:'[ ! -e "$g/broken" ] && mkdir "$g/modules/mali_kbase" && { [ -e "$g/unbound" ] || (sleep 0.3; echo coarse_demand > "$g/policy") & }' \
@@ -633,6 +666,22 @@ game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 grep -Fq 'selected=bundled renderer=vulkan' data/peel/last.log
 mv "$g/arm" "$g/arm.off"; game; used vulkan ok; grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs
 mv "$g/arm.off" "$g/arm"
+# BananaOS 0.8.3 and later: its module of the same driver release stands in for one of another kernel.
+mv "$g/arm" "$g/arm.off"; cp runtime/vulkan/a/mali_kbase.ko own.ko
+old() { fake_elf runtime/vulkan/a/mali_kbase.ko '\001'; printf 'version=r54p2-11eac0\0vermagic=7.2.6-test SMP\n' >> runtime/vulkan/a/mali_kbase.ko; }
+sys() { fake_elf "$g/system.ko" '\001'; printf 'version=%s\0vermagic=%s SMP\n' "$1" "$2" >> "$g/system.ko"; }
+cp bin/insmod insmod.plain; sed -i '2i echo "$1" > "$g/inserted"' bin/insmod
+old; game; used opengl other_kernel
+sys r54p2-11eac0 7.2.8-test; game; used opengl other_kernel
+sys r53p0-00eac0 7.2.7-test; game; used opengl other_kernel
+sys r54p2-11eac0 7.2.7-test; game; used vulkan ok
+grep -Fq ' runtime/vulkan/a/lib/mali.json ' runs; grep -Fxq "$g/system.ko" "$g/inserted"
+echo 'version=r54p2-11eac0 vermagic=7.2.7-test SMP' > "$g/system.ko"; game; used opengl incomplete_driver
+# The bundled module is used whenever it fits.
+sys r54p2-11eac0 7.2.7-test; cp own.ko runtime/vulkan/a/mali_kbase.ko
+game; used vulkan ok; grep -q 'runtime/vulkan/a/mali_kbase.ko$' "$g/inserted"
+cp insmod.plain bin/insmod; chmod +x bin/insmod; rm "$g/system.ko" "$g/inserted"; mv "$g/arm.off" "$g/arm"
+echo 'PASS GPU module of the running system'
 # MaliSX2 replaces only the library. Without it, or after a start without a picture, Vulkan stays on Arm's driver.
 driver() { grep -Fxq "[vulkan-driver] requested=malisx2 reason=$1" data/peel/last.log; }
 if grep -Fq '[vulkan-driver]' data/peel/last.log; then exit 1; fi

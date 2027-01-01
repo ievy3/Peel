@@ -175,6 +175,14 @@ struct Launch {
     string tab, id, query;
 };
 
+static int findGame(const vector<Item>& items, const fs::path& file) {
+    for(int i=0;i<int(items.size());++i) {
+        std::error_code ec;
+        if(!items[i].builtIn && !packageFile(items[i]) && fs::equivalent(items[i].file,file,ec) && !ec) return i;
+    }
+    return -1;
+}
+
 // Compare visible state once per key or completed gesture, including touch shortcuts.
 struct Feedback {
     int tab, cursor, row, letter, revision;
@@ -266,6 +274,8 @@ struct TopTouch {
 };
 static constexpr int holdTime=450; // ms
 
+static Launch prepare(Catalog& model, const vector<Item>& items);
+
 static Launch choose(int argc, char** argv) {
     setenv("PEEL_KEYBOARD_PREF",PEEL_DATA_ROOT "/keyboard-language.cfg",0);
     peel::Preferences settings;
@@ -278,6 +288,16 @@ static Launch choose(int argc, char** argv) {
     peel::MenuAudio audio(sounds==model.prefs.system.end() || sounds->second!="off");
     if (argc==5 && string(argv[1])=="--return")
         model.restore(std::atoi(argv[2]),argv[3],argv[4]);
+    // One game, named by the BananaOS game list. Only its resume question needs the screen.
+    const bool starting=argc==3 && string(argv[1])=="--start";
+    if(starting) {
+        const int found=findGame(items,argv[2]);
+        if(found<0) return {{},"unknown",{},{}};
+        model.restore(0,model.keys[found],"");
+        if(model.empty() || model.index()!=found) return {{},"unknown",{},{}};
+        model.askLaunch();
+        if(model.launch) return prepare(model,items);
+    }
     const bool sameTitle=argc==5 && string(argv[1])=="--return" && !model.empty() && !model.package() &&
                          model.keys[model.index()]==argv[3];
     if(sameTitle)try {
@@ -347,7 +367,7 @@ static Launch choose(int argc, char** argv) {
     int downX=-1, downY=-1;
     bool redraw=true, firstFrame=true;
     time_t minute=0;
-    while (!model.namesChanged && !model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
+    while (!(starting && !model.session.page) && !model.namesChanged && !model.launch && !model.back && !model.tools.restart && updates.state!=Updates::Restart) {
         int fds[32];
         int n = input.fds(fds, 32);
 #ifdef PEEL_TOP_SIZE
@@ -583,7 +603,11 @@ static Launch choose(int argc, char** argv) {
         return {{},"reconnect",model.empty()?"":model.keys[model.index()],model.query};
     }
     if (updates.state==Updates::Restart) return {{},"restart",{},{}};
-    if (model.back || model.empty()) return {};
+    if (model.back || model.empty() || (starting && !model.launch)) return {};
+    return prepare(model,items);
+}
+
+static Launch prepare(Catalog& model, const vector<Item>& items) {
     const Item& chosen=items[model.index()];
     if (packageFile(chosen)) throw std::runtime_error("CIA packages cannot be launched");
     // Scope this diagnostic to cartridge dumps. A successful read does not
@@ -689,7 +713,24 @@ int main(int argc, char** argv) try {
         View probe(640,480,peel::EN);
         return ReleaseNotes::installed(Updates::release(".")).items.empty() || !fs::exists("runtime/peel");
     }
-    auto [file,tab,id,query] = choose(argc,argv);
+    const bool starting=argc==3 && string(argv[1])=="--start";
+    auto unprepared=[&] {
+        setenv("PEEL_DIRECT","1",1);
+        execl("/bin/sh","sh","./run-peel",argv[2],(char*)nullptr);
+        perror("run-peel");
+        return 1;
+    };
+    Launch chosen;
+    try {
+        chosen=choose(argc,argv);
+    } catch (const std::exception& e) {
+        if(!starting) throw;
+        fprintf(stderr,"Peel library: %s\n",e.what());
+        return unprepared();
+    }
+    auto [file,tab,id,query] = chosen;
+    if(tab=="unknown") return unprepared();
+    if(starting) setenv("PEEL_FROM_MENU","1",1);
     if(tab=="retitle"){
         execl("./library","./library","--return",query.c_str(),id.c_str(),"",(char*)nullptr);
         throw std::runtime_error("Could not reload the library");

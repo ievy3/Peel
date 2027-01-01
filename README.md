@@ -17,8 +17,8 @@
 
 | Device | System | Status | Download |
 | --- | --- | --- | --- |
-| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0 or 0.8.1 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
-| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0 or 0.8.1 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
 | Retroid Pocket **Duo Lite** | BananaOS for the Duo Lite, on an SD card | Beta. Tested on one device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [Install](#duo-lite-beta) |
 | **Android** phone or dual-screen handheld | Android 9 or later, 64-bit ARM, OpenGL ES 3.2 | Beta. Tested on an LG V50 and an AYN Thor | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [Install](#android-beta) |
 

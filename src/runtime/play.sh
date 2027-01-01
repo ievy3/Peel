@@ -148,5 +148,8 @@ if [ "${PEEL_RETRY:-}" = advice ] && [ "$status" = 0 ]; then export PEEL_SHOW_AD
 unset PEEL_RETRY_RENDERER PEEL_ADVICE PEEL_ADVICE_ORIGINAL PEEL_LAB_CONTEXT PEEL_LEARN_CONTEXT
 unset PEEL_GAME_SETTINGS PEEL_MAP_PROFILE PEEL_MAP_TITLE PEEL_RESUME_SLOT PEEL_RESTORE_MODE PEEL_QUICK_LOAD PEEL_QUICK_SAVE PEEL_RETRY PEEL_MOD_DIR PEEL_FAILURE PEEL_SUPERVISED
 if [ "$status" -ne 0 ]; then export PEEL_FAILURE="$status"; fi
+# Started from the BananaOS game list: a game that ended well goes back there. After a failure the library explains it.
+if [ -n "${PEEL_FROM_MENU:-}" ] && [ "$status" = 0 ]; then exit 0; fi
+unset PEEL_FROM_MENU
 echo 'Returning to Peel library'
 exec ./library --return "$2" "$3" "$4"

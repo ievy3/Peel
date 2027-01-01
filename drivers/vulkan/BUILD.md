@@ -73,9 +73,12 @@ Every release with the driver needs that archive next to it (GPL-2.0).
 
 libmali is a Vulkan driver by itself, so Rockchip's GPL libmali-hook and the
 wrapper libraries, which only matter for GBM and EGL, are left out.
-`vulkan.sh` takes a driver only when its kernel module was built for the running
-kernel. A new BananaOS kernel needs a new module. Until then it uses the driver
-of an installed EasyPSP (a separate app) if that one matches, or OpenGL.
+`vulkan.sh` takes a driver only with a kernel module built for the running kernel:
+the one in its folder, or else `/usr/lib/banana/mali/mali_kbase.ko`, which BananaOS
+has since 0.8.3 and builds with each of its kernels. That one must be the same
+release of Arm's driver (r54p2), because libmali talks to it over a versioned
+interface. Without either it uses the driver of an installed EasyPSP (a separate
+app) if that one matches, or OpenGL.
 panfrost is unloaded for the game and
 loaded again afterwards. A watcher does it if the launcher is killed.
 

@@ -1525,6 +1525,12 @@ for i in range(5):
                 std::sort(items.begin(),items.end(),[](auto& a,auto& b){return a.title<b.title;});return items;
             };
             auto items=reload();assert(items.size()==3);
+            // The BananaOS game list names a file, perhaps by another path. Packages and the input test are never started.
+            assert(items[findGame(items,base/"RPG/../RPG/First Game.3ds")].title=="First Game");
+            assert(findGame(items,base/"Second Game.cci")==1 && findGame(items,base/"missing.3ds")==-1);
+            std::ofstream(base/"Package.cia")<<"x";
+            assert(findGame({{base/"Package.cia","Package","SD 1  /  Package.cia"}},base/"Package.cia")==-1);
+            fs::remove(base/"Package.cia");
             auto wait=[](Catalog& c){
                 while(c.tools.busy()){pollfd e{c.tools.fd,POLLIN,0};assert(poll(&e,1,10000)>0);c.tools.drain();}
                 c.toolsDone();
