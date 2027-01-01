@@ -1956,6 +1956,7 @@ static void menu_run(void) {
         for (int i = 0; i < M_N; i++) { pv.label[i] = lt[lang][i]; pv.help[i] = ht[lang][i]; pv.stepper[i] = i >= M_VOL && i <= M_FF; }
     }
     int profile=hires && card_open(card_profile);
+    if (profile) relaunch_begin(card_profile);
     int mapping=0, advice_open=0;
     struct vulkan_prompt vulkan={0};
     int16_t map_axes[4]={0};
@@ -1988,7 +1989,7 @@ static void menu_run(void) {
             struct overlay_temps t=overlay_temperatures(&info_sensors,"/sys/class/thermal",now());
             if (t.cpu!=pv.temperatures.cpu || t.gpu!=pv.temperatures.gpu) redraw=1;
         }
-        int old_page=pv.page, old_sel=pv.sel, old_details=pv.details;
+        int old_page=pv.page, old_sel=pv.sel, old_details=pv.details+pv.shortcuts;
         char old_value[48]={0};
         if (redraw && hires && shown_once) memcpy(old_value,pv.value[old_sel],48);
         if (redraw) pv=standard;
@@ -2054,6 +2055,8 @@ static void menu_run(void) {
             double t_draw = now();
             pv.page=options?PAGE_GRAPHICS:quick?quick:PAGE_PAUSE;
             pv.details=details || !bg || armed >= 0 || (!pv.page && (sel==M_SAVE || sel==M_LOAD));
+            pv.shortcuts=details==2 && armed<0 && (pv.page || (sel!=M_SAVE && sel!=M_LOAD));
+            if (profile) pv.changed=relaunch_count();
             if (options) gl_options_view(&pv,lang,1);
             if (quick) card_quick_view(&pv);
             if (profile && !quick && !options) {
@@ -2076,13 +2079,14 @@ static void menu_run(void) {
             if (vert_status && (pv.page==PAGE_PAUSE || pv.page==PAGE_QUICK)) {
                 const int row=pv.page==PAGE_PAUSE ? M_FIT : 1;
                 pv.stepper[row]=0;
+                if (pv.page) pv.blocked[row]=BLOCK_VERT;
                 snprintf(pv.value[row],48,"Vert+ %s",vert_active>0 ? "4:3" : "5:3");
                 pv.help[row]=pm_pick(lang,"Disable Vert+ in Advanced and restart to change the fit.",
                     "고급 설정에서 시야 확장을 끄고 다시 실행하면 변경할 수 있습니다.",
                     "在高级设置中关闭视野扩展，重启后可调整。","在進階設定中關閉視野擴展，重新啟動後即可調整。");
             }
             if (quick==PAGE_QUICK && card_key(quick,sel)==QUICK_SCALE && option_error && !card_scale_ready())
-                pv.notice=pm_pick(lang,"Set 1x or higher","1배 이상에서 사용","请设为 1x 或更高","請設為 1x 或更高");
+                pv.notice=pm_pick(lang,"Set 1× or higher","1배 이상에서 사용","请设为 1× 或更高","請設為 1× 或更高");
             else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
             else if (pin_status) pv.notice=pm_pick(lang,"Scene pinned","장면 기록됨","已记录画面","已記錄畫面");
             if (pv.details && preview_fit>=0) {
@@ -2101,7 +2105,7 @@ static void menu_run(void) {
             if (shown_once && profile) {
                 if (option_error || pin_status<0) cue=CARD_ERROR;
                 else if (pv.page!=old_page) cue=pv.page==PAGE_PAUSE?CARD_BACK:CARD_SELECT;
-                else if (pv.details!=old_details) cue=CARD_SELECT;
+                else if (pv.details+pv.shortcuts!=old_details) cue=CARD_SELECT;
                 else if (pin_status || (old_sel==sel && strcmp(old_value,pv.value[sel]))) cue=CARD_SAVED;
                 else if (old_sel!=sel) cue=CARD_MOVE;
             }
@@ -2301,8 +2305,8 @@ static void menu_run(void) {
                 redraw=1;option_error=0;continue;
             }
             target=PAGE_PAUSE;
-        } else if (down & (1<<9)) {
-            target=options || card_section(page)>0?PAGE_PAUSE:
+        } else if ((down & (1<<9)) && (!page || options)) {       // on a settings tab X resets, as in the library
+            target=options?PAGE_PAUSE:
                    hires && profile?card_advanced_entry():card_fallback();
         } else if (hires && (down & (3<<10))) {
             int step=(down & (1<<11))?1:DISPLAY_TABS-1;
@@ -2323,11 +2327,16 @@ static void menu_run(void) {
             if (options || quick==PAGE_QUICK) gl_adjust(GFX_MODS,0);
             continue;
         }
+        if (quick && profile && pv.changed && ((down & (1<<1)) || footer==1)) {
+            // The Pause tab asks before the game restarts. B keeps playing.
+            quick=0; sel=armed=M_RESTART; report=0;
+            redraw=1; option_error=pin_status=0; continue;
+        }
         if (hires && ((down & (1<<2)) || footer==1)) {
             if (!page && (sel==M_SAVE || sel==M_LOAD)) continue;
-            details=!details; redraw=1; continue;
+            details=(details+1)%3; redraw=1; continue;
         }
-        const int alt=hires && profile && ((down & (1<<1)) || footer==2);
+        const int alt=hires && profile && ((down & (page?1<<9:1<<1)) || footer==2);
         if (alt && !page) {
             armed=-1; report=0;
             pin_status=card_pin(card_profile,bg,FW,FH)?1:-1;

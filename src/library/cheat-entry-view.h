@@ -10,11 +10,11 @@ void cheatEntry(const Labels& words,const LibraryTools& t) {
         int y=105+54*(i-start);
         bool active=i==current;
         box(0,22,y,596,48,10,active?0x483222:0x22232b);
-        textAt(0,std::to_string(i+1),32,y+12,17,muted,54,1);
+        lineText(0,std::to_string(i+1),32,y,48,17,muted,54,1);
         auto line=e.line(i);
         for(int j=0;j<16;j++){
             int x=100+j*28+(j>=8?24:0);
-            textAt(0,line.substr(j+(j>=8),1),x,y+6,23,active?gold:paper,26,1);
+            lineText(0,line.substr(j+(j>=8),1),x,y,48,23,active?gold:paper,26,1);
             if(!e.review && !e.naming && !e.discard && e.position==16*i+j)
                 box(0,x-2,y+8,2,31,1,0x79dfc2);
         }
@@ -49,7 +49,7 @@ void cheatEntry(const Labels& words,const LibraryTools& t) {
         int w=e.keyW(i%e.cols()),h=e.height(),x=e.keyX(i%e.cols()),y=e.top()+i/e.cols()*e.pitch();
         bool on=i==e.cursor;
         box(1,x,y,w,h,10,on?gold:0x292b33);
-        rowText(1,keys[i]==' '?"SP":keys.substr(i,1),x,y,h,22,on?ink:paper,w,1);
+        lineText(1,keys[i]==' '?"SP":keys.substr(i,1),x,y,h,22,on?ink:paper,w,1);
     }
     if(!e.naming) {
         cardButton(22,325,286,50,"L",tr({"Cursor left","커서 왼쪽","左移","左移"}));

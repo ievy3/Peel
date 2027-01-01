@@ -103,7 +103,7 @@ static void room_draw(struct tool_view *t,int lang) {
             tool_text(x+47,y+22,0,233,17,1,PM_INK,lobby.info.names[i]);
         }
         pm_box(20,356,600,65,12,PM_PANEL,255,0,0);
-        pm_para(38,366,562,17,23,2,PM_INK,
+        pm_para_mid(38,356,65,562,17,23,2,PM_INK,
             TXT("Keep pauses short. Leave the room before loading a state.",
                 "일시정지는 짧게 하세요. 상태를 불러오려면 방을 나가세요.",
                 "请勿长时间暂停。读取即时存档前请先离开房间。","請勿長時間暫停。讀取即時存檔前請先離開房間。"));

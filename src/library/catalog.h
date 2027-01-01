@@ -725,6 +725,21 @@ struct Catalog {
         }
     }
 
+    // Only the plain settings list has pages. Anything opened over it keeps its own L2 and R2.
+    bool turnPage(int step) {
+        if(!editing || hub || credits || updates.open || tools.open || mapping.open || vulkan.open || learning.open ||
+           mods.active || session.page || mi.page || renaming || cardOpen || launch || back)return false;
+        const int section=display_renderer_section(settingsPage());
+        if(display_has_pager(section)) {
+            changePage(DISPLAY_DETAIL+display_advanced_step(section,step)-1);
+            return true;
+        }
+        if(!prefs.paged())return false;
+        constexpr int size=peel::SettingsLayout::pageRows;
+        const int pages=(prefs.systemRows()+size-1)/size;
+        focusSystem((prefs.pageStart(appRow)/size+step+pages)%pages*size);
+        return true;
+    }
     // Coordinates in the same 640 × 480 design space as the drawing routines.
     // Keep the primary action on the right on both the shelf and play card.
     struct LaunchRow {
@@ -833,11 +848,10 @@ struct Catalog {
             int rendererSection=display_renderer_section(settingsPage());
             if(tabHit>=0)changeSettingsTab(tabHit);
             else if(display_has_pager(rendererSection) && y>=64 && y<95 && x>=22 && x<337) {
-                key(Key::SELECT);
+                turnPage(x<178?-1:1);
             }
             else if(prefs.paged() && !hub && y>=64 && y<95 && x>=22 && x<337) {
-                const int rows=prefs.systemRows(),from=prefs.pageStart(appRow),last=(rows-1)/S::pageRows*S::pageRows;
-                focusSystem(x<178?(from?from-S::pageRows:last):(from<last?from+S::pageRows:0));
+                turnPage(x<178?-1:1);
             }
             else if(hub) {
                 int hit=Hub::hit(x,y);

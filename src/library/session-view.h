@@ -44,14 +44,14 @@ void renameView(const Labels& words,const Catalog& m) {
     auto tail=rnds::utf8to32(v->tail);
     while(!tail.empty() && rnds::layoutLine(tail,style).width>px(space))tail.erase(0,1);
     string visible=TitleSearch::utf8(tail);
-    textAt(1,visible,36,46,23,paper,space);
-    if(*v->reading)textAt(1,v->reading,396,47,21,gold,208,2);
+    lineText(1,visible,36,37,53,23,paper,space);
+    if(*v->reading)lineText(1,v->reading,396,37,53,21,gold,208,2);
     auto keycap=[&](const keyboard_key& k,bool active){
         box(1,k.x,k.y,k.w,k.h,9,active?gold:0x292a33);
         const char* caption=k.label;
         if(k.action==KB_BUTTON && k.value==1 && !numeric)caption=tr({"Restore","기본 이름","恢复原名","還原原名"});
         if(k.action==KB_BUTTON && k.value==(numeric?1:2))caption=tr({"Save","저장","保存","儲存"});
-        textAt(1,caption,k.x+3,k.y+(k.h-28)/2,19,active?ink:k.action==KB_BUTTON?gold:paper,k.w-6,1);
+        lineText(1,caption,k.x+3,k.y,k.h,19,active?ink:k.action==KB_BUTTON?gold:paper,k.w-6,1);
     };
     if(v->picker){
         box(1,126,26,388,427,18,0x222328);

@@ -1213,7 +1213,8 @@ static void test_menu_icons(void) {
     // The API row is an ordinary per-game setting, not one of the stored GLES switches.
     assert(card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL,0)==-1 && card_option_index(CARD_API)==32);
     setenv("PEEL_VK_DIRECT","1",1);
-    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==3 && card_count(PAGE_DETAIL)==5);
+    assert(!strcmp(display_renderer()->name,"Vulkan") && display_advanced_count()==3 && card_count(PAGE_DETAIL)==6);
+    assert(card_key(PAGE_DETAIL,5)==DISPLAY_VERT);
     assert(display_has_pager(1) && card_key(PAGE_VIDEO,0)==CARD_API && card_gfx_row(PAGE_DETAIL+1,3)==GFX_HALF);
     for (int id=FILTER_MODE; id<FILTER_END; ++id) {
         int row=1+id-FILTER_MODE;
@@ -1425,6 +1426,7 @@ int main(int argc,char** argv) {
     cfg=fopen("data/banana/settings.conf","w");
     assert(cfg); fputs("sounds = on\n",cfg); fclose(cfg);
     assert(card_open(profile));
+    relaunch_begin(profile);
     assert(card_sounds_enabled());
     puts("PASS pause cue sounds-off preference");
     assert(card_animations_enabled());

@@ -199,6 +199,6 @@ void whatsNew(const Labels& words,const Updates& u) {
     if(count>ReleaseNotes::pageSize) {
         cardButton(166,415,133,51,"←",tr({"Prev","이전","上一页","上一頁"}));
         cardButton(311,415,133,51,"→",tr({"Next","다음","下一页","下一頁"}));
-    } else if (count) textAt(1,tr({"Up / Down   Details","위 / 아래   자세히 보기","上下选择查看详情","上下選擇查看詳情"}),162,429,16,muted,286,1);
+    } else if (count) rowText(1,tr({"Up / Down   Details","위 / 아래   자세히 보기","上下选择查看详情","上下選擇查看詳情"}),162,415,51,16,muted,286,1);
     cardButton(456,415,162,51,"A",tr({"Done","확인","完成","完成"}),true);
 }

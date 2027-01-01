@@ -40,6 +40,31 @@ extern "C" int card_half_default() {
     return flag && strcmp(flag,"1")==0;
 }
 
+// What the running game was started with. The first menu of a game opens before any change.
+namespace {
+std::string launchedPath;
+std::vector<int> launched;
+int launchedScale=0;
+bool appliesLive(int i) {
+    return i==1 || i==4 || i==card_option_index(CONTROL_FF_LIMIT) || i==card_option_index(CONTROL_TILT);
+}
+}
+// Half-scale targets and the rows before it live in the frontend, which also knows the global picks.
+extern "C" int card_changed(int id) {
+    if(!menu || launched.size()!=peel::options.size())return 0;
+    if(id==CHANGED_SCALE)return peel::lab::scaleMode(*menu)!=launchedScale;
+    if(id==CHANGED_ALL) {
+        int n=card_changed(CHANGED_SCALE);
+        for(int i=0;i<int(launched.size());i++)n+=card_changed(i);
+        return n;
+    }
+    if(id<0 || id>=int(launched.size()) || id==peel::halfRow || appliesLive(id))return 0;
+    return menu->index(id,true)!=launched[id];
+}
+extern "C" int card_blocked(int id) {
+    return menu && id>=0 && id<int(peel::options.size())?menu->blocked(id):0;
+}
+
 extern "C" int card_open(const char* profile) {
     pauseAudio.reset();
     menu.reset();
@@ -56,6 +81,12 @@ extern "C" int card_open(const char* profile) {
         const char* ahead=getenv("PEEL_GAME_LOOKAHEAD");
         p->gameLookahead=ahead && !strcmp(ahead,"1");
         menu=std::move(p);
+        if(launchedPath!=profile) {
+            launched.clear();
+            for(int i=0;i<int(peel::options.size());i++)launched.push_back(menu->index(i,true));
+            launchedScale=peel::lab::scaleMode(*menu);
+            launchedPath=profile;
+        }
         return 1;
     } catch (...) { return 0; }
 }

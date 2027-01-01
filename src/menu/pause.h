@@ -65,8 +65,44 @@ static void card_preview(uint32_t* dst,int pw,int ph,const unsigned char* frame,
 static int card_live(int i) {
     return i==1 ? fit_pick : i==4 ? fps_on : i==CONTROL_TILT ? tilt_mode() : -1;
 }
+// The graphics rows are the frontend's own. Remember what this game started with.
+static int gfx_launched[GFX_HALF+1];
+static char gfx_launched_for[512];
+static int gfx_value(int row) {
+    if(row!=GFX_HALF)return picks[row];
+    int mode=card_half_override(NULL);
+    return mode<0?card_half_default() || picks[GFX_HALF]:mode;
+}
+static void relaunch_begin(const char *profile) {
+    if(!profile || !strcmp(gfx_launched_for,profile))return;
+    snprintf(gfx_launched_for,sizeof gfx_launched_for,"%s",profile);
+    for(int i=0;i<=GFX_HALF;i++)gfx_launched[i]=gfx_value(i);
+    mod_launched[0]=0;
+}
+static int gfx_changed(int row) {
+    if(row==GFX_GPU)return card_changed(DISPLAY_GRAPHICS_FIRST+GFX_GPU);
+    if(row==GFX_MODS)return mod_count>=0 && mod_launched[0] && strcmp(mod_launched,mod_name);
+    return row>=0 && row<=GFX_HALF && gfx_value(row)!=gfx_launched[row];
+}
+// Settings that differ from the ones this game is running with.
+static int relaunch_count(void) {
+    int n=card_changed(CHANGED_ALL)+gfx_changed(GFX_MODS);
+    for(int i=0;i<=GFX_HALF;i++)n+=gfx_changed(i);
+    return n;
+}
+static void card_row_state(struct pm_view *v,int i) {
+    const int gfx=card_gfx_row(v->page,i),key=card_key(v->page,i);
+    if(gfx<0 && (key<0 || key==CARD_MENU_VOLUME || card_row_live(v->page,i)))return;
+    const int changed=gfx>=0?gfx_changed(gfx):card_changed(key==QUICK_SCALE?CHANGED_SCALE:card_option_index(key));
+    v->relaunch[i]=changed?ROW_CHANGED:ROW_RELAUNCH;
+    v->blocked[i]=card_blocked(gfx>=0?DISPLAY_GRAPHICS_FIRST+gfx:card_option_index(key));
+}
 static void card_quick_view(struct pm_view* v) {
     v->n=card_count(v->page);
+    v->changed=relaunch_count();
+    memset(v->relaunch,0,sizeof v->relaunch);
+    memset(v->blocked,0,sizeof v->blocked);
+    for(int i=0;i<v->n;++i)card_row_state(v,i);
     struct pm_view graphics={.profile=v->profile};
     for (int i=0;i<v->n;++i) {
         int action=card_action(v->page,i);

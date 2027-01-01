@@ -213,7 +213,7 @@ struct SessionTools {
     static bool enabled(const peel::Preferences& p) { return policy(p)!=Off; }
     static const char* policyName(const peel::Preferences& p,peel::Language lang) {
         static const peel::Text names[]={
-            {"Off","끄기","关","關"},
+            {"Off","끔","关","關"},
             {"Ask first","확인 후 이어하기","先询问","先詢問"},
             {"Automatic","자동 이어하기","自动继续","自動繼續"}};
         return names[policy(p)].get(lang);

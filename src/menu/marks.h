@@ -98,6 +98,7 @@ enum PeelMark {
     MARK_SWAP_SCREENS,
     MARK_API,
     MARK_LCD, MARK_STRENGTH, MARK_TARGET, MARK_COLOR, MARK_VERT, MARK_LOOKAHEAD, MARK_SCALING, MARK_LATENCY, MARK_DRIVER, MARK_SLIDER, MARK_TIMING,
+    MARK_RESTART,
     MARK_COUNT
 };
 
@@ -630,6 +631,10 @@ static inline void peel_outline(struct PeelInk* m,int kind) {
         PEEL_PATH(2,4,2,9,7,9);
         PEEL_PATH(2,9,5,5,9,3,15,3,19,6,21,10,21,14,19,18,15,21,9,21,5,19,3,16);
         PEEL_PATH(10,8,16,12,10,16,10,8);
+        break;
+    case MARK_RESTART:
+        PEEL_PATH(21,3,21,9,15,9);
+        PEEL_PATH(21,9,17,5,12,3,7,5,4,9,3,13,5,18,9,21,14,21,18,19,21,15);
         break;
     case MARK_UNDO:
         PEEL_PATH(9,4,2,11,9,18);
