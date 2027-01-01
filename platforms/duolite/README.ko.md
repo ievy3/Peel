@@ -1,6 +1,6 @@
 # Peel Duo Lite v0.3.5-beta1
 
-Retroid Pocket Duo Lite에서 BananaOS용으로 빌드하는 독립 Peel 앱입니다. [rzrbld의 Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 화면 처리를 구현했습니다. 각 배포판의 화면 드라이버, 입력 장치와 앱 실행 방식에 따라 별도 호환성 확인이 필요합니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
+Retroid Pocket Duo Lite의 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo)(제작 [@dj5927](https://github.com/dj5927))에서 실행하는 독립 Peel 앱입니다. [rzrbld의 Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 화면 처리를 구현했습니다. 각 배포판의 화면 드라이버, 입력 장치와 앱 실행 방식에 따라 별도 호환성 확인이 필요합니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
 
 ## v0.3.5-beta1 변경 사항
 

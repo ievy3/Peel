@@ -19,7 +19,7 @@
 | --- | --- | --- | --- |
 | Anbernic **RG DS Plus** | BananaOS 0.7.0、0.8.0、0.8.1 或 0.8.3 | **正式版。** 已在实机上测试 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [安装方法](#rg-ds-series) |
 | Anbernic **RG DS** | BananaOS 0.7.0、0.8.0、0.8.1 或 0.8.3 | 实验性支持，仅在软件环境下验证了 640×480 布局 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [安装方法](#rg-ds-series) |
-| Retroid Pocket **Duo Lite** | 从 SD 卡启动的 Duo Lite 版 BananaOS | 测试版，已在一台设备上测试 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [安装方法](#duo-lite测试版) |
+| Retroid Pocket **Duo Lite** | 从 SD 卡启动的 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) | 测试版，已在一台设备上测试 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [安装方法](#duo-lite测试版) |
 | **Android** 手机或双屏掌机 | Android 9 或更新版本、64 位 ARM、OpenGL ES 3.2 | 测试版，已在 LG V50 和 AYN Thor 上测试 | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [安装方法](#android测试版) |
 
 Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
@@ -100,7 +100,7 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 
 ### Duo Lite（测试版）
 
-仅适用于从 SD 卡启动的 Duo Lite 版 BananaOS。
+仅适用于从 SD 卡启动的 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo)。
 
 1. 关闭掌机。如果卡上已有 `peel-duolite/` 目录，请先备份。
 2. 将 Duo Lite 版 ZIP 解压到**系统卡的数据分区根目录**，并合并 `store/` 目录。
@@ -153,7 +153,7 @@ Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的�
 
 ## 致谢与许可
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为双屏掌机修改了 Azahar RF 核心，为 RG DS Plus 修改了 Mesa 驱动，并开发了双屏前端、独立应用与 Android 版。Duo Lite 的显示代码基于 [@rzrbld](https://github.com/rzrbld) 的 [Duo Lite 移植版](https://github.com/rzrbld/bananaos_duo)。
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为双屏掌机修改了 Azahar RF 核心，为 RG DS Plus 修改了 Mesa 驱动，并开发了双屏前端、独立应用与 Android 版。
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
