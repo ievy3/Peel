@@ -3,6 +3,7 @@ static int test_pad_ioctl(int,unsigned long,void*);
 #define PEEL_PAD_IOCTL test_pad_ioctl
 #define PEEL_BL_ROOT "lights"
 #define PEEL_LAYOUT_ROOT "data/peel"
+#define STORM_FILE "peel-planes"
 #define main emulate
 #include "peel.c"
 #undef main
@@ -1016,6 +1017,53 @@ static void test_fence(void) {
     assert(!fence_wait(fence_pipe[0],1,4,fence_note,&w) && (w.revents&POLLNVAL));
     puts("PASS a late GPU fence is reported and waited for, a broken one fails at once");
 }
+// A display that accepts every commit. This host has no .vop interrupt line,
+// so the picture is calm as soon as the border is off.
+static int plane_commits;
+drmModeAtomicReq *drmModeAtomicAlloc(void) { return malloc(1); }
+void drmModeAtomicFree(drmModeAtomicReq *r) { free(r); }
+int drmModeAtomicCommit(int fd,drmModeAtomicReq *r,uint32_t flags,void *data) { plane_commits++; return 0; }
+drmModePlaneRes *drmModeGetPlaneResources(int fd) { return NULL; }
+void drmModeFreePlaneResources(drmModePlaneRes *r) {}
+drmModePlane *drmModeGetPlane(int fd,uint32_t id) { return NULL; }
+void drmModeFreePlane(drmModePlane *p) {}
+drmModeObjectProperties *drmModeObjectGetProperties(int fd,uint32_t id,uint32_t type) { return NULL; }
+void drmModeFreeObjectProperties(drmModeObjectProperties *p) {}
+drmModePropertyRes *drmModeGetProperty(int fd,uint32_t id) { return NULL; }
+void drmModeFreeProperty(drmModePropertyRes *p) {}
+// Referenced by the same functions, not reached here.
+drmModeAtomicReq *drmModeAtomicDuplicate(drmModeAtomicReqPtr r) { return NULL; }
+int drmModeAddFB2(int fd,uint32_t w,uint32_t h,uint32_t format,const uint32_t handles[4],
+                  const uint32_t pitches[4],const uint32_t offsets[4],uint32_t *fb,uint32_t flags) { return -1; }
+int drmModeRmFB(int fd,uint32_t fb) { return 0; }
+int drmIoctl(int fd,unsigned long request,void *arg) { return -1; }
+
+static void test_storm_border(void) {
+    const struct screen old[2]={scr[0],scr[1]};
+    const int rects=need_rects;
+    plane_bad_n=0;
+    unlink(STORM_FILE);
+    scr[0]=(struct screen){.plane=57,.p_fb=1,.p_crtc=1,.p_sx=2,.p_sy=3,.p_sw=4,.p_sh=5,
+        .p_cx=6,.p_cy=7,.p_cw=8,.p_ch=9,.p_rot=10,.rot_0=1};
+    border_live[0]=(struct border_plane){.id=71,.prop={1,1}};
+    border_live[1]=(struct border_plane){.id=85,.prop={1,1}};
+    assert(storm_other_plane(0,STORM_RATE)==1 && plane_commits==1);
+    assert(!border_live[0].id && !border_live[1].id && scr[0].plane==57);
+    // The next game keeps its upper plane and leaves the border's two alone.
+    plane_bad_n=0;
+    storm_recall();
+    assert(scr[0].plane==57 && plane_bad_n==2 && plane_is_bad(71) && plane_is_bad(85));
+    // A lone counter strip is added to the note.
+    border_live[0]=(struct border_plane){.id=99,.prop={1,1}};
+    assert(storm_other_plane(0,STORM_RATE)==1);
+    plane_bad_n=0;
+    storm_recall();
+    assert(plane_bad_n==3 && plane_is_bad(71) && plane_is_bad(85) && plane_is_bad(99));
+    unlink(STORM_FILE);
+    plane_bad_n=0;
+    scr[0]=old[0]; scr[1]=old[1]; need_rects=rects;
+    puts("PASS border planes that stormed are avoided by the next game");
+}
 static void test_storm(void) {
     const char *head="            CPU0       CPU1       CPU2       CPU3\n"
                      " 27:        900          0          0          0  GICv3 1 Level     ttyS2\n";
@@ -1300,6 +1348,7 @@ int main(int argc,char** argv) {
     test_rescue_begin();
     test_fence();
     test_storm();
+    test_storm_border();
     test_session();
     test_timing();
     logf_=stderr;

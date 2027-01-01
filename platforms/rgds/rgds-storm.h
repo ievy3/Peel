@@ -101,7 +101,9 @@ static int storm_move(const struct screen *next,int b) {
 
 // A storm outlasts the game. Until the next boot, which empties /run, start on
 // the plane that was calm: its id comes first, then those that were not.
+#ifndef STORM_FILE
 #define STORM_FILE "/run/peel-planes"
+#endif
 static void storm_remember(void) {
     FILE *f=fopen(STORM_FILE ".new","w");
     if(!f) return;
@@ -154,6 +156,7 @@ static int storm_other_plane(int b,long long limit) {
     if(border[0] || border[1]) {
         if(!storm_move(&old,b) && !storm_now(limit)) {
             for(int i=0;i<2;i++) plane_mark_bad(border[i]);
+            storm_remember();
             say("Display storm: planes %u,%u of the border caused it",border[0],border[1]);
             return 1;
         }
