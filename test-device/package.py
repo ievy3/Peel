@@ -219,7 +219,8 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/loop-first.patch",
                                            "standalone/vulkan/shader-inputs.patch",
                                            "standalone/vulkan/vert-plus.patch",
-                                           "standalone/patches/core/opengl/16-romfs-reads.patch"],
+                                           "standalone/patches/core/opengl/16-romfs-reads.patch",
+                                           "standalone/patches/core/opengl/32-plain-vertex-shaders.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
                                "fallback": "opengl"}

@@ -9,6 +9,12 @@ overlay() { patch --batch --forward --fuzz=0 -p1 -d "$1" < "$2.patch"; }
 for name in shader-inputs loop-first; do
     patch --batch --reverse --fuzz=0 -p1 -d "$out/vulkan/core-src" < "$here/../../patches/vulkan/$name.patch"
 done
+# Duo Lite has its own text for forward jumps (duo-forward) and has not been tried with the plain one.
+plain=$here/../../patches/core/opengl
+patch --batch --reverse --fuzz=0 -p1 -d "$out/core-src" < "$plain/33-plain-cache-name.patch"
+for tree in "$out/core-src" "$out/vulkan/core-src"; do
+    patch --batch --reverse --fuzz=0 -p1 -d "$tree" < "$plain/32-plain-vertex-shaders.patch"
+done
 # Apply the common Lite overlays to both renderer trees.
 for tree in "$out/core-src" "$out/vulkan/core-src"; do
     for name in duo-resolution duo-prelude duo-forward duo-shaders; do overlay "$tree" "$here/$name"; done

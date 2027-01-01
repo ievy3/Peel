@@ -67,6 +67,8 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$vk/vert-plus.patch"
     # The file reads are renderer independent. The OpenGL series applies the same patch.
     patch --batch --fuzz=0 -p1 < "$patches/opengl/16-romfs-reads.patch"
+    # So is the text of the vertex shaders.
+    patch --batch --fuzz=0 -p1 < "$patches/opengl/32-plain-vertex-shaders.patch"
     cp "$vk/peel_vk_scale.h" src/video_core/renderer_vulkan/
 }
 # Split before applying the renderer patches. Both cores select scaling at runtime.
