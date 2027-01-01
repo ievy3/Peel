@@ -19,7 +19,7 @@ GitHub Actions runs the tests in `tests/`, `test-device/`, `drivers/`, `patches/
 | Job | Inputs | Checks |
 |---|---|---|
 | Host tests | repository only | `tests/test-manage.py`, `tests/test-update.py`, `drivers/mesa/test-driver.py`, `assets/test-bundle.py`, `tools/build/test-build.py`, `tools/build/test-apt.py`, `play-card/test-launch.sh`, `play-card/test-recovery.sh`, `r22/test-launcher.sh`, `sh -n` on the launcher scripts, `test-renderer.c`, `test-rec-avi.c`, `test-rec.c`, `r22/menu-test.cpp`, and that the tests leave `test-device/` unchanged |
-| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` and without line offsets, the comparison of the patched `peel_api.h` with `include/peel_api.h`, the check that `include/peel_api.h` is the only copy, and the hash of the whole patched tree (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the OpenGL and Vulkan source hashes including automatic scaling, the OpenGL-only series and its save, viewport, concurrent read and shader probes; `patches/core/test-tree.py`; refusal of a changed PGO profile; both renderer versions of `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-slots.cpp` |
+| Source checks | v0.2.10 source archive | source hashes (`r22/build.py --check-only`, `front-after.sha256`); all core patches at `--fuzz=0` and without line offsets, the comparison of the patched `peel_api.h` with `include/peel_api.h`, the check that `include/peel_api.h` is the only copy, and the hash of the whole patched tree (`PEEL_CHECK_ONLY=1 state/build-core.sh`); the OpenGL and Vulkan source hashes including automatic scaling, the OpenGL-only series and its save, viewport, concurrent read and shader probes; `patches/core/test-tree.py`; refusal of a changed PGO profile; both renderer versions of `test-scale.cpp` with ASan and UBSan; `test-loader.sh`; `state/test-stream.cpp`; `state/test-archive.cpp`; `state/test-construct.cpp` with ASan and UBSan; `state/test-slots.cpp` |
 | Menu and library host test | v0.2.10 source archive, three BananaOS UI fonts | `play-card/test.sh` |
 | AArch64 tests (qemu-user) | v0.2.10 source archive and app ZIP | `test-session-arm.sh`, `r25.2/test-flags.sh`, `r25.2/test-install.py` (`QEMU=1`), `r30/test-shadow.cpp`, `state/test-core.c` with the bundled probe |
 
@@ -62,7 +62,7 @@ The build assembles `standalone/` from this checkout’s `test-device/`, `src/`,
 - `assets/build-probe.sh` needs devkitPro and is not run. The input test is checked by its SHA-256.
 - The source-built Mesa driver is loaded under qemu-user but draws nothing. Its rendering, speed and shader cache need a device.
 - `r22/test.sh`, `changes/test.sh` and `changes/test-dynarmic.sh` need an r22-era build tree and are not run.
-- `play-card/test.sh` runs without `SANITIZE=1`. Only `test-scale.cpp` runs with ASan and UBSan.
+- `play-card/test.sh` runs without `SANITIZE=1`. Only the two `test-scale.cpp` and `state/test-construct.cpp` run with ASan and UBSan.
 - Timing-based tests can fail on a slow or busy machine. A failure is reported as it is; it is not retried or hidden.
 
 ## Security

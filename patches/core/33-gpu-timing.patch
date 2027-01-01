@@ -3,7 +3,7 @@ Let the frontend turn on the model of the 3DS GPU's own timing. It stays off unl
 diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
 --- a/src/citra_libretro/core_settings.cpp
 +++ b/src/citra_libretro/core_settings.cpp
-@@ -1023,6 +1023,10 @@ static void ParseGraphicsOptions(void) {
+@@ -1027,6 +1027,10 @@ static void ParseGraphicsOptions(void) {
          LibRetro::FetchVariable(config::graphics::shaders_accurate_mul, config::enabled) ==
          config::enabled;
  
