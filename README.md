@@ -153,7 +153,7 @@ On **Android**, tap a game to select it and tap it again to play. Hold it for it
 
 ## Credits and licenses
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF for dual-screen handhelds and Mesa for the RG DS Plus, and built Peel’s dual-screen frontend, standalone app and Android version. The Duo Lite version runs and is tested on [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) by [@dj5927](https://github.com/dj5927). Its display code builds on the [Duo Lite port](https://github.com/rzrbld/bananaos_duo) by [@rzrbld](https://github.com/rzrbld).
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3) adapted Azahar RF for dual-screen handhelds and Mesa for the RG DS Plus, and built Peel’s dual-screen frontend, standalone app and Android version.
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 

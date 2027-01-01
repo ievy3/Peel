@@ -153,7 +153,7 @@ Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的�
 
 ## 致谢与许可
 
-[Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为双屏掌机修改了 Azahar RF 核心，为 RG DS Plus 修改了 Mesa 驱动，并开发了双屏前端、独立应用与 Android 版。Duo Lite 版在 [@dj5927](https://github.com/dj5927) 的 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) 上运行并测试，其显示代码基于 [@rzrbld](https://github.com/rzrbld) 的 [Duo Lite 移植版](https://github.com/rzrbld/bananaos_duo)。
+[Noctil Patchworks (@ievy3)](https://github.com/ievy3) 为双屏掌机修改了 Azahar RF 核心，为 RG DS Plus 修改了 Mesa 驱动，并开发了双屏前端、独立应用与 Android 版。
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
