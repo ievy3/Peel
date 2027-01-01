@@ -6,7 +6,7 @@ The [core patches](../patches/core/README.md) are sorted by feature. Both [r35ne
 
 **GPU geometry shaders** are on by default. If sprites or particles appear incorrect, open Graphics & Mods, choose the game scope, turn the option off and restart the game. Press X in the library or Y on the pause menu row to inherit the global setting again.
 
-This build targets the RG DS Plus running stock BananaOS 0.7.0, 0.8.0 or 0.8.1. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
+This build targets the RG DS Plus running stock BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3. It rebuilds the library and the game frontend using the OpenGL ES and Vulkan r35net cores and the matching r29 Mesa driver. It includes a 3DSX input test and no commercial games. The public v0.1.4 release was the first with the in-app updater.
 
 On first launch, use L/R to browse the quick guide. To reopen it, go to System, press SELECT for Credits and press X. The selected title shows play time, last session date and FPS when available. Tap the update notification to open Updates. The audio queue now targets 80 ms instead of 64 ms to cover brief stalls. This may increase latency.
 

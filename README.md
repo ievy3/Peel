@@ -17,8 +17,8 @@
 
 | Device | System | Status | Download |
 | --- | --- | --- | --- |
-| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
-| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
+| Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
 | Retroid Pocket **Duo Lite** | BananaOS for the Duo Lite, on an SD card | Beta. Tested on one device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [Install](#duo-lite-beta) |
 | **Android** phone or dual-screen handheld | Android 9 or later, 64-bit ARM, OpenGL ES 3.2 | Beta. Tested on an LG V50 and an AYN Thor | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [Install](#android-beta) |
 
@@ -50,18 +50,16 @@ The Duo Lite package does not support the Retroid Pocket Duo or Lite Plus.
 </p>
 </details>
 
-## New in v0.3.5
+## New in v0.3.6
 
-- The first **Android** beta is out. On one screen it offers several layouts and touch buttons, and on two it shows one 3DS screen on each.
+For the RG DS series. Duo Lite and Android stay at v0.3.5-beta1.
 
-On the RG DS series:
+- Supports **BananaOS 0.8.3**. Games started from its home menu now use their own settings, resume choice and cheats.
+- Busy scenes and scenes with many lights run faster with **Vulkan**. The gain differs by game and driver. OpenGL ES stays the default renderer.
+- **4:3 Vert+** now works with Vulkan too.
+- The MaliSX2 driver uses less memory.
 
-- New scenes stop the game for less time with **Vulkan**, and pauses caused by a slow card are shorter with both renderers.
-- **Vulkan driver** lets you choose between Arm and MaliSX2 (test) for each game. Speed can differ by game with each driver. OpenGL ES stays the default renderer.
-- 4:3 Vert+ no longer leaves color bands in some cutscenes.
-- Games that need a Mii on the console now find one, even if you never made one.
-
-[Full 0.3.5 notes, including Duo Lite and Android](https://github.com/ievy3/Peel/releases/tag/v0.3.5) · [Previous release · v0.3.4](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
+[Full 0.3.6 notes](https://github.com/ievy3/Peel/releases/tag/v0.3.6) · [Previous release · v0.3.5](https://github.com/ievy3/Peel/releases/tag/v0.3.5)
 
 ## Features
 
@@ -93,7 +91,7 @@ OpenGL ES is the default renderer on every device.
 
 **Updating from v0.1.4 or later?** Connect to Wi-Fi, open **X → System → START** and [check for updates](docs/guide.md#in-app-updates). To include pre-releases, choose **Update channel → Beta** or enable **Include pre-releases** in older versions.
 
-1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.5). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
+1. Download the BananaOS AArch64 ZIP from [Releases](https://github.com/ievy3/Peel/releases/tag/v0.3.6). Power off the handheld, remove the first SD card and back up any `peel/` and `3ds-dev/` folders.
 2. Extract the ZIP to the **root of the first card’s data partition**. Merge `store/` with the existing folder, replacing only Peel files. Keep the original launcher filename in `store/tiles/`.
 3. Put your own decrypted games or homebrew in `roms/3ds/` on either card. The ZIP includes no games or console keys.
 4. Reinsert the card, power on and open [**Apps → Peel**](test-device/tile.png). Press **A** to play or choose **Homebrew → Display & input test** if the library is empty.
@@ -159,4 +157,4 @@ On **Android**, tap a game to select it and tap it again to play. Hold it for it
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · Source for [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-3DS-v0.3.5-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz) and [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · Source for [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz) and [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
