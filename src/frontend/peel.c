@@ -151,6 +151,8 @@ static int pending;                             // 아직 안 온 플립 이벤�
 static int b_front = -1, b_queued = -1, b_ready = -1;   // 화면에 있는 버퍼 / 플립 대기 / 완성돼 차례를 기다리는 것
 static long ready_frame;
 static double ready_t0;                         // b_ready 의 프레임이 입력을 읽은 때
+static double ready_pub, queued_pub;            // when b_ready / b_queued was handed over
+static int gpu_behind;                          // the image on the panels was still being drawn long after that (Vulkan)
 static long shown, dropped;
 static int modeset_done, need_rects = 1;
 // Screen fit (top screen only; the bottom screen is 4:3 already). fit_mode = requested, fit_shown = on the planes now, fit_pick = last choice (cycling goes on from it even if the display refused it). Protected by mx
@@ -460,7 +462,10 @@ static double commit_cost, queued_t0;
 static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned crtc, void *u) {
     (void)fd; (void)u;
     if (pending > 0 && --pending == 0) {            // 두 패널 모두 넘어감: 대기하던 버퍼가 화면에, 그 전 버퍼는 다시 쓸 수 있음
-        if (b_queued >= 0) { b_front = b_queued; b_queued = -1; }
+        if (b_queued >= 0) {
+            b_front = b_queued; b_queued = -1;
+            if (vk_direct) gpu_behind = fence_time(vk_fence[b_front]) - queued_pub > 1.5 * period;
+        }
         pthread_cond_broadcast(&cv);
     }
     for (int s = 0; s < 2; s++) if (scr[s].crtc == crtc) {
@@ -517,7 +522,7 @@ static void *presenter(void *arg) {
             }
 #endif
             int e = present(b_ready);
-            if (e == 0) { queued_t0 = ready_t0; shown_frame = ready_frame; b_ready = -1; shown++; pthread_cond_broadcast(&cv); }
+            if (e == 0) { queued_t0 = ready_t0; queued_pub = ready_pub; shown_frame = ready_frame; b_ready = -1; shown++; pthread_cond_broadcast(&cv); }
             else if (e != -EBUSY) { say("commit 실패: %s", strerror(-e)); b_ready = -1; pthread_cond_broadcast(&cv); }
         }
     }
@@ -572,6 +577,10 @@ static long ready_attempts, ready_taken;
 static long pub_frame;
 static void publish(double t0, double deadline) {
     pthread_mutex_lock(&mx);
+    // A GPU that is several images behind finishes them one by one. Replacing the waiting image then leaves the
+    // newest one, which is always the last to be finished: most images are never shown and the next flip waits
+    // for the whole backlog. Hand over at the pace of the GPU instead, which also keeps the backlog short.
+    if (b_ready >= 0 && gpu_behind && !ff_active) wait_taken_locked(4 * period);
 #ifdef PEEL_ASYNC_COMPOSITOR
     // Asynchronous composition can finish a second submission before KMS
     // accepts the first one. Let the presenter take it before replacement.
@@ -594,7 +603,7 @@ static void publish(double t0, double deadline) {
 #ifdef PEEL_PRESENTER_CADENCE
     ready_repeat=pub_repeat;
 #endif
-    b_ready = cur; ready_t0 = t0; ready_frame = pub_frame;
+    b_ready = cur; ready_t0 = t0; ready_frame = pub_frame; ready_pub = now();
     for (int i = 0; i < NBUF; i++) if (i != b_front && i != b_queued && i != b_ready && i != vk_spare) { cur = i; break; }
     pthread_mutex_unlock(&mx);
     uint64_t one = 1; if (write(wake_fd, &one, sizeof one) < 0) {}

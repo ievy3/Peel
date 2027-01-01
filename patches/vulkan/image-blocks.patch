@@ -1,0 +1,23 @@
+--- a/src/video_core/renderer_vulkan/vk_common.cpp
++++ b/src/video_core/renderer_vulkan/vk_common.cpp
+@@ -5,6 +5,8 @@
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
+ // Implement vma functions
++// (The size of a block is ours to set for a heap of 1 GiB as well: see Instance::CreateAllocator)
++#define VMA_SMALL_HEAP_MAX_SIZE (256ull * 1024 * 1024)
+ #define VMA_IMPLEMENTATION
+ #include <vk_mem_alloc.h>
+ 
+--- a/src/video_core/renderer_vulkan/vk_instance.cpp
++++ b/src/video_core/renderer_vulkan/vk_instance.cpp
+@@ -742,6 +742,9 @@
+     const VmaAllocatorCreateInfo allocator_info = {
+         .physicalDevice = physical_device,
+         .device = GetDevice(),
++        // Left to itself VMA takes blocks of 16, 32, 64 and then 128 MiB, and what a block does
++        // not hold yet is memory nobody else has. The memory of a handheld is small.
++        .preferredLargeHeapBlockSize = 16 * 1024 * 1024,
+         .pVulkanFunctions = &functions,
+         .instance = GetInstance(),
+         .vulkanApiVersion = TargetVulkanApiVersion,

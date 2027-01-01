@@ -1,0 +1,30 @@
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -967,9 +967,14 @@
+                 barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+                 barrier.oldLayout = vk::ImageLayout::eTransferSrcOptimal;
+                 barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
++                // Nobody on the GPU reads the copy: the fence of this submission hands it to the
++                // display. With everything after it waiting, a Mali would begin with the next
++                // image only once the last pixel of this one is done, although its vertices
++                // have nothing to do with the copy. Only what may draw into the same image, or
++                // show it, comes after.
+                 const vk::BufferMemoryBarrier written{
+                     .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
+-                    .dstAccessMask = vk::AccessFlagBits::eMemoryRead,
++                    .dstAccessMask = vk::AccessFlagBits::eNone,
+                     .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                     .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                     .buffer = scanout,
+@@ -977,8 +982,9 @@
+                     .size = VK_WHOLE_SIZE,
+                 };
+                 cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+-                                       vk::PipelineStageFlagBits::eAllCommands, {}, {}, written,
+-                                       barrier);
++                                       vk::PipelineStageFlagBits::eFragmentShader |
++                                           vk::PipelineStageFlagBits::eColorAttachmentOutput,
++                                       {}, {}, written, barrier);
+             });
+         }
+         if (dst) {

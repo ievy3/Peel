@@ -651,6 +651,8 @@ start_game() {
             if [ "$system_gpu" = 0 ]; then
                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
                 export VK_DRIVER_FILES="$vulkan_icd" VK_ICD_FILENAMES="$vulkan_icd"
+                # No upload is larger than 5 MiB (1024x1024 depth and stencil). The core would take 24 MiB.
+                export PEEL_VK_UPLOAD_MB="${PEEL_VK_UPLOAD_MB:-12}"
             fi
             export PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export PEEL_RENDERER_MARK="$vulkan_mark"

@@ -6,7 +6,7 @@ Both renderer cores include LCD filters and select fixed or automatic scaling at
 The [Vulkan patches](../../patches/vulkan/) start with `core-0300-vulkan.patch`, which applies to the [core patch series](../../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
-The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch`, `left-over-bindings.patch`, `loop-first.patch`, `shader-inputs.patch` and `vert-plus.patch` follow in that order.
+The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch`, `left-over-bindings.patch`, `loop-first.patch`, `shader-inputs.patch`, `vert-plus.patch`, `light-bounds.patch`, `present-overlap.patch` and `image-blocks.patch` follow in that order.
 After them comes `16-romfs-reads.patch` of the [OpenGL series](../../patches/core/opengl/), unchanged. Threads that read game files at the same time share its cache safely.
 The stream buffer keeps one range per submission until it wraps. A new range waits for the previous use only when its submission is still pending.
 
@@ -38,6 +38,10 @@ PEEL_VK_LOOP_FS=0 and PEEL_VK_FS_KEEP=0 turn the last two off. PEEL_VK_URGENT=1 
 
 `vert-plus.patch` brings 4:3 Vert+ (PEEL_VERT_PLUS=auto or on) to this renderer. The detection of 3D scenes and overlays is the one of the OpenGL core.
 Its shaders are kept in `shaders/vulkan-vert`, apart from `shaders/vulkan`. With the setting off, shaders and files stay as they were. A draw with perspective is not counted on to cover its viewport while the setting is on, because the vertex stage moves it after that check.
+
+`light-bounds.patch` passes over a light at the pixels that are too far away from it or outside of its cone, as the OpenGL core does. Its distance and spot tables are zero there, so the colors stay the same. PEEL_VK_LIGHT_BOUNDS=0 turns it off. The stored fragment shaders are made again once.
+`present-overlap.patch` lets a Mali begin with the vertices of the next image while it still draws this one. The copy for the display used to hold back everything after it.
+`image-blocks.patch` takes memory for images in blocks of 16 MiB. They used to grow up to 128 MiB, mostly unused.
 
 `state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.

@@ -65,6 +65,9 @@ apply_vulkan() {
     patch --batch --fuzz=0 -p1 < "$vk/loop-first.patch"
     patch --batch --fuzz=0 -p1 < "$vk/shader-inputs.patch"
     patch --batch --fuzz=0 -p1 < "$vk/vert-plus.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/light-bounds.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/present-overlap.patch"
+    patch --batch --fuzz=0 -p1 < "$vk/image-blocks.patch"
     # The file reads are renderer independent. The OpenGL series applies the same patch.
     patch --batch --fuzz=0 -p1 < "$patches/opengl/16-romfs-reads.patch"
     # So is the text of the vertex shaders.
