@@ -9,8 +9,8 @@ unset MSYS_NO_PATHCONV
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 : "${work:=/d/PeelAndroidBuild}" "${SDK:=/d/Android/Sdk}" "${JAVA_HOME:=/d/Android/jdk-17}"
-# 30501 = first beta of 0.3.5. Each release needs a higher CODE than the last.
-: "${VERSION:=0.3.5-beta1}" "${CODE:=30502}"
+# 30501 = first beta of 0.3.5, 30601 = first of 0.3.6. Each release needs a higher CODE than the last.
+: "${VERSION:=0.3.6-beta1}" "${CODE:=30601}"
 ndk=$(ls -d "$SDK"/ndk/27.* | tail -n 1); tools=$(ls -d "$SDK"/build-tools/* | tail -n 1)
 jar=$(ls "$SDK"/platforms/*/android.jar | tail -n 1)
 bin=$(echo "$ndk"/toolchains/llvm/prebuilt/*/bin)

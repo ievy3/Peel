@@ -15,6 +15,9 @@ struct peel_tilt {
     double last;
     _Atomic bool accel,gyro;
     _Atomic float sample[6];
+#ifdef PEEL_PHONE_MOTION
+    bool held; // the stick tilts now
+#endif
 };
 #define TILT_R2 (1u << RETRO_DEVICE_ID_JOYPAD_R2)
 #define TILT_L2 (1u << RETRO_DEVICE_ID_JOYPAD_L2)
@@ -23,6 +26,9 @@ static struct peel_tilt tilt={.button=TILT_R2};
 static void tilt_center(void) {
     tilt.x=tilt.y=0;
     tilt.last=0;
+#ifdef PEEL_PHONE_MOTION
+    tilt.held=false;
+#endif
     for(unsigned i=0;i<6;i++)tilt.sample[i]=i==RETRO_SENSOR_ACCELEROMETER_Y?-1.f:0.f;
 }
 static void tilt_enable(bool enabled,bool held) {
@@ -59,6 +65,11 @@ static bool tilt_set(unsigned port,enum retro_sensor_action action,unsigned rate
 }
 static float tilt_get(unsigned port,unsigned id) {
     if(port || id>=6 || !(id<3?tilt.accel:tilt.gyro))return 0;
+#ifdef PEEL_PHONE_MOTION
+    // The stick goes first, from the press of its button until it is level again.
+    float phone;
+    if(PEEL_PHONE_MOTION(id,&phone) && !tilt.held && !tilt.x && !tilt.y)return phone;
+#endif
     return tilt.sample[id];
 }
 static bool tilt_interface(struct retro_sensor_interface *iface) {
@@ -81,6 +92,9 @@ static void tilt_poll(bool held,bool suppressed,int16_t sx,int16_t sy,double ts)
     // Never let F + trigger start a tilt when the player releases F first.
     if(!held)tilt.blocked=false;
     else if(suppressed)tilt.blocked=true;
+#ifdef PEEL_PHONE_MOTION
+    tilt.held=held && !tilt.blocked;
+#endif
     float x=0,y=0;
     if(held && !tilt.blocked) {
         float dx=sx/32767.f,dy=sy/32767.f;

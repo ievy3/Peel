@@ -1790,6 +1790,9 @@ static int volume(int dir) {
     pclose(f); return v;
 }
 static void stdin_poll(void); static int stdin_on;
+#ifdef PEEL_BACKGROUND_SAVE
+static void background_save(void);
+#endif
 #include PEEL_MENU_HEADER
 static int battery_pct(void) {
     static const char *n[] = {"battery", "BAT0", "BAT1", "rk817-battery", "cw2015-battery"};
@@ -2211,6 +2214,9 @@ static void menu_run(void) {
         }
         input_poll();
         if (stdin_on) stdin_poll();
+#ifdef PEEL_BACKGROUND_SAVE
+        background_save();
+#endif
         uint16_t now_ = pad_raw(), down = pad_resynced ? 0 : (uint16_t)((now_ & ~prev) | pad_hit); prev = now_; pad_hit = 0;
         int act = 0, adj = 0, previous_row = sel;
         int tapped=t_tap || (t_down && !ptouch);
@@ -2539,6 +2545,10 @@ static int sleep_poweroff(const char *path) {
 }
 // 표준 입력 명령 (BananaFront / RetroArch 와 같은 낱말). /dev/null 이면 첫 읽기에서 끝(EOF)이 와서 그만 본다
 static int stdin_on = 1;
+#ifdef PEEL_BACKGROUND_SAVE
+// The app was left. A moment later its state is kept, in case the system ends it.
+static struct { int wanted,tries; double next; } background;
+#endif
 static void stdin_poll(void) {
     static char buf[128]; static int n;
     ssize_t r = read(0, buf + n, sizeof buf - 1 - n);
@@ -2551,6 +2561,13 @@ static void stdin_poll(void) {
         if (!strcmp(c, "QUIT")) quit_req = 1;
         else if (!strcmp(c, "MENU_TOGGLE")) menu_req = 1;
         else if (!strcmp(c, "MENU_OPEN")) { if (!pause_active) menu_later = 1; }   // the app went to the background
+#ifdef PEEL_BACKGROUND_SAVE
+        else if (!strcmp(c, "CHECKPOINT")) { background.wanted=1; background.tries=0; background.next=now()+0.5; }
+        else if (!strcmp(c, "VISIBLE")) background.wanted=0;
+#endif
+#ifdef PEEL_CAMERA_FILE
+        else if (!strcmp(c, "CAMERA")) dev_req = 3;   // a new picture, for after the menu
+#endif
         else if (!strcmp(c, "FAST_FORWARD")) ff_on = !ff_on;
         else if (!strcmp(c, "SCREENSHOT")) shot_req = 1;
         else if (!strcmp(c, "RECORD_TOGGLE")) rec_req = 1;
@@ -2618,9 +2635,32 @@ static void memory_sample(const char *phase) {
 
 static const char *rescue_text(int rc) {
     int lang=notice_language();
+#ifdef PEEL_BACKGROUND_SAVE
+    return rc?pm_pick(lang,"Auto-save failed","자동 저장 실패","自动保存失败","自動儲存失敗"):
+              pm_pick(lang,"Auto-save complete","자동 저장 완료","自动保存完成","自動儲存完成");
+#endif
     return rc?pm_pick(lang,"Emergency save failed","긴급 저장 실패","紧急保存失败","緊急儲存失敗"):
               pm_pick(lang,"Emergency state saved","긴급 저장 완료","紧急保存完成","緊急儲存完成");
 }
+
+// The checkpoint of this game and scale mode, whatever asked for it.
+static struct rescue_watch pressure;
+static struct slot_info checkpoint;
+static int rescue_written, rescue_loaded, rescue_pending;
+static double rescue_began;
+static int rescue_start(slot_io io,state_begin begin) {
+    mkdir(PEEL_DATA_ROOT "/states",0755);
+    mkdir(PEEL_SLOT_ROOT,0755);
+    refresh_slots();
+    save_status_begin(0);
+    int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
+         ? rescue_write(io,begin,&checkpoint) : 6;
+    rescue_pending=!rc && begin;
+    return rc;
+}
+#ifdef PEEL_BACKGROUND_SAVE
+#include "background-save.h"
+#endif
 
 // Report launch values after the restore overrides and renderer fallback.
 // Only known options are queried. Do not dump the environment or profile.
@@ -2940,19 +2980,18 @@ int main(int argc, char **argv) {
         if (!lab_matches(6,!strcmp(frameskip,"1")?"on":"off"))meter.invalid=1;
         if (!lab_matches(5,!strcmp(envs("AZAHAR_GL_HALF_SCALE_TARGETS","0"),"1")?"on":"off")) meter.invalid=1;
     }
-    struct rescue_watch pressure={0};
 #ifdef PEEL_STORM_HEADER
     struct storm_watch storm={0};
     const long long storm_limit=atoll(envs("PEEL_STORM_RATE","20000")); // 0 turns the check off
 #endif
     double after_save=0;
     long save_frame=0, save_under=0, save_drop=0, save_stretch=0;
-    struct slot_info checkpoint={0};
-    int rescue_written=0, rescue_loaded=0, rescue_pending=0;
-    double rescue_began=0;
     char save_reason[128]="";
     int save_report=0; // 1 = why the last automatic save failed, 2 = the newest one left
     const int rescue_enabled=peel_state_v1_p && !*envs("PEEL_RETRY","");
+#ifdef PEEL_BACKGROUND_SAVE
+    if(rescue_enabled)background_core=(struct background_core){peel_state_v1_p,state_begin_p,state_finish_p};
+#endif
     int resume_retries=0, preserve_quick=0; long resume_at=0, preserve_from=0;
     if (resume_slot) {
         state_slot=resume_slot-1;
@@ -3050,6 +3089,7 @@ int main(int argc, char **argv) {
                 double start = now();
                 if (!load) mkdir(PEEL_DATA_ROOT "/states", 0755);
                 const int undo=load && undo_selected;
+                const int source=undo?1:from_picker && rescue_restore?2:0;
                 const struct slot_info *info=undo?&undo_info:&slots.item[state_slot];
                 struct slot_info quick;
                 if(from_picker && rescue_restore) {
@@ -3072,11 +3112,14 @@ int main(int argc, char **argv) {
                 else if (mismatched) rc=7;
                 else if (load && !info->bytes) rc=1;
                 else {
-                    notice_src=notice_begin(load,undo,direct,from_picker && quick_restore);
+                    notice_src=notice_begin(load,source,direct,from_picker && quick_restore);
                     if (!load) rc=peel_state_v1_p(info->dir,game_path,0);
                     else rc=slot_protected_load(peel_state_v1_p,game_path,info,&undo_info,!from_picker && !undo);
                     if (load) say("Load source=%s result=%d",undo?"undo":from_picker && rescue_restore?"rescue":from_picker?"continue":"manual",rc);
                     if (load && !rc && from_picker && rescue_restore)rescue_loaded=1;
+#ifdef PEEL_BACKGROUND_SAVE
+                    else if (load && !rc && from_picker && quick_restore)background_resumed(&quick);
+#endif
                     if (!rc) undo_selected=0;
                 }
                 if (!load && !rc) {
@@ -3103,7 +3146,7 @@ int main(int argc, char **argv) {
                     if (quick_restore || rescue_restore) { preserve_quick=1; preserve_from=frame_no; }
                     if (slot_resume_retry(rc,&resume_retries)) { resume_slot=state_slot+1; resume_at=frame_no+SLOT_RESUME_GAP; }
                     else if(automatic)leave(EXIT_AUTO_FAILED);
-                    else notice_prepare(1,0,0,rc);
+                    else notice_prepare(1,source,0,rc);
                     state_status=state_action=0;
                     framegen_reset(top_fg);
                     audio_pause(0);
@@ -3121,7 +3164,7 @@ int main(int argc, char **argv) {
                 } else if(from_picker && quick_restore && !rc) {
                     notice_render(1,0,0,0,pm_pick(notice_language(),"Quick resume complete",
                         "빠른 이어하기 완료","已快速继续","已快速繼續"));
-                } else if (direct || (load && !rc)) notice_prepare(load,undo,0,rc);
+                } else if (direct || (load && !rc)) notice_prepare(load,source,0,rc);
                 else { note.until=0; say("State notice %s slot=%d rc=%d",rc?"failed":"saved",state_slot+1,rc); }
                 pad_after_state(direct);
                 if (direct) {
@@ -3146,6 +3189,9 @@ int main(int argc, char **argv) {
         }
         // A checkpoint is independent of manual slots, Undo and Quick Resume.
         // Wait for an initialized game and never straddle a pending restore.
+#ifdef PEEL_BACKGROUND_SAVE
+        background_collect();
+#else
         if(rescue_pending) {
             int rc=state_finish_p(0);
             if(rc!=-2) {
@@ -3157,6 +3203,7 @@ int main(int argc, char **argv) {
                 notice_render(0,0,0,rc,rescue_text(rc));
             }
         }
+#endif
         if(rescue_enabled && !rescue_pending && first_frame && frame_no>=60 && !resume_slot && !quit_req &&
            t_prev>=pressure.next && !keyboard_pending()) {
             long reserve, kb=rescue_memory(&reserve);
@@ -3167,13 +3214,7 @@ int main(int argc, char **argv) {
                 framegen_reset(top_fg);
                 double start=now(), start_cpu=tcpu();
                 say("Emergency save begin frame=%ld available_kib=%ld graphics_reserve_kib=%ld mode=%u",frame_no,kb,reserve,meter.scale_mode);
-                mkdir(PEEL_DATA_ROOT "/states",0755);
-                mkdir(PEEL_SLOT_ROOT,0755);
-                refresh_slots();
-                save_status_begin(0);
-                int rc=slots_ready && slot_rescue_info(&checkpoint,&slots,meter.scale_mode)
-                     ? rescue_write(peel_state_v1_p,state_begin_p,&checkpoint) : 6;
-                rescue_pending=!rc && state_begin_p;
+                int rc=rescue_start(peel_state_v1_p,state_begin_p);
                 rescue_began=start;
                 if(!rescue_pending) {
                     rescue_result(&pressure,rc,now());
@@ -3408,6 +3449,9 @@ int main(int argc, char **argv) {
                 if (!vk_direct) rec_toggle();
                 else notice_render(0,0,0,1,pm_pick(notice_language(),"Recording needs OpenGL","녹화는 OpenGL에서만 됩니다","录制仅支持 OpenGL","錄製僅支援 OpenGL"));
             }
+#ifdef PEEL_CAMERA_FILE
+            if (dev_req == 3) { dev_req = 0; camera_show(PEEL_CAMERA_FILE); }
+#endif
             if (dev_req) { int d = dev_req; dev_req = 0; if (d == 1) camera_next(); else amiibo_next(); }
             if (!vk_direct) rec_capture(cur);                                  // before the notice and FPS overlays
             if (note.until) notice_draw();
@@ -3659,6 +3703,9 @@ int main(int argc, char **argv) {
     // rescue point available. Never retire a slot ignored at launch.
     if(manual_quit && !quick_failed && (rescue_written || rescue_loaded) && checkpoint.path[0])
         unlink(checkpoint.path);
+#ifdef PEEL_BACKGROUND_SAVE
+    if((manual_quit || restart_game) && !quick_failed)background_retire();
+#endif
     say("clean exit");
     leave(restart_game?EXIT_RESTART_GAME:quick_failed?75:0);
 }

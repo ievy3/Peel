@@ -143,7 +143,10 @@ struct SessionTools {
     int quickMode=-1,rescueMode=-1,restoreMode=-1;
     bool emergency=false,alsoQuick=false,rescueLoad=false,autoLoad=false;
     TitleCache cache;
-    void show(Page p,int selected=0) {page=p;row=selected;notice=0;armed=false;cache.pending.clear();}
+    void show(Page p,int selected=0) {
+        page=p;row=selected;notice=0;armed=false;cache.pending.clear();
+        while(hidden(row))row++; // the last row is always there
+    }
     struct Override {string key,label,value,base;};
     vector<Override> changes;
     bool compare(const peel::Preferences& p,peel::Language lang) {
@@ -203,6 +206,19 @@ struct SessionTools {
         previous=!changes.empty();
         return previous;
     }
+    // Recovery's fourth row saves a report with the helper. The first one covers the folder of the mods with a mount,
+    // which an Android app may not do. Without a row the ones below it move up.
+#ifdef PEEL_NO_MOUNTS
+    static constexpr bool mounts=false;
+#else
+    static constexpr bool mounts=true;
+#endif
+    bool hidden(int i) const {return page==Recovery && (i==3?!LibraryTools::helper:!i && !mounts);}
+    int line(int i) const {
+        int n=i;
+        for(int k=0;k<i;k++)n-=hidden(k);
+        return n;
+    }
     int count() const {return page==Overrides?int(changes.size()):page==Cache?3:page==Continue?2+int(alsoQuick):5;}
     enum ResumePolicy { Off, Ask, Automatic };
     static ResumePolicy policy(const peel::Preferences& p) {
@@ -259,8 +275,23 @@ struct SessionTools {
         slot_picture pic{};
         return recover || !slot_picture_read(&now,&pic) || int(pic.mode)==mode;
     }
+#ifdef PEEL_BACKGROUND_SAVE
+    timespec gameSaved{};
+    // Before the two below, for the same game.
+    void checkSaves(const fs::path& file) {
+        std::error_code ec;
+        uint64_t title=0;
+        banana::readProductCode(file,&title);
+        if(((title>>32)&255)==14)title&=~0x0000000e00000000ULL; // an update's saves are the game's
+        gameSaved=slot_game_saved(fs::is_directory(PEEL_LEGACY_ROOT "/save",ec)?PEEL_LEGACY_ROOT "/save":PEEL_DATA_ROOT "/save",title);
+    }
+#endif
     bool findRescue(const slot_set& slots,const peel::Preferences& p) {
         rescueMode=latest(rescue,slots,p,true);
+#ifdef PEEL_BACKGROUND_SAVE
+        // The other modes are older still.
+        if(rescueMode>=0 && !slot_current(&rescue,&gameSaved))rescueMode=-1;
+#endif
         return rescueMode>=0;
     }
     bool offerResume(const slot_set& slots,const peel::Preferences& p) {
@@ -278,6 +309,11 @@ struct SessionTools {
             return false;
         }
         if(emergency)compatible=true;
+#ifdef PEEL_BACKGROUND_SAVE
+        // A session after the checkpoint may have left a newer state. Both are offered, the newer one first.
+        const timespec last{quick.when,quick.ns};
+        if(alsoQuick && slot_later(&last,rescue.when,rescue.ns)) {show(Continue,1);return true;}
+#endif
         show(Continue,compatible?0:1);
         return true;
     }

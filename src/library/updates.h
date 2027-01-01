@@ -68,7 +68,11 @@ struct Updates {
     bool reading() const { return notesPage!=Closed; }
     const ReleaseNotes& notes() const { return notesPage==Preview?remoteNotes:localNotes; }
     bool canRead() const {return !localNotes.items.empty() && !busy() && !confirm;}
+#ifdef PEEL_UPDATE_PAGE // only the handhelds' updater can fetch the notes
+    bool canPreview() const {return false;}
+#else
     bool canPreview() const {return state==Available && !confirm && (worker<0 || fetchingNotes);}
+#endif
     void readInstalled() { localNotes.selected=0; notesPage=Installed; }
     void readPreview() {
         notesPage=Preview;
@@ -138,7 +142,12 @@ struct Updates {
         if (!readable) return false;
         peel::Values values;
         try { values=peel::read(config); } catch (...) { return false; }
+#ifdef PEEL_UPDATE_PAGE
+        // Not check_on_start: the builds that had no check wrote "off" there by themselves.
+        values["android_check"]=start?"on":"off";
+#else
         values["check_on_start"]=start?"on":"off";
+#endif
         values["prereleases"]=beta?"on":"off";
         values["channel"]=beta?"beta":"stable";
         if (!peel::save(config,values)) return false;
@@ -153,7 +162,9 @@ struct Updates {
         peel::Values cfg;
         try { cfg=peel::read(config); }
         catch (...) { startup=false; readable=false; return; }
-#if !PEEL_UPDATES
+#ifdef PEEL_UPDATE_PAGE
+        startup=cfg["android_check"]!="off";
+#elif !PEEL_UPDATES
         startup=false;
 #else
         startup=cfg["check_on_start"]!="off";
@@ -181,7 +192,13 @@ struct Updates {
     bool busy() const { return state>=Download && state<=Restart; }
     void fail(string why) { state=Error; error=why; confirm=false; }
     void start(const string& action) {
-#if !PEEL_UPDATES
+#ifdef PEEL_UPDATE_PAGE // the app around this program asks, and no worker is needed
+        if (action!="check" || fd>=0) return;
+        buffer.clear(); error.clear(); latest.clear(); bytes.clear(); digest.clear(); reason.clear();
+        fd=PEEL_UPDATE_CHECK();
+        if (fd<0) fail("network"); else state=Checking;
+        return;
+#elif !PEEL_UPDATES
         fail("unavailable");
         return;
 #endif
@@ -217,6 +234,15 @@ struct Updates {
             state=Checking; remoteNotes={}; latest.clear(); bytes.clear(); digest.clear(); reason.clear();
         } else state=action=="restore"?Verify:Download;
     }
+#ifdef PEEL_UPDATE_PAGE
+    // The library runs anew after each game. The app keeps its last answer until the app itself starts again.
+    void resume(const fs::path& answer) {
+        std::ifstream in(answer);
+        string line;
+        if (std::getline(in,line)) { if (!line.compare(0,10,"available ")) message(line); }
+        else if (startup) start("check"); // the library was gone before the first answer
+    }
+#endif
     void message(const string& line) {
         std::istringstream fields(line);
         string cmd;
@@ -242,6 +268,10 @@ struct Updates {
             if (n<0 && errno==EAGAIN) break;
             if (n<=0) {
                 close(fd); fd=-1;
+#ifdef PEEL_UPDATE_PAGE
+                if (state==Checking) fail("network");
+                break;
+#endif
                 int status=0;
                 while (waitpid(worker,&status,0)<0 && errno==EINTR) {}
                 worker=-1;
@@ -271,7 +301,7 @@ struct Updates {
     void show() {
         open=true; row=0; confirm=false; ++revision;
 #ifdef PEEL_UPDATE_PAGE
-        fail("unavailable"); // the page says where new versions are
+        if (state==Error) state=Idle; // of the check at the start, which nobody asked for
 #endif
     }
     void key(Key k) {
@@ -284,6 +314,13 @@ struct Updates {
             return;
         }
 #ifdef PEEL_UPDATE_PAGE
+        if (k==Key::UP || k==Key::DOWN) row^=1;
+        else if (row==1 && (k==Key::A || k==Key::LEFT || k==Key::RIGHT)) {
+            if (persist(!startup,previews)) startup=!startup;
+            else if (state!=Available) fail("storage");
+        } else if (row==0 && k==Key::A) {
+            if (state==Available) PEEL_UPDATE_OPEN(); else start("check");
+        }
         return;
 #endif
         if (k==Key::UP || k==Key::DOWN) {
@@ -316,6 +353,9 @@ struct Updates {
             else if (x>=484) key(Key::A);
         } else if (y>=72 && y<397 && (y-72)%65<56) {
             int i=(y-72)/65;
+#ifdef PEEL_UPDATE_PAGE
+            if (i>1) return;
+#endif
             if (row!=i) confirm=false;
             row=i; key(Key::A);
         }

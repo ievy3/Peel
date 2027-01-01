@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="storage_title">파일 접근 권한이 필요합니다</string>
-    <string name="storage_text">Peel은 이 기기나 SD 카드의 roms/3ds 폴더에서 직접 덤프한 게임을 읽고, 세이브와 설정을 Peel 폴더에 저장합니다.</string>
+    <string name="storage_text">Peel은 이 기기의 roms/3ds 폴더나 나중에 고르는 폴더에서 직접 덤프한 게임을 읽고, 세이브와 설정을 Peel 폴더에 저장합니다.</string>
     <string name="storage_button">설정 열기</string>
     <string name="stopped_title">Peel이 멈췄습니다</string>
     <string name="user_title">기본 사용자 전용</string>
@@ -35,6 +35,7 @@
     <string name="driver_android">더 새로운 안드로이드가 필요한 드라이버입니다.</string>
     <string name="driver_ready">%s 드라이버를 설치하고 골랐습니다.</string>
     <string name="driver_failed">%s 드라이버로 화면이 나오지 않아 시스템 드라이버로 돌아갔습니다.</string>
+    <string name="no_browser">링크를 열 브라우저가 없습니다. 화면에 나온 주소로 직접 들어가세요.</string>
     <string name="back">뒤로</string>
     <string name="edit">버튼 위치·크기 바꾸기</string>
     <string name="edit_reset">처음대로</string>
@@ -42,4 +43,34 @@
     <string name="solid">그림 위 버튼 진하기</string>
     <string name="tick">버튼 진동</string>
     <string name="keys">게임 목록에도 버튼 표시</string>
+    <string name="folders">게임 폴더</string>
+    <string name="folders_about">roms/3ds와 여기에 추가한 폴더를 그 안의 폴더까지 읽습니다. 길게 누르면 목록에서 뺄 수 있습니다. 파일은 지워지지 않습니다.</string>
+    <string name="folders_moved">게임을 다른 폴더로 옮기면 새 게임으로 봅니다. 게임별 설정, 플레이 시간, 즐겨찾기, 상태 저장은 이어지지 않습니다. 게임 안에서 저장한 세이브는 그대로입니다.</string>
+    <string name="folders_changed">이 창을 닫으면 목록을 다시 읽습니다.</string>
+    <string name="folders_again">폴더 다시 읽기</string>
+    <string name="folder_internal">내장 저장소</string>
+    <string name="folder_add">폴더 추가</string>
+    <string name="folder_use">이 폴더 사용</string>
+    <string name="folder_up">상위 폴더</string>
+    <string name="folder_inside">폴더를 여세요. 내장 저장소 전체는 고를 수 없습니다.</string>
+    <string name="folder_closed">안드로이드가 막아 둔 폴더라 읽을 수 없습니다.</string>
+    <string name="folder_most">앞의 %d개 폴더만 표시합니다.</string>
+    <string name="folder_known">이미 읽고 있는 폴더입니다.</string>
+    <string name="folder_failed">폴더 목록을 저장하지 못했습니다.</string>
+    <string name="folder_remove">목록에서 뺄까요?</string>
+    <string name="folder_new">아직 안 읽음</string>
+    <string name="folder_missing">찾을 수 없음</string>
+    <string name="folder_unread">읽을 수 없음</string>
+    <string name="folder_part">파일 %s개, 일부만</string>
+    <string name="folder_count">파일 %s개</string>
+    <string name="scope">배치 적용 대상</string>
+    <string-array name="scopes"><item>모든 게임</item><item>이 게임만</item></string-array>
+    <string name="scope_about">아래의 배치와 화면 방향은 이 게임에만 적용됩니다. 버튼과 진동은 모든 게임이 함께 씁니다.</string>
+    <string name="motion">기기 움직임 쓰기</string>
+    <string name="motion_about">3DS의 동작 센서를 쓰는 게임용입니다. 게임이 움직임을 읽는 동안에는 화면 방향이 고정됩니다.</string>
+    <string name="motion_no_gyro">이 기기에는 자이로가 없어 기울이기와 흔들기만 됩니다.</string>
+    <string name="picture">3DS 카메라용 사진…</string>
+    <string name="picture_ready">사진을 준비했습니다. 메뉴를 닫으면 3DS 카메라에 나옵니다.</string>
+    <string name="picture_kept">사진을 준비했습니다. 게임에서 F + ZL을 누르면 3DS 카메라에 나옵니다.</string>
+    <string name="picture_bad">이 사진은 쓸 수 없습니다.</string>
 </resources>

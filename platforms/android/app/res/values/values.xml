@@ -11,7 +11,7 @@
         <item name="android:colorAccent">#ffa334</item>
     </style>
     <string name="storage_title">Peel needs access to your files</string>
-    <string name="storage_text">Peel reads your own game dumps from roms/3ds on this device or its SD card, and keeps saves and settings in the Peel folder.</string>
+    <string name="storage_text">Peel reads your own game dumps from the roms/3ds folder of this device, or from a folder you choose later, and keeps saves and settings in the Peel folder.</string>
     <string name="storage_button">Open the setting</string>
     <string name="stopped_title">Peel stopped</string>
     <string name="user_title">Main user only</string>
@@ -44,6 +44,7 @@
     <string name="driver_android">This driver needs a newer version of Android.</string>
     <string name="driver_ready">%s is installed and chosen.</string>
     <string name="driver_failed">%s showed no picture. Peel uses the system driver again.</string>
+    <string name="no_browser">No browser can open the link. Go to the address on the screen yourself.</string>
     <string name="back">Back</string>
     <color name="icon_card">#efeff3</color>
     <string name="edit">Move and resize buttons</string>
@@ -52,4 +53,34 @@
     <string name="solid">Opacity over the picture</string>
     <string name="tick">Vibrate on touch</string>
     <string name="keys">Buttons in the library too</string>
+    <string name="folders">Game folders</string>
+    <string name="folders_about">Peel reads roms/3ds and the folders you add here, with the folders inside them. Hold a folder to take it off the list. Its files stay.</string>
+    <string name="folders_moved">A game that moves to another folder counts as a new game: its settings, play time, favorite and saved states stay with the old place. Saves made in the game are kept.</string>
+    <string name="folders_changed">The library is read again when you close this window.</string>
+    <string name="folders_again">Read the folders again</string>
+    <string name="folder_internal">Internal storage</string>
+    <string name="folder_add">Add a folder</string>
+    <string name="folder_use">Use this folder</string>
+    <string name="folder_up">Up</string>
+    <string name="folder_inside">Open a folder. The whole internal storage cannot be used.</string>
+    <string name="folder_closed">Android does not let Peel read this folder.</string>
+    <string name="folder_most">Only the first %d folders are shown.</string>
+    <string name="folder_known">Peel reads this folder already.</string>
+    <string name="folder_failed">The list of folders could not be saved.</string>
+    <string name="folder_remove">Take it off the list?</string>
+    <string name="folder_new">Not read yet</string>
+    <string name="folder_missing">Not found</string>
+    <string name="folder_unread">Cannot be read</string>
+    <string name="folder_part">Files: %s, incomplete</string>
+    <string name="folder_count">Files: %s</string>
+    <string name="scope">Layout applies to</string>
+    <string-array name="scopes"><item>All games</item><item>This game</item></string-array>
+    <string name="scope_about">Layout and rotation below are for this game. Buttons and vibration are the same in all games.</string>
+    <string name="motion">Device motion</string>
+    <string name="motion_about">For games that use the motion sensors of the 3DS. The picture does not turn while such a game asks for motion.</string>
+    <string name="motion_no_gyro">This device has no gyroscope. Only tilting and shaking work.</string>
+    <string name="picture">Picture for the 3DS camera…</string>
+    <string name="picture_ready">The picture is ready. Close the menu and the 3DS camera shows it.</string>
+    <string name="picture_kept">The picture is ready. Press F + ZL in a game to show it to the 3DS camera.</string>
+    <string name="picture_bad">This picture cannot be used.</string>
 </resources>

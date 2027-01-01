@@ -92,7 +92,8 @@ once = [  # (file, old, new)
     # A driver that shows no picture must not keep Vulkan off with another one.
     ('run-peel', 'vulkan_key="$(uname -r) $gpu_key $(cat',
      'vulkan_key="$(uname -r) $(cat "$runtime/../../driver/current" 2>/dev/null) $(cat'),
-    ('library.cpp', 'execl("/bin/sh"', 'execl("/system/bin/sh"'),
+    ('library.cpp', 'execl("/bin/sh", "sh", "./play.sh"', 'execl("/system/bin/sh", "sh", "./play.sh"'),
+    ('library.cpp', 'execl("/bin/sh","sh","./run-peel"', 'execl("/system/bin/sh","sh","./run-peel"'),
 ]
 def read(p): return p.read_text(encoding='utf-8')
 def write(p, t): p.write_text(t, encoding='utf-8', newline='\n')

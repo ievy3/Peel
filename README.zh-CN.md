@@ -20,7 +20,7 @@
 | Anbernic **RG DS Plus** | BananaOS 0.7.0、0.8.0、0.8.1 或 0.8.3 | **正式版。** 已在实机上测试 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [安装方法](#rg-ds-series) |
 | Anbernic **RG DS** | BananaOS 0.7.0、0.8.0、0.8.1 或 0.8.3 | 实验性支持，仅在软件环境下验证了 640×480 布局 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [安装方法](#rg-ds-series) |
 | Retroid Pocket **Duo Lite** | 从 SD 卡启动的 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) | 测试版，已在一台设备上测试 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [安装方法](#duo-lite测试版) |
-| **Android** 手机或双屏掌机 | Android 9 或更新版本、64 位 ARM、OpenGL ES 3.2 | 测试版，已在 LG V50 和 AYN Thor 上测试 | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk) · [安装方法](#android测试版) |
+| **Android** 手机或双屏掌机 | Android 9 或更新版本、64 位 ARM、OpenGL ES 3.2 | 测试版，已在 LG V50 和 AYN Thor 上测试 | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1.apk) · [安装方法](#android测试版) |
 
 Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 
@@ -52,7 +52,7 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 
 ## v0.3.6 更新内容
 
-本次更新适用于 RG DS series。Duo Lite 和 Android 版仍为 v0.3.5-beta1。
+本次更新适用于 RG DS series。Android 测试版为 v0.3.6-beta1，Duo Lite 版仍为 v0.3.5-beta1。
 
 - 支持 **BananaOS 0.8.3**。从其主菜单启动的游戏也会使用各自的设置、继续游戏选项和金手指。
 - 使用 **Vulkan** 时，复杂场景和光源较多的场景运行更快。效果因游戏和驱动而异。默认渲染器仍为 OpenGL ES。
@@ -66,7 +66,7 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 - 在上屏浏览游戏，用下方触摸屏启动游戏、添加收藏或调整画面。
 - 每款游戏都可以单独设置分辨率、上屏显示模式和模组。可用屏幕键盘输入文字。启用倾斜控制后，按住 **L2** 或 **R2** 并移动左摇杆即可模拟机身倾斜。
 - 每款游戏有五个即时存档槽。开启快速继续后，可以从上次退出的位置继续游戏。请经常在游戏内保存进度，尤其是在退出前。
-- 每款游戏都可以开启内置列表中的金手指，或添加自己的 Gateway 代码。Android 版暂不支持内置金手指。内置金手指默认关闭且不保证有效，请先备份存档。
+- 每款游戏都可以开启内置列表中的金手指，或添加自己的 Gateway 代码。内置金手指默认关闭且不保证有效，请先备份存档。Android 版暂不支持金手指。
 
 ### 各设备的差异
 
@@ -75,8 +75,8 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 | 屏幕 | 两个 | 两个 | 一个或两个 |
 | 最高内部分辨率 | 2× | 3× | 6× |
 | Vulkan 驱动 | Arm 或 MaliSX2（测试） | 系统驱动 | 系统驱动，高通设备也可安装自行下载的 ZIP |
-| 更新 | 应用内更新 | 手动 | 手动 |
-| CIA 安装、备份、内置金手指 | 支持 | 支持 | 暂不支持 |
+| 更新 | 应用内更新 | 手动 | 手动，应用会提示新版本 |
+| CIA 安装、备份、金手指 | 支持 | 支持 | 暂不支持 |
 | 存档和设置 | `peel/` | `peel-duolite/` | 内部存储的 `Peel/` |
 
 所有设备的默认渲染器均为 OpenGL ES。
@@ -112,17 +112,17 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 
 适用于 Android 9 或更新版本、支持 OpenGL ES 3.2 的 64 位 ARM 设备。目前仅在一部手机（LG V50）和一台双屏设备（AYN Thor）上测试过。
 
-1. 安装 [APK](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1.apk)，首次打开时允许访问文件。
-2. 将自己导出并解密的游戏或自制程序放入内部存储或 SD 卡的 `roms/3ds/`。存档和设置保存在内部存储的 `Peel/`。
+1. 安装 [APK](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1.apk)，首次打开时允许访问文件。
+2. 将自己导出并解密的游戏或自制程序放入内部存储或 SD 卡的 `roms/3ds/`，也可在游戏库的 **SCREEN → Game folders** 中添加自己的文件夹。存档和设置保存在内部存储的 `Peel/`。
 3. 游戏中用 **SCREEN** 按钮选择屏幕布局，用 **F** 按钮打开菜单。双屏设备或使用手柄时按钮会隐藏，触摸上方屏幕画面以外的区域即可显示。
 
-在高通设备上，可在游戏库的 **SCREEN → GPU driver** 中安装自行下载的 Vulkan 驱动 ZIP。应用不会检查更新，掌机版的部分功能尚未提供。[详细说明（韩文）](docs/android.ko.md)
+在高通设备上，可在游戏库的 **SCREEN → GPU driver** 中安装自行下载的 Vulkan 驱动 ZIP。有新版本时应用会提示，可在 **系统 → 更新** 中用浏览器下载。掌机版的部分功能尚未提供。[详细说明（韩文）](docs/android.ko.md)
 
 <details><summary>验证下载的文件 · SHA-256</summary>
 
 RG DS series：`279d207f4253bab836f4d8d4fefed19b92bca05b7285358d9c9d522b5545e450`
 
-其他文件：[Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-DuoLite) · [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-Android)
+其他文件：[Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-DuoLite) · [Android](https://github.com/ievy3/Peel/releases/download/v0.3.6/SHA256SUMS-Android)
 
 </details>
 
@@ -157,4 +157,4 @@ Peel 不附带 Mii Maker 或主机系统文件。请使用自己合法取得的�
 
 Peel 自身的代码以 [GNU GPL 第 3 版或更高版本](LICENSE) 授权。第三方组件保留各自的许可，见[致谢与许可](THIRD_PARTY.md)。
 
-[构建](docs/build.md) · [测试](test-device/README.md) · 源码：[RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz)、[Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz)、[Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-Android-v0.3.5-beta1-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
+[构建](docs/build.md) · [测试](test-device/README.md) · 源码：[RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz)、[Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz)、[Android](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1-source.tar.gz) · [致谢与许可](THIRD_PARTY.md) · [补充许可声明](vendor/THIRD-PARTY-NOTICES.txt) · [金手指数据库](cheats/README.md)
