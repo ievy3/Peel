@@ -9,7 +9,7 @@ These patches turn the core of the v0.2.10 source archive into the Peel core. Th
 | Patch | What it does |
 | --- | --- |
 | [01-runtime-support](01-runtime-support.patch) | The public header `peel_api.h`, metrics, the exit record, load diagnostics and the scope markers of the stall log |
-| [02-save-states](02-save-states.patch) | Entry point and include path of the save states. The code is in [state](../../test-device/state) |
+| [02-save-states](02-save-states.patch) | Entry point and include path of the save states. The code is in [state](../../test-device/state). Loading creates a service and the callback of an arbiter before it reads what they refer to, keeps the console model of the state and prepares a waiting applet again. It does not need the thread that took the GPU, waits for a running title scan and replaces the timer of the cheats |
 | [03-memory](03-memory.patch) | Gives empty pages back, trims released cache nodes, lets go of a replaced session and reclaims recompiled code |
 | [04-speed-audio](04-speed-audio.patch) | Fast-forward, video clock control during it, normal-speed audio |
 | [05-rendering](05-rendering.patch) | Frame skipping, half-scale targets, narrow texture copies, bounded fence waits, stale texture bindings, present timing |
