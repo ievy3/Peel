@@ -206,6 +206,7 @@ static void test_hud(void) {
 #include "test-top-panel.h"
 #include "test-display.h"
 #include "test-room.h"
+#include "test-ach.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -1183,8 +1184,21 @@ static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
         {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,5};
+    static const int count[]={M_N+1,6,6,7,6,GFX_ROWS,6,5,6,5};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
+    // With achievements there is one row more, below Display & tools. Every row keeps its number.
+    assert(M_ACH==PAUSE_ACH && card_tools_row(PAGE_PAUSE,M_ACH));
+    for(int n=M_N;n<=M_N+1;n++) {
+        for(int i=0,row=0;i<n;i++) {
+            assert(pause_slot(PAGE_PAUSE,n,pause_row(PAGE_PAUSE,n,i))==i && row==pause_row(PAGE_PAUSE,n,i));
+            int side,next=pause_step(PAGE_PAUSE,n,row,1),y=card_row_y(PAGE_PAUSE,n,row),h=card_row_h(PAGE_PAUSE,n,row);
+            assert(pause_step(PAGE_PAUSE,n,next,-1)==row && card_hit(PAGE_PAUSE,100,y+h/2,n,&side)==row);
+            assert(i==n-1?next==M_RESUME && y+h<PM_FOOT_Y:y+h<card_row_y(PAGE_PAUSE,n,next));
+            row=next;
+        }
+    }
+    assert(pause_step(PAGE_PAUSE,M_N+1,M_BRIGHT,1)==M_ACH && pause_step(PAGE_PAUSE,M_N+1,M_ACH,1)==M_FIT);
+    assert(pause_step(PAGE_PAUSE,M_N,M_BRIGHT,1)==M_FIT && pause_step(PAGE_QUICK,M_N+1,2,1)==3);
     assert(display_advanced_count()==4 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
@@ -1845,6 +1859,7 @@ int main(int argc,char** argv) {
                     assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
                 }
             }
+            ach_menu_check(image,bg,w,h,l);
             for(int i=0;i<MARK_COUNT;i++){
                 const char* guide=setting_guide(i,l);
                 if(guide)assert(pm_textw(15,1,guide)<=pm_u(253));

@@ -5,6 +5,7 @@
 # $work/core-src is the patched core source (tree.lock of the OpenGL core) plus core-android.patch.
 # $work/vk/core-src is the one of the Vulkan core plus core-android.patch and core-vulkan-android.patch.
 # $work/build-command.json is the recorded configuration of the handhelds' core.
+# PEEL_ACH_CORE=1 adds the functions that read the game's memory for achievements to that source (test-device/ach).
 set -euo pipefail
 : "${work:=/d/PeelAndroidBuild}" "${SDK:=/d/Android/Sdk}" "${ABI:=arm64-v8a}"
 case $ABI in arm64-v8a) flags='-march=armv8-a+crypto -mtune=cortex-a76' suffix= ;; x86_64) flags='-msse4.2' suffix=-x86_64 ;; esac
@@ -14,6 +15,11 @@ case ${RENDERER:=opengl} in
     opengl) source=$work/core-src build=$work/build-gl$suffix vulkan=OFF ;;
     vulkan) source=$work/vk/core-src build=$work/build-vk$suffix vulkan=ON ;;
 esac
+if [[ ${PEEL_ACH_CORE:-0} == 1 ]]; then
+    inc=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../test-device/ach" && pwd)/peel_memory_core.inc lib=$source/src/citra_libretro
+    cmp -s "$inc" "$lib/peel_memory_core.inc" || cp "$inc" "$lib/"
+    grep -q '"peel_memory_core.inc"' "$lib/citra_libretro.cpp" || printf '\n#include "peel_memory_core.inc"\n' >> "$lib/citra_libretro.cpp"
+fi
 if [[ ! -f $build/build.ninja ]]; then
     python - "$(native "$work/build-command.json")" "$(native "$cmake")" "$(native "$(ls -d "$SDK"/ndk/27.* | tail -n 1)")" \
         "$(native "$source")" "$(native "$build")" "$ABI" "$flags" "$vulkan" <<'PY'

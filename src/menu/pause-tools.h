@@ -9,6 +9,7 @@ struct tool_view {
     double next;
 };
 static const char *tool_title(int lang,int page) {
+    if(page==4) return TXT("Achievements","업적","成就","成就");
     if(page==3) return TXT("Media","미디어","媒体","媒體");
     if(page==2) return TXT("Local wireless","근거리 통신","本地联机","本機連線");
     return TXT("Display","화면","显示","顯示");
@@ -17,7 +18,9 @@ static int tool_count(int page) { return page==2?(room_active() || lobby.state<0
 // Display has five rows above the help box, so its rows sit closer together.
 static int tool_step(int page) { return page==1?48:55; }
 static int tool_height=48;
-static int tool_pages(void) { return 3; }
+// The Achievements tab is only there when this build and this core can judge achievements.
+static int tool_pages(void) { return ach_ready()?4:3; }
+static int tool_tab(void) { return 600/tool_pages(); }
 
 static void tool_text(int x,int y,int align,int width,int size,int bold,uint32_t ink,const char *text) {
     char buf[256];
@@ -123,6 +126,7 @@ static void tool_display(struct tool_view *t,int lang) {
 
 #include "room-menu.h"
 #include "media-menu.h"
+#include "ach-menu.h"
 // Use the same cells for captions and taps. Room fields have a separate key strip.
 static int tool_footer(struct tool_view *t,int lang,int touch) {
     int typing=t->page==2 && lobby.field;
@@ -135,14 +139,23 @@ static int tool_footer(struct tool_view *t,int lang,int touch) {
     const int events[]={1,2,512,2048,256};
     int x[]={20,126,271,381,620};
     if(!search)x[3]=256;
+    if(t->page==ACH_PAGE && ach_count()) {
+        labels[2]=ach_list.locked_only?TXT("Show all","전체 보기","显示全部","顯示全部"):
+            TXT("Locked only","미달성만","仅未达成","僅未達成");
+        x[2]=144; x[3]=330;
+    }
     for(int i=0;i<5;i++) {
-        if((!search && (i==1 || i==2)) || (typing && i==3))continue;
-        if(i==4 && t->blocked)continue;
+        int filter=i==2 && t->page==ACH_PAGE && ach_count();
+        if((!search && (i==1 || i==2) && !filter) || (typing && i==3))continue;
+        if(i==4 && (t->blocked || t->page==ACH_PAGE))continue;
         if(touch<0)pm_chip(x[i],PM_FOOT_Y,keys[i],labels[i],i==4);
         else {
             const int start[]={0,120,265,375,495},end[]={120,265,375,495,640};
             int left=search?start[i]:i==3?235:start[i];
             int right=search?end[i]:i==0?165:i==3?410:end[i];
+            if(t->page==ACH_PAGE && ach_count()) {
+                left=i==0?0:i==2?135:322; right=i==0?135:i==2?322:460;
+            }
             if(touch>=left && touch<right)return events[i];
         }
     }
@@ -153,17 +166,17 @@ static void tools_draw(struct tool_view *t,int lang) {
     pm_box(0,0,640,480,0,PM_HERO,255,0,0);
     pm_box(20,12,600,44,13,pm_light?0xffffff:0x202128,255,0,0);
     for(int i=1;i<=tool_pages();i++) {
-        int x=20+200*(i-1);
+        int width=tool_tab(),x=20+width*(i-1);
         if(i==t->page) {
-            pm_box(x+2,15,196,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
-            pm_box(x+76,60,48,3,1,PM_ACCENT,255,0,0);
+            pm_box(x+2,15,width-4,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
+            pm_box(x+width/2-24,60,48,3,1,PM_ACCENT,255,0,0);
         }
-        tool_text(x+100,34,1,188,17,1,i==t->page?PM_ACCENT:PM_DIM,tool_title(lang,i));
+        tool_text(x+width/2,34,1,width-12,17,1,i==t->page?PM_ACCENT:PM_DIM,tool_title(lang,i));
     }
     t->blocked=t->page==2 && !lobby.field && (scanning || !rooms_supported());
     // Group brightness separately from persistent display options. Pair related
     // actions on the wireless and media tabs. The keyboard owns its full panel.
-    if(t->page!=2 || !lobby.field) {
+    if(t->page!=ACH_PAGE && (t->page!=2 || !lobby.field)) {
         int count=tool_count(t->page),step=tool_step(t->page);
         for(int i=0;i<count;) {
             int rows=count-i<2?1:t->page==1 && i==2?3:2;
@@ -176,6 +189,7 @@ static void tools_draw(struct tool_view *t,int lang) {
     if(t->page==1) tool_display(t,lang);
     if(t->page==2) room_draw(t,lang);
     if(t->page==3) media_draw(t,lang);
+    if(t->page==ACH_PAGE) ach_menu_draw(t,lang);
     tool_footer(t,lang,-1);
     pm_oy=0;
 }
@@ -211,11 +225,13 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     }
     if(down&1) { t->page=0; return 0; }
     if((down&3072) || (y>=10 && y<58 && x>=20 && x<620)) {
-        t->page=(down&3072)?1+(t->page-1+((down&2048)?1:n-1))%n:1+(x-20)/200;
+        t->page=(down&3072)?1+(t->page-1+((down&2048)?1:n-1))%n:1+(x-20)/tool_tab();
         t->row=0; t->next=0;
         if(t->page==2) room_refresh();
+        if(t->page==ACH_PAGE) ach_menu_open(t);
         return 0;
     }
+    if(t->page==ACH_PAGE) return ach_menu_event(t,down,x,y);
     if(down&48) { t->row=(t->row+((down&32)?1:count-1))%count; return 0; }
     if(x>=20 && x<620 && y>=68 && y<68+tool_step(t->page)*count && (y-68)%tool_step(t->page)<tool_step(t->page)-7) {
         t->row=(y-68)/tool_step(t->page);
