@@ -47,9 +47,16 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
     /** Window coordinates, window 1 is on the second display. what: 0 up, 1 down, 2 moved. False when a new touch is beside the lower screen. */
     static native boolean touch(int window, int what, float x, float y);
     static native void release();
+    /** The phone's motion in the 3DS's axes (Motion). Without it, and after motionOff, the 3DS lies level. */
+    static native void motion(boolean turn, float x, float y, float z);
+    static native void motionOff();
+    /** Seconds since the game has last asked for motion. */
+    static native float motionIdle();
     /** Without a visible window the sound stops, so that the phone can sleep. */
     static native void shown(boolean on);
     static native void command(String line);
+    /** The library reads its folders again as soon as nothing is being typed there. */
+    static native void folders();
 
     abstract String library();
     abstract boolean game();
@@ -106,6 +113,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         root.addView(controls);
         this.root = root;
         controls.openScreens = this::openSheet;
+        motion = new Motion(this, () -> getWindowManager().getDefaultDisplay().getRotation(), PanelActivity::motion);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             DisplayCutout c = insets.getDisplayCutout();
             if (c == null) cutout.setEmpty();
@@ -121,6 +129,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
             adopt(this);
             started = true;
             if (before != null) before.finish();
+            readFolders();
         }
         if (!game()) {
             String failed = new Drivers(this).dropFailed();
@@ -191,16 +200,25 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         super.onStart();
         if (controls == null) return;
         visible = true;
-        if (owner == this) shown(true);
+        if (owner == this) {
+            shown(true);
+            if (started && game()) command("VISIBLE");
+        }
         getSystemService(DisplayManager.class).registerDisplayListener(displays, null);
         getSystemService(InputManager.class).registerInputDeviceListener(inputs, null);
         second();
+        feel();
     }
 
     @Override protected void onStop() {
         if (controls != null) {
             visible = false;
-            if (owner == this) shown(false);
+            feel();
+            if (owner == this) {
+                shown(false);
+                // onPause has opened the menu. Android may end the process from here on.
+                if (started && game() && !isChangingConfigurations()) command("CHECKPOINT");
+            }
             getSystemService(DisplayManager.class).unregisterDisplayListener(displays);
             getSystemService(InputManager.class).unregisterInputDeviceListener(inputs);
             second();
@@ -209,15 +227,46 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
     }
 
     private void turn() {
-        if (controls.two()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
-        else if (!game()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        int way = controls.two() ? 1 : game() ? controls.screens.turn : 0;
+        // A game that is played by tilting must not turn over. First let the window get to the side it belongs to.
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (held && (way == 0 || way == (wide ? 1 : 2))) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
+        else if (controls.two()) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
         else setRequestedOrientation(new int[]{ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT}[controls.screens.turn]);
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT}[way]);
+    }
+
+    // The game and its menu belong to the process, not to one Activity.
+    private static boolean asks, page; // asks: the game reads the 3DS's motion sensors
+    private Motion motion;
+    private boolean held;
+    /** Listens to the sensors only while a running, visible game asks for them. */
+    private void feel() {
+        boolean on = owner == this && game() && controls.screens.motion && motion.exists();
+        boolean now = on && asks && visible && !page;
+        motion.listen(now);
+        if (!on && owner == this) motionOff();
+        root.removeCallbacks(quiet);
+        if (now) root.postDelayed(quiet, 5000);
+        // Peel's menu leaves the picture as it is: the phone may be tilted when it opens.
+        if (held != (on && asks)) { held = !held; turn(); }
+    }
+    private final Runnable quiet = () -> {
+        if (motionIdle() > 4) asks = false;
+        feel();
+    };
+    /** The program's thread: the game begins to ask for motion. */
+    void onMotion() {
+        runOnUiThread(() -> {
+            asks = true;
+            if (owner != null) owner.feel(); // Android may have replaced this one
+        });
     }
 
     private boolean keys;
     private void openSheet() {
         if (closeSheet()) return;
+        letGo(); // from here on the buttons are for the sheet
         keys = controls.screens.keys;
         sheet = new ScreenSheet(this, controls.screens, LowerScreen.find(this) != null, controls.two(),
             game() || !Drivers.possible() ? null : this::pickDriver, () -> {
@@ -225,13 +274,14 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
             if (keys != controls.screens.keys && controls.screens.keys) controls.show(true);
             keys = controls.screens.keys;
             second();
+            feel();
             controls.arrange();
             if (two != controls.two()) { closeSheet(); openSheet(); }
         }, this::closeSheet, game() && !controls.two() ? () -> {
             closeSheet();
             command("MENU_OPEN"); // the game waits meanwhile
             controls.edit(new ButtonEditor(root, controls));
-        } : null, !game());
+        } : null, !game(), motion, this::pickPicture);
         int width = Math.min(Math.round(320 * getResources().getDisplayMetrics().density), root.getWidth() * 9 / 10);
         // From the top: a row stays under the finger when the number of rows changes.
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(width, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -239,7 +289,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         root.addView(sheet, at);
     }
 
-    private static final int DRIVER = 1;
+    private static final int DRIVER = 1, PICTURE = 2;
     private void pickDriver(android.net.Uri file) {
         if (file != null) { installDriver(file); return; }
         try {
@@ -250,6 +300,33 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == DRIVER && result == RESULT_OK && data != null && data.getData() != null) installDriver(data.getData());
+        if (request == PICTURE && result == RESULT_OK && data != null && data.getData() != null) bringPicture(data.getData());
+    }
+
+    /** Over a game too: it has opened its menu meanwhile. */
+    private void pickPicture() {
+        closeSheet();
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICTURE);
+        } catch (android.content.ActivityNotFoundException e) {
+            Log.w("Peel", e);
+            say(getString(R.string.picture_bad));
+        }
+    }
+    private static final java.util.concurrent.atomic.AtomicBoolean bringing = new java.util.concurrent.atomic.AtomicBoolean();
+    private void bringPicture(android.net.Uri file) {
+        if (!bringing.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            boolean ok = false;
+            try { Picture.bring(this, file); ok = true; }
+            catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { Log.w("Peel", e); }
+            finally { bringing.set(false); }
+            final boolean done = ok;
+            runOnUiThread(() -> {
+                say(getString(!done ? R.string.picture_bad : game() ? R.string.picture_ready : R.string.picture_kept));
+                if (done && game() && owner != null && owner.started) command("CAMERA");
+            });
+        }).start();
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean installing = new java.util.concurrent.atomic.AtomicBoolean();
@@ -277,13 +354,22 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         if (sheet == null) return false;
         root.removeView(sheet);
         sheet = null;
+        readFolders();
         return true;
+    }
+
+    /** After the sheet is closed: the library starts anew for it, and more than one folder may have changed. */
+    private void readFolders() {
+        if (game() || !GameFolders.changed || !started || owner != this) return;
+        GameFolders.changed = false;
+        folders();
     }
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         if (sheet != null) sheet.fill();
         controls.edit(null);
+        if (held) turn();
     }
 
     private void fullscreen() { fullscreen(getWindow()); }
@@ -326,6 +412,8 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         if (started || !ready || lower != null && !lower.isShowing()) return;
         started = true;
         running = getIntent().getStringExtra("socket");
+        // A card may have come since the app was started. Its games must never be those of an added folder.
+        if (!game()) try { GameFolders.note(this, run); } catch (java.io.IOException e) { Log.w("Peel", e); }
         // Peel's panels are 4:3. Text and the game's frame are drawn at the size they have on this screen.
         int panel = Math.max(640, Math.min(1280, controls.pageWidth())) & ~15;
         float hz = getWindowManager().getDefaultDisplay().getRefreshRate();
@@ -342,7 +430,44 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
     }
 
     /** Peel's menu or another page has covered the game, or has gone. */
-    void onPage(boolean on) { runOnUiThread(() -> { if (controls != null) controls.page(on); }); }
+    void onPage(boolean on) {
+        runOnUiThread(() -> {
+            page = on;
+            if (controls != null) controls.page(on);
+            if (owner != null) owner.feel();
+        });
+    }
+
+    /** What the library found in its folders, called on the program's thread. */
+    void onFolders(byte[] report) { GameFolders.report = new String(report, java.nio.charset.StandardCharsets.UTF_8); }
+
+    /** The program's thread says which game runs. */
+    void onGame(String name) {
+        Screens.game = name;
+        runOnUiThread(() -> {
+            PanelActivity a = owner; // Android may have replaced this one
+            if (a == null) return;
+            a.controls.screens.load();
+            if (a.controls.screens.own()) { a.second(); a.controls.arrange(); }
+            if (a.sheet != null) a.sheet.fill();
+        });
+    }
+
+    /** The library asks for new versions. The answer is one line into this pipe. */
+    void onUpdateCheck(int fd) { UpdateCheck.start(this, new File(run, "peel-update"), android.os.ParcelFileDescriptor.adoptFd(fd)); }
+
+    void onUpdateOpen() {
+        final String link = UpdateCheck.link(new File(run, "peel-update"));
+        if (link == null) return;
+        runOnUiThread(() -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE));
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                Log.w("Peel", e);
+                say(getString(R.string.no_browser));
+            }
+        });
+    }
 
     /** Peel's volume row: percent of the media volume after a step up, down or none. */
     int onVolume(int step) {
@@ -382,7 +507,7 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         // The system's Back gesture. A gamepad's B arrives as BUTTON_B first and is not repeated here.
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (e.getRepeatCount() > 0) return true;
-            if (sheet != null) { if (!down) closeSheet(); return true; }
+            if (sheet != null) { if (!down && !sheet.back()) closeSheet(); return true; }
             if (controls.editing()) { if (!down) controls.edit(null); return true; }
             if (!game()) key(Controls.B, down);
             else if (!down) command("MENU_TOGGLE");
@@ -390,6 +515,14 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
         }
         int code = button(e.getKeyCode());
         if (code == 0) return super.dispatchKeyEvent(e);
+        if (sheet != null) {
+            // The D-pad moves, A presses and B goes back. The game or the library below gets nothing.
+            if (code == Controls.B) { if (!down && !sheet.back()) closeSheet(); }
+            else if (code == Controls.A) super.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(),
+                KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount()));
+            else if (code >= Controls.UP && code < Controls.UP + 4) return super.dispatchKeyEvent(e); // false: Android moves
+            return true;
+        }
         if (e.getRepeatCount() == 0) {
             if (e.isFromSource(InputDevice.SOURCE_GAMEPAD)) controls.show(false);
             key(code, down);
@@ -399,7 +532,8 @@ abstract class PanelActivity extends Activity implements SurfaceHolder.Callback 
 
     private boolean leftPull, rightPull;
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
-        if (!started || !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE)
+        // For the sheet Android makes presses of the D-pad out of it.
+        if (!started || sheet != null || !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE)
             return super.dispatchGenericMotionEvent(e);
         float x = e.getAxisValue(MotionEvent.AXIS_X), y = e.getAxisValue(MotionEvent.AXIS_Y);
         float rx = e.getAxisValue(MotionEvent.AXIS_Z), ry = e.getAxisValue(MotionEvent.AXIS_RZ);

@@ -52,7 +52,7 @@ class Controls extends View {
     Controls(Context c, boolean game) {
         super(c);
         this.game = game;
-        screens = new Screens(c);
+        screens = new Screens(c.getSharedPreferences("screens", Context.MODE_PRIVATE));
         // (R is a button in this class)
         screensLabel = c.getString(io.github.ievy3.peel.R.string.screens_key);
         paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

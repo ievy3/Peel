@@ -156,8 +156,8 @@ public class HostActivity extends Activity {
             install(app);
             clear(run);
             for (String s : new String[] {"", "power/battery", "backlight", "banana/sd2"}) new File(run, s).mkdirs();
-            sdCard(new File(run, "banana/sd2/roms"));
-            for (String s : new String[] {"Peel", "roms/3ds"}) new File(Environment.getExternalStorageDirectory(), s).mkdirs();
+            GameFolders.note(this, run);
+            for (String s : new String[] {"Peel/camera", "roms/3ds"}) new File(Environment.getExternalStorageDirectory(), s).mkdirs();
             language(new File(Environment.getExternalStorageDirectory(), "Peel/system-settings"));
             serve(new File(run, "host"));
             ProcessBuilder b = new ProcessBuilder("/system/bin/sh", "-c", "exec ./library").directory(app);
@@ -237,16 +237,6 @@ public class HostActivity extends Activity {
         }
         dir.mkdirs();
         Files.write(new File(dir, "settings.conf").toPath(), ("language = " + name + "\n").getBytes());
-    }
-
-    private void sdCard(File note) throws IOException {
-        for (File f : getExternalFilesDirs(null)) {
-            if (f == null || !Environment.isExternalStorageRemovable(f)) continue;
-            int cut = f.getPath().indexOf("/Android/");
-            if (cut < 0) continue;
-            Files.write(note.toPath(), (f.getPath().substring(0, cut) + "/roms\n").getBytes(StandardCharsets.UTF_8));
-            return;
-        }
     }
 
     private static void clear(File f) throws IOException {

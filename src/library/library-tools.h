@@ -21,6 +21,12 @@ struct LibraryTools {
     // Page 8: console name and Play Coins (#55). typing asks the catalog for the keyboard.
     peel::ConsoleInfo console;
     int typing=0;
+    // Without manage.py the pages and rows behind it are left out, see also Catalog::Hub.
+#ifdef PEEL_NO_HELPER
+    static constexpr bool helper=false;
+#else
+    static constexpr bool helper=true;
+#endif
     bool open=false, package=false, armed=false, restart=false, refresh=false;
     int side=0;
     string qr, finding;
@@ -100,9 +106,15 @@ struct LibraryTools {
     string restoredKey;      // profile key of the last restored game, reload when the page closes
     int visibleTrash() const {return std::clamp(total-offset,0,4);}
     bool trashReady() const {return !busy() && visibleTrash() && !(notice=="error" && job=="trash-list");}
+#ifdef PEEL_GAME_FOLDERS
+    bool ownFolder=false;
+#endif
     // Installed titles and CIA packages have their own management.
     bool canTrash() const {
-        if(package || builtIn)return false;
+#ifdef PEEL_GAME_FOLDERS
+        if(ownFolder)return false; // manage.py knows roms/3ds only
+#endif
+        if(package || builtIn || !helper)return false;
         string ext=file.extension();
         for(auto e:{".3ds",".cci",".cxi",".3dsx",".zcci"})if(!strcasecmp(ext.c_str(),e))return true;
         return false;
@@ -203,7 +215,7 @@ struct LibraryTools {
     string cheatHash,cheatPath;
     int cheatTotal=0,cheatEnabled=0,offset=0;
     bool cheatList() const {return page==3;}
-    bool canCheat() const {return !package && id.size()==16 && id!="0000000000000000";}
+    bool canCheat() const {return helper && !package && id.size()==16 && id!="0000000000000000";}
     int cheatRows() const {return std::min(4,std::max(0,cheatTotal-offset));}
     void readCheats(std::istringstream& in) {
         notice="error";
@@ -418,9 +430,12 @@ struct LibraryTools {
         }
     }
     bool busy() const {return fd>=0;}
-    int count() const {return cheatList()?(dbTab?dbRowsShown():cheatRows()):(page==1 || page==5 || page==2)?4:package?1:(canCheat()?3:2)+canTrash();}
-    bool gameSave() const {return !package && id.rfind("00040000",0)==0;}
-    bool stateSave() const {return !package && key.size()==16;}
+    int count() const {return cheatList()?(dbTab?dbRowsShown():cheatRows()):(page==1 || page==5 || page==2)?(page==2 && !helper?2:4):package?1:(canCheat()?3:2)+canTrash();}
+    // Rows of page 2: report, displays, OpenDSP, stick. The helper makes the first and the third.
+    static constexpr int stickRow=helper?3:1;
+    int deviceRow() const {return helper?row:row?3:1;}
+    bool gameSave() const {return helper && !package && id.rfind("00040000",0)==0;}
+    bool stateSave() const {return helper && !package && key.size()==16;}
     // SMDH region lock. All seven regions set means the title is region free.
     static bool regionFree(uint32_t mask) {return (mask&0x7f)==0x7f;}
     static string regions(uint32_t mask) {
@@ -464,6 +479,7 @@ struct LibraryTools {
         if (busy()) return;
         notice.clear(); reason.clear(); reply.clear(); percent=-1;
         job=op;
+        if(!helper) {notice="error";reason="helper";return;}
         int p[2];
         if (pipe2(p,O_CLOEXEC)<0) {notice="error";return;}
         vector<string> args={"/usr/bin/python3","-IB","./manage.py",op,id,key,
@@ -612,7 +628,7 @@ struct LibraryTools {
     void selectPage(int i) {
         stats=false;row=0; page=i; notice.clear(); reason.clear(); armed=false;
         if(page==1) {present=false;backup.clear();run("status");}
-        if(page==0 && package) {gate.clear();run("inspect");}
+        if(page==0 && package && helper) {gate.clear();run("inspect");}
         if(page==0 && gameSave()) run("titles");
     }
     void show(const Item* item,const slot_set& slots,int initial=0,const string& tab="-") {
@@ -623,6 +639,9 @@ struct LibraryTools {
         if(initial==7){page=7;run("trash-list");return;}
         if(!item) {selectPage(2);return;}
         package=packageFile(*item);
+#ifdef PEEL_GAME_FOLDERS
+        ownFolder=GameFolders::own(item->source);
+#endif
         builtIn=item->builtIn;
         file=item->file;
         std::error_code ec;
@@ -730,14 +749,14 @@ struct LibraryTools {
             selectPage(1);return;
         }
         if(k!=Key::A) return;
-        if(page==2 && row==3) {notice.clear();cal.start();return;}
-        if(page==2 && row==0) {run("export");return;}
+        if(page==2 && deviceRow()==3) {notice.clear();cal.start();return;}
+        if(page==2 && deviceRow()==0) {run("export");return;}
         if(page==0 && package && gate!="ready") return;
         if(page==1 && (row==2?(backup.empty() || backup=="-"):!present)) return;
         if(!armed) {armed=true;notice.clear();return;}
         armed=false;
         if(page==1) {run(row==1?"backup":row==2?"restore":"remove");return;}
-        if(page==2 && row==2) {run("opendsp");return;}
+        if(page==2 && deviceRow()==2) {run("opendsp");return;}
         if(page==2) {restart=true;return;}
         if(package) {run("install");return;}
         if(row==0) notice=profile(prefs)?"ok":"error";

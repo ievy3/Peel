@@ -14,7 +14,8 @@ static int notice_language(void) {
     const char *s=envs("PEEL_MENU_LANGUAGE","en");
     return !strcmp(s,"ko")?1:!strcmp(s,"zh-cn")?2:!strcmp(s,"zh-hant")?3:0;
 }
-static void notice_render(int loading,int undo,int busy,int rc,const char *custom) {
+// source: 0 a slot of the player, 1 Undo, 2 the auto-save
+static void notice_render(int loading,int source,int busy,int rc,const char *custom) {
     // The scanout copied for a second operation can still contain the last
     // notice. Cover it completely even if the new text is shorter.
     int old_w=busy && note.until ? note.w : 0;
@@ -28,9 +29,10 @@ static void notice_render(int loading,int undo,int busy,int rc,const char *custo
                 pm_pick(lang,"Saved","저장 완료","保存完成","儲存完成");
     char text[128];
     if (custom) snprintf(text,sizeof text,"%s",custom);
-    else if (undo) snprintf(text,sizeof text,"%s  /  %s",pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
+    else if (source) snprintf(text,sizeof text,"%s  /  %s",source==2?pm_pick(lang,"Auto-save","자동 저장","自动存档","自動存檔"):
+        pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
     else snprintf(text,sizeof text,"%s %d  /  %s",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,label);
-    if (!custom) say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",undo?0:state_slot+1,rc);
+    if (!custom) say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",source?0:state_slot+1,rc);
     if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana"))) return;
     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
     int px=w>=760?23:w>=540?18:w>=375?13:11;
@@ -110,8 +112,8 @@ static void volume_tick(struct volume_watch *v,double t) {
     v->expires=0;
 }
 
-static void notice_prepare(int loading,int undo,int busy,int rc) {
-    notice_render(loading,undo,busy,rc,NULL);
+static void notice_prepare(int loading,int source,int busy,int rc) {
+    notice_render(loading,source,busy,rc,NULL);
 }
 
 // Wait for both panels, copy the displayed frame, then present the progress chip
@@ -120,7 +122,7 @@ static int notice_top(int h) {
     int k=FW/200>2 ? FW/200 : 2;
     return fps_on && h/36<9*k ? 9*k : h/36;
 }
-static int notice_begin(int load,int undo,int quick,int resume) {
+static int notice_begin(int load,int source,int quick,int resume) {
     struct timespec ts; clock_gettime(CLOCK_REALTIME,&ts); ts.tv_sec++;
     pthread_mutex_lock(&mx);
     while (b_ready>=0 || pending>0) if (pthread_cond_timedwait(&cv,&mx,&ts)) break;
@@ -131,7 +133,7 @@ static int notice_begin(int load,int undo,int quick,int resume) {
     if (src<0) return -1;
     if(resume) notice_render(1,0,1,0,pm_pick(notice_language(),"Resuming...",
         "빠른 이어하기 중","正在快速继续","正在快速繼續"));
-    else notice_prepare(load,undo,1,0);
+    else notice_prepare(load,source,1,0);
     if (!note.w || m_make()) {m_free();return -1;}
     unsigned char *bg=malloc((size_t)FW*FH*4);
     if (!bg) {m_free();return -1;}

@@ -44,10 +44,17 @@ static void media_draw(struct tool_view *t,int lang) {
             "本次游戏允许录制后可在此开始或停止。AVI 保存到 /data/recordings。",
             "本次遊戲允許錄影後可在此開始或停止。AVI 儲存到 /data/recordings。"):
         t->row==2?
+#ifdef PEEL_CAMERA_FILE
+        TXT("F + ZL cycles PNG files in " PEEL_DATA_ROOT "/camera. After the last image the camera turns off.",
+            "F + ZL로 " PEEL_DATA_ROOT "/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
+            "F + ZL 切换 " PEEL_DATA_ROOT "/camera 中的 PNG。最后一张之后关闭。",
+            "F + ZL 切換 " PEEL_DATA_ROOT "/camera 中的 PNG。最後一張之後關閉。"):
+#else
         TXT("F + L2 cycles PNG files in " PEEL_DATA_ROOT "/camera. After the last image the camera turns off.",
             "F + L2로 " PEEL_DATA_ROOT "/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
             "F + L2 切换 " PEEL_DATA_ROOT "/camera 中的 PNG。最后一张之后关闭。",
             "F + L2 切換 " PEEL_DATA_ROOT "/camera 中的 PNG。最後一張之後關閉。"):
+#endif
         TXT("F + B cycles your .bin files in " PEEL_DATA_ROOT "/amiibo when a game requests a tag.",
             "게임이 태그를 요청하면 F + B로 " PEEL_DATA_ROOT "/amiibo 의 .bin 파일을 선택합니다.",
             "游戏请求时按 F + B 选择 " PEEL_DATA_ROOT "/amiibo 中的 .bin 文件。",
@@ -57,8 +64,14 @@ static void media_draw(struct tool_view *t,int lang) {
     if(reason==MEDIA_WAIT)help=TXT("Open the amiibo reader in the game first, then press F + B.",
         "게임에서 amiibo 읽기 화면을 연 다음 F + B를 누르세요.","请先在游戏中打开 amiibo 读取界面，再按 F + B。","請先在遊戲中開啟 amiibo 讀取畫面，再按 F + B。");
     if(reason==MEDIA_NO_IMAGE || reason==MEDIA_NO_TAG)help=reason==MEDIA_NO_IMAGE?
+#ifdef PEEL_CAMERA_FILE
+        TXT("Close this menu, press SCREEN and choose a picture for the 3DS camera.",
+            "이 메뉴를 닫고 화면 버튼을 누른 뒤 3DS 카메라용 사진을 고르세요.",
+            "关闭此菜单，按 SCREEN，然后选择 3DS 相机图片。","關閉此選單，按 SCREEN，然後選擇 3DS 相機圖片。"):
+#else
         TXT("Add a PNG image to " PEEL_DATA_ROOT "/camera and reopen Media.",PEEL_DATA_ROOT "/camera 폴더에 PNG 파일을 넣고 미디어를 다시 여세요.",
             "请将 PNG 图片放入 " PEEL_DATA_ROOT "/camera，再打开媒体。","請將 PNG 圖片放入 " PEEL_DATA_ROOT "/camera，再開啟媒體。"):
+#endif
         TXT("Add your .bin files to " PEEL_DATA_ROOT "/amiibo and reopen Media.",PEEL_DATA_ROOT "/amiibo 폴더에 .bin 파일을 넣고 미디어를 다시 여세요.",
             "请将 .bin 文件放入 " PEEL_DATA_ROOT "/amiibo，再打开媒体。","請將 .bin 檔案放入 " PEEL_DATA_ROOT "/amiibo，再開啟媒體。");
     if(reason==MEDIA_CORE && t->row<2)help=TXT("Recording is not available on this device.","이 기기에서는 녹화할 수 없습니다.",

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.ievy3.peel;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.Arrays;
 import java.util.List;
@@ -21,25 +20,55 @@ class Screens {
     boolean swap, over;
     boolean keys; // the 3DS buttons in the library too
     boolean tick; // a short vibration under a button
+    boolean motion; // the phone moves the 3DS
     int clear;    // how much of a picture shows through a button on it
     static final int[] SOLID = {25, 50, 75, 100};
     int solid() { return SOLID[clear] * 255 / 100; }
     int two; // the second display: -1 not chosen, 0 no, 1 yes
 
-    Screens(Context c) {
-        store = c.getSharedPreferences("screens", Context.MODE_PRIVATE);
-        wide = in(store.getInt("wide", LARGE), 5);
-        tall = in(store.getInt("tall", 0), 2);
-        corner = in(store.getInt("corner", TOP_RIGHT), 4);
-        small = in(store.getInt("small", 1), SMALL.length);
-        turn = in(store.getInt("turn", 0), 3);
-        swap = store.getBoolean("swap", false);
-        over = store.getBoolean("over", true);
+    /**
+     * The running game, as the name of its settings, or null. A process runs one game, and Android may replace the
+     * Activity meanwhile: the next one has to know it from the start.
+     */
+    static volatile String game;
+    private boolean own; // the layout is this game's and not the one of all games
+
+    Screens(SharedPreferences store) {
+        this.store = store;
+        load();
         two = store.getInt("two", -1);
         keys = store.getBoolean("keys", false);
         tick = store.getBoolean("tick", true);
+        motion = store.getBoolean("motion", false);
         clear = in(store.getInt("clear", 1), SOLID.length);
         for (int i = 0; i < 2; i++) read(moves.get(i), store.getString(MOVES[i], ""));
+    }
+
+    private static final String[] LAYOUT = {"wide", "tall", "corner", "small", "turn", "swap", "over"};
+    private String prefix() { return own ? "g." + game + "." : ""; }
+
+    /** The layout of the running game, or the one of all games. */
+    void load() {
+        own = game != null && store.contains("g." + game + ".wide");
+        String p = prefix();
+        wide = in(store.getInt(p + "wide", LARGE), 5);
+        tall = in(store.getInt(p + "tall", 0), 2);
+        corner = in(store.getInt(p + "corner", TOP_RIGHT), 4);
+        small = in(store.getInt(p + "small", 1), SMALL.length);
+        turn = in(store.getInt(p + "turn", 0), 3);
+        swap = store.getBoolean(p + "swap", false);
+        over = store.getBoolean(p + "over", true);
+    }
+
+    boolean own() { return own; }
+    /** From now on this game has its own layout, which begins as the present one, or that of all games again. */
+    void own(boolean on) {
+        if (game == null || on == own) return;
+        if (on) { own = true; save(); return; }
+        SharedPreferences.Editor e = store.edit();
+        for (String name : LAYOUT) e.remove(prefix() + name);
+        e.apply();
+        load();
     }
 
     /** Where the player has put a button: how far from Peel's own place, in parts of the window, and its size in percent. */
@@ -79,9 +108,11 @@ class Screens {
     private static int in(int v, int count) { return v >= 0 && v < count ? v : 0; }
 
     void save() {
-        store.edit().putInt("wide", wide).putInt("tall", tall).putInt("corner", corner).putInt("small", small)
-            .putInt("turn", turn).putBoolean("swap", swap).putBoolean("over", over).putInt("two", two)
-            .putBoolean("keys", keys).putBoolean("tick", tick).putInt("clear", clear)
+        // The buttons, the vibration, the phone's motion and the second display are the same for all games.
+        String p = prefix();
+        store.edit().putInt(p + "wide", wide).putInt(p + "tall", tall).putInt(p + "corner", corner).putInt(p + "small", small)
+            .putInt(p + "turn", turn).putBoolean(p + "swap", swap).putBoolean(p + "over", over).putInt("two", two)
+            .putBoolean("keys", keys).putBoolean("tick", tick).putBoolean("motion", motion).putInt("clear", clear)
             .putString(MOVES[0], text(moves.get(0))).putString(MOVES[1], text(moves.get(1))).apply();
     }
 

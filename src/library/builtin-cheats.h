@@ -144,6 +144,9 @@ using Spawn=std::function<int(const vector<string>&)>;
 // A retry (safe, mods or last) starts without built-ins. The state stays, so the next
 // normal launch restores them. A failure never blocks the game: manage.py leaves a .err marker.
 inline int syncBeforeLaunch(string tid,bool switchOn,bool retry,const Spawn& spawn=[](const vector<string>& a){return runManage(a);}) {
+#ifdef PEEL_NO_HELPER
+    return 0;
+#endif
     for(auto& c:tid) c=char(std::toupper((unsigned char)c));
     if(tid.size()!=16 || tid.find_first_not_of("0123456789ABCDEF")!=string::npos ||
        tid=="0000000000000000" || !needsSync(tid)) return 0;
