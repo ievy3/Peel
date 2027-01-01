@@ -120,7 +120,7 @@ Duo Lite 版安装包不支持 Retroid Pocket Duo 和 Lite Plus。
 
 <details><summary>验证下载的文件 · SHA-256</summary>
 
-RG DS series：`5ec52825e24353aefb36c386c36178e205f269e05ae53b28a00002408fa34776`
+RG DS series：`279d207f4253bab836f4d8d4fefed19b92bca05b7285358d9c9d522b5545e450`
 
 其他文件：[Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-DuoLite) · [Android](https://github.com/ievy3/Peel/releases/download/v0.3.5/SHA256SUMS-Android)
 
