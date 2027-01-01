@@ -713,6 +713,15 @@ class Tests(unittest.TestCase):
         module.write_bytes(b"damaged")
         with self.assertRaisesRegex(u.Failure, "invalid"):
             check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
+        # BananaOS shows its own module in this place while Peel runs on another kernel.
+        system = app / "system.ko"
+        system.write_bytes(b"damaged")
+        with patch.object(u, "SYSTEM_MODULE", system):
+            check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
+            system.write_bytes(b"another")
+            with self.assertRaisesRegex(u.Failure, "invalid"):
+                check(lambda d: (driver(d), d["vulkan_driver"]["sha256"].update({"mali_kbase.ko": "0"*64})))
+        system.unlink()
         # And of the second driver.
         library = app / "runtime/vulkan/malisx2/lib/libvulkan_malisx2.so"
         library.parent.mkdir(parents=True)

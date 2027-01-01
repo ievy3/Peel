@@ -14,7 +14,7 @@ import zipfile
 
 # SHA-256 of all entries in assets/assets.lock.
 ASSETS_SHA256 = "6a2c4f69effaefe9f087481840296a85f426be10b7dd9a1c42fe0fac3a98f1cc"
-RELEASE = "v0.3.5"
+RELEASE = "v0.3.6"
 APP = "store/apps/peel3ds/"
 RUNTIME = APP + "runtime/"
 HERE = Path(__file__).resolve().parent
@@ -183,6 +183,7 @@ def package(src, dest, rebuilt=False):
         ("r35net.1-0303", "v0.3.3"),
         ("r35net.1-0304", "v0.3.4"),
         ("r35net.1-0305", "v0.3.5"),
+        ("r35net.1-0306", "v0.3.6"),
         ("r35net.1-0301", "v0.3.1-dev"), ("r35net.1-0301", "v0.3.1"),
     }
     if manifest["builtin_keyblob"] is not False or not (legacy or recent):
@@ -192,7 +193,7 @@ def package(src, dest, rebuilt=False):
     if rebuilt and dest.name.startswith("Peel-3DS-v"):
         # A "+local" manifest under a release name is rejected by the updater.
         raise SystemExit("Locally rebuilt packages must not use a release file name")
-    manifest.update(version="r35net.1-0305", release=RELEASE, core_build_date="2026-12-31",
+    manifest.update(version="r35net.1-0306", release=RELEASE, core_build_date="2027-01-01",
                     core_note="r35net.1 OpenGL ES and Vulkan cores with Mii selection, separate lower-screen scaling, JIT memory reclamation, stale texture binding cleanup, Download Play child lookup and buffer reuse, the 0.2.10 stability fixes (bounded waits, stall log, safer save writes and input checks), serial GPU geometry shader programs kept on the CPU, the console MAC in rooms with an optional local wireless log, background compilation of GPU geometry shader programs, selective texture copies and a conservative fallback for compressed textures, room state-load protection, local wireless, image camera, amiibo, GPU geometry shaders, shared fonts, 3GX, the disabled shadow texture fix, video clock control during fast-forward and optional normal-speed audio.")
     manifest["core_patches"] = present(manifest["core_patches"], src)
     manifest["frontend_patches"] = present(manifest["frontend_patches"], src)
@@ -203,8 +204,8 @@ def package(src, dest, rebuilt=False):
         patch = "standalone/patches/core/" + name
         if patch not in manifest["core_patches"]:
             manifest["core_patches"].append(patch)
-    manifest["core_note"] += " Both cores include fixed and automatic scaling, the per-game shared font patch and LCD filters."
-    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode, bounded presentation waits and optional 4:3 Vert+."
+    manifest["core_note"] += " Both cores include fixed and automatic scaling, optional 4:3 Vert+, the per-game shared font patch and LCD filters."
+    manifest["core_note"] += " OpenGL includes save and RomFS fixes, shader scheduling, optional shader lookahead in skip mode and bounded presentation waits."
     manifest["shared_font"] = {"per_game": True, "default": "system", "bundled_user_font": False}
     manifest["vulkan_core"] = {"default": False, "base": "r35net.1-0211", "patches": ["standalone/vulkan/core-0300-vulkan.patch",
                                            "standalone/vulkan/auto-scale.patch",
@@ -218,7 +219,13 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/left-over-bindings.patch",
                                            "standalone/vulkan/loop-first.patch",
                                            "standalone/vulkan/shader-inputs.patch",
-                                           "standalone/patches/core/opengl/16-romfs-reads.patch"],
+                                           "standalone/vulkan/vert-plus.patch",
+                                           "standalone/vulkan/light-bounds.patch",
+                                           "standalone/vulkan/present-overlap.patch",
+                                           "standalone/vulkan/image-blocks.patch",
+                                           "standalone/vulkan/image-handoff.patch",
+                                           "standalone/patches/core/opengl/16-romfs-reads.patch",
+                                           "standalone/patches/core/opengl/32-plain-vertex-shaders.patch"],
                                "auto_scale": ["bottom", "dual"],
                                "driver": "Included for one BananaOS kernel. The driver of an installed EasyPSP is used when only that one matches.",
                                "fallback": "opengl"}
@@ -415,8 +422,8 @@ def package(src, dest, rebuilt=False):
     manifest["vulkan_core"]["sha256"] = sha(vulkan)
     if not all(b"peel_dynamic_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])) or b"peel-scale renderer=vulkan" not in vulkan:
         raise SystemExit("Dynamic scale support missing")
-    if not all(b"peel_vert_status\0" in blob for blob in (opengl, files[RUNTIME + "peel"])):
-        raise SystemExit("OpenGL Vert+ support missing")
+    if not all(b"peel_vert_status\0" in blob for blob in (opengl, vulkan, files[RUNTIME + "peel"])):
+        raise SystemExit("Vert+ support missing")
     manifest["core_source_path"] = f"Peel-3DS-{RELEASE}-source.tar.gz"
     manifest["prerelease"] = rebuilt or RELEASE.endswith("-dev")
     if rebuilt:

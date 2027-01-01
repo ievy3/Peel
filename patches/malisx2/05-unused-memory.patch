@@ -1,0 +1,159 @@
+--- a/src/vk/mali_arch.h
++++ b/src/vk/mali_arch.h
+@@ -73,6 +73,7 @@
+ #define mali_jm_heap_finish MALI_PER_ARCH(jm_heap_finish)
+ #define mali_jm_heap_init MALI_PER_ARCH(jm_heap_init)
+ #define mali_jm_heap_note_submit MALI_PER_ARCH(jm_heap_note_submit)
++#define mali_jm_cmd_slabs_trim MALI_PER_ARCH(jm_cmd_slabs_trim)
+ #define mali_jm_heap_take MALI_PER_ARCH(jm_heap_take)
+ #define mali_jm_measure_begin MALI_PER_ARCH(jm_measure_begin)
+ #define mali_jm_measure_capture_atoms MALI_PER_ARCH(jm_measure_capture_atoms)
+--- a/src/vk/mali_jm.h
++++ b/src/vk/mali_jm.h
+@@ -879,6 +879,7 @@
+  * Grows the ring when submissions keep wrapping it (mali_jm.h). With
+  * dev->lock held. */
+ void mali_jm_heap_note_submit(struct mali_jm_device *jd, uint32_t tiled, uint32_t heap_waits);
++void mali_jm_cmd_slabs_trim(struct mali_device *dev);
+ 
+ #if PAN_ARCH < 9
+ /* ---------------------------------------------------------------------- */
+@@ -1177,6 +1178,14 @@
+ #define MALI_JM_HEAP_GROW_WINDOW 32
+ #define MALI_JM_HEAP_GROW_HITS 8
+ #define MALI_JM_HEAP_CHUNK (2ull << 20)
++/* What a slot is backed with at first and grows by. v9's Top lies at the end
++ * of the first chunk, which has to be there; v7 has polygon lists only, which
++ * rarely take 512 KiB, and no chunks. */
++#if PAN_ARCH >= 9
++#define MALI_JM_HEAP_COMMIT MALI_JM_HEAP_CHUNK
++#else
++#define MALI_JM_HEAP_COMMIT (512ull << 10)
++#endif
+ #if PAN_ARCH >= 9
+ #define MALI_JM_HEAP_SLOT_SIZE (1024ull << 20)
+ #else
+@@ -1259,6 +1268,9 @@
+    /* How many of mali_device::free_slabs are 1 MiB slabs for large blocks
+     * (mali_jm_cmd_buffer.c); under mali_device::slab_lock. */
+    unsigned free_big_slabs;
++   /* The fewest standard and big slabs that lay unused during the current
++    * window of submissions, and its length (mali_jm_cmd_slabs_trim). */
++   unsigned idle_slabs, idle_big_slabs, idle_window;
+    /* Varying arenas of indirect draws that command buffers gave back, for
+     * reuse (mali_jm_cmd_draw_v7.c); under mali_device::slab_lock. */
+    struct list_head idraw_arenas;
+--- a/src/vk/mali_jm_cmd_buffer.c
++++ b/src/vk/mali_jm_cmd_buffer.c
+@@ -101,6 +101,69 @@
+ #define MALI_CMD_BIG_SLAB_SIZE (256 * 1024)
+ #define MALI_CMD_FREE_BIG_SLABS_MAX 128
+ 
++#if PAN_ARCH < 9
++/* Called with slab_lock held when a free slab was taken. */
++static void
++note_idle_slabs(struct mali_device *dev)
++{
++   struct mali_jm_device *jd = dev->jm;
++   jd->idle_slabs = MIN2(jd->idle_slabs, dev->free_slab_count - jd->free_big_slabs);
++   jd->idle_big_slabs = MIN2(jd->idle_big_slabs, jd->free_big_slabs);
++}
++
++/*
++ * Called for every submission. The free slabs are as many as the busiest
++ * moment so far needed, a loading screen for example, and would stay that
++ * many. Those that nobody took during a whole window of submissions are not
++ * needed for what is being drawn now: a few of them are given back, so that
++ * it takes no time worth noticing.
++ */
++#define MALI_CMD_SLABS_WINDOW 120
++#define MALI_CMD_SLABS_SPARE 8
++#define MALI_CMD_SLABS_GIVE 8
++void
++mali_jm_cmd_slabs_trim(struct mali_device *dev)
++{
++   struct mali_jm_device *jd = dev->jm;
++   struct list_head gone;
++   list_inithead(&gone);
++
++   simple_mtx_lock(&dev->slab_lock);
++   if (++jd->idle_window > MALI_CMD_SLABS_WINDOW) {
++      const unsigned all = dev->free_slab_count - jd->free_big_slabs;
++      const unsigned give = jd->idle_slabs > MALI_CMD_SLABS_SPARE ? MALI_CMD_SLABS_GIVE : 0;
++      unsigned give_big = jd->idle_big_slabs > MALI_CMD_SLABS_SPARE ? MALI_CMD_SLABS_GIVE : 0;
++      /* Standard slabs are taken from the head and big ones from the tail:
++       * those that were not used for the longest time lie where the two meet. */
++      unsigned at = 0;
++      list_for_each_entry_safe(struct mali_cmd_slab, s, &dev->free_slabs, link) {
++         if (s->bo.size == MALI_CMD_SLAB_SIZE) {
++            if (at++ < all - give)
++               continue;
++         } else {
++            if (!give_big)
++               break;
++            give_big--;
++            jd->free_big_slabs--;
++         }
++         list_del(&s->link);
++         list_add(&s->link, &gone);
++         dev->free_slab_count--;
++      }
++      jd->idle_window = 0;
++      jd->idle_big_slabs = jd->free_big_slabs;
++      jd->idle_slabs = dev->free_slab_count - jd->free_big_slabs;
++   }
++   simple_mtx_unlock(&dev->slab_lock);
++
++   list_for_each_entry_safe(struct mali_cmd_slab, s, &gone, link) {
++      list_del(&s->link);
++      mali_kbase_free(dev->kbase, &s->bo);
++      free(s);
++   }
++}
++#endif
++
+ /* A slab of command memory: CPU and GPU read/write (the GPU writes job
+  * headers back), CPU-uncached, written and never read by the CPU. */
+ static struct mali_cmd_slab *
+@@ -122,6 +185,7 @@
+             dev->free_slab_count--;
+             if (size != MALI_CMD_SLAB_SIZE)
+                dev->jm->free_big_slabs--;
++            note_idle_slabs(dev);
+          }
+ #else
+          s = list_first_entry(&dev->free_slabs, struct mali_cmd_slab, link);
+--- a/src/vk/mali_jm_heap.c
++++ b/src/vk/mali_jm_heap.c
+@@ -76,15 +76,15 @@
+ /* A slot's memory: GPU-only and growable. On a 64-bit job-manager context
+  * the kernel makes it SAME_VA, so mali_kbase_alloc maps it whole with no CPU
+  * access (PROT_NONE) to get its address; each slot takes 256 MiB (v7) or
+- * 1 GiB (v9) of the process's address space and commits 2 MiB until the
+- * tiler grows it. */
++ * 1 GiB (v9) of the process's address space and commits MALI_JM_HEAP_COMMIT
++ * until the tiler grows it. */
+ static bool
+ slot_alloc(struct mali_jm_device *jd, struct mali_kbase_bo *bo)
+ {
+    const struct mali_kbase_alloc_info ai = {
+       .size = MALI_JM_HEAP_SLOT_SIZE,
+-      .commit_size = MALI_JM_HEAP_CHUNK,
+-      .extension_pages = MALI_JM_HEAP_CHUNK / KB_PAGE_SIZE,
++      .commit_size = MALI_JM_HEAP_COMMIT,
++      .extension_pages = MALI_JM_HEAP_COMMIT / KB_PAGE_SIZE,
+       /* COHERENT_LOCAL (inner shareable on the GPU), as the kernel gives
+        * its own JIT regions. On v9 the tiler reads the positions the
+        * shader cores write into this memory during the same Malloc Vertex
+--- a/src/vk/mali_jm_queue.c
++++ b/src/vk/mali_jm_queue.c
+@@ -1319,6 +1319,9 @@
+    if (result == VK_SUCCESS) {
+       if (built) {
+          mali_jm_heap_note_submit(jd, q->submit_tiled, q->submit_heap_waits);
++#if PAN_ARCH < 9
++         mali_jm_cmd_slabs_trim(dev);
++#endif
+          const int64_t now = os_time_get_nano();
+          const uint32_t from = q->overlap.level;
+          if (mali_jm_overlap_step(&q->overlap, now, p_atomic_read(&dev->gpu_wait_ns)))

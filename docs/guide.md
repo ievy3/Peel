@@ -12,13 +12,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 **Try it without a game.** Leave the library empty and choose **Homebrew → Display & input test**. Press A to increase the count on the top screen. Touch the lower screen to see the coordinates. Press **F + Start** to return.
 
-### Getting started with 0.3.5
+### Getting started with 0.3.6
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
 **Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
-[Full 0.3.5 notes and credits](releases/v0.3.5.md) · [Read notes on the device](#whats-new)
+[Full 0.3.6 notes and credits](releases/v0.3.6.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
@@ -46,7 +46,7 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 
 ### What's new
 
-After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.5, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
+After an in-app or manual install, the notes open once per version. Select an item below to read its details above. In 0.3.6, use Left and Right to browse six items across two pages. Press **A** or **B** to close.
 
 - **System → Updates → X** shows the installed version's notes offline.
 - When an update is available, press **Y** on the Updates screen to preview its notes over Wi-Fi. This does not install anything. The 0.1.6 updater can only show the changes after you install 0.1.7.
@@ -238,7 +238,7 @@ Press **F → Down → Rename game** to enter up to 56 characters. Restore the o
 
 **Homebrew sound** · Open **X → Controls → START**, switch to **Device & diagnostics** with L if needed, then choose **Install OpenDSP** and confirm. Peel adds missing files under `sdmc:/3ds/` and keeps existing ones. Restart the homebrew.
 
-**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel also supports stock BananaOS 0.8.0 and, since 0.3.1, 0.8.1. At game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
+**Reclaim menu memory** is on by default for RG DS Plus on BananaOS 0.7.0. Peel also supports stock BananaOS 0.8.0 and, since 0.3.1, 0.8.1. From BananaOS 0.8.3 on, the system menu gives this memory back by itself and Peel leaves it alone. On the earlier versions, at game launch a helper briefly pauses the stock home menu to return unused memory. If the home menu stalls, disable this in **X → System**. The setting also supports per-game overrides. The last attempt is logged in `peel/menu-trim.log`. The amount reclaimed varies.
 
 With run diagnostics enabled, v0.2.6 records the menu memory request status in `menu_trim`. When the memory guard stops a session, `memory_at_guard` reports the available RAM and free swap in KiB.
 
@@ -246,7 +246,7 @@ The library and pause menu use five cues for movement, selection, saving, unavai
 
 - **Start at 1×.** Internal resolution ranges from 0.75× to 2× in 0.25× steps. Try 0.75× if rendering is slow. For a sharper picture, try 1× with SGSR before increasing resolution. SGSR filters the finished image.
 - **Top screen fit.** Choose Keep aspect, Stretch, Crop sides, Half-way or 16:10. When you press **F + L3**, the new mode briefly appears at the top of the upper screen. The two controls on the lower library screen adjust the selected game directly.
-- **4:3 Vert+ (test)** is under **Graphics → Advanced** in OpenGL. Choose a game, select its settings and restart it after changing the mode. **Off** (default) uses your saved screen fit. **Auto** expands the top view for detected 3D scenes and returns to 5:3 after sustained 2D scenes. **On** keeps the panel filled. Disable widescreen cheats first. If objects disappear at the edges or text looks stretched, use Off. Bottom resolution and Auto scale work independently.
+- **4:3 Vert+ (test)** is under **Graphics → Advanced** and works with OpenGL and Vulkan. Choose a game, select its settings and restart it after changing the mode. **Off** (default) uses your saved screen fit. **Auto** expands the top view for detected 3D scenes and returns to 5:3 after sustained 2D scenes. **On** keeps the panel filled. Disable widescreen cheats first. Scenes can stutter once more the first time, as their shaders are made again for this view. If objects disappear at the edges or text looks stretched, use Off. Bottom resolution and Auto scale work independently.
 - **Motion.** Auto frame skip starts on. It can help a slow game keep up by showing fewer distinct frames. Leave 30 FPS pacing on Auto initially.
 - **Language.** Press **X → L → L → Interface language**. Follow BananaOS or select English, 한국어, 简体中文 or 繁體中文. The library changes immediately and the pause menu follows on the next launch. This is app-wide. **3DS language** separately offers 12 console languages for games that support them.
 
@@ -312,8 +312,8 @@ Both menus use the same files. If the mod row shows a dash, try it in the pause 
 - **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
 - **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
-- **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a short notice in the library or pause menu. Confirm and relaunch. It may be faster or slower depending on the game. If you have a problem, switch back to OpenGL. Recording and Vert+ require OpenGL.
-- **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
+- **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a short notice in the library or pause menu. Confirm and relaunch. It may be faster or slower depending on the game. If you have a problem, switch back to OpenGL. Recording requires OpenGL.
+- **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0 and 0.8.1. On BananaOS 0.8.3 and later it runs with the GPU module that comes with the system. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
 - **Vulkan driver** has two choices under **Graphics → Advanced**. **Arm** is the default. **MaliSX2 (test)** is an open driver that Peel changed for this GPU. Some games run faster or stop less at new scenes with it, others run slower, so choose it per game: press **Y** first, then relaunch. Monster Hunter 4 Ultimate and Pokémon Ultra Moon start with MaliSX2 when you choose Vulkan. It uses more memory. If no picture appears, Peel starts on OpenGL that time and on Arm's driver from then on, until you change the setting. The first launch with the other driver builds its shaders again.
 - **Vulkan borders** use a spare hardware layer for a color or PNG. The border follows screen swaps. If there are too few layers, the bars stay black.
 - **Screen filter** works on both renderers. Choose LCD Soft for fine lines, LCD Classic for a grid or LCD RGB for colored stripes. Set **Filter strength** to 25%, 50%, 75% or 100%. **Color correction** works even with the filter off. Use **Apply to** to select the top, bottom or both. Both effects follow the selected game screen when swapped. Relaunch after changes.

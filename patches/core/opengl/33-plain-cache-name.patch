@@ -1,0 +1,22 @@
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index 08eb0cd..1f5419c 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -222,7 +222,7 @@ static bool StraightJumps() {
+ }
+ 
+ static std::string DiskCacheFileSuffix(const Driver& driver) {
+-    return fmt::format("{}{}{}{}{}{}{}{}{}", host_depth_and_scissor ? "-hostdepth" : "",
++    return fmt::format("{}{}{}{}{}{}{}{}{}{}", host_depth_and_scissor ? "-hostdepth" : "",
+                        half_combiners && driver.IsOpenGLES() ? "-half" : "",
+                        InlineBranches() ? "-inline" : "", UseSpotBounds(driver)    ? "-lightbounds2"
+                        : UseLightBounds(driver) ? "-lightbounds"
+@@ -231,7 +231,7 @@ static std::string DiskCacheFileSuffix(const Driver& driver) {
+                        DirectFSUniforms(driver) ? "-directfs3" : "",
+                        TevReroundSkip(driver) ? "-reround" : "",
+                        DirectVSUniforms(driver) != 0 ? "-directvs1" : "",
+-                       StraightJumps() ? "-straight" : "") +
++                       StraightJumps() ? "-straight" : "", InlineBranches() ? "" : "-plain1") +
+            (PeelGL::Reachable() ? "-reach1" : "") + (PeelGL::VertexW() ? "-vertexw1" : "") +
+            (PeelGL::GeneralFs() ? "-unitfold1" : "") +
+            (PeelGL::VertMode() ? "-vert2" : "");

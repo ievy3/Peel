@@ -740,15 +740,15 @@ int main() {
         Catalog first(games);
         auto& u=first.updates;
         // Exercise the preview-to-release transition, even when the notes share a tag.
-        u.current="v0.3.5-dev";
+        u.current="v0.3.6-dev";
         u.localNotes=ReleaseNotes::installed(u.current);
         std::ifstream notesFile("runtime/whats-new.tsv");
         std::string row;
-        assert(std::getline(notesFile,row) && row=="v0.3.5");
+        assert(std::getline(notesFile,row) && row=="v0.3.6");
         size_t noteCount=0;
         while(std::getline(notesFile,row)) if(!row.empty()) ++noteCount;
-        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.6").items.size());
-        assert(!ReleaseNotes::parse("v0.3.5\nnew\tshort","v0.3.5").items.size());
+        assert(noteCount>0 && u.localNotes.items.size()==noteCount && !ReleaseNotes::installed("v0.3.7").items.size());
+        assert(!ReleaseNotes::parse("v0.3.6\nnew\tshort","v0.3.6").items.size());
         first.welcome=true;
         first.showNewVersion();
         assert(!u.reading());
@@ -764,7 +764,7 @@ int main() {
         auto& a=again.updates;
         a.current=u.current; a.localNotes=ReleaseNotes::installed(a.current);
         again.showNewVersion(); assert(!a.reading());
-        a.current="v0.3.5"; again.showNewVersion();
+        a.current="v0.3.6"; again.showNewVersion();
         assert(a.reading());
         again.key(Key::B); assert(!a.reading() && !again.back);
         again.key(Key::X); again.key(Key::L); again.key(Key::L); again.key(Key::START);
@@ -787,7 +787,7 @@ int main() {
             }
         }
         again.key(Key::A); assert(!a.reading() && a.open && !a.confirm);
-        a.message("available v0.3.5 123 digest");
+        a.message("available v0.3.6 123 digest");
         auto waitForNotes=[&] {
             assert(a.fetchingNotes && a.fd>=0);
             while (a.fd>=0) {
@@ -807,9 +807,9 @@ int main() {
         again.tap(386,450);
         assert(a.notesPage==Updates::Preview);
         waitForNotes();
-        assert(a.notes().tag=="v0.3.5" && a.notes().items.size()==noteCount);
+        assert(a.notes().tag=="v0.3.6" && a.notes().items.size()==noteCount);
         again.key(Key::B); again.key(Key::Y);
-        assert(a.worker<0 && a.notes().tag=="v0.3.5");
+        assert(a.worker<0 && a.notes().tag=="v0.3.6");
         again.key(Key::B);
         a.message("available v0.2.12 123 digest");
         again.key(Key::Y);
@@ -1525,6 +1525,12 @@ for i in range(5):
                 std::sort(items.begin(),items.end(),[](auto& a,auto& b){return a.title<b.title;});return items;
             };
             auto items=reload();assert(items.size()==3);
+            // The BananaOS game list names a file, perhaps by another path. Packages and the input test are never started.
+            assert(items[findGame(items,base/"RPG/../RPG/First Game.3ds")].title=="First Game");
+            assert(findGame(items,base/"Second Game.cci")==1 && findGame(items,base/"missing.3ds")==-1);
+            std::ofstream(base/"Package.cia")<<"x";
+            assert(findGame({{base/"Package.cia","Package","SD 1  /  Package.cia"}},base/"Package.cia")==-1);
+            fs::remove(base/"Package.cia");
             auto wait=[](Catalog& c){
                 while(c.tools.busy()){pollfd e{c.tools.fd,POLLIN,0};assert(poll(&e,1,10000)>0);c.tools.drain();}
                 c.toolsDone();

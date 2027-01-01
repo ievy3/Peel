@@ -1,0 +1,828 @@
+diff --git a/src/video_core/peel_vert.h b/src/video_core/peel_vert.h
+new file mode 100644
+index 0000000..6369f80
+--- /dev/null
++++ b/src/video_core/peel_vert.h
+@@ -0,0 +1,240 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <algorithm>
++#include <bit>
++#include <cmath>
++#include <cstdlib>
++#include <string_view>
++
++namespace PeelGL {
++inline int VertMode() {
++    static const int mode = [] {
++        const char* env = std::getenv("PEEL_VERT_PLUS");
++        const std::string_view value = env ? env : "";
++        return value == "on" ? 2 : value == "auto" ? 1 : 0;
++    }();
++    return mode;
++}
++
++inline bool SplitProjection(float ratio, float xz, float yz) {
++    return std::abs(ratio - 10.f / 3.f) < 0.02f &&
++           std::abs(std::abs(xz) - 1.f) < 0.001f && std::abs(yz) < 0.001f;
++}
++
++inline bool TopViewport(unsigned w, unsigned h, int x, int y, int right, int top) {
++    // A horizontal 2:1 display transfer resolves a full 480x400 pass
++    // to the rotated upper LCD. VertTarget still requires a known top source.
++    if ((w == 480 || w == 512) && h == 400)
++        return x == 0 && y == 0 && right == 480 && top == 400;
++    return (w == 240 || w == 256) && (h == 400 || h == 416 || (w == 256 && h == 512)) &&
++           x >= 0 && x <= 16 && y >= 0 && y <= 16 &&
++           right - x == 240 && top - y == 400;
++}
++
++// Small unlit batches can contain two glyphs or a pair of icons. Reject
++// backgrounds, full-width strips, perspective quads and clipped slivers.
++inline bool OverlayBounds(float left, float right, float bottom, float top) {
++    return right > left && top > bottom && right - left < 1.5f && top - bottom < 1.8f;
++}
++
++inline bool CoversPanel(float left, float right, float bottom, float top) {
++    return left <= -0.98f && right >= 0.98f && bottom <= -0.98f && top >= 0.98f;
++}
++
++// Some pause screens are composed over a fully rendered world. Count
++// the trailing software quads and their coverage, not the background's
++// triangle count. A row of counters alone is not a menu.
++struct FlatLayer {
++    unsigned count{};
++    float l{1.f}, r{-1.f}, b{1.f}, t{-1.f};
++    bool panel{};
++    void add(float left, float right, float bottom, float top) {
++        if (left >= right || bottom >= top) return;
++        ++count;
++        l = std::min(l, left);
++        r = std::max(r, right);
++        b = std::min(b, bottom);
++        t = std::max(t, top);
++        panel |= right - left >= 1.45f && top - bottom >= 1.45f;
++    }
++    bool menu() const {
++        // A panel-sized backdrop is stronger evidence than the union of
++        // individual sprites. Require accompanying labels in either case.
++        return (panel && count >= 12) ||
++               (count >= 32 && r - l >= 1.2f && t - b >= 1.2f);
++    }
++};
++
++template <typename Batch>
++bool FlatOverlay(const Batch& batch, FlatLayer* layer = nullptr, bool* covers = nullptr) {
++    if (batch.size() < 3 || batch.size() > 12) return false;
++    float l = 1.f, r = -1.f, b = 1.f, t = -1.f;
++    for (const auto& vertex : batch) {
++        const auto& p = vertex.position;
++        if (!(std::abs(p.w - 1.f) < 0.0001f) || !std::isfinite(p.x) || !std::isfinite(p.y))
++            return false;
++        l = std::min(l, p.x);
++        r = std::max(r, p.x);
++        b = std::min(b, p.y);
++        t = std::max(t, p.y);
++    }
++    if (covers) *covers = CoversPanel(l, r, b, t);
++    if (layer) layer->add(std::max(l, -1.f), std::min(r, 1.f),
++                          std::max(b, -1.f), std::min(t, 1.f));
++    return l >= -1.01f && r <= 1.01f && b >= -1.01f && t <= 1.01f &&
++           OverlayBounds(l, r, b, t);
++}
++
++// Bloom and similar effects are often built in a corner of the panel's own
++// buffer: the picture is copied out, small quads are drawn and copied out in
++// turn, then one quad puts the result over the whole panel. Those small quads
++// must stay where the copies expect them, although they look like icons.
++struct VertCompose {
++    unsigned begin{}, end{};
++    bool open{}, held{}, loose{};
++    void target(unsigned address, unsigned bytes) {
++        begin = address;
++        end = address + bytes;
++    }
++    // A copy out of the panel's buffer, to a texture or to the display.
++    void copied(unsigned source, bool texture) {
++        if (source < begin || source >= end) return;
++        if (texture) open = true;
++        else finish(false);
++    }
++    // A small quad drawn meanwhile. True to leave it where the game put it.
++    bool keeps() {
++        if (!open) return false;
++        held = true;
++        return !loose;
++    }
++    // Small quads that reached the display with no covering quad over them
++    // were icons after all. From then on their size tells them apart again.
++    void finish(bool covered) {
++        if (open && held) loose = !covered;
++        open = held = false;
++    }
++    // The world is drawn after this copy: a shadow map or a reflection.
++    void scene() { open = held = false; }
++};
++
++// A menu drawn with most of its text and frames in long batches keeps them in
++// place. Its few short batches must not be moved away from the rest.
++struct FlatMix {
++    unsigned shorter{}, longer{};
++    bool fixed{};
++    void tick() {
++        if (shorter + longer) fixed = longer >= 8 && longer >= 2 * shorter;
++        shorter = longer = 0;
++    }
++};
++
++// Decide once per frame. A single transient pass is not a scene, and
++// alternating 30 Hz draws or a short fade should not switch the panel.
++enum class VertLayout { Standard, Doubled, Inset };
++struct VertScene {
++    bool active{};
++    FlatLayer layer{};
++    bool flat{}, layered{};
++    unsigned shield{};
++    unsigned vertices{}, history{}, quiet{}, menu{};
++    unsigned doubled_draws{}, inset_draws{};
++    bool doubled_scene{};
++    unsigned settle{}, preview_frames{}, gap{};
++    unsigned sustained{};
++    void observe(unsigned count, VertLayout layout = VertLayout::Standard) {
++        // A menu preview can have thousands of vertices in only a few
++        // batches. On the new layouts require a sustained set of depth
++        // draws within one frame before voting for the whole panel.
++        if (layout == VertLayout::Doubled) {
++            // A sparse view can sustain an established scene. Require
++            // stronger evidence to enter, or after a flat interlude.
++            const unsigned threshold = active && doubled_scene ? 17u : 32u;
++            if (++doubled_draws < threshold) return;
++        }
++        // Inset panels also carry complex previews. Require a dense
++        // scene for entry but keep sparse views in the same world.
++        if (!active && layout == VertLayout::Inset && ++inset_draws < 128) return;
++        if (layer.count) layer = {};
++        vertices += std::min(count, 24u - vertices);
++    }
++    void tick(int mode) {
++        const bool doubled = doubled_draws != 0;
++        doubled_draws = inset_draws = 0;
++        if (settle && !doubled && flat && ++gap >= 18) {
++            // Do not add votes across separate animated panels.
++            if (settle > 24) settle = 180;
++            gap = 0;
++        } else if (settle && doubled) {
++            gap = 0;
++            // After a long flat sequence, a short animated preview can
++            // look as dense as gameplay. Let a stable selector end the
++            // hold early, or wait for sustained perspective frames.
++            if (vertices) {
++                --settle;
++                vertices = 0;
++                preview_frames = 0;
++            } else if (++preview_frames >= 60) {
++                // Require a short run of dense frames after a selector.
++                // A loading flash alone must not start a new scene.
++                settle = 24;
++            }
++        }
++        // Keep labels and their background in the same coordinate space
++        // while Auto confirms the change, including held 30 Hz frames.
++        const bool covered = layer.menu();
++        if (covered) shield = 3;
++        else if (shield) --shield;
++        layered = shield != 0;
++        layer = {};
++        if (mode != 1) {
++            vertices = history = menu = quiet = settle = preview_frames = gap = sustained = 0;
++            doubled_scene = false;
++            flat = false;
++            active = mode == 2;
++            return;
++        }
++        // A world draw can land on the tick between two 30 Hz panels.
++        // Suppress that vote but only count actual flat draws below.
++        if (layered) vertices = 0;
++        // Six votes in twelve ticks admits 30 Hz rendering without
++        // accumulating unrelated 3D flashes across a long 2D menu.
++        const bool world = vertices >= 24;
++        history = ((history << 1) | unsigned(world)) & 0xfffu;
++        const unsigned menu_limit = doubled_scene && !layered ? 48u : 18u;
++        // Long effects can replace the world pass while its HUD keeps
++        // drawing. Extend the grace period only after sustained evidence
++        // of both layers. A selector or a covered menu still exits early.
++        constexpr unsigned established = 240;
++        const unsigned quiet_limit = !doubled_scene ? 90u :
++            sustained == established && flat && !layered ? 480u : 180u;
++        if (world) {
++            if (!doubled) sustained = 0;
++            else if (flat && sustained < established) ++sustained;
++            doubled_scene = doubled;
++            quiet = menu = 0;
++        } else {
++            if (quiet < quiet_limit) ++quiet;
++            // An actual flat top pass is stronger evidence than a blank
++            // frame, a held frame or a shader stall. Ignore short fades.
++            if (flat && !vertices && menu < menu_limit &&
++                (!doubled_scene || doubled || layered)) ++menu;
++            if (vertices) menu = 0;
++        }
++        vertices = 0;
++        flat = false;
++        // Allow a blank transition between adjacent 3D passes. After
++        // returning to a flat panel, ignore brief doubled previews.
++        if (active && (quiet >= quiet_limit || menu >= menu_limit)) {
++            if (doubled_scene) {
++                settle = 180;
++                preview_frames = gap = 0;
++            }
++            doubled_scene = active = false;
++            history = sustained = 0;
++        } else if (!active && std::popcount(history) >= 6) {
++            active = true;
++        }
++    }
++};
++} // namespace PeelGL
+diff --git a/src/video_core/pica/pica_core.cpp b/src/video_core/pica/pica_core.cpp
+index b20bf58..fe2c599 100644
+--- a/src/video_core/pica/pica_core.cpp
++++ b/src/video_core/pica/pica_core.cpp
+@@ -32,6 +32,7 @@
+ #include "video_core/frame_state_dump.h"
+ #include "video_core/pica/output_vertex.h"
+ #include "video_core/pica/pica_core.h"
++#include "video_core/peel_vert.h"
+ #include "video_core/pica/used_of_light.h"
+ #include "video_core/pica/vertex_loader.h"
+ #include "video_core/rasterizer_interface.h"
+@@ -1583,7 +1584,8 @@ namespace {
+ /// picture's horizontal; its row is the clip axis. (The top screen is turned by a quarter, so
+ /// that is mostly y; a target a game draws upright has it on x.) Projections for shadows and
+ /// the like are not 5:3 and are left alone by that.
+-s8 FindProjectionAxis(const Uniforms& uniforms, const std::array<f32, 4>& ratios) {
++s8 FindProjectionAxis(const Uniforms& uniforms, const std::array<f32, 4>& ratios, s8& origin) {
++    origin = 0;
+     for (std::size_t base = 0; base + 3 < uniforms.f.size(); base++) {
+         const auto& last = uniforms.f[base + 3];
+         if (last.x.ToFloat32() != 0.f || last.y.ToFloat32() != 0.f ||
+@@ -1602,6 +1604,13 @@ s8 FindProjectionAxis(const Uniforms& uniforms, const std::array<f32, 4>& ratios
+         const f32 one = std::abs(turned ? first_y : first_x);
+         const f32 other = std::abs(turned ? second_x : second_y);
+         const f32 ratio = std::max(one, other) / std::min(one, other);
++        // A 400x120 half-view uses a displaced center. Keep the common
++        // edge fixed when both halves are assembled into one 400x240 LCD.
++        if (one > other && PeelGL::SplitProjection(ratio, uniforms.f[base].z.ToFloat32(),
++                                                   uniforms.f[base + 1].z.ToFloat32())) {
++            origin = uniforms.f[base].z.ToFloat32() * last.z.ToFloat32() > 0.f ? 1 : -1;
++            return 1;
++        }
+         const bool known = std::ranges::any_of(ratios, [ratio](f32 wanted) {
+             return wanted > 0.f && std::abs(ratio - wanted) <= 0.006f * wanted;
+         });
+@@ -1629,6 +1638,26 @@ void WidenShaded(const PicaCore::WideScales& scales, OutputVertex& vertex) {
+ 
+ } // Anonymous namespace
+ 
++s8 PicaCore::TopProjectionAxis() {
++    if (wide_epoch_seen != vs_setup.uniforms_epoch) {
++        wide_epoch_seen = vs_setup.uniforms_epoch;
++        wide_axis = FindProjectionAxis(vs_setup.uniforms, wide_ratios, vert_origin);
++    }
++    return wide_axis;
++}
++
++bool PicaCore::SmallTopOverlay(bool is_indexed, bool* covers) {
++    DrawBox box;
++    if (!SmallDrawBox(is_indexed, box, true)) {
++        return false;
++    }
++    if (covers) {
++        *covers = PeelGL::CoversPanel(box.left, box.right, box.bottom, box.top);
++    }
++    // Leave full-screen effects and backgrounds covering the panel.
++    return PeelGL::OverlayBounds(box.left, box.right, box.bottom, box.top);
++}
++
+ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+     WideScales scales;
+     const f32 factor = wide_factor.load(std::memory_order_relaxed);
+@@ -1637,10 +1666,7 @@ PicaCore::WideScales PicaCore::DecideWideScales(bool is_indexed) {
+         return scales;
+     }
+ 
+-    if (wide_epoch_seen != vs_setup.uniforms_epoch) {
+-        wide_epoch_seen = vs_setup.uniforms_epoch;
+-        wide_axis = FindProjectionAxis(vs_setup.uniforms, wide_ratios);
+-    }
++    TopProjectionAxis();
+     if (wide_axis == 0) {
+         scales.x = factor;
+     } else if (wide_axis == 1) {
+@@ -3340,11 +3366,11 @@ float PicaCore::SmallDrawViewportShare(bool is_indexed) {
+     return (box.right - box.left) * (box.top - box.bottom) / 4.f;
+ }
+ 
+-bool PicaCore::SmallDrawBox(bool is_indexed, DrawBox& box) {
++bool PicaCore::SmallDrawBox(bool is_indexed, DrawBox& box, bool overlay) {
+     const auto& pipeline = regs.internal.pipeline;
+     const u32 count = pipeline.num_vertices;
+     if (pipeline.use_gs != PipelineRegs::UseGS::No || !primitive_assembler.IsEmpty() ||
+-        count == 0 || count > 6) {
++        count == 0 || count > (overlay ? 12u : 6u)) {
+         return false;
+     }
+ 
+@@ -3384,6 +3410,8 @@ bool PicaCore::SmallDrawBox(bool is_indexed, DrawBox& box) {
+         const f32 w = shaded.pos.w.ToFloat32();
+         const f32 x = shaded.pos.x.ToFloat32() / w;
+         const f32 y = shaded.pos.y.ToFloat32() / w;
++        if (overlay && (std::abs(w - 1.f) >= 0.0001f ||
++                        std::abs(x) > 1.01f || std::abs(y) > 1.01f)) return false;
+         if (!(w > 0.f) || !std::isfinite(x) || !std::isfinite(y)) {
+             return false;
+         }
+@@ -3463,6 +3491,10 @@ bool PicaCore::CoversViewport(bool is_indexed, bool* exactly) {
+         // clears with a quad many times its size): the way for any small mesh finds out,
+         // which cuts triangles at the depth range and at the viewport as the GPU does.
+         const f32 w = shaded.pos.w.ToFloat32();
++        // Vert+ squeezes what has perspective after this, so where it ends is not known here.
++        if (PeelGL::VertMode() && !(std::abs(w - 1.f) < 0.0001f)) {
++            return false;
++        }
+         if (!(w > 0.f)) {
+             return MeshCoversViewport(is_indexed, exactly);
+         }
+@@ -3718,7 +3750,8 @@ bool PicaCore::ForDrawnTriangles(bool is_indexed, u32 most_vertices, f32& width,
+         at[index] = ClipPoint{shaded.pos.x.ToFloat32(), shaded.pos.y.ToFloat32(),
+                               shaded.pos.z.ToFloat32(), shaded.pos.w.ToFloat32()};
+         if (!std::isfinite(at[index].x) || !std::isfinite(at[index].y) ||
+-            !std::isfinite(at[index].z) || !std::isfinite(at[index].w)) {
++            !std::isfinite(at[index].z) || !std::isfinite(at[index].w) ||
++            (PeelGL::VertMode() && !(std::abs(at[index].w - 1.f) < 0.0001f))) {
+             return false;
+         }
+     }
+diff --git a/src/video_core/pica/pica_core.h b/src/video_core/pica/pica_core.h
+index e31224a..b358e9d 100644
+--- a/src/video_core/pica/pica_core.h
++++ b/src/video_core/pica/pica_core.h
+@@ -172,6 +172,9 @@ public:
+     }
+     /// Reads the game's file, if it has one. With no draw under way.
+     void LoadWidePatch(u64 program_id);
++    s8 TopProjectionAxis();
++    s8 TopProjectionOrigin() const { return vert_origin; }
++    bool SmallTopOverlay(bool is_indexed, bool* covers = nullptr);
+ 
+     void SetInterruptHandler(Service::GSP::InterruptHandler& signal_interrupt);
+ 
+@@ -327,7 +330,8 @@ public:
+     /// The box around the vertices of the draw about to be carried out, for a draw of two
+     /// triangles at the most, whose vertices are shaded here to find out. False where that
+     /// cannot be told; a box without area for a draw that is outside of the viewport.
+-    bool SmallDrawBox(bool is_indexed, DrawBox& box);
++    /// For Vert+ overlays up to twelve vertices, all of them flat and within the viewport.
++    bool SmallDrawBox(bool is_indexed, DrawBox& box, bool overlay = false);
+ 
+ private:
+     void InitializeRegs();
+@@ -366,6 +370,7 @@ private:
+     /// The clip axis the projection among the float uniforms is to be squeezed along (0 or 1),
+     /// -1 with none there, and the count of changes of the uniforms that is of
+     s8 wide_axis{-1};
++    s8 vert_origin{};
+     u32 wide_epoch_seen{};
+     bool wide_enabled{true};
+     bool wide_keeps_flat_shape{true};
+diff --git a/src/video_core/rasterizer_accelerated.cpp b/src/video_core/rasterizer_accelerated.cpp
+index 1522c0f..8c97c23 100644
+--- a/src/video_core/rasterizer_accelerated.cpp
++++ b/src/video_core/rasterizer_accelerated.cpp
+@@ -10,6 +10,7 @@
+ #include "common/trace_markers.h"
+ #include "core/memory.h"
+ #include "video_core/peel_gles.h"
++#include "video_core/peel_vert.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/rasterizer_accelerated.h"
+ 
+@@ -312,7 +313,7 @@ void RasterizerAccelerated::SyncDrawUniforms() {
+ 
+     // How this draw is scaled for a top screen shown at another shape than the console's
+     const auto& wide = pica.GetWideScales();
+-    if (const Common::Vec4f scales{wide.x, wide.y, wide.flat, 0.f}; scales != vs_data.wide) {
++    if (const Common::Vec4f scales{wide.x, wide.y, wide.flat, 0.f}; !PeelGL::VertMode() && scales != vs_data.wide) {
+         vs_data.wide = scales;
+         vs_data_dirty = true;
+     }
+diff --git a/src/video_core/rasterizer_cache/peel_bottom.h b/src/video_core/rasterizer_cache/peel_bottom.h
+index 02af4ff..f553d88 100644
+--- a/src/video_core/rasterizer_cache/peel_bottom.h
++++ b/src/video_core/rasterizer_cache/peel_bottom.h
+@@ -45,7 +45,7 @@ inline bool IsAdaptiveScale(const Params& target) {
+ class BottomTargets {
+     struct Target {
+         u32 addr{}, stride{}, height{}, format{}, age{};
+-        bool shared{}, upper_only{}, depth_seen{};
++        bool shared{}, upper_only{}, depth_seen{}, inset{};
+     };
+     std::array<Target, 12> recent{};
+     std::array<u32, 4> upper{};
+@@ -147,7 +147,7 @@ public:
+         return changed;
+     }
+     template <typename Params, typename Output>
+-    bool Transfer(const Params& src, const Output& dst, bool& changed) {
++    bool Transfer(const Params& src, const Output& dst, bool& changed, bool inset = false) {
+         if (!dst.addr || !src.addr || !src.is_tiled || dst.is_tiled) return false;
+         const auto screen = Screen(dst.addr);
+         const bool top = (screen & 1) != 0;
+@@ -166,19 +166,53 @@ public:
+                 changed |= !item.shared;
+                 item.shared = true;
+             }
++            item.inset = inset;
+             item.age = 0;
+             return bottom;
+         }
+         if (free_slot) {
+             *free_slot = {src.addr, src.stride, src.height, static_cast<u32>(src.pixel_format),
+-                          0, overlap, top};
++                          0, overlap, top, false, inset};
+             changed = true;
+         }
+         return bottom;
+     }
++    // Some full upper copies include 16 rows before the LCD's first row.
++    // Resolve only the tracking address. Leave the actual copy and the
++    // independent bottom-resolution tracker untouched.
++    template <typename Params>
++    void VertTransfer(const Params& src, const Params& dst, bool& changed) {
++        if (dst.width == 256 && dst.height == 416 && dst.stride == 256 &&
++            src.width == 256 && src.height == 416 && src.stride == 256 &&
++            top_width == 240 && top_height == 400 && dst.addr && !dst.is_tiled &&
++            !Screen(dst.addr)) {
++            const u32 first = dst.addr + dst.BytesInPixels(16 * dst.stride);
++            if (first > dst.addr && Screen(first) == 1) {
++                auto visible = dst;
++                visible.addr = first;
++                Transfer(src, visible, changed, true);
++                return;
++            }
++        }
++        Transfer(src, dst, changed);
++    }
++    // A cropped double-width LCD transfer can reuse a taller cached
++    // texture. Track the copied window, independent of cache allocation.
++    template <typename Params, typename Image>
++    void VertCrop(const Params& src, const Image& input, const Params& dst, bool& changed) {
++        if (!UpperOutput(dst) || !input.is_tiled) return;
++        if (src.is_tiled && src.addr == input.addr && src.stride == 512 &&
++            src.width == 480 && src.height == 400 && dst.width == 240 && dst.height == 400 &&
++            input.stride == src.stride && input.height >= src.height &&
++            input.pixel_format == src.pixel_format) {
++            Transfer(src, dst, changed);
++        } else {
++            Transfer(input, dst, changed);
++        }
++    }
+     // A later UI pass without depth must keep the 3D target's scale.
+     template <typename Params>
+-    bool Upper3D(const Params& color, bool depth) {
++    bool Upper3D(const Params& color, bool depth, bool* inset = nullptr) {
+         if (!color.addr || !color.is_tiled) return false;
+         Target* available = nullptr;
+         bool separate_map = false;
+@@ -191,6 +225,7 @@ public:
+                 continue;
+             }
+             if (t.shared || !t.upper_only) return false;
++            if (inset) *inset = t.inset;
+             t.depth_seen |= depth;
+             return t.depth_seen;
+         }
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index 9fd6fa0..7301f00 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -169,6 +169,7 @@ void RasterizerCache<T>::TickFrame() {
+         PeelGL::dynamicScale.transition = false;
+         UnregisterAll();
+     }
++    if (PeelGL::VertMode()) vert_targets.Tick();
+     if (PeelGL::BottomScale() && bottom_targets.Tick()) last_target.valid = false;
+     // What was looked up holds for a frame at the most: a texture whose replacement was
+     // still being loaded is looked at again
+@@ -551,6 +552,16 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
+     dst_params.reduced_scale = !native_copy && !dst_params.is_tiled && input.reduced_scale;
+ 
+     bool changed = false;
++    if (PeelGL::VertMode() && sample_count == 1) {
++        bool ignored = false;
++        if (!config.crop_input_lines) {
++            vert_targets.VertTransfer(src_params, dst_params, ignored);
++        } else if (!input.IsCustom()) {
++            // A bottom crop can use a 320-row window inside the same
++            // allocation. Its parent is not a full lower-screen target.
++            vert_targets.VertCrop(src_params, input, dst_params, ignored);
++        }
++    }
+     bool lower = false;
+     if (PeelGL::BottomScale() && sample_count == 1) {
+         if (!config.crop_input_lines || (!input.IsCustom() && bottom_targets.WholeSource(input, src_params))) {
+@@ -2582,6 +2593,7 @@ bool RasterizerCache<T>::ValidateByReinterpretation(SurfaceId surface_id, Surfac
+ template <class T>
+ void RasterizerCache<T>::ClearAll(bool flush) {
+     bottom_targets = {};
++    vert_targets = {};
+     native_downscales.clear();
+     last_target.valid = false;
+     const auto flush_interval = PageMap::interval_type::right_open(0x0, 0xFFFFFFFF);
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache_base.h b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+index a2c1c92..eec8c9d 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache_base.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache_base.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include "video_core/rasterizer_cache/peel_bottom.h"
++#include "video_core/peel_vert.h"
+ #include <array>
+ #include <functional>
+ #include <list>
+@@ -88,12 +89,34 @@ public:
+ 
+     /// Notify the cache that a new frame has been queued
+     void TickFrame();
++    bool VertTarget(bool depth, PeelGL::VertLayout& layout) {
++        const auto& fb = regs.framebuffer.framebuffer;
++        // The game draws the top panel sideways. Include a one-tile border,
++        // but reject partial viewports, shadow maps and shared addresses.
++        const auto vp = regs.rasterizer.GetViewportRect();
++        if (!PeelGL::TopViewport(fb.GetWidth(), fb.GetHeight(), vp.left, vp.bottom,
++                                 vp.right, vp.top) || sample_count != 1) return false;
++        SurfaceParams color{};
++        color.addr = fb.GetColorBufferPhysicalAddress();
++        color.width = color.stride = fb.GetWidth();
++        color.height = fb.GetHeight();
++        color.pixel_format = PixelFormatFromColorFormat(fb.color_format);
++        color.is_tiled = true;
++        bool inset = false;
++        const bool known = vert_targets.Upper3D(color, depth, &inset) ||
++                           vert_targets.Matches(color, true);
++        if (inset) layout = PeelGL::VertLayout::Inset;
++        else if (color.width == 480 || color.width == 512) layout = PeelGL::VertLayout::Doubled;
++        return known;
++    }
++
+     bool ScaleSupported() const {
+         return sample_count == 1 && runtime.SupportsReducedTargets();
+     }
+ 
+     template <typename Config>
+     void SetScreens(const Config& top, const Config& bottom) {
++        if (PeelGL::VertMode()) vert_targets.SetScreens(top, bottom, true);
+         if (PeelGL::BottomScale() && bottom_targets.SetScreens(top, bottom, true)) {
+             last_target.valid = false;
+             ++surface_set_epoch;
+@@ -429,6 +452,7 @@ private:
+         Common::Rectangle<u32> fb_rect{};
+     };
+     PeelGL::BottomTargets bottom_targets;
++    PeelGL::BottomTargets vert_targets;
+     LastTarget last_target;
+ 
+     /// Counts the surfaces that come and go, what else decides which surface a lookup finds,
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index af72b64..e290e29 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -30,6 +30,7 @@
+ #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
++#include "video_core/peel_vert.h"
+ #include "video_core/renderer_vulkan/vk_render_manager.h"
+ #include "video_core/renderer_vulkan/vk_scheduler.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+@@ -1123,7 +1124,8 @@ bool PipelineCache::EnsureDirectories() const {
+ }
+ 
+ std::string PipelineCache::GetVulkanDir() const {
+-    return FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) + "vulkan" + DIR_SEP;
++    return FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir) +
++           (PeelGL::VertMode() ? "vulkan-vert" : "vulkan") + DIR_SEP;
+ }
+ 
+ std::string PipelineCache::GetPipelineCacheDir() const {
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index ccf5831..f4b10be 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -19,6 +19,7 @@
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
+ #include "video_core/frame_state_dump.h"
++#include "video_core/peel_vert.h"
+ #include "video_core/pica/pica_core.h"
+ #include "video_core/rasterizer_cache/rasterizer_cache.h"
+ #include "video_core/renderer_vulkan/pica_to_vk.h"
+@@ -44,6 +45,11 @@ using VideoCore::SurfaceType;
+ using namespace Common::Literals;
+ using namespace Pica::Shader::Generator;
+ 
++PeelGL::VertScene vert;
++PeelGL::VertCompose compose;
++PeelGL::FlatMix flat_mix;
++std::atomic<bool> vert_display{};
++
+ /// Size of a streaming buffer in MiB, PEEL_VK_*_MB overrides it
+ static u64 PeelBufferSize(const char* name, u64 mib) {
+     const char* const value = std::getenv(name);
+@@ -100,6 +106,10 @@ constexpr u32 DRAW_SITE_BITS = 12;
+ 
+ } // Anonymous namespace
+ 
++extern "C" unsigned peel_vert_status() {
++    return vert_display.load(std::memory_order_relaxed);
++}
++
+ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore& pica,
+                                    VideoCore::CustomTexManager& custom_tex_manager,
+                                    VideoCore::RendererBase& renderer,
+@@ -225,6 +235,11 @@ RasterizerVulkan::~RasterizerVulkan() {
+ }
+ 
+ void RasterizerVulkan::TickFrame() {
++    if (const int mode = PeelGL::VertMode()) {
++        vert_display.store(vert.active, std::memory_order_relaxed);
++        vert.tick(mode);
++        flat_mix.tick();
++    }
+     // LibRetro decides whether to drain the worker in Compose, where the
+     // window knows whether this particular image has a pending copy.
+ #ifndef HAVE_LIBRETRO
+@@ -629,7 +644,8 @@ bool RasterizerVulkan::SetupVertexShader() {
+         return true;
+     }
+     const bool usable = pipeline_cache.UseProgrammableVertexShader(
+-        regs, pica.vs_setup, pipeline_info.state.vertex_layout, pica.DrawsWide());
++        regs, pica.vs_setup, pipeline_info.state.vertex_layout,
++        pica.DrawsWide() || PeelGL::VertMode() != 0);
+     if (usable && site) {
+         site->vs = pipeline_cache.ChosenFor(ProgramType::VS);
+         site->has_vs = true;
+@@ -896,6 +912,14 @@ Common::Rectangle<u32> RasterizerVulkan::WrittenBy(bool accelerate, bool is_inde
+     if (!(box.right >= box.left && box.top >= box.bottom)) {
+         return draw_rect;
+     }
++    if (vs_data.wide.x != 1.f && PeelGL::VertMode()) {
++        // Vert+ moves the vertices along x, by an amount that depends on their kind. The box
++        // takes in where each of them may be before and after.
++        const f32 left = box.left * 0.8f - std::abs(vs_data.wide.w);
++        const f32 right = box.right * 0.8f + std::abs(vs_data.wide.w);
++        box.left = std::max(-1.f, std::min(box.left, left));
++        box.right = std::min(1.f, std::max(box.right, right));
++    }
+     // The viewport of the host puts -1 at its x and y and 1 at the far side, as the console's
+     // does. The host shades the vertices itself and may end up a fraction of a pixel away from
+     // where they were found here: a pixel of the console on every side covers that.
+@@ -1011,7 +1035,7 @@ void RasterizerVulkan::DrawTriangles() {
+     pipeline_info.state.rasterization.topology.Assign(Pica::PipelineRegs::TriangleTopology::List);
+     pipeline_info.state.vertex_layout = software_layout;
+ 
+-    pipeline_cache.UseTrivialVertexShader(pica.DrawsWide());
++    pipeline_cache.UseTrivialVertexShader(pica.DrawsWide() || PeelGL::VertMode() != 0);
+     pipeline_cache.UseTrivialGeometryShader();
+ 
+     Draw(false, false);
+@@ -1098,6 +1122,62 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+         return true;
+     }
+ 
++    // As with OpenGL. An attachment that only stays bound from the draw before does not count.
++    if (PeelGL::VertMode()) {
++        Common::Vec4f scales{1.f, 1.f, 1.f, 0.f};
++        auto layout = PeelGL::VertLayout::Standard;
++        if (!shadow_rendering && (needs_color_fb || needs_depth_fb) &&
++            res_cache.VertTarget(needs_depth_fb, layout)) {
++            // Games that precompose the view and projection can still be
++            // recognized by depth-tested, lit geometry on the top target.
++            const bool perspective = needs_depth_fb &&
++                                     (pica.TopProjectionAxis() == 1 || !regs.lighting.disable);
++            if (perspective) {
++                vert.observe(regs.pipeline.num_vertices, layout);
++                compose.scene();
++            }
++            if (needs_color_fb) {
++                const auto& fb = regs.framebuffer.framebuffer;
++                compose.target(fb.GetColorBufferPhysicalAddress(),
++                               fb.GetWidth() * fb.GetHeight() *
++                                   Pica::FramebufferRegs::BytesPerColorPixel(fb.color_format));
++            }
++            bool overlay = false;
++            if (needs_color_fb && !needs_depth_fb && regs.lighting.disable) {
++                vert.flat = true;
++                bool covers = false;
++                const u32 count = accelerate ? regs.pipeline.num_vertices
++                                             : static_cast<u32>(vertex_batch.size());
++                if (!accelerate) {
++                    const bool small = PeelGL::FlatOverlay(vertex_batch, &vert.layer, &covers);
++                    overlay = small && !vert.layer.panel && !vert.layered;
++                } else if (vert.active && (!vert.layered || compose.open) && count >= 3 &&
++                           count <= 12) {
++                    overlay = pica.SmallTopOverlay(is_indexed, &covers) && !vert.layered;
++                }
++                if (count > 12) {
++                    ++flat_mix.longer;
++                } else if (overlay && compose.keeps()) {
++                    overlay = false;
++                } else if (overlay) {
++                    ++flat_mix.shorter;
++                }
++                if (covers) compose.finish(true);
++                overlay &= !flat_mix.fixed;
++            }
++            if (vert.active) {
++                // Vertical clip coordinates are X on the rotated top LCD.
++                // Apply before clipping, without changing W, depth or the viewport.
++                const float offset = perspective ? 0.2f * pica.TopProjectionOrigin() : 0.f;
++                scales = {0.8f, 1.f, overlay ? 0.8f : 1.f, offset};
++            }
++        }
++        if (scales != vs_data.wide) {
++            vs_data.wide = scales;
++            vs_data_dirty = true;
++        }
++    }
++
+     pipeline_info.state.attachments.color = framebuffer->Format(SurfaceType::Color);
+     pipeline_info.state.attachments.depth = framebuffer->Format(SurfaceType::Depth);
+     pipeline_info.state.attachments.sample_count = framebuffer->Samples();
+@@ -1607,6 +1687,14 @@ void RasterizerVulkan::ClearAll(bool flush) {
+ bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+     bound_target.valid = false;
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this transfer");
++    if (PeelGL::VertMode()) {
++        // (Tiled to tiled is a texture to come, anything else is on its way to the display)
++        compose.copied(config.GetPhysicalInputAddress(),
++                       !config.input_linear && config.dont_swizzle);
++        if (!PeelGL::BottomScale()) {
++            res_cache.SetScreens(pica.regs.framebuffer_config[0], pica.regs.framebuffer_config[1]);
++        }
++    }
+     if (PeelGL::BottomScale()) {
+         res_cache.SetScreens(pica.regs.framebuffer_config[0], pica.regs.framebuffer_config[1]);
+     }
+@@ -1635,6 +1723,9 @@ bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConf
+ bool RasterizerVulkan::AccelerateTextureCopy(const Pica::DisplayTransferConfig& config) {
+     bound_target.valid = false;
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "what came before this texture copy");
++    if (PeelGL::VertMode()) {
++        compose.copied(config.GetPhysicalInputAddress(), true);
++    }
+     const bool done = res_cache.AccelerateTextureCopy(config);
+     CITRA_FRAME_DUMP_GPU_TIME(scheduler, "texture copy");
+     return done;
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index 36665df..12db57d 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the LICENSE.txt file included.
+ 
+ #include "video_core/peel_gles.h"
++#include "video_core/peel_vert.h"
+ #include <algorithm>
+ #include <string_view>
+ #include <fmt/format.h>
+@@ -88,6 +89,19 @@ vec4 ApplyWide(vec4 clip_pos) {
+     return clip_pos;
+ }
+ )";
++
++constexpr std::string_view VertFunction = R"(
++// The upper LCD is rotated. Compress X about the optical center of
++// the current projection. Only identified flat overlays use wide.z.
++vec4 ApplyWide(vec4 clip_pos) {
++    if (abs(clip_pos.w - 1.0) < 0.0001) {
++        clip_pos.x *= wide.z;
++    } else {
++        clip_pos.x = clip_pos.x * wide.x + clip_pos.w * wide.w;
++    }
++    return clip_pos;
++}
++)";
+ // clang-format on
+ 
+ /// The block of VSUniformData and what goes by it. A shader that is not made for a top screen of
+@@ -99,7 +113,7 @@ static std::string VSUniformBlockDef(bool wide) {
+     }
+     out += VSUniformBlockTail;
+     if (wide) {
+-        out += WideFunction;
++        out += PeelGL::VertMode() ? VertFunction : WideFunction;
+     }
+     return out;
+ }

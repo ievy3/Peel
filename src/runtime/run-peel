@@ -18,6 +18,13 @@ if [ ! -x "$frontend" ] || [ ! -r "$core" ]; then
     exit 1
 fi
 
+# The BananaOS game list starts a game with run-peel itself. The library knows this game's settings, saves and
+# cheats, so it prepares the launch without showing its list. It comes back here with PEEL_SUPERVISED set, or with
+# PEEL_DIRECT when it does not know the file. Tools set PEEL_DIRECT to start a game with the shared settings only.
+if [ -z "${PEEL_SUPERVISED:-}${PEEL_DIRECT:-}${PEEL_GAME_SETTINGS:-}" ] && [ -x "$runtime/../library" ]; then
+    game=$(readlink -f "$1") && cd "$runtime/.." && exec ./library --start "$game"
+fi
+
 # Begin platform defaults
 state=/data/peel
 legacy=/data/3ds-dev
@@ -462,14 +469,18 @@ else
     trim=$(peel_setting peel_menu_trim '^(on|off)$')
     [ "$trim" = off ] && trim=0 || trim=1
     # Report the effective policy per launch, never the contents of a stale helper log.
+    # Since 0.8.3 the menu gives its memory back by itself when a game starts.
     case "$banana_version" in
         0.7.0|0.8.0|0.8.1) trim_supported=1 ;;
+        0.8.[3-9]*|0.8.[1-9][0-9]*|0.9*|[1-9]*) trim_supported=system ;;
         *) trim_supported=0 ;;
     esac
     if [ "${PEEL_MENU_TRIM:-$trim}" != 1 ]; then
         menu_trim_status=off
     elif [ "$(cat /etc/banana/board 2>/dev/null)" != "$trim_board" ]; then
         menu_trim_status=unsupported_board
+    elif [ "$trim_supported" = system ]; then
+        menu_trim_status=system
     elif [ "$trim_supported" != 1 ]; then
         menu_trim_status=unsupported_os
     elif [ ! -x "$runtime/menutrim" ]; then
@@ -640,6 +651,8 @@ start_game() {
             if [ "$system_gpu" = 0 ]; then
                 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$vulkan_dir/lib"
                 export VK_DRIVER_FILES="$vulkan_icd" VK_ICD_FILENAMES="$vulkan_icd"
+                # No upload is larger than 5 MiB (1024x1024 depth and stencil). The core would take 24 MiB.
+                export PEEL_VK_UPLOAD_MB="${PEEL_VK_UPLOAD_MB:-12}"
             fi
             export PEEL_VK_DIRECT=1 PEEL_VK_DECODER=1
             export PEEL_RENDERER_MARK="$vulkan_mark"

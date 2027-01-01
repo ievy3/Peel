@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Arm's GPU driver for one Vulkan game: the one in the vulkan folder beside this file, or the one of an installed
-# EasyPSP when only that was built for the running kernel (after a BananaOS update). The kernel
+# EasyPSP when only that was built for the running kernel (after a BananaOS update). Since 0.8.3 BananaOS brings the
+# kernel module built for its own kernel. It takes the place of a folder's module of another kernel. The kernel
 # has one GPU driver at a time, so panfrost, which everything else uses, is put back when the game ends.
 #   vulkan.sh pick          prints the driver folder, or the reason on stdout with exit code 1. Changes nothing.
 #   vulkan.sh malisx2       prints the ICD file of the MaliSX2 driver, which runs on the same mali_kbase.ko, or fails
@@ -10,6 +11,7 @@
 #   vulkan.sh watch PID     waits until the launcher PID is gone, however it ended, and restores for it if needed
 own=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/vulkan
 drivers=/data/banana/easypsp/runtime
+system=/usr/lib/banana/mali/mali_kbase.ko
 gpu=/sys/class/devfreq/fde60000.gpu
 policy=/sys/devices/platform/fde60000.gpu/power_policy
 modules=/sys/module
@@ -44,6 +46,16 @@ switchable() {
     [ -d "$modules/panfrost" ] && [ ! -d "$modules/mali_kbase" ] && [ -e "$gpu/governor" ]
 }
 
+# The module that can run a folder's library on this kernel: the folder's own, else the system's. The library talks to
+# the module over a versioned interface, so the system's has to be the same release of Arm's driver.
+module() {
+    fits="vermagic=$(uname -r) "
+    if grep -aqF "$fits" "$1/mali_kbase.ko"; then echo "$1/mali_kbase.ko"; return 0; fi
+    release=$(grep -ao 'version=r[0-9][0-9a-z-]*' "$1/mali_kbase.ko" | head -n 1)
+    [ -n "$release" ] && grep -aqF "$fits" "$system" 2>/dev/null || return 1
+    [ "$(grep -ao 'version=r[0-9][0-9a-z-]*' "$system" | head -n 1)" = "$release" ] && echo "$system"
+}
+
 # Check the selected bundle before taking Panfrost down. Both known ICDs
 # refer to a sibling library; the EasyPSP shim also needs libmali.
 usable() {
@@ -62,7 +74,7 @@ def check(path, kind):
 os.chdir(sys.argv[1])
 malisx2 = sys.argv[2:] == ["malisx2"]
 if not malisx2:
-    check("mali_kbase.ko", 1)
+    check(sys.argv[2], 1)
 os.chdir("lib")
 icd = "malisx2.json" if malisx2 else "mali.json"
 if os.stat(icd).st_size > 16384:
@@ -87,13 +99,13 @@ case "${1:-}" in
 pick)
     switchable || { echo unexpected_gpu; exit 1; }
     [ ! -e "$owner" ] || { echo gpu_busy; exit 1; }
-    kernel=$(uname -r); found='' seen='' incomplete=''
+    found='' seen='' incomplete=''
     for dir in $drivers/*/ $own/*/; do   # the last match wins
         dir=${dir%/}
         [ -r "$dir/mali_kbase.ko" ] || continue
         seen=1
-        grep -aqF "vermagic=$kernel " "$dir/mali_kbase.ko" || continue
-        if [ -r "$dir/lib/mali.json" ] && usable "$dir"; then
+        ko=$(module "$dir") || continue
+        if [ -r "$dir/lib/mali.json" ] && usable "$dir" "$ko"; then
             found=$dir
         else
             incomplete=1
@@ -113,10 +125,10 @@ malisx2)
     echo "$own/malisx2/lib/malisx2.json" ;;
 load)
     case "$3" in ''|*[!0-9]*) exit 1 ;; esac
-    switchable || exit 1
+    switchable && ko=$(module "$2") || exit 1
     (set -C; echo "$3" > "$owner") || exit 1
     cat $gpu/governor > $kept
-    if ! rmmod panfrost || ! insmod "$2/mali_kbase.ko"; then restore; exit 1; fi
+    if ! rmmod panfrost || ! insmod "$ko"; then restore; exit 1; fi
     # Arm's driver sleeps between frames otherwise, and waking it costs more than a frame can spare.
     echo performance > $gpu/governor
     # The module starts the GPU in the background. Without this file it could not, and no driver is left for OpenGL.

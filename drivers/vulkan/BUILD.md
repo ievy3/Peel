@@ -6,7 +6,7 @@ Both renderer cores include LCD filters and select fixed or automatic scaling at
 The [Vulkan patches](../../patches/vulkan/) start with `core-0300-vulkan.patch`, which applies to the [core patch series](../../patches/core/README.md) including LCD filters.
 The Vulkan texture binding path skips depth conversion for unused secondary texture units when the last combiner replaces both color and alpha with vertex color. It binds the same fallback image and sampler as a disabled unit so descriptor reuse follows the effective bindings.
 
-The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch`, `left-over-bindings.patch`, `loop-first.patch` and `shader-inputs.patch` follow in that order.
+The shared scaling patch, `auto-scale.patch`, `scanout-submit.patch`, `stream-watches.patch`, `kept-vertices.patch`, `null-texture.patch`, `pipeline-wait.patch`, `clip-distance.patch`, `command-memory.patch`, `left-over-bindings.patch`, `loop-first.patch`, `shader-inputs.patch`, `vert-plus.patch`, `light-bounds.patch`, `present-overlap.patch`, `image-blocks.patch` and `image-handoff.patch` follow in that order.
 After them comes `16-romfs-reads.patch` of the [OpenGL series](../../patches/core/opengl/), unchanged. Threads that read game files at the same time share its cache safely.
 The stream buffer keeps one range per submission until it wraps. A new range waits for the previous use only when its submission is still pending.
 
@@ -35,6 +35,14 @@ Three patches shorten the stops at the first visit to a scene, when the driver c
 The usual form is built behind the game by one thread of low priority and takes over between two images. Builds that would compile the same shader at the same time follow one another.
 `shader-inputs.patch` lets every fragment shader read all values of the vertex shader in a branch that is never taken. Arm's driver compiles a vertex shader again for each new set of values that is read.
 PEEL_VK_LOOP_FS=0 and PEEL_VK_FS_KEEP=0 turn the last two off. PEEL_VK_URGENT=1 to 4 sets the threads for the pipelines that a draw waits for.
+
+`vert-plus.patch` brings 4:3 Vert+ (PEEL_VERT_PLUS=auto or on) to this renderer. The detection of 3D scenes and overlays is the one of the OpenGL core.
+Its shaders are kept in `shaders/vulkan-vert`, apart from `shaders/vulkan`. With the setting off, shaders and files stay as they were. A draw with perspective is not counted on to cover its viewport while the setting is on, because the vertex stage moves it after that check.
+
+`light-bounds.patch` passes over a light at the pixels that are too far away from it or outside of its cone, as the OpenGL core does. Its distance and spot tables are zero there, so the colors stay the same. PEEL_VK_LIGHT_BOUNDS=0 turns it off. The stored fragment shaders are made again once.
+`present-overlap.patch` lets a Mali begin with the vertices of the next image while it still draws this one. The copy for the display used to hold back everything after it.
+`image-blocks.patch` takes memory for images in blocks of 16 MiB. They used to grow up to 128 MiB, mostly unused.
+`image-handoff.patch` lets the decoder thread go on with the next commands while the worker still submits an image, also with automatic frame skip on (the default). `scanout-submit.patch` allowed that only with it off, because the decoder can then be one image further behind. A lock now keeps the two threads apart.
 
 `state/build-core.sh` builds the Vulkan core in a copy of the tree
 with ENABLE_VULKAN=ON. Every other option is the same as for the OpenGL core.
@@ -73,9 +81,12 @@ Every release with the driver needs that archive next to it (GPL-2.0).
 
 libmali is a Vulkan driver by itself, so Rockchip's GPL libmali-hook and the
 wrapper libraries, which only matter for GBM and EGL, are left out.
-`vulkan.sh` takes a driver only when its kernel module was built for the running
-kernel. A new BananaOS kernel needs a new module. Until then it uses the driver
-of an installed EasyPSP (a separate app) if that one matches, or OpenGL.
+`vulkan.sh` takes a driver only with a kernel module built for the running kernel:
+the one in its folder, or else `/usr/lib/banana/mali/mali_kbase.ko`, which BananaOS
+has since 0.8.3 and builds with each of its kernels. That one must be the same
+release of Arm's driver (r54p2), because libmali talks to it over a versioned
+interface. Without either it uses the driver of an installed EasyPSP (a separate
+app) if that one matches, or OpenGL.
 panfrost is unloaded for the game and
 loaded again afterwards. A watcher does it if the launcher is killed.
 

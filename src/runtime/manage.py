@@ -1203,7 +1203,7 @@ def runtime_samples(text):
     if totals: info["playback_totals"]=totals
     if diagnosis: info["diagnosis"]=diagnosis
     if health: info["health"]=health[-10:]
-    trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|missing_helper|no_menu|requested)$",text,re.M)
+    trim=re.findall(r"^\[menu-trim\] status=(off|unsupported_board|unsupported_os|system|missing_helper|no_menu|requested)$",text,re.M)
     if trim: info["menu_trim"]=trim[-1]
     rss=re.findall(r"^\[menu-rss\] before_kib=(\d{1,8}) after_kib=(\d{1,8})$",text,re.M)
     if rss and trim and trim[-1]=="requested":

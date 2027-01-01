@@ -107,24 +107,23 @@
                  const std::array post{
                      vk::ImageMemoryBarrier{
                          .srcAccessMask = vk::AccessFlagBits::eTransferRead,
-@@ -1057,10 +1125,14 @@
-             scheduler.Flush(done);
-             // This single slot needs the strict one-image handoff. Keep synchronous
-             // export for paths that can run ahead, switch scale or use a second window.
--            if (done && scanout && VideoCore::DeferredPresent::Defers() &&
-+            if (done && LibRetro::VkBridge::DirectScanout() &&
+@@ -1068,9 +1136,13 @@
+             // There is one slot: keep the synchronous export for paths that switch
+             // scale or use a second window.
+             submits_behind =
+-                done && scanout && VideoCore::DeferredPresent::Defers() &&
+-                !VideoCore::Timeline::WfpSlack() && !PeelGL::RequestedScaleMode() &&
+-                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows;
++                done && LibRetro::VkBridge::DirectScanout() &&
 +                VideoCore::DeferredPresent::Defers() &&
-                 VideoCore::PeelSkip::Mode() == 0 && !VideoCore::Timeline::WfpSlack() &&
--                !PeelGL::RequestedScaleMode() &&
--                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows) {
 +#ifndef ANDROID
 +                Settings::values.layout_option.GetValue() !=
 +                    Settings::LayoutOption::SeparateWindows &&
 +#endif
-+                !PeelGL::RequestedScaleMode()) {
++                !VideoCore::Timeline::WfpSlack() && !PeelGL::RequestedScaleMode();
+             if (submits_behind) {
                  // Let the decoder work on the next list while the worker submits
                  // the copy. The consumer still needs its fence before scanout.
-                 pending_copy = tick;
 --- a/src/citra_libretro/libretro_vk.h
 +++ b/src/citra_libretro/libretro_vk.h
 @@ -199,6 +199,10 @@

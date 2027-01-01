@@ -1,0 +1,519 @@
+diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.cpp b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+index 3af7ab4..273f1ed 100644
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.cpp
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.cpp
+@@ -290,10 +290,11 @@ public:
+     }
+ 
+     int scope = 0;
++    bool indent = true;
+ 
+ private:
+     void AddExpression(std::string_view text) {
+-        if (!text.empty()) {
++        if (indent && !text.empty()) {
+             shader_source.append(static_cast<std::size_t>(scope) * 4, ' ');
+         }
+         shader_source += text;
+@@ -338,14 +339,20 @@ public:
+                   const SwizzleData& swizzle_data, u32 main_offset,
+                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
+                   bool sanitize_mul, KnownBools known_bools, bool inline_branches,
+-                  bool straight_jumps, bool geometry = false, int peel_exact = 0)
++                  bool straight_jumps, bool geometry = false, int peel_exact = 0,
++                  bool plain = false)
+         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
+           main_offset(main_offset), inputreg_getter(inputreg_getter),
+           outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul), known_bools(known_bools),
+           inline_branches(inline_branches), straight_jumps(straight_jumps), geometry(geometry),
+-          peel_exact(peel_exact) {
++          peel_exact(peel_exact),
++          plain(plain) {
+ 
+-        Generate();
++        if (plain) {
++            GeneratePlain();
++        } else {
++            Generate();
++        }
+     }
+ 
+     std::string MoveShaderCode() {
+@@ -430,6 +437,11 @@ private:
+         }
+     }
+ 
++    /// The selector of a source operand. All four components in their order need none.
++    std::string Selector(const std::string& selector) const {
++        return plain && selector == "xyzw" ? std::string{} : "." + selector;
++    }
++
+     /// Generates code representing a destination register.
+     std::string GetDestRegister(const DestRegister& dest_reg) const {
+         const u32 index = static_cast<u32>(dest_reg.GetIndex());
+@@ -469,6 +481,16 @@ private:
+     }
+ 
+     void CallSubroutine(const Subroutine& subroutine) {
++        if (plain) {
++            if (++calls[&subroutine] == 1) {
++                definitions.push_back(&subroutine);
++            }
++            if (subroutine.exit_method == ExitMethod::AlwaysReturn) {
++                // Its code goes here when this is the only call (see ExpandCalls).
++                shader.AddLine("{}{}", CALL_MARK, subroutine.GetName());
++                return;
++            }
++        }
+         if (inline_branches && referenced.insert(&subroutine).second) {
+             definitions.push_back(&subroutine);
+         }
+@@ -482,6 +504,16 @@ private:
+         }
+     }
+ 
++    /// Whether SetDest writes anything for an operation on all four components
++    static bool WritesTo(const SwizzlePattern& swizzle, std::string_view reg) {
++        for (int i = 0; i < 4; ++i) {
++            if (swizzle.DestComponentEnabled(i)) {
++                return !reg.empty();
++            }
++        }
++        return false;
++    }
++
+     /**
+      * Writes code that does an assignment operation.
+      * @param swizzle the swizzle data of the current instruction.
+@@ -538,7 +570,9 @@ private:
+                 : instr.common.operand_desc_id;
+         const SwizzlePattern swizzle = {swizzle_data[swizzle_offset]};
+ 
+-        shader.AddLine("// {}: {}", offset, instr.opcode.Value().GetInfo().name);
++        if (!plain) {
++            shader.AddLine("// {}: {}", offset, instr.opcode.Value().GetInfo().name);
++        }
+ 
+         switch (instr.opcode.Value().GetInfo().type) {
+         case OpCode::Type::Arithmetic: {
+@@ -548,12 +582,12 @@ private:
+             std::string src1 = swizzle.negate_src1 ? "-" : "";
+             src1 += GetSourceRegister(instr.common.GetSrc1(is_inverted),
+                                       !is_inverted * instr.common.address_register_index);
+-            src1 += "." + GetSelectorSrc1(swizzle);
++            src1 += Selector(GetSelectorSrc1(swizzle));
+ 
+             std::string src2 = swizzle.negate_src2 ? "-" : "";
+             src2 += GetSourceRegister(instr.common.GetSrc2(is_inverted),
+                                       is_inverted * instr.common.address_register_index);
+-            src2 += "." + GetSelectorSrc2(swizzle);
++            src2 += Selector(GetSelectorSrc2(swizzle));
+ 
+             std::string dest_reg = GetDestRegister(instr.common.dest.Value());
+ 
+@@ -640,7 +674,7 @@ private:
+             }
+ 
+             case OpCode::Id::RCP: {
+-                if (!sanitize_mul) {
++                if (!sanitize_mul && WritesTo(swizzle, dest_reg)) {
+                     // When accurate multiplication is OFF, NaN are not really handled. This is a
+                     // workaround to cheaply avoid NaN. Fixes graphical issues in one title.
+                     shader.AddLine("if ({}.x != 0.0)", src1);
+@@ -653,7 +687,7 @@ private:
+             }
+ 
+             case OpCode::Id::RSQ: {
+-                if (!sanitize_mul) {
++                if (!sanitize_mul && WritesTo(swizzle, dest_reg)) {
+                     // When accurate multiplication is OFF, NaN are not really handled. This is a
+                     // workaround to cheaply avoid NaN. Fixes graphical issues in one title.
+                     shader.AddLine("if ({}.x > 0.0)", src1);
+@@ -753,17 +787,17 @@ private:
+ 
+                 std::string src1 = swizzle.negate_src1 ? "-" : "";
+                 src1 += GetSourceRegister(instr.mad.GetSrc1(is_inverted), 0);
+-                src1 += "." + GetSelectorSrc1(swizzle);
++                src1 += Selector(GetSelectorSrc1(swizzle));
+ 
+                 std::string src2 = swizzle.negate_src2 ? "-" : "";
+                 src2 += GetSourceRegister(instr.mad.GetSrc2(is_inverted),
+                                           !is_inverted * instr.mad.address_register_index);
+-                src2 += "." + GetSelectorSrc2(swizzle);
++                src2 += Selector(GetSelectorSrc2(swizzle));
+ 
+                 std::string src3 = swizzle.negate_src3 ? "-" : "";
+                 src3 += GetSourceRegister(instr.mad.GetSrc3(is_inverted),
+                                           is_inverted * instr.mad.address_register_index);
+-                src3 += "." + GetSelectorSrc3(swizzle);
++                src3 += Selector(GetSelectorSrc3(swizzle));
+ 
+                 std::string dest_reg =
+                     (instr.mad.dest.Value() < 0x10)
+@@ -797,6 +831,9 @@ private:
+ 
+             case OpCode::Id::JMPC:
+             case OpCode::Id::JMPU: {
++                if (skips) {
++                    return CompileSkip(offset, instr);
++                }
+                 if (const auto jumps = ResolveBoolTest(instr, known_bools)) {
+                     if (*jumps) {
+                         const std::size_t text_begin = shader.Size();
+@@ -1096,25 +1133,245 @@ private:
+         return result;
+     }
+ 
+-    void Generate() {
+-        if (sanitize_mul) {
+-            shader.AddLine("vec4 sanitize_mul(vec4 lhs, vec4 rhs) {{");
+-            ++shader.scope;
+-            if (peel_exact & 1) {
+-                // GPUGS-EXACT-20261212: rounded as the CPU rounds it (not fused into an addition)
+-                shader.AddLine("vec4 product = peel_unfuse(lhs * rhs);");
+-            } else {
+-                shader.AddLine("vec4 product = lhs * rhs;");
++    void WriteSanitizeMul() {
++        shader.AddLine("vec4 sanitize_mul(vec4 lhs, vec4 rhs) {{");
++        ++shader.scope;
++        if (peel_exact & 1) {
++            // GPUGS-EXACT-20261212: rounded as the CPU rounds it (not fused into an addition)
++            shader.AddLine("vec4 product = peel_unfuse(lhs * rhs);");
++        } else {
++            shader.AddLine("vec4 product = lhs * rhs;");
++        }
++        if (peel_exact & 2) {
++            shader.AddLine("return mix(product, vec4(0.0), isnan(product));");
++        } else {
++            shader.AddLine(
++                "return mix(product, mix(mix(vec4(0.0), product, isnan(rhs)), product, "
++                "isnan(lhs)), isnan(product));");
++        }
++        --shader.scope;
++        shader.AddLine("}}\n");
++    }
++
++    /// Declarations of the registers
++    void WriteRegisters() {
++        shader.AddLine("bvec2 conditional_code = bvec2(false);");
++        shader.AddLine("ivec3 address_registers = ivec3(0);");
++        for (int i = 0; i < 16; ++i) {
++            shader.AddLine("vec4 reg_tmp{} = vec4(0.0, 0.0, 0.0, 1.0);", i);
++        }
++    }
++
++    /// A JMPC or JMPU in the code that CompileSkips writes. Returns the next offset.
++    u32 CompileSkip(u32 offset, Instruction instr) {
++        const u32 target = instr.flow_control.dest_offset;
++        const auto jumps = ResolveBoolTest(instr, known_bools);
++        if (jumps && !*jumps) {
++            return offset + 1;
++        }
++        if (target <= offset || target > skips->end ||
++            (!skips->targets.empty() && target > skips->targets.back())) {
++            skips->possible = false;
++            return offset + 1;
++        }
++        if (jumps) {
++            return target;
++        }
++        std::string condition;
++        if (instr.opcode.Value() == OpCode::Id::JMPC) {
++            condition = EvaluateCondition(instr.flow_control);
++        } else {
++            condition = GetUniformBool(instr.flow_control.bool_uniform_id,
++                                       instr.flow_control.num_instructions & 1);
++        }
++        shader.AddLine("if (!({})) {{", condition);
++        ++shader.scope;
++        skips->targets.push_back(target);
++        return offset + 1;
++    }
++
++    /**
++     * Writes a subroutine whose jumps all skip code, each within what the one before it skips:
++     * every jump becomes an if around the code it skips. Returns false, with nothing written,
++     * when the subroutine has other jumps.
++     */
++    bool CompileSkips(const Subroutine& subroutine) {
++        const std::size_t text_begin = shader.Size();
++        const int scope = shader.scope;
++        const auto calls_before = calls;
++        const auto definitions_before = definitions;
++
++        skips.emplace();
++        skips->end = subroutine.end;
++        u32 offset = subroutine.begin;
++        while (true) {
++            auto& targets = skips->targets;
++            if (offset >= PROGRAM_END && !targets.empty()) {
++                // The program ended. Only a jump gets past this.
++                offset = targets.back();
+             }
+-            if (peel_exact & 2) {
+-                shader.AddLine("return mix(product, vec4(0.0), isnan(product));");
++            while (!targets.empty() && targets.back() == offset) {
++                targets.pop_back();
++                --shader.scope;
++                shader.AddLine("}}");
++            }
++            if (!targets.empty() && targets.back() < offset) {
++                skips->possible = false; // A jump into an IF or LOOP block
++            }
++            if (!skips->possible || offset >= subroutine.end) {
++                break;
++            }
++            offset = CompileInstr(offset);
++        }
++        const bool possible = skips->possible;
++        skips.reset();
++        if (!possible) {
++            shader.Truncate(text_begin);
++            shader.scope = scope;
++            calls = calls_before;
++            definitions = definitions_before;
++            return false;
++        }
++        if (offset != PROGRAM_END && subroutine.exit_method != ExitMethod::AlwaysReturn) {
++            shader.AddLine("return false;");
++        }
++        return true;
++    }
++
++    /// Writes the body of a subroutine for GeneratePlain.
++    void CompileBody(const Subroutine& subroutine) {
++        const bool returns_value = subroutine.exit_method != ExitMethod::AlwaysReturn;
++        if (subroutine.labels.empty()) {
++            if (CompileRange(subroutine.begin, subroutine.end) != PROGRAM_END && returns_value) {
++                shader.AddLine("return false;");
++            }
++            return;
++        }
++        if (CompileSkips(subroutine)) {
++            return;
++        }
++        std::set<u32> labels = subroutine.labels;
++        labels.insert(subroutine.begin);
++        shader.AddLine("uint jmp_to = {}u;", subroutine.begin);
++        shader.AddLine("while (true) {{");
++        shader.AddLine("switch (jmp_to) {{");
++        for (const u32 label : labels) {
++            shader.AddLine("case {}u: {{", label);
++            const auto next = labels.upper_bound(label);
++            const u32 next_label = next == labels.end() ? subroutine.end : *next;
++            const u32 compile_end = CompileRange(label, next_label);
++            if (compile_end > next_label && compile_end != PROGRAM_END) {
++                // This happens only when there is a label inside a IF/LOOP block
++                shader.AddLine("{{ jmp_to = {}u; break; }}", compile_end);
++                labels.emplace(compile_end);
++            }
++            shader.AddLine("}}");
++        }
++        shader.AddLine("default: {}", returns_value ? "return false;" : "return;");
++        shader.AddLine("}}");
++        shader.AddLine("}}");
++        if (returns_value) {
++            shader.AddLine("return false;");
++        }
++    }
++
++    /// Whether the code of a subroutine can go where its only call is.
++    bool GoesInPlace(const Subroutine& subroutine) const {
++        return calls.at(&subroutine) == 1 && subroutine.exit_method == ExitMethod::AlwaysReturn &&
++               bodies.at(&subroutine).find("return") == std::string::npos;
++    }
++
++    /// Writes code with its marked calls: the code called, or a call of it.
++    void ExpandCalls(std::string_view code) {
++        while (true) {
++            const std::size_t mark = code.find(CALL_MARK);
++            if (mark == std::string_view::npos) {
++                shader.AddRaw(code);
++                return;
++            }
++            shader.AddRaw(code.substr(0, mark));
++            const std::size_t line_end = code.find('\n', mark);
++            const std::string_view name = code.substr(mark + 1, line_end - mark - 1);
++            const Subroutine& subroutine = *names.find(name)->second;
++            if (GoesInPlace(subroutine)) {
++                ExpandCalls(bodies.at(&subroutine));
+             } else {
+-                shader.AddLine(
+-                    "return mix(product, mix(mix(vec4(0.0), product, isnan(rhs)), product, "
+-                    "isnan(lhs)), isnan(product));");
++                shader.AddLine("{}();", name);
+             }
+-            --shader.scope;
+-            shader.AddLine("}}\n");
++            code.remove_prefix(line_end + 1);
++        }
++    }
++
++    /**
++     * Writes the program in the form that takes a driver the least time to compile, which is what
++     * a game waits for when it shows something for the first time. The program does the same:
++     * jumps that skip code are ifs and not a loop around a switch, a subroutine called from one
++     * place is written there, and only what can end the program returns a value.
++     */
++    void GeneratePlain() {
++        shader.indent = false;
++        if (sanitize_mul) {
++            WriteSanitizeMul();
++        }
++        // As get_offset_register of Generate
++        shader.AddLine("#define get_offset_register(base, offset) "
++                       "uniforms.f[min(uint((base + (offset >= -128 && offset <= 127 ? offset : "
++                       "0)) & 0x7F), 96u)]");
++        WriteRegisters();
++        const std::string head = shader.MoveResult();
++
++        const Subroutine& program_main = GetSubroutine(main_offset, PROGRAM_END);
++        calls[&program_main] = 1;
++        definitions.push_back(&program_main);
++        for (std::size_t i = 0; i < definitions.size(); ++i) {
++            const Subroutine& subroutine = *definitions[i];
++            shader.Truncate(0);
++            CompileBody(subroutine);
++            bodies.emplace(&subroutine, shader.MoveResult());
++            names.emplace(subroutine.GetName(), &subroutine);
++        }
++
++        // The program mostly ends where its main routine does.
++        static constexpr std::string_view end = "return true;\n";
++        std::string& main_body = bodies.at(&program_main);
++        const bool main_in_place = calls.at(&program_main) == 1 && main_body.ends_with(end) &&
++                                   main_body.find("return") == main_body.size() - end.size();
++        if (main_in_place) {
++            main_body.resize(main_body.size() - end.size());
++        }
++
++        shader.Truncate(0);
++        shader.AddRaw(head);
++        const auto is_function = [&](const Subroutine* subroutine) {
++            return subroutine == &program_main ? !main_in_place : !GoesInPlace(*subroutine);
++        };
++        const auto type = [](const Subroutine* subroutine) {
++            return subroutine->exit_method == ExitMethod::AlwaysReturn ? "void" : "bool";
++        };
++        for (const Subroutine* subroutine : definitions) {
++            if (is_function(subroutine)) {
++                shader.AddLine("{} {}();", type(subroutine), subroutine->GetName());
++            }
++        }
++        shader.AddLine("void exec_shader() {{");
++        if (main_in_place) {
++            ExpandCalls(main_body);
++        } else {
++            shader.AddLine("{}();", program_main.GetName());
++        }
++        shader.AddLine("}}");
++        for (const Subroutine* subroutine : definitions) {
++            if (is_function(subroutine)) {
++                shader.AddLine("{} {}() {{", type(subroutine), subroutine->GetName());
++                ExpandCalls(bodies.at(subroutine));
++                shader.AddLine("}}");
++            }
++        }
++    }
++
++    void Generate() {
++        if (sanitize_mul) {
++            WriteSanitizeMul();
+         }
+ 
+         shader.AddLine("vec4 get_offset_register(int base_index, int offset) {{");
+@@ -1127,12 +1384,7 @@ private:
+         --shader.scope;
+         shader.AddLine("}}\n");
+ 
+-        // Add declarations for registers
+-        shader.AddLine("bvec2 conditional_code = bvec2(false);");
+-        shader.AddLine("ivec3 address_registers = ivec3(0);");
+-        for (int i = 0; i < 16; ++i) {
+-            shader.AddLine("vec4 reg_tmp{} = vec4(0.0, 0.0, 0.0, 1.0);", i);
+-        }
++        WriteRegisters();
+         shader.AddNewLine();
+ 
+         // Add declarations for all subroutines
+@@ -1249,6 +1501,20 @@ private:
+     /// peel_dot3 / peel_dot4, peel_rcp / peel_rsq / peel_ex2 / peel_lg2, defined by the caller),
+     /// bit 1 every NaN product 0. 0 for every other translation (unchanged).
+     const int peel_exact;
++    /// See GeneratePlain
++    const bool plain;
++    /// Marks a line that is a call of the subroutine named after it
++    static constexpr char CALL_MARK = '\x01';
++    /// The jumps that CompileSkips is writing
++    struct Skips {
++        u32 end{};                ///< Of the subroutine
++        std::vector<u32> targets; ///< Where the ifs that are open end, the innermost last
++        bool possible = true;
++    };
++    std::optional<Skips> skips;
++    std::map<const Subroutine*, unsigned> calls;
++    std::map<const Subroutine*, std::string> bodies;
++    std::map<std::string, const Subroutine*, std::less<>> names;
+     /// Jumps written since the current case of a jmp_to dispatcher began
+     std::vector<JumpWritten> jumps_written;
+     /// Code ranges of the IF and LOOP blocks written since the current dispatcher began
+@@ -1265,14 +1531,14 @@ std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData&
+                              u32 main_offset, const RegGetter& inputreg_getter,
+                              const RegGetter& outputreg_getter, bool sanitize_mul,
+                              Pica::ShaderSetup::BoolSpecialization known_bools, bool inline_branches,
+-                             bool straight_jumps, int peel_exact) {
++                             bool straight_jumps, int peel_exact, bool plain) {
+ 
+     try {
+         auto subroutines =
+             ControlFlowAnalyzer(program_code, main_offset, known_bools).MoveSubroutines();
+         GLSLGenerator generator(subroutines, program_code, swizzle_data, main_offset,
+                                 inputreg_getter, outputreg_getter, sanitize_mul, known_bools,
+-                                inline_branches, straight_jumps, false, peel_exact);
++                                inline_branches, straight_jumps, false, peel_exact, plain);
+         return generator.MoveShaderCode();
+     } catch (const DecompileFail& exception) {
+         LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());
+diff --git a/src/video_core/shader/generator/glsl_shader_decompiler.h b/src/video_core/shader/generator/glsl_shader_decompiler.h
+index 7918ea9..1397fa0 100644
+--- a/src/video_core/shader/generator/glsl_shader_decompiler.h
++++ b/src/video_core/shader/generator/glsl_shader_decompiler.h
+@@ -20,13 +20,15 @@ using RegGetter = std::function<std::string(u32)>;
+  * (always taken, or never taken: tests specialized bools) and that runs no code twice is written
+  * as the code that runs, in the order it runs, instead of a loop around a switch on the next
+  * jump target. Any other subroutine is written as without it.
++ * @param plain writes what drivers compile in the least time. It does the same, and covers
++ * straight_jumps.
+  */
+ std::string DecompileProgram(const Pica::ProgramCode& program_code,
+                              const Pica::SwizzleData& swizzle_data, u32 main_offset,
+                              const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
+                              bool sanitize_mul, Pica::ShaderSetup::BoolSpecialization known_bools,
+                              bool inline_branches, bool straight_jumps = false,
+-                             int peel_exact = 0);
++                             int peel_exact = 0, bool plain = false);
+ /// (GPUGS-EXACT-20261212: peel_exact for PEEL_GL_GPU_GS only, see glsl_shader_decompiler.cpp)
+ 
+ /// GPUGS-20261211 (PEEL_GL_GPU_GS): a geometry shader program, as DecompileProgram with no bool
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index a4d0aea..1727f5d 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -317,7 +317,7 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         DecompileProgram(setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset,
+                          get_input_reg, get_output_reg, extra.sanitize_mul,
+                          {config.state.bool_uniform_mask, config.state.bool_uniform_values},
+-                         extra.inline_branches, extra.straight_jumps);
++                         extra.inline_branches, extra.straight_jumps, 0, !extra.inline_branches);
+ 
+     if (program_source.empty()) {
+         return "";
+@@ -414,7 +414,7 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += "}\n";
+     }
+ 
+-    out += "bool exec_shader();\n\n";
++    out += extra.inline_branches ? "bool exec_shader();\n\n" : "void exec_shader();\n\n";
+ 
+     out += "\nvoid main() {\n";
+     for (std::size_t i = 0; i < used_regs.size(); ++i) {

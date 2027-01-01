@@ -20,7 +20,7 @@ static inline void vulkan_draw(struct map_painter p,int lang,enum vulkan_scope s
     static const char *const lines[][4]={
         {"Use Vulkan","Vulkan 사용","使用 Vulkan","使用 Vulkan"},
         {"Speed depends on the game.","게임에 따라 더 빠르거나 느릴 수 있습니다.","速度因游戏而异。","速度因遊戲而異。"},
-        {"Recording and 4:3 Vert+ need OpenGL.","녹화와 4:3 시야 확장은 OpenGL에서만 됩니다.","录制和 4:3 视野扩展仅支持 OpenGL。","錄製和 4:3 視野擴展僅支援 OpenGL。"},
+        {"Recording needs OpenGL.","녹화는 OpenGL에서만 됩니다.","录制仅支持 OpenGL。","錄製僅支援 OpenGL。"},
         {"If you have a problem, switch back to OpenGL.","문제가 생기면 OpenGL로 돌아가세요.","如遇问题，请切换回 OpenGL。","如遇問題，請切換回 OpenGL。"},
         {"To try one game first, cancel with B, then press Y.","한 게임만 먼저 시험하려면 B로 취소한 뒤 Y를 누르세요.","建议先按 B 取消，再按 Y 为单个游戏试用。","建議先按 B 取消，再按 Y 為單一遊戲試用。"},
         {"Applies to this game on its next launch.","다음 실행부터 이 게임에 적용됩니다.","下次启动此游戏时生效。","下次啟動此遊戲時生效。"},

@@ -1,0 +1,144 @@
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include <memory>
++#include <mutex>
+ #include <variant>
+ #include <fmt/format.h>
+ 
+@@ -112,8 +113,10 @@
+                            Scheduler& scheduler, bool low_refresh_rate);
+     ~PresentWindow();
+ 
+-    bool HasPendingCopy() const noexcept {
+-        return pending_copy != 0;
++    /// Whether the newest image is handed over without waiting for the worker to submit it
++    /// (only for the thread that composes)
++    bool SubmitsBehind() const noexcept {
++        return submits_behind;
+     }
+ 
+     /// Waits for all queued frames to finish presenting.
+@@ -171,9 +174,14 @@
+     }
+ 
+ private:
+-    // Owned by the decoder until it publishes show_image. The emulation
+-    // thread consumes it before it queues any more presentation work.
++    // Held while the decoder makes an image and while the emulation thread takes one. While
++    // images are being skipped the decoder can be at the next one before this one was taken.
++    // It then takes its place, and the emulation thread waits for it.
++    std::mutex handoff_mutex;
++    /// Tick of the submission whose fence is still to be fetched, or 0
+     u64 pending_copy{};
++    bool submits_behind{};
++    bool shows_images{};
+     void FinishPendingCopy();
+ 
+     /// Creates the render pass for LibRetro output
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -7,6 +7,7 @@
+ #include <dlfcn.h>
+ #include <memory>
+ #include <stdexcept>
++#include <utility>
+ #include <vector>
+ #include <boost/container/static_vector.hpp>
+ #include <fmt/format.h>
+@@ -707,8 +708,6 @@
+ }
+ 
+ Frame* PresentWindow::GetRenderFrame() {
+-    // Drain a cancelled handoff before the binary semaphore can be reused.
+-    FinishPendingCopy();
+     if (frame_pool.empty()) {
+         LOG_ERROR(Render_Vulkan, "No frames available in LibRetro PresentWindow");
+         return nullptr;
+@@ -794,6 +793,11 @@
+     persistent_libretro_image.create_info =
+         static_cast<VkImageViewCreateInfo>(output_view_create_info);
+ 
++    // The fence of an image nobody took is fetched all the same, before the binary semaphore
++    // can be signalled again.
++    std::unique_lock lock{handoff_mutex};
++    FinishPendingCopy();
++
+     if (LibRetro::VkBridge::Active()) {
+         // Copy the frame into the shared (dma-buf) image, in order on the renderer's own
+         // scheduler, and wait for it so the GL side can read it right away.
+@@ -1061,12 +1065,13 @@
+                 reinterpret_cast<VkSemaphore>(LibRetro::VkBridge::CopyDoneSemaphore())};
+             const u64 tick = scheduler.CurrentTick();
+             scheduler.Flush(done);
+-            // This single slot needs the strict one-image handoff. Keep synchronous
+-            // export for paths that can run ahead, switch scale or use a second window.
+-            if (done && scanout && VideoCore::DeferredPresent::Defers() &&
+-                VideoCore::PeelSkip::Mode() == 0 && !VideoCore::Timeline::WfpSlack() &&
+-                !PeelGL::RequestedScaleMode() &&
+-                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows) {
++            // There is one slot: keep the synchronous export for paths that switch
++            // scale or use a second window.
++            submits_behind =
++                done && scanout && VideoCore::DeferredPresent::Defers() &&
++                !VideoCore::Timeline::WfpSlack() && !PeelGL::RequestedScaleMode() &&
++                Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows;
++            if (submits_behind) {
+                 // Let the decoder work on the next list while the worker submits
+                 // the copy. The consumer still needs its fence before scanout.
+                 pending_copy = tick;
+@@ -1082,15 +1087,23 @@
+     }
+ 
+     if (VideoCore::DeferredPresent::Defers()) {
+-        VideoCore::DeferredPresent::show_image = [this] {
+-            FinishPendingCopy();
+-            vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
+-                                   instance.GetGraphicsQueueFamilyIndex());
+-            emu_window.SwapBuffers();
+-        };
++        if (!std::exchange(shows_images, true)) { // (not changed while it may be in use)
++            VideoCore::DeferredPresent::show_image = [this] {
++                std::scoped_lock lock{handoff_mutex};
++                // (It may be a newer one than was asked for, which then is not shown twice)
++                auto image = VideoCore::DeferredPresent::Kind::Image;
++                VideoCore::DeferredPresent::pending.compare_exchange_strong(
++                    image, VideoCore::DeferredPresent::Kind::None);
++                FinishPendingCopy();
++                vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
++                                       instance.GetGraphicsQueueFamilyIndex());
++                emu_window.SwapBuffers();
++            };
++        }
+         VideoCore::DeferredPresent::pending = VideoCore::DeferredPresent::Kind::Image;
+         return;
+     }
++    lock.unlock();
+ 
+     vulkan_intf->set_image(vulkan_intf->handle, &persistent_libretro_image, 0, nullptr,
+                            instance.GetGraphicsQueueFamilyIndex());
+@@ -1105,7 +1118,10 @@
+ }
+ 
+ void PresentWindow::WaitPresent() {
+-    FinishPendingCopy();
++    {
++        std::scoped_lock lock{handoff_mutex};
++        FinishPendingCopy();
++    }
+     if (frame_pool.empty()) {
+         return;
+     }
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -1573,7 +1573,7 @@
+ #ifdef HAVE_LIBRETRO
+     // Direct scanout has a completion tick for each submission. The texture
+     // cache retires resources by completed GPU tick, not worker progress.
+-    if (!main_present_window.HasPendingCopy() || secondaryWindowEnabled) {
++    if (!main_present_window.SubmitsBehind() || secondaryWindowEnabled) {
+         scheduler.WaitWorker();
+     }
+ #endif

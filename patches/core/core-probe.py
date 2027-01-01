@@ -114,6 +114,8 @@ namespace PeelGL {
     static struct { int mode; } dynamicScale;
     static float fixed;
     static float BottomScale() { return dynamicScale.mode ? 1.f : fixed; }
+    static bool vert;
+    static bool VertMode() { return vert; }
 }
 static void CheckDisplayTransfer() {
     struct { struct { int framebuffer_config[2]; } regs; } pica{{{7, 9}}};
@@ -124,6 +126,19 @@ static void CheckDisplayTransfer() {
             ++calls;
         }
     } res_cache;
+    struct {
+        unsigned GetPhysicalInputAddress() const { return 0x18000000; }
+        bool input_linear, dont_swizzle;
+    } config{};
+    struct {
+        int calls{};
+        bool texture{};
+        void copied(unsigned from, bool to_texture) {
+            assert(from == 0x18000000);
+            texture = to_texture;
+            ++calls;
+        }
+    } compose;
     auto transfer = [&] {
 """ + vk_transfer + """
     };
@@ -135,8 +150,21 @@ static void CheckDisplayTransfer() {
     PeelGL::fixed = 0.f;
     PeelGL::dynamicScale.mode = 2;
     transfer();
-    assert(res_cache.calls == 2);
-    std::cout << "PASS Vulkan display transfer screen tracking in fixed and automatic modes\\n";
+    assert(res_cache.calls == 2 && compose.calls == 0);
+
+    // Vert+ needs the screen addresses at the native bottom size too, once for each transfer.
+    PeelGL::vert = true;
+    transfer();
+    assert(res_cache.calls == 3 && compose.calls == 1 && !compose.texture);
+    PeelGL::dynamicScale.mode = 0;
+    config.dont_swizzle = true;
+    transfer();
+    assert(res_cache.calls == 4 && compose.calls == 2 && compose.texture);
+    config.input_linear = true;
+    transfer();
+    assert(res_cache.calls == 5 && compose.calls == 3 && !compose.texture);
+    PeelGL::vert = false;
+    std::cout << "PASS Vulkan display transfer screen tracking in fixed, automatic and Vert+ modes\\n";
 }
 """
     vk_guard = extract('video_core/renderer_vulkan/vk_rasterizer.cpp',

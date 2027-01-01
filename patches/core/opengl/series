@@ -23,3 +23,5 @@ depth-sampling.patch
 29-vert-crop.patch
 30-scene-pressure.patch
 31-vert-effects.patch
+32-plain-vertex-shaders.patch
+33-plain-cache-name.patch

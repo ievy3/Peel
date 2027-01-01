@@ -1,0 +1,207 @@
+--- a/src/video_core/shader/generator/spv_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/spv_fs_shader_gen.cpp
+@@ -1491,6 +1491,62 @@
+             return once(n_dot_h, [&] { return OpDot(f32_id, normal, get_norm_half()); });
+         };
+ 
++        // Where in its tables of distance and direction the light finds this pixel
++        Id distance_position{};
++        const auto get_distance_position = [&] {
++            return once(distance_position, [&] {
++                // The length of a directional light's vector comes with the uniforms
++                const Id length = pick(
++                    directional, f32_id, [&] { return LightMember(num, 5); },
++                    [&] { return OpLength(f32_id, get_to_light()); });
++                const Id position =
++                    OpFma(f32_id, LightMember(num, 8), length, LightMember(num, 7));
++                return OpFClamp(f32_id, position, zero, one);
++            });
++        };
++        Id spot_position{};
++        const auto get_spot_position = [&] {
++            return once(spot_position, [&] {
++                return by_table_sides(OpDot(f32_id, light_vector, LightMember(num, 6)));
++            });
++        };
++
++        // Both tables are zero over a range that the rasterizer looks up when the game sets
++        // them: a light adds nothing to a pixel that is too far away or outside of its cone,
++        // which is most pixels for most lights of a room. The rest of its work is then passed
++        // over. (Not in the loop, which is there to be compiled quickly, and not for the light
++        // whose fresnel term goes into the alpha: that is not attenuated.)
++        const bool gives_fresnel = fresnel_used && light_index == count - 1;
++        const bool may_pass = profile.gl_light_bounds && !light_loop && !gives_fresnel;
++        const bool distance_bound = may_pass && distance_attenuation.any;
++        const bool spot_bound = may_pass && profile.gl_spot_bounds && spot_attenuation.any &&
++                                lighting.lut_sp.abs_input && lighting.lut_sp.type == Input::SP;
++        const Id diffuse_before = diffuse_sum;
++        const Id specular_before = specular_sum;
++        Id passed_from{};
++        Id passed_to{};
++        if (distance_bound || spot_bound) {
++            Id passes{};
++            if (distance_bound) {
++                passes = OpFOrdGreaterThanEqual(bool_id, get_distance_position(),
++                                                LightMember(num, 10));
++            }
++            if (spot_bound) {
++                const Id outside =
++                    OpFOrdLessThan(bool_id, get_spot_position(), LightMember(num, 9));
++                passes = distance_bound ? OpLogicalOr(bool_id, passes, outside) : outside;
++            }
++            passed_from = OpLabel();
++            passed_to = OpLabel();
++            const Id reached{OpLabel()};
++            // (A label of its own before the branch: the sums name it)
++            OpBranch(passed_from);
++            AddLabel(passed_from);
++            OpSelectionMerge(passed_to, spv::SelectionControlMask::DontFlatten);
++            OpBranchConditional(passes, passed_to, reached);
++            AddLabel(reached);
++        }
++
+         // The value of a table at a position of 0..1 or, signed, of -1..1: the entry there plus
+         // the way to the next one times the difference between them. The attenuation tables have
+         // one for each light.
+@@ -1558,8 +1614,10 @@
+                 x = zero;
+                 break;
+             }
+-            const Id value = look_up(static_cast<u32>(sampler), of_each_light,
+-                                     lut.abs_input ? by_table_sides(x) : x, !lut.abs_input);
++            const bool is_spot = lut.type == Input::SP && Sirit::ValidId(spot_position);
++            const Id position = !lut.abs_input ? x : is_spot ? spot_position : by_table_sides(x);
++            const Id value =
++                look_up(static_cast<u32>(sampler), of_each_light, position, !lut.abs_input);
+             return lut.GetScale() == 1.f ? value
+                                          : OpFMul(f32_id, ConstF32(lut.GetScale()), value);
+         };
+@@ -1575,14 +1633,8 @@
+             attenuation = pick(
+                 distance_attenuation, f32_id,
+                 [&] {
+-                    // The length of a directional light's vector comes with the uniforms
+-                    const Id length = pick(
+-                        directional, f32_id, [&] { return LightMember(num, 5); },
+-                        [&] { return OpLength(f32_id, get_to_light()); });
+-                    const Id position =
+-                        OpFma(f32_id, LightMember(num, 8), length, LightMember(num, 7));
+                     return look_up(static_cast<u32>(Sampler::DistanceAttenuation), true,
+-                                   OpFClamp(f32_id, position, zero, one), false);
++                                   get_distance_position(), false);
+                 },
+                 [&] { return one; });
+         }
+@@ -1692,6 +1744,23 @@
+                 specular_sum, loop_specular,
+                 shadowed(lighting.shadow_secondary, scaled(specular, scale)));
+         }
++
++        if (Sirit::ValidId(passed_to)) {
++            const Id reached_end{OpLabel()};
++            OpBranch(reached_end);
++            AddLabel(reached_end);
++            OpBranch(passed_to);
++            AddLabel(passed_to);
++            const auto joined = [&](Id& sum, Id before) {
++                if (Sirit::ValidId(sum)) {
++                    sum = OpPhi(v3, sum, reached_end,
++                                Sirit::ValidId(before) ? before : ConstF32(0.f, 0.f, 0.f),
++                                passed_from);
++                }
++            };
++            joined(diffuse_sum, diffuse_before);
++            joined(specular_sum, specular_before);
++        }
+     };
+ 
+     if (light_loop) {
+@@ -2511,7 +2580,7 @@
+ void FragmentModule::DefineUniformStructs() {
+     const Id light_src_struct_id{TypeStruct(vec_ids.Get(3), vec_ids.Get(3), vec_ids.Get(3),
+                                             vec_ids.Get(3), vec_ids.Get(3), f32_id, vec_ids.Get(3),
+-                                            f32_id, f32_id)};
++                                            f32_id, f32_id, f32_id, f32_id)};
+ 
+     const Id light_src_array_id{TypeArray(light_src_struct_id, ConstU32(NUM_LIGHTS))};
+     const Id lighting_lut_array_id{TypeArray(ivec_ids.Get(4), ConstU32(NUM_LIGHTING_SAMPLERS / 4))};
+@@ -2525,7 +2594,9 @@
+         light_src_array_id, const_color_array_id, vec_ids.Get(4), vec_ids.Get(3),
+         border_color_array_id, vec_ids.Get(4), border_color_array_id)};
+ 
+-    constexpr std::array light_src_offsets{0u, 16u, 32u, 48u, 64u, 76u, 80u, 92u, 96u};
++    // (The last two are spot_zero_below and dist_zero_from, which lie between the others)
++    constexpr std::array light_src_offsets{0u,  16u, 32u, 48u, 64u, 76u,
++                                           80u, 92u, 96u, 60u, 100u};
+     // The last member is tex_size, an array of the shape of the border colours
+     constexpr std::array shader_data_offsets{0u,   4u,    8u,    12u,   16u,   20u,   24u,  28u,
+                                              32u,  36u,   40u,   44u,   48u,   52u,   56u,  60u,
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -138,6 +138,8 @@
+     if (UseLoopPipelines() && !instance.IsGraphicsPipelineLibrarySupported()) {
+         builds_behind.GiveWay();
+     }
++    const char* const bounds_switch = std::getenv("PEEL_VK_LIGHT_BOUNDS");
++    const u8 light_bounds = !(bounds_switch && *bounds_switch == '0');
+     profile = Pica::Shader::Profile{
+         .enable_accurate_mul = false,
+         .has_separable_shaders = true,
+@@ -149,6 +151,9 @@
+         .has_blend_minmax_factor = false,
+         .has_minus_one_to_one_range = false,
+         .has_logic_op = !instance.NeedsLogicOpEmulation(),
++        // PEEL_VK_LIGHT_BOUNDS=0: every light is worked out for every pixel
++        .gl_light_bounds = light_bounds,
++        .gl_spot_bounds = light_bounds,
+         .vk_disable_spirv_optimizer = Settings::values.disable_spirv_optimizer.GetValue(),
+         .vk_use_spirv_generator = Settings::values.spirv_shader_gen.GetValue(),
+         .is_vulkan = true,
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -1804,6 +1804,37 @@
+     }
+ }
+ 
++/// Notes where a light's table of direction or distance is zero (shader_uniforms.h says how), so
++/// that the shader can pass over the light there. The entry of a position and the way to the next
++/// one both have to be zero for the value to be.
++static void NoteZeroRange(Pica::Shader::Generator::FSUniformData& fs_data, u32 index,
++                          const auto& lut) {
++    using Sampler = Pica::LightingRegs::LightingSampler;
++    constexpr u32 spot_base = static_cast<u32>(Sampler::SpotlightAttenuation);
++    constexpr u32 distance_base = static_cast<u32>(Sampler::DistanceAttenuation);
++    const auto is_zero = [](const auto& entry) {
++        return entry.ToFloat() == 0.f && entry.DiffToFloat() == 0.f;
++    };
++    const f32 size = static_cast<f32>(lut.size());
++    if (index >= spot_base && index < spot_base + 8) {
++        const auto first = std::ranges::find_if_not(lut, is_zero);
++        fs_data.light_src[index - spot_base].spot_zero_below =
++            static_cast<f32>(first - lut.begin()) / size;
++    } else if (index >= distance_base && index < distance_base + 8) {
++        // The far end, position one, is the last entry with all of the way to the next
++        const auto& last = lut.back();
++        f32 zero_from = 2.f;
++        if (last.ToFloat() + last.DiffToFloat() == 0.f) {
++            std::size_t first = lut.size();
++            while (first != 0 && is_zero(lut[first - 1])) {
++                --first;
++            }
++            zero_from = static_cast<f32>(first) / size;
++        }
++        fs_data.light_src[index - distance_base].dist_zero_from = zero_from;
++    }
++}
++
+ void RasterizerVulkan::SyncAndUploadLUTsLF() {
+     constexpr std::size_t max_size =
+         sizeof(Common::Vec2f) * 256 * Pica::LightingRegs::NumLightingSampler +
+@@ -1831,6 +1862,7 @@
+         for (u32 i = 0; i < source_lut.size(); i++) {
+             new_data[i] = {source_lut[i].ToFloat(), source_lut[i].DiffToFloat()};
+         }
++        NoteZeroRange(fs_data, index, source_lut);
+         fs_data.lighting_lut_offset[index / 4][index % 4] =
+             static_cast<int>((offset + bytes_used) / sizeof(Common::Vec2f));
+         fs_data_dirty = true;

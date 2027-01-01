@@ -18,6 +18,8 @@ import zipfile
 
 APP = Path("/data/store/apps/peel3ds")
 WORK = Path("/data/peel/updates")
+# BananaOS 0.8.3 and later show this file in place of our GPU module while Peel runs, when ours is for another kernel.
+SYSTEM_MODULE = Path("/usr/lib/banana/mali/mali_kbase.ko")
 REPO = "ievy3/Peel-3DS"
 PREFIX = "store/apps/peel3ds/"
 LIMIT = 192 * 1024**2
@@ -425,7 +427,11 @@ def validate(app, tag, legacy=False):
                                              "runtime/mesa/libGLESv2.so.2", "NotoSansKR-600.ttf")):
         raise Failure("invalid")
     for name, digest in files.items():
-        if not (app / name).is_file() or sha(app / name) != digest:
+        if not (app / name).is_file():
+            raise Failure("invalid")
+        found = sha(app / name)
+        if found != digest and not (name.endswith("/mali_kbase.ko") and digest and SYSTEM_MODULE.is_file()
+                                    and found == sha(SYSTEM_MODULE)):
             raise Failure("invalid")
     if not legacy and meta.get("cheat_db"):
         db = meta["cheat_db"]

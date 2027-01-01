@@ -227,7 +227,8 @@ cat >ready.c <<'C'
 enum { NBUF=4 };
 static int vk_spare=-1, cur=3, b_front=0, b_queued=1, b_ready=2, wake_fd;
 static long dropped, ready_frame;
-static double period=.016, ready_t0;
+static double period=.016, ready_t0, ready_pub;
+static int gpu_behind, ff_active;
 static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv=PTHREAD_COND_INITIALIZER;
 static int waits,timeout;
@@ -266,6 +267,16 @@ int main(void) {
     assert(waits==2 && dropped==3);
     wait_taken(.01);
     assert(waits==3 && b_ready>=0);
+    // A GPU that is behind: the waiting image is shown before the next one takes its place.
+    timeout=0; gpu_behind=1;
+    publish(1.02,0);
+    assert(waits==4 && dropped==3 && b_ready>=0 && ready_pub==1);
+    ff_active=1;
+    publish(1.03,0);
+    assert(waits==4 && dropped==4);
+    ff_active=0; timeout=1;
+    publish(1.04,0);
+    assert(waits==5 && dropped==5);
     close(wake_fd);
 }
 C
