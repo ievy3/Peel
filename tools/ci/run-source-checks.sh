@@ -63,15 +63,39 @@ stream() {
     cd "$work/stream"
     "$work/test-stream"
 }
+boost_archive() {
+    # The binary archives of Boost for the two checks below.
+    local boost=$work/core/core-src/externals/boost
+    [[ ! -d $work/boost ]] || return 0
+    mkdir "$work/boost"
+    cd "$work/boost"
+    find "$boost/libs/serialization/src" -name '*.cpp' ! -name '*w*' ! -name 'xml*' \
+        ! -name 'codecvt*' ! -name 'utf8*' ! -name 'polymorphic*' ! -name 'text*' -print0 |
+        xargs -0 -n 4 -P "$(nproc)" g++ -O2 -std=c++20 -I"$boost" -c
+}
 archive_bytes() {
     # The fast path for the page tables must write the same bytes as the plain archive.
-    local core=$work/core/core-src boost=$work/core/core-src/externals/boost sources
-    sources=$(find "$boost/libs/serialization/src" -name '*.cpp' ! -name '*w*' ! -name 'xml*' \
-              ! -name 'codecvt*' ! -name 'utf8*' ! -name 'polymorphic*' ! -name 'text*')
-    # shellcheck disable=SC2086
-    g++ -O2 -std=c++20 -I"$core/src" -I"$boost" -I"$core/externals/fmt/include" \
-        "$td/state/test-archive.cpp" $sources -o "$work/test-archive"
+    local core=$work/core/core-src
+    boost_archive
+    g++ -O2 -std=c++20 -I"$core/src" -I"$core/externals/boost" -I"$core/externals/fmt/include" \
+        "$td/state/test-archive.cpp" "$work"/boost/*.o -o "$work/test-archive"
     "$work/test-archive"
+}
+construct() {
+    # Loads objects that lead back to each other. Both renderers have the same code for it.
+    local core=$work/core/core-src/src tree=$work/construct service=core/hle/service/service.h
+    local arbiter=core/hle/kernel/address_arbiter.cpp
+    cmp "$core/$service" "$work/core/vulkan/core-src/src/$service"
+    cmp "$core/$arbiter" "$work/core/vulkan/core-src/src/$arbiter"
+    boost_archive
+    mkdir "$tree"
+    sed -n '/^#define SERVICE_SERIALIZATION(/,/construct_access;/p' "$core/$service" >"$tree/service-macro.inc"
+    sed -n '/^class AddressArbiter::Callback/,/^};/p' "$core/$arbiter" >"$tree/arbiter-callback.inc"
+    sed -n '/^namespace boost::serialization {/,$p' "$core/$arbiter" >"$tree/arbiter-construct.inc"
+    g++ -O1 -g -std=c++20 -fsanitize=address,undefined -fno-omit-frame-pointer -I"$tree" -I"$core" \
+        -I"$core/../externals/boost" -I"$core/../externals/fmt/include" \
+        "$td/state/test-construct.cpp" "$work"/boost/*.o -o "$tree/test"
+    UBSAN_OPTIONS=halt_on_error=1 "$tree/test"
 }
 slots() {
     g++ -O2 -std=c++20 -I"$src/core/externals/xxHash" -I"$td/state" "$td/state/test-slots.cpp" -lzstd -o "$work/test-slots"
@@ -91,5 +115,6 @@ check "vulkan/test-scale.cpp (ASan, UBSan)" vulkan_scale
 check "play-card/test-loader.sh" loader
 check "state/test-stream.cpp" stream
 check "state/test-archive.cpp" archive_bytes
+check "state/test-construct.cpp (ASan, UBSan)" construct
 check "state/test-slots.cpp" slots
 finish "Source checks against v0.2.10"
