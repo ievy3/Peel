@@ -222,6 +222,7 @@ def package(src, dest, rebuilt=False):
                                            "standalone/vulkan/light-bounds.patch",
                                            "standalone/vulkan/present-overlap.patch",
                                            "standalone/vulkan/image-blocks.patch",
+                                           "standalone/vulkan/image-handoff.patch",
                                            "standalone/patches/core/opengl/16-romfs-reads.patch",
                                            "standalone/patches/core/opengl/32-plain-vertex-shaders.patch"],
                                "auto_scale": ["bottom", "dual"],
