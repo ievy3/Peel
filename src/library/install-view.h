@@ -27,9 +27,9 @@ void installList(const Labels& words,const Catalog& m) {
             p.version<p.current?tr({"Older","이전 버전","旧版本","舊版本"}):tr({"Newer","새 버전","新版本","新版本"});
         int y=88+i*60;
         box(1,22,y,596,54,12,on?gold:0x24252d);
-        textAt(1,kind,27,y+15,16,on?ink:gold,95,1);
-        textAt(1,game.title,130,y+13,18,on?ink:paper,345);
-        textAt(1,status,480,y+15,16,on?ink:muted,120,2);
+        lineText(1,kind,27,y,54,16,on?ink:gold,95,1);
+        lineText(1,game.title,130,y,54,18,on?ink:paper,345);
+        lineText(1,status,480,y,54,16,on?ink:muted,120,2);
         if(!on)continue;
         title(0,game.title,PEEL_EDGE,75,PEEL_HEADING,PEEL_INNER,paper,ink);
         textAt(0,game.source,22,118,16,muted,596);
@@ -38,8 +38,8 @@ void installList(const Labels& words,const Catalog& m) {
         string detail[]={kind,p.id.empty()?"—":p.id,ver(p.version),ver(p.current)};
         for(int r=0;r<4;r++){
             box(0,22,165+r*53,596,46,10,0x24252d);
-            textAt(0,labels[r],40,176+r*53,17,muted,246);
-            textAt(0,detail[r],285,176+r*53,18,paper,313,2);
+            lineText(0,labels[r],40,165+r*53,46,17,muted,246);
+            lineText(0,detail[r],285,165+r*53,46,18,paper,313,2);
         }
 #ifdef PEEL_NO_HELPER
         textAt(0,tr({"CIA files cannot be installed on Android yet.","안드로이드에서는 아직 CIA 파일을 설치할 수 없습니다.","Android 版暂不支持安装 CIA 文件。","Android 版暫不支援安裝 CIA 檔案。"}),18,399,17,gold,604,1);
@@ -52,7 +52,7 @@ void installList(const Labels& words,const Catalog& m) {
     }
     cardButton(22,410,140,60,"B",tr({"Back","뒤로","返回","返回"}));
     if(count){
-        textAt(1,"‹      "+std::to_string(start/m.rows+1)+" / "+std::to_string((count+m.rows-1)/m.rows)+"      ›",178,425,20,paper,242,1);
+        rowText(1,"‹      "+std::to_string(start/m.rows+1)+" / "+std::to_string((count+m.rows-1)/m.rows)+"      ›",178,410,60,20,paper,242,1);
         if(LibraryTools::helper)cardButton(440,410,178,60,"A",tr({"Review","상세 확인","查看","查看"}),true);
     }
 }

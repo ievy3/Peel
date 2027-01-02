@@ -18,13 +18,13 @@ If you see `store/store/`, extract the ZIP one level higher. The launcher should
 
 Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X → Graphics → Advanced → 4:3 Vert+ → Auto**. For a sharp top screen and a lighter load on the bottom, start at 1× internal resolution, set Bottom resolution to 0.75× and leave Bottom minimum at 0.75×. Relaunch the game after changes.
 
-**Shader lookahead** is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
+**Prepare shaders early** (Shader lookahead up to 0.3.6) is available in **OpenGL ES → Advanced** with **Skip draws**. Peel enables it by default for one title. Override it for a game and restart to apply. It can reduce waits during compilation. Turn it off if frame pacing gets worse.
 
 [Full 0.3.6 notes and credits](releases/v0.3.6.md) · [Read notes on the device](#whats-new)
 
 ### More options
 
-- **GPU geometry shaders** are on by default. If sprites or particles look wrong, highlight this row under **Graphics → Advanced**, press Y to edit this game, turn the option off and restart. Press X in the library or Y on the in-game row to use the global value again.
+- **Particles on GPU** (GPU geometry shaders up to 0.3.6) is on by default. If sprites or particles look wrong, highlight this row under **Graphics → Advanced**, press Y to edit this game, turn the option off and restart. Press X on the row to use the global value again.
 - **3GX plugins** are optional. Select a game, open **X → Manage → Y → X**, and use the folder shown on the top screen. The usual location is `peel/save/Azahar/sdmc/luma/plugins/<TITLE_ID>/`. Choose one trusted `.3gx` file and restart the game without a state. A successful load does not guarantee the plugin works with your version. Select Off to disable it without deleting the file.
 - **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
 - **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them. You can also start once with the other graphics API. This changes no settings and loads no state.
@@ -168,7 +168,7 @@ On a clean exit, Peel updates a 128-byte summary and weights recent results more
 
 For [a controlled A/B comparison](../test-device/play-card/README.md), use Fixed scale. Create A and B in Compare. Warm up, pause, press **L2**, then play the same route for 180 seconds. Review each sample after a normal exit. This comparison needs three accepted samples per side. You decide whether to apply the suggestion and can undo it.
 
-In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-scale targets, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
+In History or Advice, press **Y** and use Left and Right for panel rates, estimated input timing and peak temperatures. A dash means no measurement. Save a new A after updating. For half-size 3D scenes, check the image after each trial. Peel needs measurements from both screens and confirmation of which runs actually used smaller targets.
 
 On OpenGL and Vulkan, select a game in the library and open **F → Select**. Choose **Bottom only** to keep the top at its maximum or **Both screens** to let eligible top 3D scenes adjust too. Set internal resolution to the maximum you want (1× to 2×) and relaunch. Auto scale changes in 0.25× steps.
 
@@ -226,12 +226,16 @@ Press **X** in the library for defaults. Press **Y** inside settings to switch t
 | --- | --- |
 | General | Internal resolution, top-screen fit, FPS counter, Game Mods, Auto scale and Performance advice |
 | Graphics | Graphics API, screen filter, filter strength, screen selection, color correction and Advanced |
-| Graphics → Advanced | upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution |, auto frame skip, 30 FPS pacing, shader compilation and cache limit, vertex shader dedup, vertex W depth, bottom image reuse, shader log, half-scale targets and GPU geometry shaders |
+| Graphics → Advanced | upscaling, SGSR sharpness, texture sampling, accurate multiplication, bottom resolution |, auto frame skip, 30 FPS pacing, shader compilation and cache limit, shader reuse, faster depth, bottom image reuse, shader log, half-size 3D scenes and particles on GPU |
 | Controls | Right stick mode, stick dead zone, microphone, fast-forward limit and tilt button |
 | [System](../assets/screenshots/system-en.png) | Interface language, 3DS language, region, console model, emulated CPU clock and menu memory reclamation · **START** opens Software update |
 | Manage | Top row for CIA installation, diagnostics and console info. Bottom row for the selected game’s details, cheats and saves |
 
-**Menu navigation** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **SELECT** in the library and **L2/R2** in a game also change pages. **B** returns to the Advanced row.
+**Menu navigation** · Open **General** in either menu for Auto scale and Performance advice. During play, you can review the previous session and any suggested change. To run a trial, apply or undo a change, choose **X → General → Performance advice** in the library. In Advanced, tap the page number or scroll past either end of the list. **L2/R2** also change pages in both menus, and **SELECT** goes to the next page in the library. **B** returns to the Advanced row. **X** resets the selected row in both menus.
+
+**Restart marks** · In the pause menu a round arrow marks the rows that need a restart. It turns orange once you change the row, and **Y Restart (number of changes)** appears below. It asks first, because progress not saved in the game is lost, then starts the game again. A dimmed row has no effect with your other settings. Select it to see why. You can still change its value.
+
+**Shortcut list** · During play press **F**, then **SELECT** twice. The upper screen lists every shortcut.
 
 **Right stick (0.2.5)**
 
@@ -332,14 +336,14 @@ The top screen shows the active folder. If `/data/3ds-dev/save/` exists, Peel us
 
 **3DS language.** Check the next launch language and region in System. When a per-game setting takes priority, press **Y** from the global row, then **X** to clear just that override. Fully close and relaunch the game. Its own language preference may take priority.
 
-Press **X → Graphics → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press **Select** again to see the game.
+Press **X → Graphics → Advanced** in the library or **F → X** in a game. Highlight an option in the library to read its description on the upper screen. During play, press **Select** to show the same help. Press it again for the shortcuts and once more for the game. **Select** keeps working while a restart is waiting.
 
 Both menus use the same files. If the mod row shows a dash, try it in the pause menu where the title ID may be available. Bottom resolution is shared across games. In OpenGL a higher per-game Bottom minimum takes priority when Auto scale is active. **Game Mods** selects one profile per title.
 
 - **Bottom Resolution** follows the main scale by default. Select 0.75× for 240×180 on a 320×240 lower screen. Shared or unidentified render targets can keep the main scale. **Reuse Bottom** skips compositing an unchanged lower layer when the two screens do not overlap.
-- **Vertex Shader Dedup** and **Vertex W Depth** are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Vertex W Depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
+- **Reuse shaders** and **Faster depth** (Vertex shader dedup and Vertex W depth up to 0.3.6) are on by default. Changing them can start a separate cache. If depth ordering looks wrong, try turning off Faster depth. In the library, accurate multiplication defaults to off and the driver cache limit to 2 GB.
 - **Game Mods** defaults to Off. Select **Legacy** for the previous Azahar search order. For a named profile, place your own files under `peel/save/Azahar/load/mods/<TITLE_ID>/peel/<name>/` on the first card. Use the 16-digit ID on the menu. An existing `3ds-dev/save/` can replace `peel/save/`. A profile accepts `romfs/`, `romfs_ext/` and at most one `code.ips` or `code.bps` at its root or in `exefs/`. Profiles with conflicting code patches are hidden. If a patch prevents startup, close Peel and write `.off` on one line in `peel/.active` under that title ID.
-- **Half-scale targets** is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-scale targets** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **Y** restores the global value. Relaunch to apply.
+- **Half-size 3D scenes** (Half-scale targets up to 0.3.6) is off by default starting in 0.1.7. It can reduce GPU work by drawing some 3D scenes at a smaller size before display. Luigi's Mansion 2 (Dark Moon) draws its 3D scene at twice the width and overloads the GPU, so starting in 0.2.11 this one game has it on as its game default. Choose Off for the game to override it. Turn it off if text or fine details look blurry. Relaunch the game after a change. For a single game, highlight **Half-size 3D scenes** in the library, press **Y**, then use left or right to choose Global, On or Off. **X** restores inheritance. In **F → X** during play this row edits only the current game. **X** restores the global value. Relaunch to apply.
 - **Graphics API** is at the top of **Graphics**. OpenGL is the default. Press **Y** first to change just one game. Selecting Vulkan opens a short notice in the library or pause menu. Confirm and relaunch. It may be faster or slower depending on the game. If you have a problem, switch back to OpenGL. Recording requires OpenGL.
 - **Vulkan startup.** Peel includes the Arm driver for BananaOS 0.8.0 and 0.8.1. On BananaOS 0.8.3 and later it runs with the GPU module that comes with the system. After a kernel update, an installed EasyPSP driver can also work if it matches. If no driver matches or no picture appears, Peel shows a notice and starts on OpenGL. Select Vulkan again to retry. Both renderers support save states. New scenes can stutter while shaders are built.
 - **Vulkan driver** has two choices under **Graphics → Advanced**. **Arm** is the default. **MaliSX2 (test)** is an open driver that Peel changed for this GPU. Some games run faster or stop less at new scenes with it, others run slower, so choose it per game: press **Y** first, then relaunch. Monster Hunter 4 Ultimate and Pokémon Ultra Moon start with MaliSX2 when you choose Vulkan. It uses more memory. If no picture appears, Peel starts on OpenGL that time and on Arm's driver from then on, until you change the setting. The first launch with the other driver builds its shaders again.

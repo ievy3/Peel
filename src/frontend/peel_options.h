@@ -3,7 +3,7 @@
 static int (*mod_select)(int, char*, size_t, uint64_t*);
 static uint64_t mod_id;
 static int mod_count = -1, option_error;
-static char mod_name[100], mod_info[280];
+static char mod_name[100], mod_info[280], mod_launched[100];
 static const char *const gl_names[] = {"PEEL_GL_REACHABLE_VS", "PEEL_GL_VERTEX_W",
     "PEEL_BOTTOM_SCALE", "PEEL_GL_BOTTOM_REUSE", "PEEL_GL_METRICS", "AZAHAR_GL_HALF_SCALE_TARGETS"};
 // Preserve v1 IDs 0..4 on disk. Insert 0.75x before 1x only in menu order.
@@ -48,6 +48,8 @@ static int gl_adjust(int i, int delta) {
     if (i==GFX_MODS) {
         if (!mod_select) return -1;
         mod_count=mod_select(delta,mod_name,sizeof mod_name,&mod_id);
+        // Reading the choice comes before any change to it.
+        if(mod_count>=0 && !delta && !mod_launched[0])snprintf(mod_launched,sizeof mod_launched,"%s",mod_name);
         return mod_count<0 ? -1 : 0;
     }
     if (i<0 || i>=GFX_GPU || gfx_unreadable) return -1;
@@ -102,7 +104,7 @@ static void gl_options_view(struct pm_view *v, int lang, int hires) {
         const char* state=(tuned || (mode<0?picks[GFX_HALF]:mode))?pm_pick(lang,"On","켬","开","開"):off;
         snprintf(v->value[GFX_HALF],48,"%s%s",tuned?pm_pick(lang,"Default · ","기본 · ","默认 · ","預設 · "):mode<0?pm_pick(lang,"Global · ","전체 · ","全局 · ","全域 · "):"",state);
     }
-    if (picks[2]) snprintf(v->value[2],48,"%sx",scales[picks[2]]);
+    if (picks[2]) snprintf(v->value[2],48,"%s×",scales[picks[2]]);
     else snprintf(v->value[2],48,"%s",def);
     const char *legacy=pm_pick(lang,"Legacy","기존 모드","旧版模组","舊版模組");
     const char *name=mod_count<0 ? "-" : !strcmp(mod_name,".default") ? legacy :

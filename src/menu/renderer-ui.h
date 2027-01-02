@@ -39,7 +39,7 @@ struct RendererUI {
 // Keep the backend choice in one place. PEEL_VK_DIRECT is the renderer the
 // launcher really started, never the raw preference. The library has neither
 // and shows the OpenGL pages, which hold every setting.
-static inline const struct RendererUI *display_renderer(void) {
+static inline const struct RendererUI *renderer_ui(int use_vulkan) {
     static const struct DisplayPage gles_pages[]={
         {5,{DISPLAY_API,FILTER_MODE,FILTER_STRENGTH,FILTER_SCREEN,FILTER_COLOR}},
         {6,{2,5,6,9,26,DISPLAY_VERT}}, // Top and bottom display options
@@ -53,7 +53,7 @@ static inline const struct RendererUI *display_renderer(void) {
     };
     static const struct DisplayPage vulkan_pages[]={
         {5,{DISPLAY_API,FILTER_MODE,FILTER_STRENGTH,FILTER_SCREEN,FILTER_COLOR}},
-        {5,{2,5,6,9,26}},
+        {6,{2,5,6,9,26,DISPLAY_VERT}},
         {4,{3,7,8,29}},             // Skip, pacing, compilation, half-scale targets
         DISPLAY_OUTPUT_PAGE,
     };
@@ -61,6 +61,20 @@ static inline const struct RendererUI *display_renderer(void) {
         "Vulkan",vulkan_pages,sizeof vulkan_pages/sizeof vulkan_pages[0],1,
         {"Adjust frame pacing and GPU options.","프레임 처리와 GPU 옵션을 조정합니다.","调整帧节奏和 GPU 选项。","調整幀節奏與 GPU 選項。"}
     };
+    return use_vulkan ? &vulkan : &gles;
+}
+static inline const struct RendererUI *display_renderer(void) {
     const char *used=getenv("PEEL_VK_DIRECT");
-    return used && !strcmp(used,"1") ? &vulkan : &gles;
+    return renderer_ui(used && !strcmp(used,"1"));
+}
+static inline int renderer_has_row(int use_vulkan,int id) {
+    const struct RendererUI *ui=renderer_ui(use_vulkan);
+    for(int i=0;i<ui->page_count;i++)
+        for(int j=0;j<ui->pages[i].count;j++)
+            if(ui->pages[i].ids[j]==id)return 1;
+    return 0;
+}
+// The Vulkan pages leave out the shader cache limit too, but MaliSX2 still uses that cache.
+static inline int opengl_only_row(int id) {
+    return id!=10 && renderer_has_row(0,id) && !renderer_has_row(1,id);
 }

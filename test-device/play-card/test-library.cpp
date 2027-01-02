@@ -311,11 +311,42 @@ int main() {
                 checkChineseSpacing(v,peel::options[1].choices[0].title.get(words.lang),31);
             }
             p.row=0;shot("resolution");
-            for(int r=0;r<peel::modRow;r++)if(r<peel::interfaceRow || r>=peel::graphicsRow)
+            for(int r=0;r<DISPLAY_END;r++)
                 for(size_t j=0;j<peel::options[r].choices.size();j++)v.graphicDiagram(r,int(j));
         }
         puts("PASS Simplified and Traditional Chinese glyph spacing at 640 and 1024");
         puts("PASS profile pagination, cancel, apply, stale folder and safe disable");
+        for(auto lang:{peel::EN,peel::KO,peel::CN,peel::TW})for(int w:{640,1024}) {
+            View v(w,w*3/4,lang);
+            for(auto text:{"Hello","안녕","やあ","Olá","Привет","你好","A","가","简","R2","KOR","OpenGL","1%"}) {
+                std::fill(v.panels[0].begin(),v.panels[0].end(),0u);
+                v.inkText(text,100,100,126,70,31,0xffffff);
+                int x0=w,x1=0,y0=w,y1=0;
+                for(int y=0;y<w*3/4;y++)for(int x=0;x<w;x++)if((v.panels[0][y*w+x]&255)>=64) {
+                    x0=std::min(x0,x);x1=std::max(x1,x+1);y0=std::min(y0,y);y1=std::max(y1,y+1);
+                }
+                assert(x0<x1 && std::abs(x0+x1-2*v.px(100)-v.px(126))<=1 && std::abs(y0+y1-2*v.px(100)-v.px(70))<=1);
+            }
+        }
+        for(auto lang:{peel::EN,peel::KO,peel::CN,peel::TW})for(int w:{640,1024}) {
+            View v(w,w*3/4,lang);
+            auto ink=[&](const char* text) {
+                std::fill(v.panels[1].begin(),v.panels[1].end(),0u);
+                v.lineText(1,text,100,100,49,19,0xffffff,60,1);
+                int y0=w,y1=0;
+                for(int y=0;y<w*3/4;y++)for(int x=0;x<w;x++)if((v.panels[1][y*w+x]&255)>=64)y0=std::min(y0,y),y1=std::max(y1,y+1);
+                return std::pair<int,int>(y0,y1);
+            };
+            auto H=ink("H");
+            assert(std::abs(H.first+H.second-2*v.px(100)-v.px(49))<=2);
+            for(auto text:{"z","x","q","p","y","g","r","i","1","Shift"}) {
+                auto at=ink(text);
+                bool tail=strchr("qpyg",*text);
+                assert(tail?at.second>H.second+1:std::abs(at.second-H.second)<=1);
+            }
+        }
+        puts("PASS letters in the setting pictures are centered by their ink");
+        puts("PASS keys share one baseline in the middle of the key");
         puts("PASS graphics diagrams, Manage shortcut and reversible tab slide at both panel sizes");
     }
     for(auto tag:{"ko","en","zh-cn","zh-hant"}) for(int w:{640,1024}) {
@@ -992,6 +1023,9 @@ int main() {
         m.key(Key::UP);assert(m.settingAction==DISPLAY_MORE);
         m.key(Key::A); assert(p.section()==DISPLAY_DETAIL);
         m.tap(240,75);assert(p.section()==DISPLAY_DETAIL+1);
+        m.tap(60,75);assert(p.section()==DISPLAY_DETAIL); // the left arrow goes back
+        assert(m.turnPage(-1) && p.section()==DISPLAY_DETAIL+3 && m.turnPage(1) && p.section()==DISPLAY_DETAIL);
+        assert(m.turnPage(1) && p.section()==DISPLAY_DETAIL+1);
         m.key(Key::UP);assert(p.section()==DISPLAY_DETAIL && p.row==DISPLAY_VERT);
         assert(!p.local && p.index(DISPLAY_VERT,true)==0);
         m.key(Key::Y);assert(p.local);
@@ -1036,6 +1070,36 @@ int main() {
         assert(m.lab.open && m.lab.page==3 && !m.editing);
         m.key(Key::B);assert(m.editing && p.local && m.settingAction==DISPLAY_SCALE);
         m.changePage(DISPLAY_COMMON);m.key(Key::Y);assert(!p.local);
+        // L2 and R2 stay with the tabs where a list has one page, and with whatever is open above the list.
+        assert(!m.turnPage(1));
+        m.changePage(DISPLAY_DETAIL);m.vulkan.open=1;assert(!m.turnPage(1));m.vulkan.open=0;
+        {
+            peel::Preferences b;
+            b.shared=p.shared;b.global.clear();b.system.clear();
+            b.preset.clear();b.game.clear();b.gameLookahead=false;
+            assert(b.blocked(5)==BLOCK_SGSR && b.blocked(FILTER_STRENGTH)==BLOCK_FILTER && b.blocked(FILTER_SCREEN)==BLOCK_COLOR);
+            assert(b.blocked(DISPLAY_LOOKAHEAD)==BLOCK_SKIP && b.blocked(DISPLAY_VK_DRIVER)==BLOCK_VULKAN && !b.blocked(24) && !b.blocked(DISPLAY_VERT));
+            b.global={{"peel_upscaling","sgsr1"},{"peel_color_correction","on"},{"peel_shader_freeze","skip"}};
+            assert(!b.blocked(5) && b.blocked(FILTER_STRENGTH)==BLOCK_FILTER && !b.blocked(FILTER_SCREEN) && !b.blocked(DISPLAY_LOOKAHEAD));
+            // A game's own choice counts only while its settings are shown.
+            b.game={{"peel_renderer","vulkan"},{"peel_screen_filter","soft"}};
+            assert(!b.blocked(24) && b.blocked(FILTER_STRENGTH));
+            b.local=true;
+            for(int i:{24,25,27,28,30,int(DISPLAY_LOOKAHEAD)})assert(b.blocked(i)==BLOCK_OPENGL);
+            assert(!b.blocked(10) && !b.blocked(29) && !b.blocked(DISPLAY_VK_DRIVER) && !b.blocked(FILTER_STRENGTH));
+            for(auto tag:{"ko","en","zh-cn","zh-hant"}) {
+                auto words=language(tag);
+                b.row=24;
+                View v(640,480,words.lang);
+                v.settings(words,games[0],b,false);
+                for(int j=0;j<2;j++) {
+                    std::ofstream f("blocked-"+string(tag)+std::to_string(j)+".rgb",std::ios::binary);
+                    f.write(reinterpret_cast<char*>(v.panels[j].data()),640*480*4);
+                }
+            }
+        }
+        puts("PASS rows without effect name the reason, L2 and R2 turn pages in the library");
+        m.changePage(DISPLAY_COMMON);
         puts("PASS General and Graphics cover every graphics key once, tab and section navigation");
         puts("PASS settings tab order, centered pager and consistent footer touch bounds");
         m.editing=false; p.row=0;

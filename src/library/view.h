@@ -173,13 +173,26 @@ struct View {
     }
     // Center the visible ink, including fallback glyphs and fitted labels.
     // Font ascent alone includes different amounts of whitespace per script.
-    void rowText(int screen,const string& said,int x,int top,int height,int size,uint32_t color,int width,int align=0) {
+    // Keys and list rows share one baseline: the middle of a capital is the middle of
+    // the box, so q and g hang below it instead of riding up. Other scripts keep their own shape.
+    void lineText(int screen,const string& said,int x,int top,int height,int size,uint32_t color,int width,int align=0) {
+        string level;
+        for(size_t i=0;i<said.size();++i) {
+            unsigned char c=said[i];
+            if(c<0x80)level+=c==' '?' ':'H';
+            else if(c<0xD4){level+='H';++i;}
+            else {level=said;break;}
+        }
+        rowText(screen,said,x,top,height,size,color,width,align,level);
+    }
+    void rowText(int screen,const string& said,int x,int top,int height,int size,uint32_t color,int width,int align=0,const string& level="") {
         const string str=bare(said);
         x+=edge(screen,x,width,align);
         auto line=fitLine(str,size,width);
         rnds::TextStyle style{font,float(px(size))};
         auto text=rnds::renderLine(line,style,1,font->ascent(style.size));
-        const auto& b=text.bmp;
+        const auto shape=level.empty()?text:rnds::renderLine(rnds::layoutLine(rnds::utf8to32(level),style),style,1,font->ascent(style.size));
+        const auto& b=shape.bmp;
         auto blank=[&](int y) {
             auto start=b.px.begin()+y*b.w;
             return std::none_of(start,start+b.w,[](unsigned char a){return a>=16;});
@@ -189,7 +202,7 @@ struct View {
         if(first==end)return;
         while(blank(end-1))--end;
         int left=px(x)+int((px(width)-line.width)*align/2);
-        draw(screen,b,left-text.padX,px(top)+(px(height)-(end-first))/2-first,color);
+        draw(screen,text.bmp,left-text.padX,px(top)+(px(height)-(end-first))/2-first+shape.padY-text.padY,color);
     }
     void label(int screen, const string& said, int x, int y, int size, uint32_t color, int width, bool center=false) {
         const string str=bare(said);
@@ -439,57 +452,46 @@ struct View {
             using F=peel::GameFonts;
             const auto& fonts=model->fonts;
             const bool rejected=!fonts.rejected.empty(),missing=!fonts.found(prefs);
-            const auto color=prefs.failed || rejected || missing?0xff8270:gold;
-            textAt(0,game.title,24,19,20,muted,592,1);
-            box(0,22,66,596,202,20,0x222328);
-            mark(0,298,84,44,MARK_FONT,color);
-            textAt(0,appName(appRow),38,139,21,paper,564,1);
-            titleBlock(rejected?fonts.rejected:appValue(appRow),213,548,27);
-            textAt(0,tr({"3DS shared font files (.bin)","3DS 공유 글꼴 파일 (.bin)","3DS 共享字库文件 (.bin)","3DS 共用字型檔案 (.bin)"}),24,290,17,muted,592,1);
             const bool legacy=F::selected(prefs)==peel_font::legacy && !rejected;
-            textAt(0,fonts.root.string()+(legacy?"/":"/fonts/"),24,320,18,paper,592,1);
-            textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
+            infoCard(game.title,appGoal(ART_FONT,words.lang),appName(appRow),rejected?fonts.rejected:appValue(appRow),
+                prefs.failed || rejected || missing?0xff8270:gold,
+                string(tr({"3DS shared font files (.bin)","3DS 공유 글꼴 파일 (.bin)","3DS 共享字库文件 (.bin)","3DS 共用字型檔案 (.bin)"}))+"\n"+fonts.root.string()+(legacy?"/":"/fonts/"),
+                [&]{appPicture(ART_FONT,!legacy);});
+            infoFoot(prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 rejected?F::retry.get(words.lang):missing?F::missing.get(words.lang):
                 fonts.files.empty()?tr({"No fonts found. Add a file and reopen settings.","글꼴이 없습니다. 파일을 넣고 설정을 다시 여세요.",
                     "未找到字库，请添加文件并重新打开设置。","找不到字型，請新增檔案並重新開啟設定。"}):
-                tr({"Left / Right   Choose   ·   X   Default","좌우   선택   ·   X   기본값","左右   选择   ·   X   默认","左右   選擇   ·   X   預設"}),22,375,17,color,596,1);
-            textAt(0,F::cold.get(words.lang),22,416,16,muted,596,1);
+                tr({"Left / Right   Choose   ·   X   Default","좌우   선택   ·   X   기본값","左右   选择   ·   X   默认","左右   選擇   ·   X   預設"}),
+                F::cold.get(words.lang));
         }
         else if(appRow){
             bool audio=appRow==1;
-            auto color=prefs.failed?0xff8270:gold;
-            textAt(0,scope,24,19,20,muted,592,1);
-            box(0,22,70,596,218,20,0x222328);
-            mark(0,298,92,44,appMark(appRow),color);
-            textAt(0,appName(appRow),38,148,21,paper,564,1);
-            textAt(0,appValue(appRow),38,184,34,color,564,1);
-            if(audio)for(int i=0;i<20;i++)box(0,101+i*22,252,18,10,4,i<prefs.menuVolume()/5?gold:0x464750);
+            const int art=prefs.isMii(appRow)?ART_MII:appRow==peel::AppDiagnostics?ART_DIAGNOSTICS:appRow==peel::AppIndicator?ART_INDICATOR:
+                appRow==peel::AppScreenOff?ART_SCREEN_OFF:appRow==peel::AppAnimations?ART_ANIMATIONS:audio?ART_VOLUME:ART_ORDER;
+            const int state=art==ART_DIAGNOSTICS?prefs.diagnostics():art==ART_INDICATOR?prefs.indicator():art==ART_SCREEN_OFF?prefs.screenOff():
+                art==ART_ANIMATIONS?prefs.animations():audio?prefs.menuVolume():int(prefs.order());
             auto help=prefs.isMii(appRow)?tr({"Left/right to select. A opens Mii settings.","좌우로 선택하고 A로 Mii 설정을 여세요.","左右选择，按 A 打开 Mii 设置。","左右選擇，按 A 開啟 Mii 設定。" }):
                 appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
                 appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
                 appRow==peel::AppScreenOff?peel::screenOffHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
                 tr({"Sort All and Favorites. Recent keeps its order.","전체와 즐겨찾기 탭에 적용됩니다. 최근 실행 순서는 유지됩니다.","仅更改全部和收藏的顺序。","僅變更全部和收藏的順序。"});
-            textAt(0,help,24,325,17,paper,592,1);
-            textAt(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
+            infoCard(scope,appGoal(art,words.lang),appName(appRow),appValue(appRow),prefs.failed?0xff8270:gold,help,[&]{appPicture(art,state);});
+            label(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 audio && peel::lab::field(prefs.system,"sounds")=="off"?
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
                 (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppScreenOff || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
-                tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),22,406,17,prefs.failed?color:muted,596,1);
+                tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),0,402,18,prefs.failed?0xff7268:muted,598,true);
         }
         else if(action) {
             bool more=action==DISPLAY_MORE;
-            textAt(0,more?display_renderer()->name:game.title,24,19,20,muted,592,1);
-            box(0,22,66,596,224,20,0x222328);
-            mark(0,298,92,44,actionIcon(action),gold);
-            titleBlock(display_action_name(action,words.lang),189,554,26);
-            textAt(0,display_action_help(action,words.lang),24,313,17,paper,592,1);
-            auto back=string(tr({"B returns to ","B로 ","按 B 返回 ","按 B 返回 "}))+display_tab_title(TAB_GRAPHICS,words.lang)+
-                (words.lang==peel::KO?"로 돌아가기":"");
-            textAt(0,more?back:
-                !playable?tr({"Select a game first","게임을 먼저 선택하세요","请先选择游戏","請先選擇遊戲"}):
-                action==DISPLAY_SCALE?peel::lab::modeTitles[peel::lab::scaleMode(prefs)].get(words.lang):scope,
-                24,403,18,gold,592,1);
+            const int art=more?ART_MORE:action==DISPLAY_SCALE?ART_SCALE:ART_ADVICE;
+            const int mode=action==DISPLAY_SCALE && playable?peel::lab::scaleMode(prefs):0;
+            infoCard(more?display_renderer()->name:game.title,appGoal(art,words.lang),display_action_name(action,words.lang),
+                action==DISPLAY_SCALE && playable?peel::lab::modeTitles[mode].get(words.lang):openLabel,
+                gold,display_action_help(action,words.lang),[&]{appPicture(art,mode);});
+            label(0,!more && !playable?tr({"Select a game first","게임을 먼저 선택하세요","请先选择游戏","請先選擇遊戲"}):
+                tr({"Press A to open","A를 눌러 여세요","按 A 打开","按 A 開啟"}),0,402,18,muted,598,true);
         }
         else if(calibration)stickPanel(words,model->preview);
         else if(buttons){
@@ -498,39 +500,10 @@ struct View {
             drawButtons(preview,words.lang,true);
         }
         else {
-        rowText(0,"Peel",PEEL_EDGE,12,44,PEEL_HEADING,gold,160);
-        rowText(0,perGame?game.title.c_str():scope,184,12,44,PEEL_BODY,muted,434,2);
-        const bool diagram=prefs.row<peel::interfaceRow || (prefs.row>=peel::graphicsRow && prefs.row<peel::modRow);
-        if(diagram) {
-            box(0,PEEL_EDGE,67,PEEL_INNER,303,18,0x202126);
-            textAt(0,graphicsGoal(prefs.row,words.lang),47,95,19,muted,350);
-            textAt(0,opt.name.get(words.lang),46,134,PEEL_HEADING,paper,351);
-            textAt(0,prefs.value(prefs.row,words.lang),46,177,31,gold,353);
-            {
-                Nudge right(*this,side());
-                graphicDiagram(prefs.row,prefs.index(prefs.row,prefs.local));
-            }
-            box(0,46,245,548,2,1,0x393a44);
-        } else {
-        box(0,22,85,596,278,18,0x202126);
-        label(0, opt.name.get(words.lang), 0, 122, PEEL_HEADING, paper, 524, true);
-        label(0, prefs.value(prefs.row,words.lang), 0, 171, 40, gold, 550, true);
-        }
-        rnds::TextStyle style{font, float(px(18))};
-        char lines[3][HELP_BYTES];
         const char* help=prefs.row==1?fit_help(prefs.index(1,prefs.local),words.lang):opt.help.get(words.lang);
         if(mods) help=prefs.modHelp(words.lang);
-        int count=help_wrap(help,px(514),lines,3,[](const char* text,void* data){
-            auto& st=*static_cast<rnds::TextStyle*>(data);
-            return int(std::ceil(rnds::layoutLine(rnds::utf8to32(text),st).width));
-        },&style);
-        int y = diagram?264:252;
-        for (int i=0;i<count;i++) {
-            auto l=rnds::layoutLine(rnds::utf8to32(lines[i]),style);
-            auto t = rnds::renderLine(l, style, 1, font->ascent(style.size));
-            draw(0, t.bmp, (diagram?px(46-side()):int((w-l.width)/2))-t.padX, px(y)-t.padY, paper);
-            y += 31;
-        }
+        infoCard(perGame?game.title:string(scope),graphicsGoal(prefs.row,words.lang),opt.name.get(words.lang),prefs.value(prefs.row,words.lang),gold,help,
+            [&]{graphicDiagram(prefs.row,mods?prefs.shared.profile!=".off" && !prefs.shared.root.empty():prefs.index(prefs.row,prefs.local));});
         const char* hint = tr({"Saved automatically. Applies on launch.","자동 저장되며 게임을 시작할 때 적용됩니다.","自动保存，游戏启动时生效。","自動儲存，遊戲啟動時生效。"});
         if (prefs.row==peel::themeRow)
             hint=tr({"Applies immediately. X restores Dark.","즉시 적용됩니다. X로 다크 테마를 복원합니다.","立即生效。按 X 恢复深色。","立即生效。按 X 恢復深色。"});
@@ -568,10 +541,12 @@ struct View {
         }
         if (prefs.failed) hint = tr({"Save failed. Check the card.","저장 실패. SD 카드를 확인하세요.","保存失败，请检查 SD 卡。","儲存失敗，請檢查 SD 卡。"});
         const char* tip=setting_guide(peel_setting_marks[prefs.row],words.lang);
+        const int why=prefs.blocked(prefs.row);
+        if(why)tip=setting_block_text(why,words.lang);
         if(tip && !locale && !modPath && !prefs.failed) {
-            box(0,22,380,596,40,10,0x523522);
-            mark(0,39,389,21,MARK_ADVICE,gold);
-            rowText(0,tip,73,380,40,18,gold,525);
+            box(0,22,380,596,40,10,why?0x303038:0x523522);
+            mark(0,39,389,21,why?MARK_LOCK:MARK_ADVICE,why?paper:gold);
+            rowText(0,tip,73,380,40,18,why?paper:gold,525);
             rowText(0,hint,22,427,38,17,muted,596,1);
         } else label(0, hint, 0, (locale||modPath)?424:402, 18, prefs.failed ? 0xff7268 : muted, 598, true);
         }
@@ -583,13 +558,13 @@ struct View {
             box(1,22,64,311,30,9,0x24252d);
             auto caption=string(display_action_name(DISPLAY_MORE,words.lang))+"    "+std::to_string(rendererSection)+" / "+std::to_string(display_advanced_count());
             rowText(1,caption,48,64,30,15,paper,258,1);
-            if(display_has_pager(rendererSection)){arrow(36,73,12,false,muted);arrow(308,73,12,true,muted);}
+            if(display_has_pager(rendererSection))pagerKeys();
         } else if(prefs.paged()) {
             box(1,22,64,311,30,9,0x24252d);
             auto caption=string(tr({"System","시스템","系统","系統"}))+"    "+std::to_string(prefs.pageStart(appRow)/S::pageRows+1)+" / "+
                 std::to_string((prefs.systemRows()+S::pageRows-1)/S::pageRows);
             rowText(1,caption,48,64,30,15,paper,258,1);
-            arrow(36,73,12,false,muted);arrow(308,73,12,true,muted);
+            pagerKeys();
         } else rowText(1,tr({"L / R   Switch tab","L / R   탭 이동","L / R   切换","L / R   切換"}),28,64,30,15,muted,259);
         int scopeX=rendererSection>0?344:S::scope;
         if(action==DISPLAY_MORE)rowText(1,display_tab_title(TAB_GRAPHICS,words.lang),scopeX,64,30,15,muted,616-scopeX,2);
@@ -636,7 +611,8 @@ struct View {
             int top=S::list+(line-from+shift)*pitch;
             if(active)draw(1,row,px(22),px(top),gold);
             mark(1,38,top+(rowHeight-21)/2,21,peel_setting_marks[i],active?ink:muted);
-            rowText(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, top,rowHeight, 18, active ? ink : paper, 280);
+            const auto plain=prefs.blocked(i)?muted:paper;
+            rowText(1, string(custom ? "* " : "") + o.name.get(words.lang), 69, top,rowHeight, 18, active ? ink : plain, 280);
             auto title = prefs.value(i,words.lang);
             if (i==peel::modRow && prefs.shared.root.empty()) {
                 rowText(1,title,378,top,rowHeight,18,active ? ink : muted,198,1);
@@ -644,7 +620,7 @@ struct View {
             }
             arrow(358, top+(rowHeight-16)/2, 16, false, active ? ink : muted);
             arrow(580, top+(rowHeight-16)/2, 16, true, active ? ink : muted);
-            rowText(1,title,378,top,rowHeight,18,active ? ink : paper,198,1);
+            rowText(1,title,378,top,rowHeight,18,active ? ink : plain,198,1);
         }
         for(int j=0;j<display_action_count(group);++j) {
             int line=prefs.visibleCount(group)+j,a=display_action(group,line);
@@ -760,6 +736,13 @@ struct View {
         shape(s,x,y,size,{{.5f,0},{.65f,.32f},{1,.37f},{.75f,.62f},{.81f,.98f},
           {.5f,.81f},{.19f,.98f},{.25f,.62f},{0,.37f},{.35f,.32f}},c);
     }
+    // L2 and R2 turn the page. Where only touch is used the arrows stand alone.
+    void pagerKeys() {
+        arrow(36,73,12,false,muted);arrow(308,73,12,true,muted);
+        if(touch)return;
+        rowText(1,"L2",54,64,30,14,muted,24);
+        rowText(1,"R2",278,64,30,14,muted,24,2);
+    }
     void arrow(int x,int y,int size,bool right,uint32_t c) {
         vector<std::pair<float,float>> points={{.62f,.05f},{.77f,.2f},{.47f,.5f},{.77f,.8f},{.62f,.95f},{.17f,.5f}};
         if (right) for(auto& p:points) p.first=1-p.first;
@@ -810,10 +793,10 @@ struct View {
         auto tr=[&](peel::Text t){return t.get(words.lang);};
         auto key=[&](int x,int y,int width,int height,const string& text,bool highlight=false,int size=17) {
             box(1,x,y,width,height,12,highlight?gold:0x292a33);
-            rowText(1,text,x+3,y,height,size,highlight?ink:paper,width-6,1);
+            lineText(1,text,x+3,y,height,size,highlight?ink:paper,width-6,1);
         };
         box(1,22,18,431,57,14,0x202128);
-        rowText(1,query.empty()?hint:query,40,18,57,21,query.empty()?muted:paper,398);
+        lineText(1,query.empty()?hint:query,40,18,57,21,query.empty()?muted:paper,398);
         key(464,18,154,57,tr({"X   Delete","X   지우기","X   退格","X   退格"}));
         int pg=kb.cursor/TitleSearch::page;
         if (kb.pages()>1) {
@@ -874,7 +857,7 @@ struct View {
         header(m.playable);
         if (m.updates.state==Updates::Available) {
             box(0,267,19,167,36,12,0x503420);
-            textAt(0,string(tr({"Update ","업데이트 ","更新 ","更新 "}))+m.updates.latest,271,27,15,gold,159,1);
+            rowText(0,string(tr({"Update ","업데이트 ","更新 ","更新 "}))+m.updates.latest,271,19,36,15,gold,159,1);
         }
         auto heading=string(tabs[m.tab]);
         if(m.searching || !m.query.empty()) heading+="   /   "+std::to_string(n)+"   "+m.query;
@@ -886,7 +869,7 @@ struct View {
             const int right=616+side(), left=right-std::min(110,int(std::ceil(fitLine(hint,fit,110).width/scale)));
             badge(0,left-65,82,"L");
             badge(0,left-35,82,"R");
-            if(!touch) textAt(0,hint,left,83,15,muted,right-left+1);
+            if(!touch) rowText(0,hint,left,82,22,15,muted,right-left+1);
         }
         box(0,24,116,592,2,1,0x313138);
         box(0,24-side(),115,64,3,1,gold);

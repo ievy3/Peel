@@ -19,6 +19,9 @@ void paintTabSlide(int64_t now,banana::Damage* dirty=nullptr) {
     else s.fromX=s.toX;
 }
 
+#include "settings-picture.h"
+#include "settings-art.h"
+
 void graphicDiagram(int row,int mode) {
     constexpr uint32_t dim=0x555767, accent=0x79dfc2;
     box(0,408,92,183,135,15,ink);
@@ -30,6 +33,7 @@ void graphicDiagram(int row,int mode) {
         for(int j=0;j<rows;j++)for(int i=0;i<cols;i++)
             box(0,x+i*unit,y+j*unit,unit-2,unit-2,std::min(2,(unit-2)/2),(i+j)%3==0?col:dim);
     };
+    if(pictureDiagram(row,mode) || plainDiagram(row,mode))return;
     if(row==1) {
         // 5:3 content on a 4:3 top screen. Side posts disappear as more is cropped.
         frame(425,103,148,112,dim);
@@ -89,7 +93,7 @@ void graphicDiagram(int row,int mode) {
         else grid(504,158,10,4,4,gold);
     } else if(row==peel::gpuRow) {
         frame(437,108,125,98,mode?gold:dim);
-        textAt(0,mode?"GPU":"CPU",481,116,19,mode?gold:paper,62);
+        inkText(mode?"GPU":"CPU",437,111,125,35,19,mode?gold:paper);
         for(int i=0;i<4;i++)for(int j=0;j<3;j++)
             box(0,455+i*24,146+j*17,15,12,3,mode || !i?accent:dim);
     } else if(row==10) {
@@ -130,8 +134,40 @@ const char* graphicsGoal(int row,peel::Language lang) {
         {"Investigate stutter","끊김 원인 조사","排查卡顿","排查卡頓"},
         {"Reduce GPU work","그래픽 부하 줄이기","减轻 GPU 负载","減輕 GPU 負載"},
         {"Sprites and particles","스프라이트와 입자 효과","精灵和粒子效果","精靈和粒子效果"},
-        {"","","",""},  // Game mods have no diagram
-        {"How the GPU is driven","GPU를 쓰는 방식","GPU 的使用方式","GPU 的使用方式"}};
+        {"Change how a game plays","게임에 변경 사항 넣기","为游戏加入改动","為遊戲加入改動"},
+        {"How the GPU is driven","GPU를 쓰는 방식","GPU 的使用方式","GPU 的使用方式"},
+        {"LCD screen look","LCD 화면 느낌","LCD 屏幕质感","LCD 螢幕質感"},
+        {"Pattern depth","무늬의 진하기","纹理浓度","紋理濃度"},
+        {"Where it applies","적용할 화면 고르기","选择应用的屏幕","選擇套用的螢幕"},
+        {"Color tone","화면 색조","画面色调","畫面色調"},
+        {"See more above and below","위아래로 더 넓게 보기","看到更多上下画面","看到更多上下畫面"},
+        {"Start compiling sooner","셰이더를 먼저 준비","更早开始编译","更早開始編譯"},
+        {"Pixel edges on screen","화면의 픽셀 경계","屏幕像素边缘","螢幕像素邊緣"},
+        {"Shorter sound delay","소리 지연 줄이기","缩短声音延迟","縮短聲音延遲"},
+        {"Who talks to the GPU","GPU를 움직이는 드라이버","驱动 GPU 的程序","驅動 GPU 的程式"},
+        {"Report 3D as slightly on","3D를 살짝 켠 것으로 알림","让游戏认为 3D 微开","讓遊戲認為 3D 微開"},
+        {"Even frame timing","프레임 간격 고르게","均匀的帧间隔","均勻的畫格間隔"},
+#ifdef PEEL_IDLE_HEADER
+        {"Rest the bottom screen","하단 화면 쉬게 하기","让下屏休息","讓下螢幕休息"},
+#endif
+        };
+    static_assert(sizeof(names)/sizeof(*names)==11+DISPLAY_END-peel::graphicsRow);
+    static constexpr peel::Text other[]={
+        {"Words in the menus","메뉴에 쓰는 언어","菜单使用的语言","選單使用的語言"},
+        {"Menu colors","메뉴 색상","菜单配色","選單配色"},
+        {"Words in the games","게임에 쓰는 언어","游戏使用的语言","遊戲使用的語言"},
+        {"Where the console is from","본체를 구입한 지역","主机所属地区","主機所屬地區"},
+        {"Which console to act as","따라 할 본체 종류","模拟的主机种类","模擬的主機種類"},
+        {"Speed of the virtual CPU","가상 CPU의 속도","虚拟 CPU 的速度","虛擬 CPU 的速度"},
+        {"More memory for games","게임에 쓸 메모리 늘리기","为游戏腾出内存","為遊戲騰出記憶體"},
+        {"What the right stick does","오른쪽 스틱의 역할","右摇杆的作用","右搖桿的作用"},
+        {"Ignore small movements","작은 쏠림 무시하기","忽略细微移动","忽略細微移動"},
+        {"Blow into the microphone","마이크에 바람 불기","向麦克风吹气","向麥克風吹氣"},
+        {"How fast it can go","최대로 빨라지는 정도","最高加速倍率","最高加速倍率"},
+        {"Sound while speeding up","빨리 감을 때 나는 소리","快进时的声音","快轉時的聲音"},
+        {"Tilt the console","본체 기울이기","倾斜主机","傾斜主機"}};
+    static_assert(sizeof(other)/sizeof(*other)==peel::graphicsRow-peel::interfaceRow);
+    if(row>=peel::interfaceRow && row<peel::graphicsRow)return other[row-peel::interfaceRow].get(lang);
     return names[row<peel::interfaceRow?row:11+row-peel::graphicsRow].get(lang);
 }
 
@@ -166,7 +202,7 @@ void profileList(const Labels& words,const Catalog& m) {
             const int more=2*side()/3, x=44-side()+(184+more)*i;
             box(0,x,162,178+more,39,9,found[i]?0x163831:0x30313a);
             if(found[i])mark(0,x+10,173,17,MARK_CHECK,0x79dfc2);
-            textAt(0,parts[i],x+22,171,16,found[i]?0x79dfc2:muted,143+more,1);
+            lineText(0,parts[i],found[i]?x+22:x+8,162,39,16,found[i]?0x79dfc2:muted,(found[i]?143:162)+more,1);
         }
     }
     auto message=disabled?tr({"Launch without mods. Your files stay on the card.","모드를 끄고 실행합니다. 파일은 그대로 유지됩니다.","关闭模组启动，保留文件。","關閉模組啟動，保留檔案。"}):
@@ -183,7 +219,7 @@ void profileList(const Labels& words,const Catalog& m) {
         list.plugin?"3GX · "+list.initial:
         disabled||legacy?tr({"Legacy folder","기존 모드 폴더","旧版目录","舊版目錄"}):"peel/"+key+"/",20,423,17,list.failed?0xff7268:muted,600,1);
     int pages=(int(list.names.size())+List::rows-1)/List::rows;
-    textAt(1,heading,108,25,23,paper,424,1);
+    rowText(1,heading,108,14,56,23,paper,424,1);
     if(pages>1) {
         pageBoxes();
     }
@@ -192,7 +228,7 @@ void profileList(const Labels& words,const Catalog& m) {
         int y=List::top+(i-list.first())*List::step;
         box(1,22,y,596,List::step-6,12,focus?gold:0x24252d);
         mark(1,41,y+16,24,list.names[i]==".off"?MARK_PAUSE:MARK_FOLDER,focus?ink:gold);
-        textAt(1,title(list.names[i]),83,y+14,20,focus?ink:paper,466);
+        lineText(1,title(list.names[i]),83,y,List::step-6,20,focus?ink:paper,466);
         if(list.names[i]==list.initial)mark(1,567,y+15,26,MARK_CHECK,focus?ink:0x79dfc2);
     }
     if(!list.plugin && list.names.size()==2) {

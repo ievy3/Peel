@@ -4,8 +4,35 @@ static const unsigned char* source;
 static unsigned event_i;
 static int pauses,resumes,scale_check,state_check;
 static int fit_check,map_check,renderer_check;
-static int resolution_check,tools_check,vulkan_check;
+static int resolution_check,tools_check,vulkan_check,restart_check;
+static void capture_panel(const char *name,int screen) {
+    if(PW!=640)return;
+    char file[80];
+    snprintf(file,sizeof file,"%s-%s.rgb",name,getenv("PEEL_MENU_LANGUAGE"));
+    FILE *f=fopen(file,"wb");
+    assert(f && fwrite(m_px+screen*640*480,4,640*480,f)==640*480 && !fclose(f));
+}
 static void simulate_press(void) {
+    if(restart_check) {
+        // General > resolution. Y waits for a change, then asks on the Pause tab. B cancels, A restarts.
+        switch(event_i++) {
+        case 0: return;
+        case 1: assert(!relaunch_count()); pad_hit=2048; return;
+        case 2: pad_hit=2; return;
+        case 3: assert(!relaunch_count()); pad_hit=128; return;
+        case 4: assert(relaunch_count()==1); capture_panel("restart-changed",1); pad_hit=512; return;
+        case 5: assert(!relaunch_count()); pad_hit=128; return;
+        case 6: assert(relaunch_count()==1);
+            if(restart_check==3) { t_x=200; t_y=448; t_tap=1; } else pad_hit=2;
+            return;
+        case 7: assert(!quit_req); capture_panel("restart-confirm",1); pad_hit=restart_check==1?1:256; return;
+        case 8: assert(restart_check==1 && !quit_req); capture_panel("restart-pending",1); pad_hit=4; return;
+        case 9: pad_hit=4; return;
+        case 10: capture_panel("shortcuts",0); pad_hit=4; return;
+        case 11: pad_hit=8; return;
+        default: assert(0);
+        }
+    }
     if(tools_check) {
         // Pause > display > align and reset > wireless > media > back twice.
         static const uint16_t commands[]={0,32,32,256,32,32,256,256,2048,2048,1,1};
@@ -144,7 +171,7 @@ static void simulate_press(void) {
         case 7: t_x=320;t_y=30;t_tap=1;return; // ignore outside taps
         case 8: t_x=435;t_y=350;t_tap=1;return;
         case 9: pad_hit=128;return; // OpenGL immediately
-        case 10: pad_hit=2;return; // reset
+        case 10: pad_hit=512;return; // reset
         case 11: pad_hit=8;return;
         default: assert(0);
         }
@@ -171,7 +198,7 @@ static void simulate_press(void) {
         }
     }
     if (scale_check) {
-        // Open General > Advice, return to Auto scale, change it by D-pad, touch, A, then reset with Y.
+        // Open General > Advice, return to Auto scale, change it by D-pad, touch, A, then reset with X.
         switch (event_i) {
         case 1: return;
         case 2: pad_hit=1<<11; return;
@@ -194,7 +221,7 @@ static void simulate_press(void) {
             }
             t_x=580; t_y=288; t_tap=1; return;
         case 8: assert(card_scale_mode(card_profile)==0); pad_hit=1<<8; return;
-        case 9: assert(card_scale_mode(card_profile)==1); pad_hit=1<<1; return;
+        case 9: assert(card_scale_mode(card_profile)==1); pad_hit=1<<9; return;
         case 10: assert(card_scale_mode(card_profile)==0); pad_hit=1; return;
         case 11: pad_hit=1; return;
         default: assert(0);
@@ -374,6 +401,21 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
     card_close();
     card_profile=profile;
     puts("PASS resolution change with overlapping buttons, immediate stick and same-poll repress");
+    static const char *const named[]={"en","ko","zh-cn","zh-hant"};
+    for(int n=0;n<4;n++) for(restart_check=1;restart_check<=3;restart_check++) {
+        PW=restart_check==2?1024:640; PH=PW*3/4;
+        setenv("PEEL_MENU_LANGUAGE",named[n],1);
+        char path[64]; snprintf(path,sizeof path,"./restart-%d-%d.conf",n,restart_check);
+        card_profile=path; event_i=t_down=menu_touch_block=0;
+        FILE *made=fopen(path,"wb"); assert(made && !fclose(made));
+        simulate_menu();
+        assert(event_i==(restart_check==1?12:8) && restart_game==(restart_check!=1) && quit_req==restart_game);
+        restart_game=quit_req=0;
+    }
+    restart_check=0; pad_hit=0;
+    card_profile=profile;
+    setenv("PEEL_MENU_LANGUAGE","ko",1);
+    puts("PASS changed settings, Y and touch restart confirmation, cancel, X reset and shortcut list in four languages");
     trial_available=1; meter.invalid=0; event_i=0; t_down=menu_touch_block=0;
     simulate_menu();
     assert(event_i==2 && meter.phase==TR_ARMED);
@@ -453,7 +495,7 @@ static void test_flow(const char* profile,const char* fonts,const unsigned char*
         assert(event_i==11 && !quit_req && card_scale_mode(profile)==0);
     }
     assert(card_open(profile) && card_adjust(0,1));
-    puts("PASS General advice, return to Auto scale, touch step, A change, Y restore and next-launch persistence");
+    puts("PASS General advice, return to Auto scale, touch step, A change, X restore and next-launch persistence");
     card_close();
     scale_check=0;
     unsetenv("PEEL_MAP_TITLE");

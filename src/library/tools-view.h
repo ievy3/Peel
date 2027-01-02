@@ -52,7 +52,7 @@ void cheatRow(const Labels& words,const LibraryTools& t,int i,const string& name
     rowText(1,name,84,y,54,18,active?ink:paper,mark.empty()?430:378);
     if(!mark.empty()) rowText(1,mark,466,y,54,16,active?ink:tint,50,1);
     box(1,524,y+10,80,34,12,enabled?0x79dfc2:0x393b47);
-    rowText(1,(enabled?peel::Text{"On","켜짐","开","開"}:peel::Text{"Off","꺼짐","关","關"}).get(words.lang),
+    rowText(1,(enabled?peel::Text{"On","켬","开","開"}:peel::Text{"Off","끔","关","關"}).get(words.lang),
             526,y,54,16,enabled?ink:paper,76,1);
 }
 void cheatName(const string& label,int top) {
@@ -529,7 +529,7 @@ void toolsView(const Labels& words,const Catalog& m) {
         }
         return;
     }
-    textAt(1,head,100,25,22,gold,440,1);
+    rowText(1,head,100,14,56,22,gold,440,1);
     string hint,sub;
     bool allow=true;
     if(t.page==2) {
@@ -571,7 +571,7 @@ void toolsView(const Labels& words,const Catalog& m) {
                      "上次執行中斷。按 A 儲存本機報告，按 B 略過。"});
     } else if(t.page==5) {
         auto label=tr({"Backups","백업 목록","备份列表","備份清單"});
-        textAt(1,label+" · "+(t.sd2?"SD2":"SD1"),100,25,20,gold,440,1);
+        rowText(1,label+" · "+(t.sd2?"SD2":"SD1"),100,14,56,20,gold,440,1);
         bool have=t.archiveCount>0;
         string stamp=have?t.stamp.substr(0,8)+" "+t.stamp.substr(9,2)+":"+t.stamp.substr(11,2)+":"+t.stamp.substr(13,2):"—";
         info(0,"Title ID",t.id.empty()?"—":t.id);

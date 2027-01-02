@@ -11,6 +11,11 @@ static struct RendererUI fixture={"Test",pages,1,0,{"A","B","C","D"}};
 #include "card.h"
 
 int main(void) {
+    // Vert+ works on both renderers. A row in neither list, or in both, is not OpenGL only.
+    assert(renderer_has_row(0,DISPLAY_VERT) && renderer_has_row(1,DISPLAY_VERT) && !opengl_only_row(DISPLAY_VERT));
+    const int only[]={24,25,27,28,30,DISPLAY_LOOKAHEAD};
+    for(unsigned i=0;i<sizeof only/sizeof *only;i++) assert(opengl_only_row(only[i]));
+    assert(!opengl_only_row(10) && !opengl_only_row(29) && !opengl_only_row(DISPLAY_VK_DRIVER) && !opengl_only_row(0));
     assert(card_fallback()==PAGE_PAUSE);
     for(int n=0;n<=3;n++) {
         fixture.page_count=1+n;

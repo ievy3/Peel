@@ -61,8 +61,8 @@ int main(int argc,char** argv) {
     for(auto code:{"","CTR-P-AGGKX","CTR-P-AGXE","TWL-P-AGGE","CTR-P-AGG","CTR-U-BAGG"})assert(!peel::halfByDefault(code));
     p.shared.picks[5]=0; assert(!p.index(half,true) && !p.index(half,false));
     p.gameHalf=true;
-    assert(p.index(half,true)==1 && !p.index(half,false) && p.value(half,peel::KO)=="게임 기본값 · 켜기");
-    p.change(1); p.change(1); assert(!p.index(half,true) && p.value(half,peel::KO)=="끄기");
+    assert(p.index(half,true)==1 && !p.index(half,false) && p.value(half,peel::KO)=="게임 기본값 · 켬");
+    p.change(1); p.change(1); assert(!p.index(half,true) && p.value(half,peel::KO)=="끔");
     p.change(0); assert(p.index(half,true)==1 && peel::graphicsOverride(peel::read(p.path),half)==-1);
     p.gameHalf=false; p.shared.picks[5]=1;
     p.toggleScope();

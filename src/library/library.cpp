@@ -567,7 +567,9 @@ static Launch choose(int argc, char** argv) {
                     downX=-1;
                     top=TopTouch{}; view.pull=View::Pull{};
                     Feedback before(model);
-                    model.key(e.key);
+                    // L2 and R2 turn the pages of a long list, as in the pause menu.
+                    const int turn=e.code==BTN_TL2?-1:e.code==BTN_TR2?1:0;
+                    if(!turn || !model.turnPage(turn)) model.key(e.key);
                     audio.play(before.after(model),model.prefs.menuVolume());
                     redraw=true;
 #ifdef PEEL_TOP_SIZE

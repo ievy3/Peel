@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "marks.h"
+// Why a setting has no effect with the other choices made. It can still be changed.
+enum setting_block { BLOCK_NONE, BLOCK_OPENGL, BLOCK_VULKAN, BLOCK_SGSR, BLOCK_FILTER, BLOCK_COLOR, BLOCK_SKIP, BLOCK_VERT };
+static inline const char *setting_block_text(int why,int lang) {
+    static const char *const text[][4]={
+        {"","","",""},
+        {"OpenGL only","OpenGL 전용","仅限 OpenGL","僅限 OpenGL"},
+        {"Vulkan only","Vulkan 전용","仅限 Vulkan","僅限 Vulkan"},
+        {"Used with SGSR on","SGSR를 켜면 사용","开启 SGSR 后可用","開啟 SGSR 後可用"},
+        {"Used with a filter on","필터를 켜면 사용","开启滤镜后可用","開啟濾鏡後可用"},
+        {"Used with a filter or color on","필터나 색감 보정을 켜면 사용","开启滤镜或校色后可用","開啟濾鏡或校色後可用"},
+        {"Used with Skip draws","셰이더 일부 생략에서 사용","选择跳过绘制后可用","選擇略過繪製後可用"},
+        {"Vert+ is on","시야 확장 사용 중","视野扩展已开启","視野擴展已開啟"},
+    };
+    return text[why][lang>=0 && lang<4?lang:0];
+}
 // Stable starting points only. Per-game measurements stay in Performance Advice.
 static inline const char *setting_guide(int mark,int lang) {
     static const struct { int mark; const char *text[4]; } tips[]={

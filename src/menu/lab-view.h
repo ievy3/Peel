@@ -182,7 +182,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
                             "游戏中按 F 再按 Y 记录画面","遊戲中按 F 再按 Y 記錄畫面"}),28,223,20,paper,584,1);
         Nudge left(*this,-side());
         box(0,18,14,252,39,10,tile);
-        textAt(0,string(!c.ready()?"":c.previewA?"A   ":"B   ")+tr({"Fit preview","화면 맞춤 미리보기","显示预览","顯示預覽"}),24,21,17,gold,240,1);
+        rowText(0,string(!c.ready()?"":c.previewA?"A   ":"B   ")+tr({"Fit preview","화면 맞춤 미리보기","显示预览","顯示預覽"}),24,14,39,17,gold,240,1);
         if (c.ready()) {
             const auto a=c.get("A"),b=c.get("B");
             box(1,20,66,203,37,10,c.row==0?gold:tile);
@@ -246,7 +246,7 @@ void labView(const Labels& words,const Catalog& m,bool pinned,Panel panel) {
             {"B recommended • Shorter holds","B 추천  ·  멈춘 시간 감소","建议 B · 停顿更短","建議 B · 停頓更短"},
             {"Missing bottom display samples","하단 화면 측정값 부족","缺少下屏数据","缺少下螢幕資料"},
             {"Bottom display regressed","하단 FPS 또는 멈춤 악화","下屏表现退化","下螢幕表現退化"},
-            {"Half-scale effect not verified","렌더 타깃 축소 효과 미확인","未确认目标缩小效果","未確認目標縮小效果"}};
+            {"Half-size 3D not verified","3D 절반 크기 효과 미확인","未确认 3D 减半效果","未確認 3D 減半效果"}};
         line(78,automatic?tr({"Switch to Fixed for A/B tests","고정 배율에서 A/B 측정 가능","请使用固定模式测试","請使用固定模式測試"}):tr(reasons[status]),true);
         if (status==RECOMMEND && !automatic) {
             string changes;

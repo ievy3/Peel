@@ -145,11 +145,12 @@ static void pm_text(double x, double y, double size, int bold, uint32_t c, const
 static void pm_rtext(double xr, double y, double size, int bold, uint32_t c, const char *s) { pm_text_px(pm_u(xr) - pm_textw(size, bold, s), pm_u(y), pm_u(size), bold, c, 255, s, 1); }
 // Place the visible glyphs around the center of a menu row. Use the same
 // pixel sizes, faces and CJK baseline adjustment as the drawing pass.
-static void pm_row_text(double x,double center,int align,double size,int bold,uint32_t color,const char* text) {
+// `level` is what gets centered: the text itself, or a stand-in with the same baseline.
+static void pm_level_text(double x,double center,int align,double size,int bold,uint32_t color,const char* text,const char* level) {
     int px=pm_u(size);
     int width=pm_text_px(0,0,px,bold,0,0,text,0);
     int top=px*2,bottom=-px*2;
-    const char* s=text;
+    const char* s=level;
     while (*s) {
         FT_UInt gi;
         FT_Face face=pm_face_for(pm_utf8(&s),bold,&gi);
@@ -165,6 +166,16 @@ static void pm_row_text(double x,double center,int align,double size,int bold,ui
     int base=pm_u(center)-(top+bottom)/2;
     int y=base-(int)(pm_ft.lat->size->metrics.ascender>>6);
     pm_text_px(pm_u(x)-width*align/2,y,px,bold,color,255,text,1);
+}
+static void pm_row_text(double x,double center,int align,double size,int bold,uint32_t color,const char* text) {
+    pm_level_text(x,center,align,size,bold,color,text,text);
+}
+// Keys and typed text share one baseline: the middle of a capital is the middle of the box,
+// so q and g hang below it instead of riding up. Other scripts keep their own shape.
+static void pm_line_text(double x,double center,int align,double size,int bold,uint32_t color,const char* text) {
+    int own=!*text;
+    for(const char* s=text;*s;)if(pm_utf8(&s)>=0x500)own=1;
+    pm_level_text(x,center,align,size,bold,color,text,own?text:"H");
 }
 // one line cut to fit width (units) with an ellipsis
 static void pm_fit(char *s, double size, int bold, double width) {
@@ -185,6 +196,12 @@ static int pm_para(double x, double y, double width, double size, double lh, int
     int n=help_wrap(s,pm_u(width),lines,maxl>3?3:maxl,pm_help_width,&size);
     for(int i=0;i<n;i++)pm_text(x,y+i*lh,size,0,c,lines[i]);
     return n;
+}
+// The same in the middle of a box, whether the language needs one line or more.
+static void pm_para_mid(double x,double top,double height,double width,double size,double lh,int maxl,uint32_t c,const char* s) {
+    char lines[3][HELP_BYTES];
+    int n=help_wrap(s,pm_u(width),lines,maxl>3?3:maxl,pm_help_width,&size);
+    for(int i=0;i<n;i++)pm_row_text(x,top+height/2+(i-(n-1)/2.)*lh,0,size,0,c,lines[i]);
 }
 // a small left/right arrow (filled triangle), units
 static void pm_arrow(double x, double ymid, double s, int right, uint32_t c) {
@@ -239,6 +256,7 @@ static void pm_bg(uint32_t *dst, int pitch, int oy, int pw, int ph, const unsign
 
 // ---------------------------------------------------------------- the menu
 enum { PM_ROWS_MAX = 11 };
+enum row_relaunch { ROW_NOW, ROW_RELAUNCH, ROW_CHANGED };
 struct pm_view {
     int options;
     int page, details, profile, trial;
@@ -251,6 +269,9 @@ struct pm_view {
     const char *help[PM_ROWS_MAX];
     char title[HELP_BYTES], sub[96], clock[16]; int battery;   // battery: % or -1
     const char *keys;                                   // the shortcut line
+    int shortcuts;                                      // the upper panel lists every shortcut
+    int changed;                                        // settings waiting for a relaunch
+    unsigned char relaunch[PM_ROWS_MAX], blocked[PM_ROWS_MAX]; // enum row_relaunch, enum setting_block
     const uint32_t *thumb; int thumb_w, thumb_h;        // the paused top screen, small (or NULL)
 };
 // bottom screen layout (units), shared with the touch mapping
@@ -351,7 +372,8 @@ static void pm_draw_top(const struct pm_view *v) {
 static void pm_draw(uint32_t *px, int pitch, int pw, int ph, const uint32_t *bg, const struct pm_view *v) {
     pm_px = px; pm_pitch = pitch; pm_W = pw; pm_H = 2 * ph; pm_X = ph / 480.0;
     if (bg) for (int y = 0; y < 2 * ph; y++) memcpy(px + (size_t)y * pitch, bg + (size_t)y * pw, (size_t)pw * 4);   // NULL: px already holds the background
-    if (v->details) pm_draw_top(v);
+    if (v->shortcuts) pm_draw_shortcuts(v->lang);
+    else if (v->details) pm_draw_top(v);
     pm_draw_bottom(v, ph);
 }
 // touch on the bottom panel in units (0..640, 0..480): row index, -1 none; *side = -1 left half, 1 right half

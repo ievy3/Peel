@@ -9,6 +9,7 @@
 #include "play-card/mii-profiles.h"
 #include "play-card/display-pages.h"
 #include "play-card/fit-help.h"
+#include "play-card/setting-guide.h"
 
 namespace peel {
 using namespace std;
@@ -33,7 +34,7 @@ struct Setting {
     int initial;
 };
 
-inline const Choice off{"off", {"Off","끄기","关","關"}}, on{"on", {"On","켜기","开","開"}};
+inline const Choice off{"off", {"Off","끔","关","關"}}, on{"on", {"On","켬","开","開"}};
 inline const array<Setting,DISPLAY_END> options{{
     {"peel_resolution", {"Internal resolution","내부 해상도","内部分辨率","內部解析度"},
      {"Higher scales draw more detail but need more GPU time.","배율이 높을수록 선명해지지만 속도가 느려질 수 있습니다.","倍率越高，画面越清晰，但可能降低速度。","倍率越高，畫面越清晰，但可能降低速度。"},
@@ -119,12 +120,12 @@ inline const array<Setting,DISPLAY_END> options{{
       "按住并移动左摇杆来倾斜，松开回正。优先于按键映射。R3 需要右摇杆。",
       "按住並移動左搖桿來傾斜，放開回正。優先於按鍵映射。R3 需要右搖桿。"},
      {off,Choice("on","R2"),Choice("l2","L2"),Choice("l3","L3"),Choice("r3","R3")},0},
-    {"PEEL_GL_REACHABLE_VS",{"Vertex shader dedup","정점 셰이더 중복 제거","顶点着色器去重","頂點著色器去重"},
+    {"PEEL_GL_REACHABLE_VS",{"Reuse shaders","셰이더 재사용","复用着色器","重用著色器"},
      {"Reuse matching vertex shaders to cut compilation. Turn off if models look wrong.",
       "동일하게 작동하는 정점 셰이더를 재사용해 컴파일을 줄입니다. 물체가 깨져 보이면 끄세요.",
       "复用效果相同的顶点着色器，减少编译。模型显示异常时请关闭。",
       "重用效果相同的頂點著色器，減少編譯。模型顯示異常時請關閉。"}, {off,on},1},
-    {"PEEL_GL_VERTEX_W",{"Vertex W depth","W 버퍼 최적화","顶点 W 深度","頂點 W 深度"},
+    {"PEEL_GL_VERTEX_W",{"Faster depth","깊이 계산 간소화","简化深度计算","簡化深度計算"},
      {"Calculate depth at vertices to reduce GPU work. Turn off if objects overlap incorrectly.",
       "정점에서 깊이를 계산해 GPU 부하를 줄입니다. 물체가 잘못 겹쳐 보이면 끄세요.",
       "在顶点计算深度以降低 GPU 负载。物体遮挡关系异常时请关闭。",
@@ -145,12 +146,12 @@ inline const array<Setting,DISPLAY_END> options{{
       "셰이더 대기 시간과 하단 화면 재사용 횟수로 끊김을 진단합니다. 정상 종료하면 peel-gles.log에 기록됩니다.",
       "记录着色器等待时间和下屏复用次数，帮助排查卡顿。正常退出才能保存 peel-gles.log。",
       "記錄著色器等待時間和下螢幕重用次數，協助排查卡頓。正常離開才能儲存 peel-gles.log。"}, {off,on},0},
-    {"AZAHAR_GL_HALF_SCALE_TARGETS",{"Half-scale targets","렌더 타깃 축소","渲染目标减半","算繪目標減半"},
+    {"AZAHAR_GL_HALF_SCALE_TARGETS",{"Half-size 3D scenes","3D 장면 절반 크기","3D 场景减半","3D 場景減半"},
      {"Halve some 3D targets to reduce GPU load. Turn off if text blurs. Relaunch to apply.",
       "일부 3D 장면을 절반 크기로 그려 GPU 부하를 줄입니다. 글자가 흐려지면 끄세요. 재실행 시 적용됩니다.",
       "部分 3D 场景以一半尺寸渲染，降低 GPU 负载。文字模糊时请关闭。重启游戏后生效。",
       "部分 3D 場景以一半尺寸算繪，降低 GPU 負載。文字模糊時請關閉。重啟遊戲後生效。"}, {off,on},0},
-    {"peel_gpu_gs",{"GPU geometry shaders","GPU 지오메트리 셰이더","GPU 几何着色器","GPU 幾何著色器"},
+    {"peel_gpu_gs",{"Particles on GPU","입자 효과 GPU 처리","GPU 处理粒子","GPU 處理粒子"},
      {"Use the GPU for sprites and particles. Turn off for visual glitches. Restart the game to apply.",
       "스프라이트와 입자 효과를 GPU에서 처리합니다. 화면이 깨지면 끄세요. 게임을 다시 실행하면 적용됩니다.",
       "由 GPU 处理精灵和粒子效果。画面异常时请关闭。重启游戏后生效。",
@@ -194,7 +195,7 @@ inline const array<Setting,DISPLAY_END> options{{
       "自动模式下 2D 保持 5:3。首次进入场景可能卡顿。请关闭宽屏金手指后重启游戏。",
       "自動模式下 2D 保持 5:3。首次進入場景可能卡頓。請關閉寬螢幕金手指後重新啟動遊戲。"},
      {off,{"auto",{"Auto","자동","自动","自動"}},on},0},
-    {"peel_shader_lookahead", {"Shader lookahead","셰이더 선행 컴파일","着色器预编译","著色器預先編譯"},
+    {"peel_shader_lookahead", {"Prepare shaders early","셰이더 미리 준비","提前准备着色器","提前準備著色器"},
      {"With Skip draws, prepare shaders early. May slow some games. Restart to apply.",
       "일부 생략 모드에서 셰이더를 미리 준비합니다. 느려지면 끄고 게임을 다시 실행하세요.",
       "跳过绘制时提前编译着色器。若游戏变慢，请关闭并重启游戏。",
@@ -740,6 +741,20 @@ struct Preferences {
         if(i==DISPLAY_LOOKAHEAD && includeGame && gameLookahead) return 1;
         if(i==gpuRow && includeGame && gameCpuGeometry) return 0;
         return o.initial;
+    }
+    // Why row i has no effect with the other values in force, or BLOCK_NONE.
+    int blocked(int i) const {
+        auto is=[&](int row,const char* value) {return options[row].choices[index(row,local)].value==value;};
+        const bool vulkan=is(rendererRow,"vulkan"), filter=!is(FILTER_MODE,"off");
+        if(vulkan && opengl_only_row(i))return BLOCK_OPENGL;
+#ifndef PEEL_IDLE_HEADER
+        if(i==DISPLAY_VK_DRIVER && !vulkan)return BLOCK_VULKAN;
+#endif
+        if(i==5 && is(2,"off"))return BLOCK_SGSR;
+        if(i==FILTER_STRENGTH && !filter)return BLOCK_FILTER;
+        if(i==FILTER_SCREEN && !filter && is(FILTER_COLOR,"off"))return BLOCK_COLOR;
+        if(i==DISPLAY_LOOKAHEAD && is(8,"wait"))return BLOCK_SKIP;
+        return BLOCK_NONE;
     }
     // Preview the effective API without writing settings or clearing the failed-launch marker.
     bool asksVulkan(int delta) const {
