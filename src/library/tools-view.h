@@ -397,6 +397,14 @@ void toolsView(const Labels& words,const Catalog& m) {
             fs::path path=source.substr(std::min(source.size(),size_t(9)));
             auto folder=path.parent_path().string();
             textAt(0,name,24,24,24,paper,592,1);
+#ifdef PEEL_GAME_FOLDERS
+            if(GameFolders::own(source)) {
+                info(1,tr({"Size","용량","大小","大小"}),size(bytes));
+                info(2,tr({"Folder","폴더","文件夹","資料夾"}),GameFolders::folder(source));
+                info(3,tr({"File","파일","文件","檔案"}),fs::path(source).filename().string());
+                return;
+            }
+#endif
             info(0,tr({"Card","카드","存储卡","記憶卡"}),source.substr(0,4));
             info(1,tr({"Size","용량","大小","大小"}),size(bytes));
             info(2,tr({"Folder","폴더","文件夹","資料夾"}),"roms/3ds"+(folder.empty()?"":"/"+folder));
@@ -545,17 +553,18 @@ void toolsView(const Labels& words,const Catalog& m) {
         if(!stat(PEEL_DATA_ROOT "/guard.log",&guard) && guard.st_size)
             strftime(when,sizeof when,"%Y-%m-%d %H:%M",localtime(&guard.st_mtime));
         info(5,tr({"Last memory guard","최근 메모리 보호 종료","上次内存保护","上次記憶體保護"}),when);
-        option(0,MARK_EXPORT,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
-        option(1,MARK_RECONNECT,tr({"Reconnect both displays","두 화면 다시 연결","重新连接双屏","重新連接雙螢幕"}));
-        option(2,MARK_AUDIO,tr({"Install OpenDSP","OpenDSP 설치","安装 OpenDSP","安裝 OpenDSP"}),"v1.3.1");
-        option(3,MARK_CALIBRATE,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),"›");
-        if(t.row==2) sub="sdmc:/3ds/   ·   dspfirm.cdc   /   opendsp.cdc";
-        hint=t.row==3?tr({"Measure the center and all four directions.","중심과 네 방향의 최대 범위를 측정합니다.","测量中心和四个方向的范围。","測量中心和四個方向的範圍。"}):
-            t.row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
-            t.row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
+        const int row=t.deviceRow();
+        if(LibraryTools::helper)option(0,MARK_EXPORT,tr({"Export & GitHub QR","진단 내보내기 · GitHub QR","导出诊断与 GitHub 二维码","匯出診斷與 GitHub QR"}));
+        option(LibraryTools::helper?1:0,MARK_RECONNECT,tr({"Reconnect both displays","두 화면 다시 연결","重新连接双屏","重新連接雙螢幕"}));
+        if(LibraryTools::helper)option(2,MARK_AUDIO,tr({"Install OpenDSP","OpenDSP 설치","安装 OpenDSP","安裝 OpenDSP"}),"v1.3.1");
+        option(LibraryTools::stickRow,MARK_CALIBRATE,tr({"Calibrate left stick","왼쪽 스틱 보정","校准左摇杆","校準左搖桿"}),"›");
+        if(row==2) sub="sdmc:/3ds/   ·   dspfirm.cdc   /   opendsp.cdc";
+        hint=row==3?tr({"Measure the center and all four directions.","중심과 네 방향의 최대 범위를 측정합니다.","测量中心和四个方向的范围。","測量中心和四個方向的範圍。"}):
+            row==2?tr({"Homebrew audio · Existing files are kept.","홈브루 오디오 · 기존 파일은 덮어쓰지 않습니다.","自制软件音频 · 保留已有文件","自製軟體音訊 · 保留現有檔案"}):
+            row?tr({"Both screens briefly go dark, then the library reopens.","두 화면이 잠시 꺼졌다가 게임 목록이 다시 열립니다.","双屏将短暂关闭，然后重新打开游戏库。","雙螢幕將短暫關閉，然後重新開啟遊戲庫。"}):
             tr({"Local report only. Game names and paths are omitted.","게임 이름과 경로를 뺀 보고서를 기기에 저장합니다.","仅本地保存，不含游戏名和路径。","僅本機儲存，不含遊戲名稱和路徑。"});
-        if(!t.row) sub=PEEL_DATA_ROOT "/diagnostics/"+t.exported;
-        if(!t.row && t.interrupted && t.exported.empty() && t.notice.empty())
+        if(!row) sub=PEEL_DATA_ROOT "/diagnostics/"+t.exported;
+        if(!row && t.interrupted && t.exported.empty() && t.notice.empty())
             hint=tr({"Last run interrupted. A saves a local report. B skips.",
                      "이전 실행이 중단됐습니다. A 기록 저장 · B 건너뛰기",
                      "上次运行中断。按 A 保存本地报告，按 B 跳过。",
@@ -624,8 +633,8 @@ void toolsView(const Labels& words,const Catalog& m) {
             else info(2,regionName(words),regionText(words,t.release,t.regionMask));
             info(3,tr({"Format","형식","格式","格式"}),t.file.extension().string());
         }
-        info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
-        info(5,tr({"Update / DLC","업데이트 / DLC","更新 / DLC","更新 / DLC"}),ver(t.update)+"   /   "+ver(t.dlc));
+        if(LibraryTools::helper)info(4,tr({"Installed game","설치된 게임","已安装游戏","已安裝遊戲"}),ver(t.base));
+        if(LibraryTools::helper)info(5,tr({"Update / DLC","업데이트 / DLC","更新 / DLC","更新 / DLC"}),ver(t.update)+"   /   "+ver(t.dlc));
         }
         if(t.package) {
             allow=t.gate=="ready";
@@ -664,7 +673,8 @@ void toolsView(const Labels& words,const Catalog& m) {
     else if(t.notice=="error") {
         color=0xff8270;
         auto warning=ciaEncryptionHint(words,t.reason);
-        hint=t.page==5?tr({"Check the backup and SD card.","백업과 SD 카드를 확인하세요.","请检查备份和 SD 卡。","請檢查備份和 SD 卡。"}):
+        hint=!LibraryTools::helper && t.reason=="helper"?tr({"Not available on Android yet.","안드로이드에서는 아직 쓸 수 없습니다.","Android 版暂不支持。","Android 版暫不支援。"}):
+             t.page==5?tr({"Check the backup and SD card.","백업과 SD 카드를 확인하세요.","请检查备份和 SD 卡。","請檢查備份和 SD 卡。"}):
              t.reason=="hash"?tr({"Content hash mismatch. Installation stopped.","내용 해시가 일치하지 않아 설치를 중단했습니다.","内容哈希不匹配，安装已停止","內容雜湊不符，已停止安裝"}):
              !warning.empty()?warning:
              t.reason=="invalid"||t.reason=="unsupported"?tr({"Invalid or unsupported data","손상되었거나 지원하지 않는 데이터","数据无效或不支持","資料無效或不支援"}):

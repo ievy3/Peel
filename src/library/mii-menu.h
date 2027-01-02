@@ -36,7 +36,7 @@ void openMiis() {
         for(int i=0;i<int(games.size());i++)if(isMaker(games[i].file)){
             mi.maker=i;mi.actions.push_back(M::Maker);break;
         }
-        mi.actions.push_back(M::Resources);
+        if(LibraryTools::helper)mi.actions.push_back(M::Resources);
         mi.actions.push_back(M::Place);
     }
 }

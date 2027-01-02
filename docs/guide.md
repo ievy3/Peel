@@ -4,6 +4,8 @@
 
 ## Start here
 
+On the Duo Lite or Android beta, read [Differences between devices](#differences-between-devices) first.
+
 Starting with 0.3.1, the default name in Apps changes to **Peel** after the first successful launch. If you still see **Peel 3DS**, open it and restart the launcher to refresh the list. Custom names, saves, settings and update paths stay the same.
 
 Open **Apps → Peel**. Browse on the upper screen and use the lower screen to launch a game, change its resolution or adjust the picture. Vulkan can switch GPU drivers for the game. Peel restores the regular driver on exit.
@@ -27,6 +29,32 @@ Start with OpenGL. For a taller 3D view, turn off widescreen cheats and try **X 
 - **Backup history** opens with X in the save manager. Press X again to switch cards. Import a backup from SD2 to SD1 before restoring it. For in-game SD saves, **Auto backup on quit** keeps the last three changed copies after normal exits. It starts off and leaves manual backups alone.
 - **Launch recovery** can try the last working settings once after a failed launch. Save them only if they help. Extra diagnostics stay local unless you share them. You can also start once with the other graphics API. This changes no settings and loads no state.
 - **Original RG DS** users can open Button mapping, choose D-pad, select Swap with right stick and press START to apply. RG DS Plus has no right stick.
+
+## Differences between devices
+
+This guide is written for the RG DS series. The Duo Lite and Android betas differ in the points below. For the highest resolution and the Vulkan drivers see [Differences by device](../README.md#differences-by-device).
+
+| In this guide | Duo Lite (beta) | Android (beta) |
+| --- | --- | --- |
+| The `peel/` folder | `peel-duolite/` | `Peel/` on the internal storage |
+| Where games go | `roms/3ds/` on the card | `roms/3ds/` on the internal storage or the SD card, and folders that you add |
+| In-app update and restoring the previous version | No. Install the new ZIP by hand | No. Peel tells you about a new version. Download the APK in the browser and install it over the old one |
+| CIA files, cheats, backup and restore, importing Mii system files, exporting diagnostics | The same | Not yet |
+
+Duo Lite does not support PNG border images or recording. Android does not have the game trash, **Performance advice**, recording, **Install OpenDSP** or the start without mods in Launch recovery yet. It also cannot use the camera or the microphone of the device.
+
+### Using Peel on Android
+
+- **Library.** Tap a game to select it and tap it again to start it. Hold it to open its play card. Swipe to change the page. With a controller, use the buttons in this guide. Turn on **SCREEN → Buttons in the library too** to see the 3DS buttons while you use your fingers.
+- **F button.** A short press opens the menu. Hold it and press another button for a shortcut. With two displays or a controller the buttons are hidden. Touch the upper screen outside the picture to show them. Android's back gesture is B in the library and opens the menu in a game.
+- **Screen layout.** Press **SCREEN** in a game to choose the layout, the main screen, the place and size of the small screen and the rotation. Set **Layout applies to** to **This game** to keep a layout for that game only. Under **Move and resize buttons** you can drag the buttons. While Peel uses two displays you can only choose the main screen. Turn off **Use both displays** to see the other choices.
+- **Game folders.** In the library, press **SCREEN → Game folders → Add a folder**. You cannot choose the whole internal storage. A game that you move to another folder counts as a new game for its settings and save states. The saves made in the game stay.
+- **Automatic save when you leave.** When you go to another app or turn off the display, the game pauses and Peel saves its state separately. If Android closes Peel meanwhile, you can choose **Load auto-save** the next time you start the game. Your own slots and the saves in the game do not change. Peel removes this save when you quit or restart the game, so keep saving in the game as well.
+- **Device motion.** Turn on **SCREEN → Device motion** to tilt and shake the device in games that read the motion sensors of the 3DS. It is off at first.
+- **A picture for the 3DS camera.** In a game, choose a picture, such as a QR code, under **SCREEN → Picture for the 3DS camera…** and close the menu. The camera of the game then shows it. **F + ZL** turns it off and on. If you choose the picture in the library, press **F + ZL** in the game to show it.
+- **GPU driver.** On Qualcomm devices, **SCREEN → GPU driver** in the library installs a Vulkan driver ZIP that you downloaded. It is used for Vulkan only.
+
+[More about Android (Korean)](android.ko.md) · [More about Duo Lite (Korean)](../platforms/duolite/README.ko.md)
 
 ## In-app updates
 
@@ -59,7 +87,7 @@ After an in-app or manual install, the notes open once per version. Select an it
 
 From 0.1.9, Peel removes the older backup after the new library displays its first frame. Restore swaps the active app and its one backup. Restoring twice returns to the version you started with.
 
-**Seeing a dash (`—`)?** A manual ZIP install creates no backup. A successful in-app update keeps one selectable copy in `/data/peel/updates/previous`. If no backup is available or you cannot open Peel, manually install the BananaOS ZIP for the version you want from [Releases](https://github.com/ievy3/Peel-3DS/releases). On v0.1.3 and earlier, the next upgrade also requires a ZIP.
+**Seeing a dash (`—`)?** A manual ZIP install creates no backup. A successful in-app update keeps one selectable copy in `/data/peel/updates/previous`. If no backup is available or you cannot open Peel, manually install the BananaOS ZIP for the version you want from [Releases](https://github.com/ievy3/Peel/releases). On v0.1.3 and earlier, the next upgrade also requires a ZIP.
 
 **Saves and settings stay on the card.** Restoring the app leaves game progress unchanged. Save in the game before changing versions and load save states only with the version that created them.
 
@@ -166,7 +194,7 @@ To start fresh, press **F → Restart game** and confirm with **A**. Press **B**
 2. Check the time of the newest checkpoint. Choose **Restore checkpoint** to resume or **Start normally** to skip it. If Quick Resume is also available, compare the times before choosing.
 3. Save in-game as soon as you can. A sudden memory drop, an interrupted write or a full card can prevent a new checkpoint. This feature does not save on sleep or automatically load a state.
 
-The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
+The second confirmation replaces the slot or discards unsaved progress. Keep making in-game saves. A state does not roll back files on SD or NAND. It also keeps the **Console model** it was saved with. To use another model, start the game without loading a state. Wait for in-game writes to finish. Load only trusted states made with the same version, game path, updates and settings. The old r20 slots remain separate.
 
 `/data/peel/states/r24u/<key>.ps1`
 
@@ -292,7 +320,7 @@ To change the console location, open **Country and region** after the first game
 
 ## Per-game shared fonts
 
-Thanks to [XJChan](https://github.com/ievy3/Peel-3DS/pull/20) for the original patch.
+Thanks to [XJChan](https://github.com/ievy3/Peel/pull/20) for the original patch.
 
 Leave **Shared font** on **Default** unless a translation requires a particular 3DS system font. Games with their own fonts may ignore this option.
 
@@ -333,7 +361,7 @@ Select a game and open **X → Manage → Cheats** or **F → Up → Cheats**. *
 - Peel writes enabled built-in cheats into the game's cheat file as a block marked `*peel-db` and leaves your own codes as they are. After a crash, the launch recovery choices start the game without built-in cheats.
 - If **Cheat file needs attention** appears and a file named `<TITLE_ID>.txt.peel-new` sits next to the cheat file (or `<TITLE_ID>.state.peel-new` in `/data/peel/cheats`), a write was interrupted. With the game stopped, keep the copy you want under the normal name, delete the other and reopen Cheats.
 
-To report a cheat, open a [cheat issue](https://github.com/ievy3/Peel-3DS/issues/new/choose) with the Title ID, the cheat ID, the built-in DB version shown at the bottom of the Built-in tab and the Update value from Game details. Please don't write game names or post game screenshots. Details: [Library tools](../test-device/LIBRARY-TOOLS.md#cheats).
+To report a cheat, open a [cheat issue](https://github.com/ievy3/Peel/issues/new/choose) with the Title ID, the cheat ID, the built-in DB version shown at the bottom of the Built-in tab and the Update value from Game details. Please don't write game names or post game screenshots. Details: [Library tools](../test-device/LIBRARY-TOOLS.md#cheats).
 
 ## Saves, troubleshooting and removal
 

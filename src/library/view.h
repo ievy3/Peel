@@ -844,10 +844,10 @@ struct View {
         if (m.welcome || m.resume>=0) { startView(words,m); return; }
         if (m.cardOpen && !m.empty()) { playCard(words,m); return; }
         if(!m.searching) {
-            box(1,87,18,466,56,15,0x202128);
+            box(1,m.tabX()-3,18,m.tabCount()*Catalog::tabStep+6,56,15,0x202128);
             arrow(43,36,20,false,muted); arrow(577,36,20,true,muted);
-            for(int i=0;i<Catalog::tabs;i++) {
-                int x=Catalog::tabLeft+i*Catalog::tabStep;
+            for(int i=0;i<m.tabCount();i++) {
+                int x=m.tabX()+i*Catalog::tabStep;
                 if(i==m.tab) box(1,x,24,Catalog::tabStep,44,12,0x483222);
                 rowText(1,tabs[i],x+3,24,44,16,i==m.tab?gold:muted,Catalog::tabStep-6,1);
             }
@@ -880,9 +880,22 @@ struct View {
                 tr({"No favorites yet","즐겨찾기가 비어 있습니다","暂无收藏","暫無收藏"}),
                 tr({"No homebrew found","홈브루가 없습니다","没有自制软件","沒有自製軟體"})};
             textAt(0,m.query.empty()?blank[m.tab]:tr({"No matches","검색 결과 없음","未找到游戏","找不到遊戲"}),24,290,23,paper,592,1);
-            textAt(0,!m.query.empty()?tr({"Try another title.","다른 검색어를 입력하세요.","请更换搜索词。","請更換搜尋詞。"}):m.tab==0 ? words.hint : m.tab==2 ? tr({"Press Y on a game to add it.","게임을 선택하고 Y를 눌러 추가하세요.","选择游戏后按 Y 收藏。","選擇遊戲後按 Y 收藏。"}) :
+            textAt(0,!m.query.empty()?tr({"Try another title.","다른 검색어를 입력하세요.","请更换搜索词。","請更換搜尋詞。"}):m.tab==0 ?
+#ifdef PEEL_GAME_FOLDERS
+                tr({"Use roms/3ds, or choose a folder in SCREEN > Game folders.","roms/3ds에 게임을 넣거나 화면 > 게임 폴더에서 폴더를 고르세요.","请将游戏放入 roms/3ds，或在 SCREEN > Game folders 中选择文件夹。","請將遊戲放入 roms/3ds，或在 SCREEN > Game folders 中選擇資料夾。"}) :
+#else
+                words.hint :
+#endif
+                m.tab==2 ? tr({"Press Y on a game to add it.","게임을 선택하고 Y를 눌러 추가하세요.","选择游戏后按 Y 收藏。","選擇遊戲後按 Y 收藏。"}) :
+#ifdef PEEL_GAME_FOLDERS
+                m.tab==Catalog::homebrews ? tr({"Put .3dsx files in roms/3ds or in a game folder of yours.","roms/3ds나 직접 고른 게임 폴더에 .3dsx 파일을 넣으세요.","将 .3dsx 放入 roms/3ds 或您选择的游戏文件夹。","將 .3dsx 放入 roms/3ds 或您選擇的遊戲資料夾。"}) :
+#else
                 m.tab==Catalog::homebrews ? tr({"Put .3dsx files in roms/3ds on either card.","SD 카드의 roms/3ds 폴더에 .3dsx 파일을 넣으세요.","将 .3dsx 放入任一张卡的 roms/3ds。","將 .3dsx 放入任一張卡的 roms/3ds。"}) :
+#endif
                 tr({"Launch a game to see it here.","게임을 실행하면 여기에 표시됩니다.","启动的游戏会显示在这里。","啟動的遊戲會顯示在這裡。"}),18,336,16,muted,604,1);
+#ifdef PEEL_GAME_FOLDERS
+            if(GameFolders::incomplete)textAt(0,tr({"A game folder could not be read completely.","다 읽지 못한 게임 폴더가 있습니다.","有游戏文件夹未能完整读取。","有遊戲資料夾未能完整讀取。"}),18,368,16,gold,604,1);
+#endif
         }
         if(n) paintShelf(m,start,true);
         if(n) {
@@ -895,6 +908,10 @@ struct View {
                     x+=i==current?29:14;
                 }
             }
+#ifdef PEEL_GAME_FOLDERS
+            if(!m.searching && GameFolders::incomplete) textAt(0,tr({"Check Game folders","게임 폴더 확인 필요","请检查游戏文件夹","請檢查遊戲資料夾"}),25,foot,15,gold,206);
+            else
+#endif
             if(!m.searching && touch) textAt(0,tr({"Tap twice to play","두 번 누르면 실행","点两次启动","點兩次啟動"}),25,foot,15,muted,206);
             else if(!m.searching && !cornerUsed()) textAt(0,tr({"D-pad   Select","방향키   게임 선택","方向键   选择","方向鍵   選擇"}),25,foot,14,muted,206);
             textAt(0,std::to_string(current+1)+" / "+std::to_string(pages),486,foot,15,muted,128,2);
@@ -931,13 +948,21 @@ struct View {
         }
         string type=game.file.extension().string().substr(1);
         for(auto& c:type) c=char(std::toupper((unsigned char)c));
-        auto origin=game.builtIn?words.bundled:game.source.substr(0,4)+"   /   "+type;
+        auto origin=game.builtIn?words.bundled:
+#ifdef PEEL_GAME_FOLDERS
+            GameFolders::own(game.source)?string(tr({"Folder","폴더","文件夹","資料夾"}))+"   /   "+type:
+#endif
+            game.source.substr(0,4)+"   /   "+type;
         title(1,game.title,151,102,25,352,paper,ink);
         rowText(1,origin,152,140,28,15,muted,136);
         badge(1,303,143,"F");
         const int fromF=touch?303:336;
         rowText(1,m.package()?tr({"CIA details","CIA 정보","CIA 详情","CIA 詳情"}):tr({"Play card","플레이 카드","游玩卡片","遊玩卡片"}),fromF,140,28,15,paper,163);
-        auto folder=game.builtIn?string("Peel"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):(fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
+        auto folder=game.builtIn?string("Peel"):game.file.extension()==".app"?tr({"Installed","설치됨","已安装","已安裝"}):
+#ifdef PEEL_GAME_FOLDERS
+            GameFolders::own(game.source)?GameFolders::folder(game.source):
+#endif
+            (fs::path("roms/3ds")/fs::path(game.source.size()>=9?game.source.substr(9):game.source).parent_path()).string();
         if (!m.played.empty()) {
             string summary=m.played+"   ·   "+m.lastPlayed;
             if (m.lastFPS>0) summary+="   ·   "+std::to_string((m.lastFPS+5)/10)+" FPS";

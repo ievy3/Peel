@@ -132,7 +132,11 @@ void sessionView(const Labels& words,const Catalog& m) {
     } else if(s.page==S::Continue) {
         name[0]=tr({"Resume","이어하기","继续","繼續"});value[0]=s.quick.date;
         if(s.emergency) {
+#ifdef PEEL_BACKGROUND_SAVE
+            name[0]=tr({"Load auto-save","자동 저장 불러오기","读取自动存档","讀取自動存檔"});
+#else
             name[0]=tr({"Restore checkpoint","긴급 저장 복원","恢复紧急存档","還原緊急存檔"});
+#endif
             value[0]=s.rescue.date;
             if(s.alsoQuick){name[1]=titles[S::Continue];value[1]=s.quick.date;}
         }
@@ -178,7 +182,11 @@ void sessionView(const Labels& words,const Catalog& m) {
     slot_picture pic{};
     const bool rescue=s.page==S::Continue && s.emergency;
     if(rescue) {
+#ifdef PEEL_BACKGROUND_SAVE
+        caption=tr({"Saved automatically","자동으로 저장된 상태","自动保存的状态","自動儲存的狀態"});
+#else
         caption=tr({"Low memory","메모리 부족","内存不足","記憶體不足"});
+#endif
         detail=tr({"Check the save time before restoring.","복원하기 전에 저장 시각을 확인하세요.","恢复前请确认保存时间。","還原前請確認儲存時間。"});
     }
     if(s.page==S::Continue && s.row<s.count()-1 && s.compatible) {
@@ -203,13 +211,18 @@ void sessionView(const Labels& words,const Catalog& m) {
     // The power-off after sleep leaves only seconds for the save.
     if(s.page==S::Desk && !s.row)label(0,tr({"A slow SD card can miss the sleep save. Use a fast one.","절전 저장을 위해 빠른 SD카드를 권장합니다.",
         "SD 卡过慢可能导致休眠保存失败，建议使用高速卡。","SD 卡過慢可能導致休眠儲存失敗，建議使用高速卡。"}),0,436,16,gold,590,true);
+#ifdef PEEL_BACKGROUND_SAVE
+    textAt(1,rescue?tr({"Auto-save","자동 저장","自动存档","自動存檔"}):titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
+#else
     textAt(1,rescue?tr({"Emergency recovery","긴급 복구","紧急恢复","緊急復原"}):titles[s.page],PEEL_EDGE,20,PEEL_HEADING,paper,PEEL_INNER);
+#endif
     static constexpr int actions[][5]={
         {},{MARK_RESUME,MARK_CACHE,MARK_ADVICE,MARK_RENAME,MARK_UNDO},{MARK_COMPILE,MARK_CACHE_ALL,MARK_CLOCK},
         {MARK_RESUME,MARK_PLAY,MARK_PLAY},{MARK_NO_MODS,MARK_SHIELD,MARK_UNDO,MARK_EXPORT,MARK_LIBRARY}
     };
     for(int i=0;i<s.count();i++) {
-        int y=79+i*58;
+        if(s.hidden(i))continue;
+        int y=79+s.line(i)*58;
         box(1,22,y,596,51,12,i==s.row?0x38352e:0x24252d);
         if(i==s.row)box(1,22,y+9,5,33,2,gold);
         mark(1,39,y+15,21,s.alsoQuick && rescue && i==1?MARK_RESUME:

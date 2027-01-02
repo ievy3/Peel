@@ -58,6 +58,9 @@ static Item inputTest(const Labels& words) {
     return {fs::absolute("probe.3dsx"),words.test,"probe.3dsx",true};
 }
 
+#ifdef PEEL_GAME_FOLDERS
+#include "game-folders.h"
+#else
 static void scan(vector<Item>& games, const fs::path& root, const string& card) {
     std::error_code ec;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
@@ -76,6 +79,7 @@ static void scan(vector<Item>& games, const fs::path& root, const string& card) 
         }
     }
 }
+#endif
 
 // Only base-title content 0 is playable. Updates, manuals, DLC and arbitrary
 // .app files on the ROM cards must never be treated as standalone games.
@@ -131,12 +135,24 @@ inline bool packageFile(const Item& item);
 static vector<Item> library(const Labels& words) {
     vector<Item> items;
     const fs::path main = "/data/roms";
+#ifdef PEEL_GAME_FOLDERS
+    GameFolders folders(items);
+    folders.card(main / "3ds", "SD 1");
+#else
     scan(items, main / "3ds", "SD 1");
+#endif
     std::ifstream sd("/run/banana/sd2/roms");
     string second;
     std::error_code ec;
     if (std::getline(sd, second) && fs::path(second).is_absolute() && !fs::equivalent(main, second, ec))
+#ifdef PEEL_GAME_FOLDERS
+        folders.card(fs::path(second) / "3ds", "SD 2");
+#else
         scan(items, fs::path(second) / "3ds", "SD 2");
+#endif
+#ifdef PEEL_GAME_FOLDERS
+    folders.added();
+#endif
     installedGames(items,InstallInfo::titlesRoot()/"00040000");
     items.push_back(inputTest(words));
     try {
@@ -318,9 +334,15 @@ static Launch choose(int argc, char** argv) {
         model.session.reason=atoi(getenv("PEEL_FAILURE"));
         model.session.rendererTried=getenv("PEEL_RENDERER_TRIED")!=nullptr;
         auto& s=model.session;
+#ifdef PEEL_BACKGROUND_SAVE
+        s.checkSaves(items[model.index()].file);
+        // 137: Android ended the game, but not the library.
+        if((s.reason==77 || s.reason==137) && s.findRescue(model.slots,model.prefs))
+#else
         if(s.reason==77 && s.findRescue(model.slots,model.prefs))
+#endif
             s.offerResume(model.slots,model.prefs);
-        else s.show(SessionTools::Recovery,s.reason>=128 && model.prefs.diagnostics()?3:
+        else s.show(SessionTools::Recovery,LibraryTools::helper && s.reason>=128 && model.prefs.diagnostics()?3:
                     s.reason==73 || s.reason==78?0:s.previous?4:
                     s.suggestsOther(model.prefs)?2:1);
     }
@@ -340,6 +362,9 @@ static Launch choose(int argc, char** argv) {
     if (argc==1) model.interruptedRun();
     auto& updates=model.updates;
     if (updates.startup && argc==1 && updates.state==Updates::Idle) updates.start("check");
+#ifdef PEEL_UPDATE_PAGE
+    if (argc==5) updates.resume("/run/peel-update"); // written by UpdateCheck.java
+#endif
     banana::Display display;
     string error;
     for(int retry=0;!display.open(env("BANANA_TOP", "DSI-2"),error);++retry) {
@@ -384,6 +409,14 @@ static Launch choose(int argc, char** argv) {
                 if (before[0]!=view.topW || before[1]!=view.topH) top=TopTouch{}; // else a finger has just taken over
                 redraw=true;
             }
+        }
+#endif
+#ifdef PEEL_GAME_FOLDERS
+        // The player has chosen other folders. Nothing that is being typed or asked may get lost.
+        if (!firstFrame && !model.welcome && !model.renaming && !model.searching && !model.session.page &&
+            !model.mapping.open && !model.tools.cal.active && PEEL_FOLDERS_CHANGED()) {
+            model.namesChanged=true;
+            continue;
         }
 #endif
         if (!model.editing && time(nullptr)/60!=minute) redraw=true;
@@ -619,6 +652,9 @@ static Launch prepare(Catalog& model, const vector<Item>& items) {
     if(!strcasecmp(ext.c_str(),".3ds") || !strcasecmp(ext.c_str(),".cci")) {
         std::error_code ec;
         string result=chosen.source.rfind("SD 2",0)==0?"sd2":"sd1";
+#ifdef PEEL_GAME_FOLDERS
+        if(GameFolders::own(chosen.source))result="folder";
+#endif
         if(!fs::is_regular_file(chosen.file,ec))result+=" missing";
         else {
             std::ifstream in(chosen.file,std::ios::binary);

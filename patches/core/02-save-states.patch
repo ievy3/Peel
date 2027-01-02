@@ -1,6 +1,15 @@
 Save states: the entry point and the zstd include path. The code itself is in
 test-device/state/peel_state_core.inc and peel_state_stream.h, which the build copies.
 
+Loading builds a service and the callback of an arbiter before it reads what they refer to. Both can
+lead back to the same object, which then did not exist yet. Peel stopped there, for example with the
+third state of a program that uses the camera.
+
+Loading also no longer stops when the thread that took the right to the GPU has ended, when the
+console model in the settings is not the one of the state, or when the scan for installed titles
+still runs. A library applet that was prepared but not started yet is prepared again, and the timer
+of the cheats is replaced instead of added.
+
 diff --git a/src/citra_libretro/CMakeLists.txt b/src/citra_libretro/CMakeLists.txt
 --- a/src/citra_libretro/CMakeLists.txt
 +++ b/src/citra_libretro/CMakeLists.txt
@@ -20,3 +29,225 @@ diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_li
 +
 +#include "peel_state_core.inc"
  #include "peel_metrics.inc"
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "common/file_util.h"
+ #include "common/settings.h"
++#include "core/core.h"
+ #include "core/hle/service/cfg/cfg.h"
+ 
+ namespace BaseKeys = Settings::HKeys;
+@@ -925,8 +926,11 @@ static Service::CFG::SystemLanguage GetLanguageValue(const std::string& name) {
+ }
+ 
+ static void ParseSystemOptions(void) {
+-    Settings::values.is_new_3ds =
+-        LibRetro::FetchVariable(config::system::is_new_3ds, "New 3DS") == "New 3DS";
++    // Peel: a running system keeps its model. That of a loaded state may differ from the option.
++    if (!Core::System::GetInstance().IsPoweredOn()) {
++        Settings::values.is_new_3ds =
++            LibRetro::FetchVariable(config::system::is_new_3ds, "New 3DS") == "New 3DS";
++    }
+ 
+     Settings::values.region_value =
+         GetRegionValue(LibRetro::FetchVariable(config::system::region_value, "Auto"));
+diff --git a/src/core/cheats/cheats.cpp b/src/core/cheats/cheats.cpp
+--- a/src/core/cheats/cheats.cpp
++++ b/src/core/cheats/cheats.cpp
+@@ -30,6 +30,8 @@ void CheatEngine::Connect(u32 process_id) {
+     event = system.CoreTiming().RegisterEvent(
+         "CheatCore::run_event",
+         [this](u64 thread_id, s64 cycle_late) { RunCallback(thread_id, cycle_late); });
++    // Peel: a loaded state brings its own timer. Another one each time would add up.
++    system.CoreTiming().UnscheduleEvent(event, 0);
+     system.CoreTiming().ScheduleEvent(run_interval_ticks, event);
+ }
+ 
+diff --git a/src/core/core.cpp b/src/core/core.cpp
+--- a/src/core/core.cpp
++++ b/src/core/core.cpp
+@@ -1152,6 +1152,10 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
+     ar & mem_mode;
+ 
+     if (Archive::is_loading::value) {
++        // Peel: the state keeps the console model it was saved with. The setting may be another.
++        Settings::values.is_new_3ds =
++            mem_mode == Kernel::MemoryMode::NewProd || mem_mode == Kernel::MemoryMode::NewDev1;
++
+         // When loading, we want to make sure any lingering state gets cleared out before we begin.
+         // Shutdown, but persist a few things between loads...
+         Shutdown(true);
+@@ -1217,14 +1221,16 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
+         // TODO(PabloMK7): Find better way to obtain the program ID.
+         const u32 thread_id = gsp->GetActiveClientThreadId();
+         if (thread_id != std::numeric_limits<u32>::max()) {
++            // Peel: the right to the GPU stays with the session when the thread that took it ends.
++            // The new renderer cannot draw without a shader cache, so use the one of the loader.
++            u64 program_id{};
++            app_loader->ReadProgramId(program_id);
+             const auto thread = kernel->GetThreadByID(thread_id);
+-            if (thread) {
+-                const std::shared_ptr<Kernel::Process> process = thread->owner_process.lock();
+-                if (process) {
+-                    gpu->ApplyPerProgramSettings(process->codeset->program_id);
+-                    gpu->Renderer().Rasterizer()->SwitchDiskResources(process->codeset->program_id);
+-                }
++            if (const auto process = thread ? thread->owner_process.lock() : nullptr) {
++                program_id = process->codeset->program_id;
+             }
++            gpu->ApplyPerProgramSettings(program_id);
++            gpu->Renderer().Rasterizer()->SwitchDiskResources(program_id);
+         }
+     } else {
+         u32 cheats_pid = cheat_engine.GetConnectedPID();
+diff --git a/src/core/hle/kernel/address_arbiter.cpp b/src/core/hle/kernel/address_arbiter.cpp
+--- a/src/core/hle/kernel/address_arbiter.cpp
++++ b/src/core/hle/kernel/address_arbiter.cpp
+@@ -75,7 +75,7 @@ bool AddressArbiter::ResumeHighestPriorityThread(VAddr address) {
+ }
+ 
+ AddressArbiter::AddressArbiter(KernelSystem& kernel)
+-    : Object(kernel), kernel(kernel), timeout_callback(std::make_shared<Callback>(*this)) {}
++    : Object(kernel), kernel(kernel), timeout_callback(std::make_shared<Callback>(this)) {}
+ 
+ AddressArbiter::~AddressArbiter() {
+     if (resource_limit) {
+@@ -91,12 +91,12 @@ std::shared_ptr<AddressArbiter> KernelSystem::CreateAddressArbiter(std::string n
+ 
+ class AddressArbiter::Callback : public WakeupCallback {
+ public:
+-    explicit Callback(AddressArbiter& _parent) : parent(_parent) {}
+-    AddressArbiter& parent;
++    explicit Callback(AddressArbiter* _parent) : parent(_parent) {}
++    AddressArbiter* parent;
+ 
+     void WakeUp(ThreadWakeupReason reason, std::shared_ptr<Thread> thread,
+                 std::shared_ptr<WaitObject> object) override {
+-        parent.WakeUp(reason, std::move(thread), std::move(object));
++        parent->WakeUp(reason, std::move(thread), std::move(object));
+     }
+ 
+ private:
+@@ -207,14 +207,16 @@ namespace boost::serialization {
+ template <class Archive>
+ void save_construct_data(Archive& ar, const Kernel::AddressArbiter::Callback* t,
+                          const unsigned int) {
+-    ar << Kernel::SharedFrom(&t->parent);
++    ar << Kernel::SharedFrom(t->parent);
+ }
+ 
+ template <class Archive>
+ void load_construct_data(Archive& ar, Kernel::AddressArbiter::Callback* t, const unsigned int) {
++    // The arbiter leads back to this object, so it has to exist before the arbiter is read.
++    ::new (t) Kernel::AddressArbiter::Callback(nullptr);
+     std::shared_ptr<Kernel::AddressArbiter> parent;
+     ar >> parent;
+-    ::new (t) Kernel::AddressArbiter::Callback(*parent);
++    t->parent = parent.get();
+ }
+ 
+ } // namespace boost::serialization
+diff --git a/src/core/hle/service/am/am.cpp b/src/core/hle/service/am/am.cpp
+--- a/src/core/hle/service/am/am.cpp
++++ b/src/core/hle/service/am/am.cpp
+@@ -1937,15 +1937,11 @@ void Module::ScanForTicketsImpl() {
+     }
+ 
+     // Scan the bundle if it exists
+-    auto am = GetModule(Core::Global<Core::System>());
+-    if (am) {
+-        auto& bundle_handler = am->GetBundleCIAHandler();
+-        auto list = bundle_handler->List();
+-        for (auto& e : list) {
+-            if (am_ticket_list.find(e.first) == am_ticket_list.end()) {
+-                auto ticket = bundle_handler->GetTicket(e.first);
+-                am_ticket_list.insert(std::make_pair(e.first, ticket->GetTicketID()));
+-            }
++    auto list = bundle_cia_handler->List();
++    for (auto& e : list) {
++        if (am_ticket_list.find(e.first) == am_ticket_list.end()) {
++            auto ticket = bundle_cia_handler->GetTicket(e.first);
++            am_ticket_list.insert(std::make_pair(e.first, ticket->GetTicketID()));
+         }
+     }
+     LOG_DEBUG(Service_AM, "Finished ticket scan");
+@@ -2018,17 +2014,13 @@ void Module::ScanForTitlesImpl(Service::FS::MediaType media_type) {
+         }
+ 
+         // Scan the bundle if it exists
+-        auto am = GetModule(Core::Global<Core::System>());
+-        if (am) {
+-            auto& bundle_handler = am->GetBundleCIAHandler();
+-            auto list = bundle_handler->List();
+-            for (auto& e : list) {
+-                if (e.second == media_type &&
+-                    std::find(am_title_list[static_cast<u32>(media_type)].begin(),
+-                              am_title_list[static_cast<u32>(media_type)].end(),
+-                              e.first) == am_title_list[static_cast<u32>(media_type)].end()) {
+-                    am_title_list[static_cast<u32>(media_type)].push_back(e.first);
+-                }
++        auto list = bundle_cia_handler->List();
++        for (auto& e : list) {
++            if (e.second == media_type &&
++                std::find(am_title_list[static_cast<u32>(media_type)].begin(),
++                          am_title_list[static_cast<u32>(media_type)].end(),
++                          e.first) == am_title_list[static_cast<u32>(media_type)].end()) {
++                am_title_list[static_cast<u32>(media_type)].push_back(e.first);
+             }
+         }
+     }
+@@ -5758,6 +5750,13 @@ Module::Module(Core::System& _system) : system(_system) {
+ 
+ Module::~Module() {
+     stop_scan_flag = true;
++    // Peel: a scan fills the lists, which are gone before its future is. Loading a state ends this
++    // module while the scan from the start of the game may still run.
++    for (auto* scan : {&scan_tickets_future, &scan_titles_future, &scan_all_future}) {
++        if (scan->valid()) {
++            scan->wait();
++        }
++    }
+ }
+ 
+ std::shared_ptr<Module> GetModule(Core::System& system) {
+diff --git a/src/core/hle/service/apt/applet_manager.cpp b/src/core/hle/service/apt/applet_manager.cpp
+--- a/src/core/hle/service/apt/applet_manager.cpp
++++ b/src/core/hle/service/apt/applet_manager.cpp
+@@ -1716,6 +1716,17 @@ void AppletManager::HLEAppletUpdateEvent(std::uintptr_t user_data, s64 cycles_la
+     const auto id = static_cast<AppletId>(user_data);
+     const auto applet = hle_applets[id];
+     if (applet == nullptr) {
++        // Peel: a state has this event and the slot, but not the applet. Without the applet the
++        // game would wait for it forever. One that has not started yet can be prepared again.
++        auto* slot = GetAppletSlot(AppletSlot::LibraryApplet);
++        if (slot->registered && slot->applet_id == id &&
++            active_slot != AppletSlot::LibraryApplet) {
++            const bool preload = slot->loaded;
++            slot->Reset();
++            CreateHLEApplet(id, GetAppletSlotId(last_library_launcher_slot), preload);
++            return;
++        }
++
+         // Dead applet, exit event loop.
+         LOG_WARNING(Service_APT, "Attempted to update missing applet id={:03X}", id);
+         return;
+diff --git a/src/core/hle/service/service.h b/src/core/hle/service/service.h
+--- a/src/core/hle/service/service.h
++++ b/src/core/hle/service/service.h
+@@ -218,9 +218,10 @@ extern const std::array<ServiceModuleInfo, 41> service_module_map;
+                                                                                                    \
+     template <class Archive>                                                                       \
+     static void load_construct(Archive& ar, T* t, const unsigned int file_version) {               \
+-        std::shared_ptr<TMODULE> MFIELD;                                                           \
+-        ar >> MFIELD;                                                                              \
+-        ::new (t) T(MFIELD);                                                                       \
++        /* The module can lead back to this service: an event, a thread that waits for it, */      \
++        /* its process, a session. So the service has to exist before the module is read. */       \
++        ::new (t) T(std::shared_ptr<TMODULE>{});                                                   \
++        ar >> t->MFIELD;                                                                           \
+     }                                                                                              \
+                                                                                                    \
+     template <class Archive>                                                                       \

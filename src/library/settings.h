@@ -365,7 +365,7 @@ inline Values presetFor(const string& code,uint64_t title) {
     (void)title;
     // The driver when the player chose Vulkan. It never chooses the renderer, which stays OpenGL.
     // Monster Hunter 4 Ultimate (BFG) runs faster with MaliSX2. Pokemon Ultra Moon (A2B) stops less in new scenes.
-#ifndef PEEL_IDLE_HEADER // Duo Lite has one driver.
+#if !PEEL_SYSTEM_GPU // Duo Lite has one driver, Android the one of the phone.
     if(isCode(code,"BFG") || isCode(code,"A2B")) return {{"peel_vulkan_driver","malisx2"}};
 #endif
     // Luigi's Mansion 2 draws its scene twice with 3D off and once with the slider at 1%. MaliSX2

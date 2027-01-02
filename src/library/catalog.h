@@ -89,13 +89,30 @@ struct Catalog {
         static constexpr int top=106, step=176, height=122;
         static constexpr int modsX=350, modsY=top+step-44;
         static bool needsGame(int id) { return id>=Details; }
+        // Without the helper these tiles would only fail. The others close the gaps of their row.
+        static constexpr bool has(int id) { return LibraryTools::helper || (id!=Installer && id!=Cheats && id!=Saves); }
+        static constexpr int place(int id) {
+            if(LibraryTools::helper)return id;
+            int at=id/cols*cols;
+            for(int i=at;i<id;++i)at+=has(i);
+            return at;
+        }
+        static int next(int id,Key k) {
+            const int step=k==Key::LEFT?-1:k==Key::RIGHT?1:cols;
+            id=(id+Count+step)%Count;
+            while(!has(id))id=step==cols?id/cols*cols+(id+1)%cols:(id+Count+step)%Count;
+            return id;
+        }
         static int hit(int x,int y) {
             x-=left; y-=top;
             if(x<0 || y<0 || x>=pitch*cols || y>=step*2 || x%pitch>=width || y%step>=height)return -1;
-            return y/step*cols+x/pitch;
+            const int at=y/step*cols+x/pitch;
+            if(LibraryTools::helper)return at;
+            for(int i=0;i<Count;++i)if(has(i) && place(i)==at)return i;
+            return -1;
         }
     };
-    int tile=Hub::Installer;
+    int tile=LibraryTools::helper?Hub::Installer:Hub::Diagnostics;
     struct ModList {
         static constexpr int rows=5,top=90,step=63;
         vector<string> names;
@@ -248,6 +265,7 @@ struct Catalog {
         tools.builtinOn=prefs.builtinCheats();
     }
     void manage() {
+        if(!LibraryTools::helper && package())return; // the list says why
         editing=false;
         tools.show(empty()?nullptr:&games[index()],slots,0,cheatTab);
         tools.builtinOn=prefs.builtinCheats();
@@ -441,9 +459,12 @@ struct Catalog {
     }
     // One column of the touch tab bar.
     static constexpr int tabLeft=90, tabStep=92;
+    // Where CIA files cannot be installed, the last tab is there only to say so about those on the card.
+    int tabCount() const {return LibraryTools::helper || packages?tabs:tabs-1;}
+    int tabX() const {return tabLeft+(tabs-tabCount())*tabStep/2;}
     void filter(int value) {
         int previous=index();
-        tab=(value+tabs)%tabs;
+        tab=(value+tabCount())%tabCount();
         if(tab==homebrews) readKinds();
         loadedPage=-1;
         if(installing()) query.clear();
@@ -608,16 +629,16 @@ struct Catalog {
                 return;
             }
             if(hub) {
-                if(k==Key::X || k==Key::SELECT){editing=false;returnHub=true;tools.show(nullptr,slots,k==Key::X?4:7);return;}
+                if(LibraryTools::helper && (k==Key::X || k==Key::SELECT)){editing=false;returnHub=true;tools.show(nullptr,slots,k==Key::X?4:7);return;}
                 if(k==Key::B){editing=hub=false;return;}
                 if(k==Key::A || k==Key::START)openTile();
                 else if(k==Key::LEFT || k==Key::RIGHT || k==Key::DOWN || k==Key::UP)
-                    tile=(tile+Hub::Count+(k==Key::LEFT?-1:k==Key::RIGHT?1:Hub::cols))%Hub::Count;
+                    tile=Hub::next(tile,k);
                 return;
             }
             if (prefs.section()==3 && (k==Key::SELECT || (calFocus && k==Key::A))) {
                 preview=StickWizard{};fromCal=true;
-                editing=false;tools.show(nullptr,slots);tools.row=3;tools.cal.start();return;
+                editing=false;tools.show(nullptr,slots);tools.row=LibraryTools::stickRow;tools.cal.start();return;
             }
             if(prefs.section()==3 && mapFocus) {
                 if(k==Key::A)mapping.start(prefs,empty()?string{}:games[index()].title);
@@ -914,7 +935,7 @@ struct Catalog {
         if (y>=18 && y<78) {
             if (x<88) key(installing()?Key::L:Key::LEFT);
             else if (x>=552) key(installing()?Key::R:Key::RIGHT);
-            else { query.clear(); filter(std::clamp((x-tabLeft)/tabStep,0,tabs-1)); }
+            else { query.clear(); filter(std::clamp((x-tabX())/tabStep,0,tabCount()-1)); }
         } else if(installing()) {
             if(x<22 || x>=618)return;
             if(y>=88 && y<388 && (y-88)%60<54) {

@@ -121,6 +121,43 @@ static inline int slot_quick_info(struct slot_info *out,const struct slot_set *s
 static inline int slot_rescue_info(struct slot_info *out,const struct slot_set *slots,unsigned mode) {
     return slot_extra_info(out,slots,mode,2);
 }
+#ifdef PEEL_BACKGROUND_SAVE
+#include <dirent.h>
+static inline int slot_later(const struct timespec *a,time_t s,long ns) {
+    return a->tv_sec>s || (a->tv_sec==s && a->tv_nsec>ns);
+}
+static inline void slot_newest(const char *dir,int depth,struct timespec *out) {
+    DIR *d=depth?opendir(dir):NULL;
+    if (!d) return;
+    for (struct dirent *e;(e=readdir(d));) {
+        char path[1024]; struct stat st;
+        if (!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
+        int n=snprintf(path,sizeof path,"%s/%s",dir,e->d_name);
+        if (n<0 || (size_t)n>=sizeof path || lstat(path,&st)) continue;
+        if (S_ISDIR(st.st_mode)) slot_newest(path,depth-1,out);
+        else if (S_ISREG(st.st_mode) && slot_later(&st.st_mtim,out->tv_sec,out->tv_nsec)) *out=st.st_mtim;
+    }
+    closedir(d);
+}
+// When the game itself last saved. Zero when it never did or has no title ID.
+static inline struct timespec slot_game_saved(const char *root,unsigned long long title) {
+    struct timespec t={0,0};
+    char path[1024];
+    const char *zero="00000000000000000000000000000000";
+    unsigned high=(unsigned)(title>>32), low=(unsigned)title;
+    if (!title) return t;
+    int n=snprintf(path,sizeof path,"%s/Azahar/sdmc/Nintendo 3DS/%s/%s/title/%08x/%08x/data",root,zero,zero,high,low);
+    if (n>0 && (size_t)n<sizeof path) slot_newest(path,8,&t);
+    // Extra data. Its ID is nearly always the unique ID of the title.
+    n=snprintf(path,sizeof path,"%s/Azahar/sdmc/Nintendo 3DS/%s/%s/extdata/00000000/%08x",root,zero,zero,low>>8);
+    if (n>0 && (size_t)n<sizeof path) slot_newest(path,8,&t);
+    return t;
+}
+// A checkpoint from before the last save in the game would take that progress back.
+static inline int slot_current(const struct slot_info *s,const struct timespec *saved) {
+    return s->bytes && !slot_later(saved,s->when,s->ns);
+}
+#endif
 enum { SLOT_BUSY=3, SLOT_RESTORE_FAILED=5, SLOT_BACKUP_FAILED=8, SLOT_RESUME_TRIES=15, SLOT_RESUME_GAP=20 };
 // Busy is returned before deserialization begins. Only that result may be
 // retried by the picker; a partially restored core must never run again.

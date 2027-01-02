@@ -4,7 +4,7 @@ void installList(const Labels& words,const Catalog& m) {
     auto tr=[&](peel::Text t){return t.get(words.lang);};
     int count=int(m.visible.size()), start=m.cursor/m.rows*m.rows;
     resetTitles(count?m.index():-1);
-    textAt(0,tr({"CIA installer","CIA 설치","安装 CIA","安裝 CIA"}),PEEL_EDGE,22,PEEL_HEADING,gold,350);
+    textAt(0,LibraryTools::helper?tr({"CIA installer","CIA 설치","安装 CIA","安裝 CIA"}):tr({"CIA files","CIA 파일","CIA 文件","CIA 檔案"}),PEEL_EDGE,22,PEEL_HEADING,gold,350);
     textAt(0,std::to_string(count)+" CIA",380,26,18,muted,230,2);
     if(!count) {
         mark(0,280,140,80,MARK_INSTALL,gold);
@@ -41,13 +41,18 @@ void installList(const Labels& words,const Catalog& m) {
             lineText(0,labels[r],40,165+r*53,46,17,muted,246);
             lineText(0,detail[r],285,165+r*53,46,18,paper,313,2);
         }
+#ifdef PEEL_NO_HELPER
+        textAt(0,tr({"CIA files cannot be installed on Android yet.","안드로이드에서는 아직 CIA 파일을 설치할 수 없습니다.","Android 版暂不支持安装 CIA 文件。","Android 版暫不支援安裝 CIA 檔案。"}),18,399,17,gold,604,1);
+        textAt(0,tr({"Peel plays .3ds, .cci, .cxi, .zcci and .3dsx files.",".3ds, .cci, .cxi, .zcci, .3dsx 파일은 실행할 수 있습니다.","可运行 .3ds、.cci、.cxi、.zcci 和 .3dsx 文件。","可執行 .3ds、.cci、.cxi、.zcci 和 .3dsx 檔案。"}),18,435,16,muted,604,1);
+#else
         textAt(0,tr({"Only your own dumps. Encrypted files cannot be installed.","직접 덤프한 파일만 지원하며, 암호화된 파일은 설치되지 않습니다.","仅支持自行导出的文件，无法安装加密文件。","僅支援自行匯出的檔案，無法安裝加密檔案。"}),18,399,16,gold,604,1);
         if(p.encrypted) textAt(0,ciaEncryptionHint(words,"encrypted_tmd"),18,435,16,muted,604,1);
         else textAt(0,tr({"Original files stay here. Installed games appear in the All tab.","원본은 여기에 남고 설치한 본편은 전체 탭에 표시됩니다.","保留原文件，安装后本体显示在「全部」中。","保留原檔案，安裝後本體顯示在「全部」中。"}),18,435,16,muted,604,1);
+#endif
     }
     cardButton(22,410,140,60,"B",tr({"Back","뒤로","返回","返回"}));
     if(count){
         rowText(1,"‹      "+std::to_string(start/m.rows+1)+" / "+std::to_string((count+m.rows-1)/m.rows)+"      ›",178,410,60,20,paper,242,1);
-        cardButton(440,410,178,60,"A",tr({"Review","상세 확인","查看","查看"}),true);
+        if(LibraryTools::helper)cardButton(440,410,178,60,"A",tr({"Review","상세 확인","查看","查看"}),true);
     }
 }

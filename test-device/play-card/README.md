@@ -179,6 +179,8 @@ bash test-device/play-card/test-loader.sh /path/to/extracted-0.2.7
 
 The output contains 640 × 480 BGRX panels. Set `SANITIZE=1` to enable AddressSanitizer and UndefinedBehaviorSanitizer. The card tests cover both panel sizes, four menu languages, synthetic flip events, review, recommendation gates and rollback. The launch test runs the original supervisor with redirected data and a stub game to check the five game overrides and return to the library. Check visual quality, touch input and sound separately on hardware.
 
+`test-android.cpp` builds the library with `platforms/android/platform.h`: the check for new versions, and the pages that are left out without `manage.py`. It also checks when the checkpoint of a hidden app is offered, and what is read from added game folders. `test-pause.c` is built a second time with `PEEL_BACKGROUND_SAVE` for writing and retiring it. That build also covers the phone's motion beside the tilt button and the imported camera picture; `platforms/android/test/test-motion.cpp` and `test-motion.sh` cover old samples and the axes. Which APK the app picks is tested by `platforms/android/test/test-update.sh`.
+
 ## ARM64 session check
 
 With QEMU user mode and the AArch64 cross toolchain installed, run

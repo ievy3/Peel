@@ -21,8 +21,17 @@ fi
 if [[ ${1:-all} == library ]]; then exit 0; fi
 "${cxx[@]}" -std=c++17 -c standalone/play-card/card.cpp -o build/card.o
 "${cxx[@]}" -std=c++17 -Icore/externals -c standalone/play-card/rooms.cpp -o build/rooms.o
+# Achievements: the engine from Peel-Achievements over the offline runtime of rcheevos.
+a=standalone/ach; r=$a/rcheevos; mkdir -p build/ach
+for src in $r/src/rcheevos/*.c $r/src/rc_compat.c $r/src/rc_util.c $r/src/rhash/md5.c; do
+    aarch64-linux-gnu-gcc "${cpu[@]}" -Os -w -I$r/include -c "$src" -o "build/ach/$(basename "$src" .c).o"
+done
+aarch64-linux-gnu-gcc "${cpu[@]}" -Os -Wall -Wextra -I$r/include -I$r/src/rcheevos -c $a/engine/src/trigger_check.c -o build/ach/trigger_check.o
+for file in achievements achievements_c; do
+    "${cxx[@]}" -std=c++17 -I$a/engine/include -I$r/include -I$a/shim -Icore/externals/json -c $a/engine/src/$file.cpp -o build/ach/$file.o
+done
 aarch64-linux-gnu-gcc "${cpu[@]}" -O2 -Wall -s -o build/peel front/peel.c zest/light/framegen.c "$here/duo-gl.c" \
-    build/{card,rooms,keyboard}.o -Istandalone/play-card -Izest -Ibuild/zest \
+    build/{card,rooms,keyboard}.o build/ach/*.o -Istandalone/play-card -Izest -Ibuild/zest \
     -Icore/externals/libretro-common/libretro-common/include -isystem mesa/include -isystem /usr/include \
     -isystem /usr/include/libdrm -isystem /usr/include/freetype2 -L/usr/lib/aarch64-linux-gnu \
     -L"${GLES_LIBDIR:-/usr/lib/aarch64-linux-gnu}" -Wl,--allow-shlib-undefined \

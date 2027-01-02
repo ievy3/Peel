@@ -453,7 +453,8 @@ input_size() {
     printf '[input-size] %s\n' "$bytes" >> "$PEEL_LOG" || :
 }
 case "${PEEL_INPUT_PROBE:-}" in
-    "sd1 missing"|"sd2 missing"|"sd1 unreadable"|"sd2 unreadable"|"sd1 short"|"sd2 short")
+    "sd1 missing"|"sd2 missing"|"sd1 unreadable"|"sd2 unreadable"|"sd1 short"|"sd2 short"|\
+    "folder missing"|"folder unreadable"|"folder short") # Android
         case "$PEEL_INPUT_PROBE" in *short) code=80 ;; *) code=79 ;; esac
         printf '[input] %s\n[launcher] exit=%s memory_guard=0\n' "$PEEL_INPUT_PROBE" "$code" > "$PEEL_LOG"
         input_size "$1"
@@ -765,7 +766,7 @@ fi
 # Append only after the frontend has closed its log. Keep the original exit status.
 if [ -f "$PEEL_LOG" ]; then
     case "${PEEL_INPUT_PROBE:-}" in
-        "sd1 readable"|"sd2 readable") printf '\n[input] %s\n' "$PEEL_INPUT_PROBE" >> "$PEEL_LOG" || : ;;
+        "sd1 readable"|"sd2 readable"|"folder readable") printf '\n[input] %s\n' "$PEEL_INPUT_PROBE" >> "$PEEL_LOG" || : ;;
     esac
     input_size "$1"
     if [ "$PEEL_RUN_DIAGNOSTICS" = 1 ]; then

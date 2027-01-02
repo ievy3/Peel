@@ -39,7 +39,18 @@ done
 aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -c "$td/play-card/card.cpp" -o build/card.o
 aarch64-linux-gnu-g++ -std=c++20 -Os -mcpu=cortex-a55 -Wall -Wextra -Icore/src -Icore/externals/fmt/include -c "$td/play-card/keyboard.cpp" -o build/keyboard.o
 aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Icore/externals -Wall -Wextra -c "$td/play-card/rooms.cpp" -o build/rooms.o
-aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/rooms.o build/keyboard.o \
+# Achievements: the engine from Peel-Achievements over the offline runtime of rcheevos.
+mkdir build/ach
+for src in "$td"/ach/rcheevos/src/rcheevos/*.c "$td"/ach/rcheevos/src/rc_compat.c "$td"/ach/rcheevos/src/rc_util.c "$td"/ach/rcheevos/src/rhash/md5.c; do
+    aarch64-linux-gnu-gcc -Os -mcpu=cortex-a55 -w -I"$td/ach/rcheevos/include" -c "$src" -o "build/ach/$(basename "$src" .c).o"
+done
+aarch64-linux-gnu-gcc -Os -mcpu=cortex-a55 -Wall -Wextra -I"$td/ach/rcheevos/include" -I"$td/ach/rcheevos/src/rcheevos" \
+    -c "$td/ach/engine/src/trigger_check.c" -o build/ach/trigger_check.o
+for file in achievements achievements_c; do
+    aarch64-linux-gnu-g++ -std=c++17 -Os -mcpu=cortex-a55 -Wall -Wextra -I"$td/ach/engine/include" -I"$td/ach/rcheevos/include" \
+        -I"$td/ach/shim" -Icore/externals/json -c "$td/ach/engine/src/$file.cpp" -o "build/ach/$file.o"
+done
+aarch64-linux-gnu-gcc -O2 -mcpu=cortex-a55 -o build/peel front/peel.c zest/light/framegen.c build/card.o build/rooms.o build/keyboard.o build/ach/*.o \
     -I"$td/play-card" -I"$td/../platforms/rgds" -Izest -Ibuild/zest -Icore/externals/libretro-common/libretro-common/include \
     -isystem "$mesa/include" -isystem "$includes" -isystem "$includes/libdrm" -isystem "$includes/freetype2" \
     -L/usr/lib/aarch64-linux-gnu -L"$libs" -Wl,--allow-shlib-undefined \

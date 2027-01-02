@@ -47,13 +47,25 @@ static int dev_list(const char *dir, const char *ext, char names[DEV_MAX][DEV_NA
 
 static void dev_notice(const char *text) { notice_render(0, 0, 0, 0, text); }
 
+static int camera_list(const char *dir, char names[DEV_MAX][DEV_NAME]) {
+    int n = dev_list(dir, ".png", names);
+#ifdef PEEL_CAMERA_FILE // the one that the player has chosen in the app goes first
+    for (int i = 1; i < n; i++) if (!strcmp(names[i], PEEL_CAMERA_FILE)) {
+        memmove(names[1], names[0], (size_t)i * DEV_NAME);
+        strcpy(names[0], PEEL_CAMERA_FILE);
+        break;
+    }
+#endif
+    return n;
+}
+
 static void camera_next(void) {
     int lang = notice_language();
     char msg[200];
     if (!core_camera_image) { dev_notice(pm_pick(lang, "Camera picture needs a newer core", "이 코어는 카메라 그림을 지원하지 않음", "此核心不支持相机图片", "此核心不支援相機圖片")); return; }
     const char *dir = envs("PEEL_CAMERA_DIR", PEEL_DATA_ROOT "/camera");
     static char names[DEV_MAX][DEV_NAME];
-    int n = dev_list(dir, ".png", names);
+    int n = camera_list(dir, names);
     if (!n) {
         if(cam_pick>=0) { core_camera_image(NULL);cam_pick=-1; }
         snprintf(msg, sizeof msg, "%s %s", pm_pick(lang, "No PNG in", "PNG 없음:", "没有 PNG:", "沒有 PNG:"), dir);
@@ -72,6 +84,16 @@ static void camera_next(void) {
     dev_notice(msg);
     say("Camera result %d",rc);
 }
+
+#ifdef PEEL_CAMERA_FILE
+// The app has put a new picture there. It counts as one of camera_next's.
+static void camera_show(const char *name) {
+    static char names[DEV_MAX][DEV_NAME];
+    int n = camera_list(envs("PEEL_CAMERA_DIR", PEEL_DATA_ROOT "/camera"), names);
+    for (int i = 0; i < n; i++) if (!strcmp(names[i], name)) { cam_pick = i - 1; camera_next(); return; }
+    dev_notice(pm_pick(notice_language(), "Too many pictures in camera", "camera 폴더에 사진이 너무 많음", "camera 中图片过多", "camera 中圖片過多"));
+}
+#endif
 
 static void amiibo_next(void) {
     int lang = notice_language();
