@@ -19,7 +19,7 @@
 | --- | --- | --- | --- |
 | Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1, 0.8.3 | **정식판.** 실기 테스트 완료 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [설치 방법](#rg-ds-series) |
 | Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1, 0.8.3 | 실험적 지원. 640×480 화면 배치만 소프트웨어로 확인 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [설치 방법](#rg-ds-series) |
-| Retroid Pocket **Duo Lite** | SD 카드에서 실행하는 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) | 시험판. 기기 한 대에서 확인 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [설치 방법](#duo-lite-시험판) |
+| Retroid Pocket **Duo Lite** | SD 카드에서 실행하는 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) | 시험판. 기기 한 대에서 확인 | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-DuoLite-v0.3.6-beta1.zip) · [설치 방법](#duo-lite-시험판) |
 | **안드로이드** 폰, 두 화면 게임기 | 안드로이드 9 이상, 64비트 ARM, OpenGL ES 3.2 | 시험판. LG V50과 AYN Thor에서 확인 | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1.apk) · [설치 방법](#안드로이드-시험판) |
 
 Duo Lite용 설치 파일은 Retroid Pocket Duo와 Lite Plus를 지원하지 않습니다.
@@ -52,7 +52,7 @@ Duo Lite용 설치 파일은 Retroid Pocket Duo와 Lite Plus를 지원하지 않
 
 ## v0.3.6 변경 사항
 
-RG DS series용 업데이트입니다. 안드로이드 시험판은 v0.3.6-beta1이고, Duo Lite는 v0.3.5-beta1 그대로입니다.
+RG DS series용 업데이트입니다. Duo Lite와 안드로이드 시험판은 각각 v0.3.6-beta1입니다.
 
 - **BananaOS 0.8.3**을 지원합니다. 홈 메뉴에서 시작한 게임에도 게임별 설정과 이어하기, 치트가 적용됩니다.
 - **Vulkan**에서 복잡한 장면과 조명이 많은 장면이 빨라졌습니다. 효과는 게임과 드라이버마다 다릅니다. 기본 렌더러는 그대로 OpenGL ES입니다.
@@ -157,4 +157,4 @@ Peel에는 Mii Maker와 본체 시스템 파일이 포함되어 있지 않습니
 
 Peel 자체 코드는 [GNU GPL 3판 이상](LICENSE)으로 배포합니다. 외부 구성 요소는 각자의 라이선스를 따릅니다. [크레딧과 라이선스](THIRD_PARTY.md)를 보세요.
 
-[빌드](docs/build.md) · [테스트](test-device/README.md) · 소스: [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz), [안드로이드](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
+[빌드](docs/build.md) · [테스트](test-device/README.md) · 소스: [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-DuoLite-v0.3.6-beta1-source.tar.gz), [안드로이드](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1-source.tar.gz) · [크레딧과 라이선스](THIRD_PARTY.md) · [추가 라이선스 고지문](vendor/THIRD-PARTY-NOTICES.txt) · [치트 데이터베이스](cheats/README.md)
