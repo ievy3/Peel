@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Top-screen notices run on the render thread. Prepare artwork only when a notice changes.
 #pragma once
-enum { NOTE_W=480, NOTE_H=56 };
+enum { NOTE_W=480, NOTE_H=88 };
 static struct {
     int w,h,dirty,volume;
     unsigned texture,read_fb;
@@ -15,6 +15,7 @@ static int notice_language(void) {
     return !strcmp(s,"ko")?1:!strcmp(s,"zh-cn")?2:!strcmp(s,"zh-hant")?3:0;
 }
 // source: 0 a slot of the player, 1 Undo, 2 the auto-save
+// A line break in `custom` makes a small colored line above the main one.
 static void notice_render(int loading,int source,int busy,int rc,const char *custom) {
     // The scanout copied for a second operation can still contain the last
     // notice. Cover it completely even if the new text is shorter.
@@ -27,27 +28,32 @@ static void notice_render(int loading,int source,int busy,int rc,const char *cus
                       pm_pick(lang,"Saving...","저장 중","保存中","儲存中")):
         loading?pm_pick(lang,"Loaded","불러오기 완료","读取完成","讀取完成"):
                 pm_pick(lang,"Saved","저장 완료","保存完成","儲存完成");
-    char text[128];
+    char text[256], *head=NULL;
     if (custom) snprintf(text,sizeof text,"%s",custom);
     else if (source) snprintf(text,sizeof text,"%s  /  %s",source==2?pm_pick(lang,"Auto-save","자동 저장","自动存档","自動存檔"):
         pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
     else snprintf(text,sizeof text,"%s %d  /  %s",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,label);
     if (!custom) say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",source?0:state_slot+1,rc);
+    char *main_line=strchr(text,'\n');
+    if (main_line) { *main_line++=0; head=text; } else main_line=text;
     if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana"))) return;
     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
     int px=w>=760?23:w>=540?18:w>=375?13:11;
     int maxw=w-12<NOTE_W?w-12:NOTE_W;
     if (maxw<64) { pm_fonts_close(); return; }
-    int tw=pm_text_px(0,0,px,1,0,0,text,0);
-    while (tw+px*2>maxw && px>9) tw=pm_text_px(0,0,--px,1,0,0,text,0);
-    note.w=(tw+px*2+1)&~1;
+    int hp=px*4/5<9?9:px*4/5, hw=head?pm_text_px(0,0,hp,1,0,0,head,0):0;
+    int tw=pm_text_px(0,0,px,1,0,0,main_line,0);
+    while (tw+px*2>maxw && px>9) tw=pm_text_px(0,0,--px,1,0,0,main_line,0);
+    note.w=((hw>tw?hw:tw)+px*2+1)&~1;
     if (note.w<old_w) note.w=old_w;
     if (note.w>maxw) note.w=maxw&~1;
-    note.h=px*2<old_h?old_h:px*2;
+    int hh=head?hp*3/2:0;                                 // what the small line adds
+    note.h=px*2+hh<old_h?old_h:px*2+hh;
     pm_px=note.pixels; pm_W=pm_pitch=note.w; pm_H=note.h; pm_oy=0;
     uint32_t accent=rc?0xff7f72:busy?0xffaf45:0x7ce5bc;
     for(int i=0;i<note.w*note.h;i++) note.pixels[i]=(i%note.w<px/4)?accent:0x202128;
-    pm_text_px(tw<note.w?(note.w-tw)/2:0,px/3+(note.h-2*px)/2,px,1,0xfffaf0,255,text,1);
+    if(head) pm_text_px(hw<note.w?(note.w-hw)/2:0,px/3+(note.h-2*px-hh)/2,hp,1,accent,255,head,1);
+    pm_text_px(tw<note.w?(note.w-tw)/2:0,px/3+hh+(note.h-2*px-hh)/2,px,1,0xfffaf0,255,main_line,1);
     pm_px=NULL;
     pm_fonts_close();
     for(int j=0;j<note.h;j++) for(int i=0;i<note.w;i++) {
@@ -104,6 +110,8 @@ static void volume_tick(struct volume_watch *v,double t) {
     v->next=t+0.08;
     int value=volume_change(v,0);
     if(value>=0) { v->value=value; v->expires=t+1.8; }
+    // A pending change waits for a longer notice instead of being dropped behind it.
+    if(v->expires>t && note.until>t && !note.volume && v->expires<note.until+0.3) v->expires=note.until+0.3;
     if(t>=v->expires || fit_notice_pending || (note.until>t && !note.volume))return;
     char label[72];
     snprintf(label,sizeof label,"%s  %d%%",pm_pick(notice_language(),"Volume","음량","音量","音量"),v->value);

@@ -86,6 +86,13 @@ python3 -B "$patches/tree.py" check opengl .
 python3 -B "$patches/tree.py" check vulkan "$out/vulkan/core-src"
 # Apply the target's overlays only after all three base trees match their locks.
 if [[ -n $overlay_script ]]; then bash "$overlay_script" "$out"; fi
+# Optional: game memory for achievements. After the lock check, so the pinned trees stay as they are.
+if [[ ${PEEL_ACH_CORE:-0} == 1 ]]; then
+    for tree in . "$out/vulkan/core-src"; do
+        cp "$here/../ach/peel_memory_core.inc" "$tree/src/citra_libretro/"
+        printf '\n#include "peel_memory_core.inc"\n' >> "$tree/src/citra_libretro/citra_libretro.cpp"
+    done
+fi
 if [[ ${PEEL_CHECK_ONLY:-0} == 1 ]]; then exit 0; fi
 # Use the fixed c0211c build time for every variant (2026-12-19 20:21:07 UTC).
 export SOURCE_DATE_EPOCH=1797711667

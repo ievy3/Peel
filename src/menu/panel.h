@@ -10,13 +10,28 @@ static void card_center(double x,double y,double size,int bold,uint32_t ink,cons
     pm_text(x-pm_textw(size,bold,text)/(2*pm_X),y,size,bold,ink,text);
 }
 
+// Achievements are only offered by a core that can judge them. The row is the last one by
+// number, so that the other rows keep theirs, and stands below Display & tools on the screen.
+enum { PAUSE_ACH=10, PAUSE_ACH_SLOT=3 };
+static int pause_slot(int page,int count,int row) {
+    if(page!=PAGE_PAUSE || count!=PAUSE_ACH+1)return row;
+    return row==PAUSE_ACH?PAUSE_ACH_SLOT:row>=PAUSE_ACH_SLOT?row+1:row;
+}
+static int pause_row(int page,int count,int slot) {
+    if(page!=PAGE_PAUSE || count!=PAUSE_ACH+1)return slot;
+    return slot==PAUSE_ACH_SLOT?PAUSE_ACH:slot>PAUSE_ACH_SLOT?slot-1:slot;
+}
+static int pause_step(int page,int count,int row,int by) {
+    return pause_row(page,count,(pause_slot(page,count,row)+count+by)%count);
+}
+
 // The action menu has its own order. Shared settings use the very same
 // index conversion as card_get and card_change, including Auto scale.
 static inline int card_mark(int page,int row) {
     static const unsigned char actions[]={MARK_PLAY,MARK_VOLUME,MARK_SCREENS,MARK_FIT,
-        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_UNDO,MARK_QUIT};
+        MARK_FPS,MARK_FAST,MARK_SAVE,MARK_LOAD,MARK_UNDO,MARK_QUIT,MARK_TROPHY};
     if(row<0 || page<0 || page>=PAGE_DETAIL+display_advanced_count())return -1;
-    if(page==PAGE_PAUSE)return row<10 ? actions[row] : -1;
+    if(page==PAGE_PAUSE)return row<=PAUSE_ACH ? actions[row] : -1;
     if(page==PAGE_GRAPHICS) {
         int start=CONTROL_TILT+2;
         int count=DISPLAY_MODS+1-start;
@@ -36,11 +51,11 @@ static inline int card_mark(int page,int row) {
 // Keep hit targets, icons and the animated selection bar in the same coordinates.
 static int card_row_y(int page,int count,int i) {
     if(card_section(page)>0)return 106+i*(count==6?43:count==5?51:62);
-    return pm_row_y(count,i);
+    return pm_row_y(count,pause_slot(page,count,i));
 }
 static int card_row_h(int page,int count,int i) {
     if(card_section(page)>0)return count==6?38:count==5?45:55;
-    return pm_row_h(count,i);
+    return pm_row_h(count,pause_slot(page,count,i));
 }
 static int card_hit(int page,double x,double y,int count,int *side) {
     if(x<PM_ROW_X || x>=PM_ROW_X+PM_ROW_W)return -1;
@@ -58,8 +73,8 @@ static int card_section_hit(int page,double x,double y) {
     return card_next_advanced(page,1);
 }
 
-// The third pause action opens the tools tabs. It is no longer a brightness stepper.
-static int card_tools_row(int page,int row) { return page==PAGE_PAUSE && row==2; }
+// These open the tools tabs. The third pause action is no longer a brightness stepper.
+static int card_tools_row(int page,int row) { return page==PAGE_PAUSE && (row==2 || row==PAUSE_ACH); }
 static void card_divider(int y) {
     pm_box(69,y,529,1,0,pm_light?0xe8e4df:0x34353e,255,0,0);
 }
@@ -92,13 +107,17 @@ static void pm_draw_bottom(const struct pm_view* v,int ph) {
     // Separate resume, live controls, save slots and quit without moving hit targets.
     for(int first=0;first<v->n;) {
         int end=first+1;
-        while(end<v->n && !(v->page==PAGE_PAUSE && (end==1 || end==6 || end==8)) &&
-              !(card_action(v->page,end) && !card_action(v->page,end-1))) ++end;
-        int top=card_row_y(v->page,v->n,first);
-        int bottom=card_row_y(v->page,v->n,end-1)+card_row_h(v->page,v->n,end-1);
+        for(;end<v->n;++end) {
+            int row=pause_row(v->page,v->n,end);
+            if(v->page==PAGE_PAUSE && (row==1 || row==6 || row==8))break;
+            if(card_action(v->page,end) && !card_action(v->page,end-1))break;
+        }
+        int last=pause_row(v->page,v->n,end-1);
+        int top=card_row_y(v->page,v->n,pause_row(v->page,v->n,first));
+        int bottom=card_row_y(v->page,v->n,last)+card_row_h(v->page,v->n,last);
         pm_box(PM_ROW_X,top,PM_ROW_W,bottom-top,13,PM_PANEL,255,0,0);
         for(int j=first+1;j<end;++j)
-            card_divider(card_row_y(v->page,v->n,j)-3);
+            card_divider(card_row_y(v->page,v->n,pause_row(v->page,v->n,j))-3);
         first=end;
     }
     for (int i=0;i<v->n;++i) {

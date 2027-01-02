@@ -1804,7 +1804,7 @@ static int battery_pct(void) {
     }
     return -1;
 }
-enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_RESTART, M_QUIT, M_N };
+enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_RESTART, M_QUIT, M_N, M_ACH = M_N };   // M_ACH: see pause_slot
 // State I/O is deferred until all pause-menu buffers have been released.
 #include "../state/slots.h"
 static int state_action, state_status, state_slot, have_picture;
@@ -1836,6 +1836,7 @@ static const char *state_message(int lang, int code) {
 #include "rec-gl.h"
 #include "peel-devices.h"
 #include "plugin-notice.h"
+#include "../ach/ach-front.h"
 #include "pause-tools.h"
 
 // Final check for menu, undo, shortcuts and launch restores, before any backup.
@@ -1902,7 +1903,7 @@ static void menu_run(void) {
     if (hires) {
         thumb = malloc((size_t)THW * THH * 4);
         if (thumb && bg) pm_thumb_make(thumb, THW, THH, bg, FW, FH, tx, ty, tw, th);
-        pv.lang = lang; pv.n = M_N; pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
+        pv.lang = lang; pv.n = M_N + ach_ready(); pv.thumb = thumb && bg ? thumb : NULL; pv.thumb_w = THW; pv.thumb_h = THH;
         const char *g = strrchr(game_path, '/'); g = g ? g + 1 : game_path;
         pm_title(pv.title, getenv("PEEL_MAP_TITLE"), g);
         int mins = (int)(playtime.elapsed / 60);
@@ -1985,7 +1986,7 @@ static void menu_run(void) {
             tools.next=now()+(scanning?.2:.85);
             redraw=1;
         }
-        const int count=options?GFX_ROWS:quick?card_count(quick):M_N;
+        const int count=options?GFX_ROWS:quick?card_count(quick):M_N+(hires && ach_ready());
         const int rh=bh/count, ry0=by+(bh-count*rh)/2;
         if (hires && shown_once && pv.details && now()>=info_sensors.next) {
             struct overlay_temps t=overlay_temperatures(&info_sensors,"/sys/class/thermal",now());
@@ -2073,6 +2074,11 @@ static void menu_run(void) {
                 pv.help[M_BRIGHT]=pm_pick(lang,"Adjust screens, manage local wireless or open media tools.","화면 설정, 근거리 통신, 미디어 도구를 엽니다.","显示设置、本地联机和媒体工具。","顯示設定、本機連線和媒體工具。");
                 pv.stepper[M_BRIGHT]=0;
                 snprintf(pv.value[M_BRIGHT],48,"%s",pm_pick(lang,"Open","열기","打开","開啟"));
+                if (ach_ready()) {
+                    pv.label[M_ACH]=pm_pick(lang,"Achievements","업적","成就","成就");
+                    pv.help[M_ACH]=pm_pick(lang,"See this game's achievements and what you have unlocked.","이 게임의 업적과 달성 현황을 봅니다.","查看本游戏的成就和达成情况。","查看本遊戲的成就和達成情況。");
+                    ach_menu_count(pv.value[M_ACH],48,lang);
+                }
             }
             if (pv.page==PAGE_PAUSE) pv.help[M_FIT]=fit_help(fit_pick,lang);
             if (pv.page==PAGE_QUICK) pv.help[1]=fit_help(fit_pick,lang);
@@ -2245,6 +2251,7 @@ static void menu_run(void) {
                 y=(t_y-t_miny)*480/(t_maxy-t_miny);
             }
             if(menu_req) { menu_req=0; done=1; continue; }
+            if(tools.page==ACH_PAGE) down|=ach_menu_repeat(now_,now());
             if(down || tapped) {
                 done=tools_event(&tools,down,x,y);
                 play_card_cue(tools.page?CARD_MOVE:CARD_BACK);
@@ -2339,8 +2346,8 @@ static void menu_run(void) {
             pin_status=card_pin(card_profile,bg,FW,FH)?1:-1;
             redraw=1; continue;
         }
-        if (down & 1<<4) { sel=(sel+count-1)%count; redraw=1; }
-        if (down & 1<<5) { sel=(sel+1)%count; redraw=1; }
+        if (down & 1<<4) { sel=pause_step(page,count,sel,-1); redraw=1; }
+        if (down & 1<<5) { sel=pause_step(page,count,sel,1); redraw=1; }
         if (down & 1<<6) adj=-1;
         if (down & 1<<7) adj=1;
         if ((down & (1<<8)) && !(down & 0xF0)) act=1;
@@ -2437,6 +2444,11 @@ static void menu_run(void) {
         }
         if (hires && sel==M_BRIGHT && (act || adj)) {
             tools=(struct tool_view){.page=1};
+            redraw=1; continue;
+        }
+        if (hires && sel==M_ACH && (act || adj)) {
+            tools=(struct tool_view){0};
+            ach_menu_open(&tools);
             redraw=1; continue;
         }
         if (act && sel == M_RESUME) done = 1;
@@ -2927,6 +2939,7 @@ int main(int argc, char **argv) {
     memory_sample("loaded");
     video_playing=dlsym(core,"peel_video_playing_v1");
     plugin_status=dlsym(core,"peel_plugin_status_v1");
+    ach_init(core);
     unsigned plugin_rc=0;
     int plugin_report=0;
     const int selected_plugin=!!*envs("PEEL_3GX","");
@@ -3129,6 +3142,7 @@ int main(int argc, char **argv) {
                 }
                 say("Slot %d mode=%u",undo?0:state_slot+1,meter.scale_mode);
                 if (load && !rc) {
+                    ach_reset(); // what the engine counted so far belongs to the old state
                     ff_on=0; // resume on the normal clock even if the slot was made during FF
                     pthread_mutex_lock(&mx);
                     meter.invalid=1;
@@ -3330,6 +3344,7 @@ int main(int argc, char **argv) {
         }
         audio_deadline = 0;
         double t1 = now(), dt = t1 - t0;
+        if (!resume_slot) ach_frame(); // not the boot that a restored state is about to replace
         // Hardware context reset can leave the loader pending until the first run returns.
         if (!frame_no && (getenv("PEEL_PLUGIN_MISSING") || selected_plugin)) {
             plugin_rc=plugin_start_status();
@@ -3443,6 +3458,7 @@ int main(int argc, char **argv) {
                 if (note.w) note.until=now()+4;
                 ++save_report;
             }
+            if (frame_no>=3 && !resume_slot) ach_notice();
             volume_tick(&volume_osd,t1);
             if (rec_req) {
                 rec_req = 0;
@@ -3668,6 +3684,7 @@ int main(int argc, char **argv) {
     framegen_destroy(top_fg);
     if (have_hw && hw.context_destroy) hw.context_destroy();
     if (scale_status) meter.scale_status=scale_status();
+    ach_close();
     retro_unload_game_p(); retro_deinit_p();
     say("코어 정리 끝");
     for (int i=0; i<2; ++i) {
