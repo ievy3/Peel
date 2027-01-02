@@ -43,6 +43,8 @@ Within a session, Peel waits at least 15 minutes between checkpoints and allows 
 
 The checkpoint uses the existing temporary file and atomic replacement path without a thumbnail. The game resumes once the whole state is in the temporary file. Flushing it to storage and replacing the previous checkpoint continue on another thread. If that step fails or is cut off, the previous checkpoint stays in place. Quitting waits for it to finish. Any other save or load also waits. It requires free storage of at least the larger of 64 MiB and the previous checkpoint size, plus 16 MiB. Neither memory nor storage checks guarantee completion.
 
+The Android app writes the same file when the player leaves the game, since the system can end a hidden app at any time. It does not count toward the limits above, is not offered once the game itself has saved later, and uses neutral wording. See [the Android guide](../../docs/android.ko.md).
+
 ## Implementation and limitations
 
 - The pause menu releases its buffers before calling `peel_state_v1` between frames. The core checks loader support and waits for outstanding asynchronous operations using r24u's existing helper. The supported audio path is the packaged HLE default.

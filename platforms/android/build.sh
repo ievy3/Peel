@@ -9,8 +9,8 @@ unset MSYS_NO_PATHCONV
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 : "${work:=/d/PeelAndroidBuild}" "${SDK:=/d/Android/Sdk}" "${JAVA_HOME:=/d/Android/jdk-17}"
-# 30501 = first beta of 0.3.5. Each release needs a higher CODE than the last.
-: "${VERSION:=0.3.5-beta1}" "${CODE:=30502}"
+# 30501 = first beta of 0.3.5, 30601 = first of 0.3.6. Each release needs a higher CODE than the last.
+: "${VERSION:=0.3.6-beta1}" "${CODE:=30601}"
 ndk=$(ls -d "$SDK"/ndk/27.* | tail -n 1); tools=$(ls -d "$SDK"/build-tools/* | tail -n 1)
 jar=$(ls "$SDK"/platforms/*/android.jar | tail -n 1)
 bin=$(echo "$ndk"/toolchains/llvm/prebuilt/*/bin)
@@ -78,6 +78,17 @@ bg cxx "${app[@]}" -std=c++17 -Os -I"$core/externals" -c $s/play-card/rooms.cpp 
 game=(-O2 -I$s/play-card -I"$w/zest" -I"$core/externals/libretro-common/libretro-common/include")
 bg cc "${app[@]}" "${game[@]}" -c $s/front/peel.c -o o/peel.o
 bg cc "${app[@]}" "${game[@]}" -c "$w/zest/light/framegen.c" -o o/framegen.o
+# Achievements: the engine of Peel-Achievements over the offline runtime of rcheevos (test-device/ach).
+r=$s/ach/rcheevos ach=()
+for f in $r/src/rcheevos/*.c $r/src/rc_compat.c $r/src/rc_util.c $r/src/rhash/md5.c; do
+    ach+=("o/ach_$(basename "$f" .c).o"); bg cc "${target[@]}" -Os -w -I$r/include -c "$f" -o "${ach[-1]}"
+done
+ach+=(o/ach_trigger_check.o o/ach_achievements.o o/ach_achievements_c.o)
+bg cc "${target[@]}" -Os -Wall -Wextra -I$r/include -I$r/src/rcheevos -c $s/ach/engine/src/trigger_check.c -o o/ach_trigger_check.o
+for f in achievements achievements_c; do
+    bg cxx "${target[@]}" -std=c++17 -Os -Wall -Wextra -I$s/ach/engine/include -I$r/include -I$s/ach/shim -I"$core/externals/json" \
+        -c $s/ach/engine/src/$f.cpp -o o/ach_$f.o
+done
 bg cc "${target[@]}" -fPIE -pie -O2 -Wall "$host/proxy.c" -o $libs/libpeel_proxy.so -Wl,-z,max-page-size=16384
 # libadrenotools (BSD-2-Clause): opens Android's Vulkan loader with another Adreno driver. ARM only.
 if [[ $ABI = arm64-v8a ]]; then
@@ -103,7 +114,7 @@ hosto+=("${adreno[@]}")
 cxx "${target[@]}" "${link[@]}" -shared -Wl,-soname,libpeel_library.so -Wl,--no-undefined -o $libs/libpeel_library.so "${hosto[@]}" \
     o/{display,keyboard,library,icon,colors,uinput,raster}.o "$obj/libpng.a" "$obj/libzstd.a" "$obj/libpeel_freetype.so" "${sys[@]}"
 cxx "${target[@]}" "${link[@]}" -shared -Wl,-soname,libpeel_game.so -Wl,--no-undefined -o $libs/libpeel_game.so "${hosto[@]}" \
-    o/{peel,framegen,card,rooms,keyboard}.o "$obj/libpng.a" "${sys[@]}"
+    o/{peel,framegen,card,rooms,keyboard}.o "${ach[@]}" "$obj/libpng.a" "${sys[@]}"
 cp "$obj/libpeel_freetype.so" "$(echo "$ndk"/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$triple/libc++_shared.so)" $libs/
 core_so=$work/build-gl$suffix/bin/Release/azahar_libretro.so
 if [[ -f $core_so ]]; then cp "$core_so" $libs/libazahar_libretro.so; else echo "No core for $ABI" >&2; [[ $ABI != arm64-v8a ]]; fi
@@ -120,14 +131,16 @@ cp "$root/drivers/vulkan/driver/licenses/GPL-2.0.txt" $l/Azahar-GPL-2.0.txt
 cp "$ndk/NOTICE" $l/Android-NDK.txt # libc++
 cp "$x/glslang/LICENSE.txt" $l/glslang.txt; cp "$x/spirv-tools/LICENSE" $l/SPIRV-Tools.txt; cp "$x/sirit/sirit/LICENSE.txt" $l/sirit.txt
 cp "$x/vma/LICENSE.txt" $l/VulkanMemoryAllocator.txt; cp "$x/vulkan-headers/LICENSE.md" $l/Vulkan-Headers.txt
+cp "$root/test-device/ach/rcheevos/LICENSE" $l/rcheevos.txt; cp "$root/test-device/ach/engine/LICENSE" $l/Peel-Achievements.txt
 echo "$VERSION" > $a/VERSION
 cp -r "$here"/app/res/* res/
 "$tools/aapt2$exe" compile --dir res -o res.zip
 "$tools/aapt2$exe" link -o base.apk -I "$(native "$jar")" --manifest "$(native "$here/app/AndroidManifest.xml")" \
     --version-name "$VERSION" --version-code "$CODE" --java gen -A assets res.zip
 mkdir classes dex
+sources=(); for f in "$here"/app/java/io/github/ievy3/peel/*.java; do sources+=("$(native "$f")"); done
 "$JAVA_HOME/bin/javac$exe" -nowarn -source 11 -target 11 -Xlint:-options -encoding UTF-8 -cp "$(native "$jar")" -d classes \
-    $(for f in "$here"/app/java/io/github/ievy3/peel/*.java; do native "$f"; done) gen/io/github/ievy3/peel/R.java
+    "${sources[@]}" gen/io/github/ievy3/peel/R.java
 "$java" -cp "$(native "$tools/lib/d8.jar")" com.android.tools.r8.D8 --release --min-api 28 --lib "$(native "$jar")" --output dex \
     $(find classes -name '*.class')
 python - <<'PY'

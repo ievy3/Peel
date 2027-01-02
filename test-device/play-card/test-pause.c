@@ -4,6 +4,11 @@ static int test_pad_ioctl(int,unsigned long,void*);
 #define PEEL_BL_ROOT "lights"
 #define PEEL_LAYOUT_ROOT "data/peel"
 #define STORM_FILE "peel-planes"
+#ifdef PEEL_BACKGROUND_SAVE // the Android app's parts of peel.c
+#define PEEL_PHONE_MOTION phone_motion
+#define PEEL_CAMERA_FILE "mine.png"
+static int phone_motion(unsigned,float*);
+#endif
 #define main emulate
 #include "peel.c"
 #undef main
@@ -201,6 +206,7 @@ static void test_hud(void) {
 #include "test-top-panel.h"
 #include "test-display.h"
 #include "test-room.h"
+#include "test-ach.h"
 #include "test-flow.h"
 #include "test-tilt.h"
 
@@ -1178,8 +1184,21 @@ static void test_menu_icons(void) {
     // Explicit layout expectations keep a reordered setting from silently inheriting its neighbour.
     static const int ids[][9]={{0},{0,1,4,31},{32,33,34,35,36},{18,19,20,21,22,23},
         {13,14,15,16,17},{24,25,26,27,28,29,30,31},{2,5,6,9,26,DISPLAY_VERT},{3,7,8,DISPLAY_LOOKAHEAD,10},{24,25,27,28,29,30},{DISPLAY_SCALING,DISPLAY_LATENCY,DISPLAY_VK_DRIVER,DISPLAY_SLIDER,DISPLAY_TIMING}};
-    static const int count[]={M_N,6,6,7,6,GFX_ROWS,6,5,6,5};
+    static const int count[]={M_N+1,6,6,7,6,GFX_ROWS,6,5,6,5};
     assert(pm_row_y(M_N,M_QUIT)+pm_row_h(M_N,M_QUIT)<PM_FOOT_Y);
+    // With achievements there is one row more, below Display & tools. Every row keeps its number.
+    assert(M_ACH==PAUSE_ACH && card_tools_row(PAGE_PAUSE,M_ACH));
+    for(int n=M_N;n<=M_N+1;n++) {
+        for(int i=0,row=0;i<n;i++) {
+            assert(pause_slot(PAGE_PAUSE,n,pause_row(PAGE_PAUSE,n,i))==i && row==pause_row(PAGE_PAUSE,n,i));
+            int side,next=pause_step(PAGE_PAUSE,n,row,1),y=card_row_y(PAGE_PAUSE,n,row),h=card_row_h(PAGE_PAUSE,n,row);
+            assert(pause_step(PAGE_PAUSE,n,next,-1)==row && card_hit(PAGE_PAUSE,100,y+h/2,n,&side)==row);
+            assert(i==n-1?next==M_RESUME && y+h<PM_FOOT_Y:y+h<card_row_y(PAGE_PAUSE,n,next));
+            row=next;
+        }
+    }
+    assert(pause_step(PAGE_PAUSE,M_N+1,M_BRIGHT,1)==M_ACH && pause_step(PAGE_PAUSE,M_N+1,M_ACH,1)==M_FIT);
+    assert(pause_step(PAGE_PAUSE,M_N,M_BRIGHT,1)==M_FIT && pause_step(PAGE_QUICK,M_N+1,2,1)==3);
     assert(display_advanced_count()==4 && card_fallback()==PAGE_GRAPHICS);
     for(int n=1;n<=6;n++)
         assert(card_row_y(PAGE_DETAIL,n,n-1)+card_row_h(PAGE_DETAIL,n,n-1)<=360);
@@ -1227,7 +1246,205 @@ static void test_menu_icons(void) {
 static struct mapped_input map_input(struct map_state *s,uint16_t raw,int x,int y,int tilted) {
     return map_sticks(s,raw,x,y,tilted?MAP_R2_BIT:0,0,0);
 }
+#ifdef PEEL_BACKGROUND_SAVE
+static int commit_state=-1,commits,refusal;
+static void put(const char *path,const char *text,time_t when) {
+    FILE *f=fopen(path,"w");assert(f);fputs(text,f);fclose(f);
+    struct timespec t[2]={{when,0},{when,0}};
+    if(when)assert(!utimensat(AT_FDCWD,path,t,0));
+}
+static int capture_begin(const char *dir,const char *rom) {
+    assert(!strcmp(rom,game_path) && strstr(dir,"/rescue-"));
+    ++commits;
+    if(refusal)return refusal;
+    commit_state=-2;
+    return 0;
+}
+static int capture_finish(int wait) {
+    int rc=commit_state;
+    if(rc==-2 && !wait)return rc;
+    commit_state=-1;
+    return rc==-2?0:rc;
+}
+static void commit(int rc) { if(!rc)put(checkpoint.path,"new",0); commit_state=rc; background_save(); }
+static void word(const char *text) {
+    static int in=-1;
+    if(in<0) {
+        int p[2];assert(!pipe2(p,O_NONBLOCK|O_CLOEXEC) && dup2(p[0],0)==0);
+        in=p[1];
+    }
+    assert(write(in,text,strlen(text))==(ssize_t)strlen(text));
+    (stdin_poll)(); // test-flow.h has a macro of that name
+    background.next=0; // do not wait for it here
+}
+static void new_session(void) {
+    rescue_written=rescue_loaded=rescue_pending=background_writing=background_failed=background_behind=0;
+    background_frame=-1;background.wanted=0;frame_no=20000;
+    memset(&checkpoint,0,sizeof checkpoint);
+}
+static int phone_on,phone_asked;
+static int phone_motion(unsigned id,float *v) { ++phone_asked;if(phone_on)*v=10+(float)id;return phone_on; }
+static void test_phone(void) {
+    tilt_init(false,15);
+    tilt_set(0,RETRO_SENSOR_ACCELEROMETER_ENABLE,60);tilt_set(0,RETRO_SENSOR_GYROSCOPE_ENABLE,60);
+    assert(tilt_get(0,1)==-1 && !tilt_get(0,3) && phone_asked==2); // none: level, but the app knows that the game asks
+    phone_on=1;
+    for(unsigned i=0;i<6;i++)assert(tilt_get(0,i)==10+(float)i);
+    tilt_choose(1,0);
+    assert(tilt_get(0,0)==10);
+    // The stick goes first while its button is held, and until it is level again.
+    tilt_poll(true,false,0,0,1);assert(!tilt_get(0,0) && tilt_get(0,1)==-1);
+    for(int i=1;i<20;i++)tilt_poll(true,false,32767,0,1+i/60.);
+    assert(tilt_get(0,0)<-.7f);
+    tilt_poll(false,false,0,0,1+20/60.);assert(tilt_get(0,0)<0);
+    for(int i=21;i<40;i++)tilt_poll(false,false,0,0,1+i/60.);
+    assert(tilt_get(0,0)==10 && tilt_get(0,5)==15);
+    tilt_poll(true,true,32767,0,2);assert(tilt_get(0,0)==10); // F + button is a shortcut
+    tilt_poll(false,false,0,0,2.1);tilt_poll(true,false,0,0,2.2);tilt_center();
+    assert(tilt_get(0,0)==10);
+    tilt_init(false,15);phone_on=0;
+    puts("PASS phone motion, and the stick before it");
+}
+static char shown_picture[512];
+static int show_picture(const char *path) { snprintf(shown_picture,sizeof shown_picture,"%s",path?path:"");return 0; }
+static void test_picture(void) {
+    char dir[]="pictures-XXXXXX",path[64];
+    assert(mkdtemp(dir));setenv("PEEL_CAMERA_DIR",dir,1);
+    core_camera_image=show_picture;
+    const char *files[]={"another.png",".mine.part","mine.png","zoo.png"};
+    for(int i=0;i<4;i++) { snprintf(path,sizeof path,"%s/%s",dir,files[i]);put(path,"x",0); }
+    snprintf(path,sizeof path,"%s/mine.png",dir);
+    camera_next();assert(!strcmp(shown_picture,path) && cam_pick==0); // chosen in the library: the first one
+    cam_pick=-1;
+    word("CAMERA\n");assert(dev_req==3);dev_req=0;
+    camera_show(PEEL_CAMERA_FILE);assert(!strcmp(shown_picture,path) && cam_pick==0);
+    *shown_picture=0;
+    camera_show(PEEL_CAMERA_FILE);assert(!strcmp(shown_picture,path) && cam_pick==0); // replaced: read again, not turned off
+    camera_next();assert(strstr(shown_picture,"another.png"));
+    camera_next();assert(strstr(shown_picture,"zoo.png"));
+    camera_next();assert(!*shown_picture && cam_pick==-1);
+    unlink(path);
+    camera_show(PEEL_CAMERA_FILE);assert(!*shown_picture && cam_pick==-1);
+    core_camera_image=NULL;unsetenv("PEEL_CAMERA_DIR");
+    puts("PASS an imported picture is shown and replaced");
+}
+static int test_background(void) {
+    logf_=stderr;
+    test_phone();
+    test_picture();
+    struct save_status s;
+    struct slot_info file[3];
+    logf_=stderr;
+    game_path="Background.3dsx";put(game_path,"background",0);
+    snprintf(savedir,sizeof savedir,"background-save");
+    setenv("PEEL_BACKUP_TITLE","0004000000123400",1);
+    long reserve;
+    struct statvfs fs;
+    assert(!statvfs(".",&fs));
+    if(rescue_memory(&reserve)<RESCUE_MIN || fs.f_bavail*fs.f_frsize<(96u<<20)) {
+        puts("SKIP background checkpoint: this host is short of memory or space");
+        return 0;
+    }
+    refresh_slots();assert(slots_ready);
+    save_status_take(&s);
+    for(int i=0;i<3;i++) { slot_rescue_info(&file[i],&slots,i);mkdir(file[i].dir,0755);unlink(file[i].path); }
+    put(slots.item[0].path,"manual",1000);
+    background_core=(struct background_core){failed_state_stub,capture_begin,capture_finish};
+
+    // Leaving keeps the state once. The result is collected in the menu.
+    new_session();
+    struct rescue_watch before=pressure;
+    background_save();assert(!commits);
+    word("MENU_OPEN\nCHECKPOINT\n");
+    assert(menu_later && background.wanted);menu_later=0;
+    background_save();
+    assert(commits==1 && rescue_pending && background_writing && !rescue_written && !background.wanted);
+    background_save();assert(rescue_pending);
+    commit(0);
+    assert(!rescue_pending && rescue_written && !save_status_take(&s));
+    assert(!memcmp(&before,&pressure,sizeof before)); // the limits of the low-memory path are its own
+    word("CHECKPOINT\n");background_save();assert(commits==1); // nothing was played since
+    frame_no++;word("CHECKPOINT\n");background_save();assert(commits==2);
+    assert(save_status_take(&s) && s.state=='b'); // ended before the commit
+    commit(4);
+    assert(background_failed && save_status_take(&s) && s.code==4);
+
+    // Back in time, too early, or on the way out.
+    new_session();commits=0;
+    word("CHECKPOINT\nVISIBLE\n");background_save();assert(!commits);
+    background.wanted=1;background.next=now()+60;background_save();assert(!commits && background.wanted);
+    frame_no=59;word("CHECKPOINT\n");background_save();assert(!commits && !background.wanted);
+    frame_no=20000;quit_req=1;word("CHECKPOINT\n");background_save();assert(!commits);quit_req=0;
+    // A busy core is asked three times. Returning ends that too.
+    refusal=SLOT_BUSY;
+    word("CHECKPOINT\n");
+    for(int i=1;i<=3;i++) { background.next=0;background_save();assert(commits==i && background.wanted==(i<3)); }
+    assert(background_failed && save_status_take(&s) && s.code==SLOT_BUSY);
+    word("CHECKPOINT\n");background_save();assert(background.wanted && !save_status_take(&s));
+    word("VISIBLE\n");background_save();assert(commits==4);
+    refusal=0;
+
+    // Started normally after a kill: the earlier checkpoint survives a short look, in every scale mode.
+    for(int mode=0;mode<3;mode++) {
+        new_session();commits=0;frame_no=600;
+        put(file[mode].path,"earlier",5000);
+        word("CHECKPOINT\n");background_save();assert(!commits);
+        background_retire();assert(!access(file[mode].path,F_OK));
+        frame_no=BACKGROUND_KEEP;
+        word("CHECKPOINT\n");background_save();assert(commits==1);commit(0);
+        put(file[mode].path,"earlier",5000);
+        background_retire();
+        for(int i=0;i<3;i++)assert(access(file[i].path,F_OK));
+    }
+    // Going on from a quick state: only a newer one leaves the checkpoint behind.
+    for(int newer=0;newer<2;newer++) {
+        struct slot_info quick;
+        new_session();commits=0;frame_no=600;
+        put(file[1].path,"earlier",5000);
+        assert(slot_quick_info(&quick,&slots,0));quick.when=5000;quick.ns=newer;
+        background_resumed(&quick);assert(background_behind==newer);
+        word("CHECKPOINT\n");background_save();assert(commits==newer);
+        if(newer)commit(4);
+        background_retire();assert(!access(file[1].path,F_OK)==!newer);
+    }
+    unlink(file[1].path);
+    // Unless the game has saved since.
+    new_session();commits=0;frame_no=600;
+    put(file[2].path,"earlier",5000);
+    char saves[512];
+    snprintf(saves,sizeof saves,"mkdir -p 'background-save/Azahar/sdmc/Nintendo 3DS/%032d/%032d/title/00040000/00123400/data/00000001'",0,0);
+    assert(!system(saves));
+    snprintf(saves,sizeof saves,"background-save/Azahar/sdmc/Nintendo 3DS/%032d/%032d/title/00040000/00123400/data/00000001/main",0,0);
+    put(saves,"save",4000);
+    word("CHECKPOINT\n");background_save();assert(!commits);
+    put(saves,"save",6000);
+    word("CHECKPOINT\n");background_save();assert(commits==1);
+    commit(0);background_retire();
+    for(int i=0;i<3;i++)assert(access(file[i].path,F_OK));
+    // Another game and the player's own slot are never touched.
+    char other[320];snprintf(other,sizeof other,"%s/0123456789abcdef.ps1",file[0].dir);
+    put(other,"other",5000);put(file[0].path,"mine",5000);
+    new_session();background_retire();
+    assert(access(file[0].path,F_OK) && !access(other,F_OK));
+    struct stat st;assert(!stat(slots.item[0].path,&st) && st.st_mtime==1000 && st.st_size==6);
+    // A launch for recovery keeps everything.
+    background_core=(struct background_core){0};
+    new_session();put(file[0].path,"mine",5000);commits=0;
+    word("CHECKPOINT\n");background_save();background_retire();
+    assert(!commits && !access(file[0].path,F_OK));
+    for(int i=0;i<4;i++)for(int rc=0;rc<2;rc++) {
+        const char *names[]={"en","ko","zh-cn","zh-hant"};
+        setenv("PEEL_MENU_LANGUAGE",names[i],1);
+        assert(!strstr(rescue_text(rc),"mergency") && !strstr(rescue_text(rc),"긴급"));
+    }
+    puts("PASS checkpoint when the app is left: once, cancelled, refused, passed over, retired");
+    return 0;
+}
+#endif
 int main(int argc,char** argv) {
+#ifdef PEEL_BACKGROUND_SAVE
+    return test_background();
+#endif
     test_menu_icons();
     struct map_state ms=map_controls;
     ms.config.target[0]=MAP_STICK;ms.config.target[1]=MAP_RIGHT;
@@ -1642,6 +1859,7 @@ int main(int argc,char** argv) {
                     assert(out && fwrite(image+w*h,4,w*h,out)==(size_t)w*h && !fclose(out));
                 }
             }
+            ach_menu_check(image,bg,w,h,l);
             for(int i=0;i<MARK_COUNT;i++){
                 const char* guide=setting_guide(i,l);
                 if(guide)assert(pm_textw(15,1,guide)<=pm_u(253));

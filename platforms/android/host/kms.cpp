@@ -97,6 +97,7 @@ bool haveLayout = false;
 ANativeWindow *windows[2] = {};
 bool windowChanged[2] = {};
 std::thread compositor;
+std::atomic<ALooper *> looper{nullptr}; // of the compositor
 bool started = false;
 unsigned sequence = 0;
 std::atomic<bool> pageShown{false};
@@ -385,20 +386,39 @@ struct Compositor {
         next = step != wanted || next < double(ns) - wanted || next > double(ns) + wanted ? double(ns) + step : next + step;
         return true;
     }
-    static void frame(long ns, void *self) {
+    bool asked = false; // the display has been asked for its next refresh
+    static void frame(long ns, void *self) { // long has 64 bits here
         auto &c = *static_cast<Compositor *>(self);
-        AChoreographer_postFrameCallback(AChoreographer_getInstance(), frame, self); // long has 64 bits here
+        c.asked = false;
         if (c.due(ns)) c.tick(ns);
+    }
+    // In the background there is no window to draw on. What Peel still animates there would only cost battery.
+    int64_t gone = 0; // since when
+    bool away(int64_t ns) {
+        std::lock_guard l(mx);
+        if (windows[0] || windows[1] || windowChanged[0] || windowChanged[1]) gone = 0;
+        else if (!gone) gone = ns;
+        return gone && ns - gone > 3000000000; // a window that turns is back before
+    }
+    void loop() {
+        for (;;) {
+            timespec t{};
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            const int64_t ns = t.tv_sec * 1000000000ll + t.tv_nsec;
+            const bool slow = away(ns);
+            if (!slow && !asked) { asked = true; AChoreographer_postFrameCallback(AChoreographer_getInstance(), frame, this); }
+            // Whoever waits for a flip goes on, four times a second. A new window wakes this up.
+            if (ALooper_pollOnce(slow ? 250 : -1, nullptr, nullptr, nullptr) == ALOOPER_POLL_TIMEOUT) tick(ns + 250000000);
+        }
     }
 };
 
 void run() {
     prctl(PR_SET_NAME, "peel:compose");
     static Compositor c;
-    ALooper_prepare(0);
-    if (!c.init()) { LOG("compositor: EGL 0x%x", eglGetError()); return; }
-    AChoreographer_postFrameCallback(AChoreographer_getInstance(), Compositor::frame, &c);
-    for (;;) ALooper_pollOnce(-1, nullptr, nullptr, nullptr);
+    looper = ALooper_prepare(0);
+    if (!c.init()) { looper = nullptr; LOG("compositor: EGL 0x%x", eglGetError()); return; }
+    c.loop();
 }
 template <class T> T *make() { return static_cast<T *>(calloc(1, sizeof(T))); }
 uint32_t *ids(std::initializer_list<uint32_t> v) {
@@ -423,6 +443,7 @@ void kms_window(int which, ANativeWindow *w) {
     windows[which] = w;
     if (w) ANativeWindow_acquire(w);
     windowChanged[which] = true;
+    if (looper) ALooper_wake(looper);
     if (started) cv.wait_for(l, std::chrono::seconds(1), [&] { return !windowChanged[which]; });
 }
 void kms_set_layout(const kms_layout *l) { std::lock_guard g(mx); layout = *l; haveLayout = true; dirty = true; }

@@ -16,6 +16,9 @@ stage_app "$tmp/td"
 mv td/front front
 mkdir platforms
 cp -R "$td/../platforms/rgds" platforms/
+# An assembled handheld tree has no Android app.
+android=0
+if [[ -d $td/../platforms/android ]]; then android=1; cp -R "$td/../platforms/android" platforms/; fi
 mkdir -p data/peel/games data/peel/states/r24u data/banana
 gcc -std=gnu11 -Wall -Wextra -Werror td/play-card/test-renderer.c -o test-renderer
 ./test-renderer
@@ -66,9 +69,25 @@ mkdir -p data/peel/mii
 g++ -std=c++20 "${flags[@]}" -Wl,--gc-sections td/play-card/test-mii.cpp keyboard.o -ldl -o test-mii
 ./test-mii
 g++ "${flags[@]}" -Wl,--gc-sections pause.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause
+if [[ $android == 1 ]]; then
+gcc -std=gnu11 "${flags[@]}" -DPEEL_BACKGROUND_SAVE -I"$base/core/externals/libretro-common/libretro-common/include" -I"$base/zest" \
+    -c td/play-card/test-pause.c -o pause-background.o
+g++ "${flags[@]}" -Wl,--gc-sections pause-background.o card.o rooms.o keyboard.o -lm -ldl -l:libasound.so.2 -l:libpng16.so.16 -o pause-background
+./pause-background
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -Iplatforms/android/host platforms/android/test/test-motion.cpp -o test-motion
+./test-motion
+else echo "SKIP Android checks: no platforms/android in this tree"; fi
 g++ -std=c++17 "${flags[@]}" -Wl,--gc-sections td/play-card/test-library.cpp card.o keyboard.o -ldl \
     "td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" -l:libpng16.so.16 -l:libfreetype.so.6 \
     -lzstd -l:libasound.so.2 -pthread -o library
+if [[ $android == 1 ]]; then
+sed -i "s|\"/storage/emulated/0/Peel|\"$tmp/android-data|g" platforms/android/platform.h
+mkdir -p android-ui/src
+sed 's/\r$//' platforms/android/host/src-kms.h > android-ui/src/kms.h
+g++ -std=c++17 -Iandroid-ui "${flags[@]}" -DPEEL_PLATFORM_CONFIG='"platforms/android/platform.h"' -I. -Iplatforms/android -Wl,--gc-sections \
+    td/play-card/test-android.cpp card.o keyboard.o -ldl "td/vendor/rom3ds_icon.cpp" "$base/banana/ui/rnds/RndsRaster.cpp" \
+    -l:libpng16.so.16 -l:libfreetype.so.6 -lzstd -l:libasound.so.2 -pthread -o library-android
+fi
 g++ -std=c++20 -O2 "$td/state/test-slots.cpp" -lzstd -o test-slots
 ./test-slots
 profile=$(python3 -c 'from functools import reduce;print(reduce(lambda h,b:((h^b)*1099511628211)%(1<<64),b"SD 1  /  Demo.3dsx",14695981039346656037))')
@@ -89,5 +108,6 @@ test ! -e "$PEEL_LIGHT_RESTORE"
 echo 'PASS supervisor restores only panels still at the Peel level'
 if [[ -n ${PEEL_TEST_ICON:-} ]]; then cp "$PEEL_TEST_ICON" icon.png; fi
 ./library
+if [[ $android == 1 ]]; then (mkdir android; cd android; ln -s ../NotoSansKR-600.ttf ../runtime .; ../library-android; mv ./*.rgb ..); fi
 mkdir -p "$out"
 cp ./*.rgb "$out/"

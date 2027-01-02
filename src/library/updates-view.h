@@ -67,17 +67,21 @@ void software(const Labels& words,const Updates& u) {
         note=tr(channel_text::noStableNote);
     else if (u.state==Updates::Latest && !u.previews && u.reason=="older")
         note=tr(channel_text::keepNote);
-    bool byHand=false;
-#ifdef PEEL_UPDATE_PAGE // this device's own installer does it
-    if (u.error=="unavailable") {
-        byHand=true;
-        status=tr({"New versions are on GitHub","새 버전은 GitHub에서 받으세요","请在 GitHub 获取新版本","請在 GitHub 取得新版本"});
-        note=PEEL_UPDATE_PAGE;
-    }
+    int rows=5;
+    peel::Text newest=u.previews?channel_text::latestBeta:channel_text::latestStable;
+#ifdef PEEL_UPDATE_PAGE // the browser and the system's own installer do the rest
+    rows=2;
+    newest={"Latest version","최신 버전","最新版本","最新版本"};
+    if (available) choices[0]=tr({"Download in the browser","브라우저에서 받기","在浏览器中下载","在瀏覽器中下載"});
+    if (u.state==Updates::Error)
+        status=u.error=="storage"?tr({"Could not save the setting","설정을 저장하지 못했습니다","无法保存设置","無法儲存設定"}):
+            u.error=="limit"?tr({"GitHub is busy. Try again later","잠시 후 다시 확인해 주세요","GitHub 繁忙，请稍后再试","GitHub 忙碌，請稍後再試"}):
+            tr({"Check the internet connection","인터넷 연결을 확인하세요","请检查网络连接","請檢查網路連線"});
+    note=u.row==1?tr({"Asks GitHub once at each start. Nothing is installed.","앱을 켤 때 GitHub에 한 번 확인합니다. 설치는 하지 않습니다.","每次启动时向 GitHub 查询一次，不会安装。","每次啟動時向 GitHub 查詢一次，不會安裝。"}):PEEL_UPDATE_PAGE;
 #endif
     header(0);
     box(0,22,84,596,288,20,0x202126);
-    uint32_t accent=u.state==Updates::Error && !byHand?0xff8270:gold;
+    uint32_t accent=u.state==Updates::Error?0xff8270:gold;
     label(0,title,0,109,18,muted,550,true);
     label(0,status,0,153,27,accent,562,true);
     if (u.state==Updates::Download) {
@@ -88,7 +92,7 @@ void software(const Labels& words,const Updates& u) {
         box(0,319,220,2,93,1,0x393a44);
         textAt(0,tr({"Installed","설치된 버전","当前版本","目前版本"}),40,230,17,muted,265,1);
         textAt(0,u.current,40,267,25,paper,265,1);
-        textAt(0,restore?tr({"Backup","백업 버전","备份","備份"}):tr(u.previews?channel_text::latestBeta:channel_text::latestStable),335,230,17,muted,265,1);
+        textAt(0,restore?tr({"Backup","백업 버전","备份","備份"}):tr(newest),335,230,17,muted,265,1);
         string tag=restore?u.previous:u.latest;
         textAt(0,tag.empty()?"—":tag,335,267,25,accent,265,1);
     }
@@ -99,29 +103,31 @@ void software(const Labels& words,const Updates& u) {
     }
     mark(1,24,24,22,MARK_UPDATE,gold);
     rowText(1,title,58,13,44,21,paper,400);
-    if (!byHand) rowText(1,"GitHub",461,13,44,16,muted,155,2);
+    rowText(1,"GitHub",461,13,44,16,muted,155,2);
     const char* on=tr({"On","켬","开","開"});
     const char* off=tr({"Off","끔","关","關"});
     char size[32]="";
     if (!u.bytes.empty()) snprintf(size,sizeof size,"%.1f MiB",std::atof(u.bytes.c_str())/1048576);
-    if (byHand) {
+#ifdef PEEL_UPDATE_PAGE
+    {
         const char* steps[]={
-            tr({"Download the new APK from the page above.","위 주소에서 새 APK를 받으세요.","从上面的网址下载新 APK。","從上面的網址下載新 APK。"}),
+            tr({"Download the new APK from GitHub.","GitHub에서 새 APK를 받으세요.","从 GitHub 下载新 APK。","從 GitHub 下載新 APK。"}),
             tr({"Open it to install over this version.","받은 파일을 열어 그대로 덮어 설치하세요.","打开文件直接覆盖安装。","開啟檔案直接覆蓋安裝。"}),
             tr({"Do not uninstall Peel first.","먼저 Peel을 삭제하지 마세요.","请勿先卸载 Peel。","請勿先解除安裝 Peel。"})};
         for (int i=0;i<3;++i) {
-            box(1,22,96+i*76,596,64,13,0x272831);
-            rowText(1,std::to_string(i+1),40,96+i*76,64,21,gold,40);
-            rowText(1,steps[i],84,96+i*76,64,18,paper,520);
+            rowText(1,std::to_string(i+1),40,222+i*56,50,20,gold,40);
+            rowText(1,steps[i],72,222+i*56,50,17,paper,530);
         }
-    } else for (int i=0;i<5;++i) {
+    }
+#endif
+    for (int i=0;i<rows;++i) {
         bool active=i==u.row, disabled=(i==3 && !available)||(i==4 && u.previous.empty());
         int y=72+i*65;
         box(1,22,y,596,56,13,active?gold:0x272831);
         static constexpr int actions[]={MARK_FIND,MARK_POWER,MARK_PREVIEW,MARK_DOWNLOAD,MARK_UNDO};
-        mark(1,39,y+17,22,actions[i],active?ink:disabled?muted:gold);
+        mark(1,39,y+17,22,actions[rows==2 && !i && available?3:i],active?ink:disabled?muted:gold);
         rowText(1,choices[i],72,y,56,19,active?ink:disabled?muted:paper,343);
-        string value=i==0?"GitHub":i==1?(u.startup?on:off):i==2?tr(u.previews?channel_text::beta:channel_text::stable):
+        string value=i==0?(rows==2 && available?size:"GitHub"):i==1?(u.startup?on:off):i==2?tr(u.previews?channel_text::beta:channel_text::stable):
                      disabled?"—":i==3?size:u.previous;
         rowText(1,value,422,y,56,17,active?ink:disabled?muted:gold,172,2);
     }
@@ -129,7 +135,7 @@ void software(const Labels& words,const Updates& u) {
         cardButton(22,415,124,51,"B",u.confirm?tr({"Cancel","취소","取消","取消"}):tr({"Back","뒤로","返回","返回"}));
         if (u.canRead()) cardButton(154,415,166,51,"X",tr({"What's new","변경 사항","更新说明","更新說明"}));
         if (u.canPreview()) cardButton(328,415,148,51,"Y",tr({"Preview","미리보기","预览","預覽"}));
-        if (!byHand && u.worker<0 && !(u.row==3 && !available) && !(restore && u.previous.empty()))
+        if (u.worker<0 && !(u.row==3 && !available) && !(restore && u.previous.empty()))
             cardButton(484,415,134,51,"A",u.confirm?tr({"Confirm","확인","确认","確認"}):tr({"Select","선택","选择","選擇"}),true);
     }
 }

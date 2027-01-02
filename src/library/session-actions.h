@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 SessionTools session;
 void askLaunch() {
+#ifdef PEEL_BACKGROUND_SAVE
+    if(!empty() && !package())session.checkSaves(games[index()].file);
+#endif
     if(!empty() && !package() && session.offerResume(slots,prefs))return;
     launch=true;
 }
@@ -94,7 +97,9 @@ void sessionKey(Key k) {
     }
     if(s.armed && k!=Key::X)return;
     if(k==Key::UP || k==Key::DOWN) {
-        s.show(s.page,(s.row+s.count()+(k==Key::DOWN?1:-1))%s.count());return;
+        int next=s.row;
+        do next=(next+s.count()+(k==Key::DOWN?1:-1))%s.count(); while(s.hidden(next));
+        s.show(s.page,next);return;
     }
     if(k!=(s.armed?Key::X:Key::A))return;
     try {
@@ -158,7 +163,9 @@ void sessionTap(int x,int y) {
         }
     }
     else if(!session.armed && y>=79 && y<79+session.count()*58) {
-        int i=(y-79)/58;
+        int i=0;
+        while(i<session.count() && (session.hidden(i) || session.line(i)!=(y-79)/58))i++;
+        if(i==session.count())return;
         if(session.row==i)sessionKey(Key::A);
         else session.show(session.page,i);
     }

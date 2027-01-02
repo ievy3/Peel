@@ -2,8 +2,10 @@
 // The Activity's side of proxy.c: runs main() of the library or of the frontend on a thread of its own.
 #include <android/log.h>
 #include <android/native_window_jni.h>
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <chrono>
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -18,13 +20,18 @@
 #include "compat.h"
 #include "input.h"
 #include "kms.h"
+#include "motion.h"
 #include "wire.h"
 extern char **environ;
 namespace {
 JavaVM *vm;
 jobject activity; // under `owner`: Android may replace the Activity while its program runs
 std::mutex owner;
-jmethodID onExit, onVolume, onPage;
+jmethodID onExit, onVolume, onPage, onUpdateCheck, onUpdateOpen, onFolders, onGame, onMotion;
+bool gameProcess;
+std::atomic<bool> foldersChanged;
+PhoneMotion motion;
+double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 int link_ = -1, commands[2] = {-1, -1};
 std::string socketPath;
 
@@ -49,6 +56,24 @@ jobject self(JNIEnv *e) {
 std::string record(uint32_t type, uint32_t value) {
     const wire w{type, value};
     return {reinterpret_cast<const char *>(&w), sizeof w};
+}
+// Tells the Activity which game this is, as the name of its settings. A retry runs on a temporary copy, once.conf,
+// that says nothing about the game.
+void name_game() {
+    const char *path = getenv("PEEL_MAP_PROFILE");
+    if (!path || !*path) path = getenv("PEEL_GAME_SETTINGS");
+    if (!path) return;
+    std::string name = path;
+    name.erase(0, name.rfind('/') + 1);
+    const size_t digits = name.find_first_not_of("0123456789");
+    if (!digits || digits == std::string::npos || name.compare(digits, std::string::npos, ".conf")) return;
+    auto *e = env();
+    jobject a = self(e);
+    jstring text = e->NewStringUTF(name.substr(0, digits).c_str());
+    e->CallVoidMethod(a, onGame, text);
+    e->ExceptionClear();
+    e->DeleteLocalRef(text);
+    e->DeleteLocalRef(a);
 }
 void *program(void *) {
     sockaddr_un a{};
@@ -83,6 +108,7 @@ void *program(void *) {
     static char asked[PROP_VALUE_MAX];
     __system_property_get("debug.peel.env", asked);
     for (char *at = asked, *one; (one = strtok_r(at, " ", &at));) if (strchr(one, '=')) putenv(one);
+    if (gameProcess) name_game();
     if (chdir(strings[0])) perror(strings[0]);
     // The launcher closes its end only when it dies.
     pthread_t t;
@@ -108,6 +134,49 @@ void page_shown(bool on) {
     e->DeleteLocalRef(a);
 }
 extern "C" {
+int peel_update_check() {
+    int p[2];
+    if (pipe2(p, O_CLOEXEC)) return -1;
+    fcntl(p[0], F_SETFL, O_NONBLOCK);
+    auto *e = env();
+    jobject a = self(e);
+    e->CallVoidMethod(a, onUpdateCheck, p[1]); // it closes this end, whatever happens
+    e->ExceptionClear();
+    e->DeleteLocalRef(a);
+    return p[0];
+}
+void peel_update_open() {
+    auto *e = env();
+    jobject a = self(e);
+    e->CallVoidMethod(a, onUpdateOpen);
+    e->ExceptionClear();
+    e->DeleteLocalRef(a);
+}
+void peel_folders_scanned(const char *report) {
+    auto *e = env();
+    jobject a = self(e);
+    const auto n = jsize(strlen(report)); // bytes: a name may have letters that JNI's UTF-8 does not know
+    if (jbyteArray b = e->NewByteArray(n)) {
+        e->SetByteArrayRegion(b, 0, n, reinterpret_cast<const jbyte *>(report));
+        e->CallVoidMethod(a, onFolders, b);
+        e->DeleteLocalRef(b);
+    }
+    e->ExceptionClear();
+    e->DeleteLocalRef(a);
+}
+int peel_motion(unsigned id, float *value) { // on the program's thread, only while the game asks
+    bool first;
+    const bool ok = motion.get(id, value, seconds(), &first);
+    if (first) {
+        auto *e = env();
+        jobject a = self(e);
+        e->CallVoidMethod(a, onMotion);
+        e->ExceptionClear();
+        e->DeleteLocalRef(a);
+    }
+    return ok;
+}
+int peel_folders_changed() { return foldersChanged.exchange(false); }
 void peel_crashed(int number) { // in a signal handler
     const wire w{WIRE_STATUS, uint32_t(128 + number)};
     if (write(link_, &w, sizeof w) < 0) {}
@@ -150,6 +219,12 @@ NATIVE(void, start, jobject self, jstring path, jstring run, jboolean library, j
     onExit = e->GetMethodID(c, "onExit", "()V");
     onVolume = e->GetMethodID(c, "onVolume", "(I)I");
     onPage = e->GetMethodID(c, "onPage", "(Z)V");
+    onUpdateCheck = e->GetMethodID(c, "onUpdateCheck", "(I)V");
+    onUpdateOpen = e->GetMethodID(c, "onUpdateOpen", "()V");
+    onFolders = e->GetMethodID(c, "onFolders", "([B)V");
+    onGame = e->GetMethodID(c, "onGame", "(Ljava/lang/String;)V");
+    onMotion = e->GetMethodID(c, "onMotion", "()V");
+    gameProcess = !library;
     const char *p = e->GetStringUTFChars(path, nullptr), *r = e->GetStringUTFChars(run, nullptr);
     socketPath = p;
     // The core looks up some functions of the frontend among the global symbols.
@@ -201,6 +276,10 @@ NATIVE(jboolean, touch, jint window, jint what, jfloat x, jfloat y) {
     input_touch(p, what != 0, px, py);
     return JNI_TRUE;
 }
+NATIVE(void, folders) { foldersChanged = true; input_wake(); }
+NATIVE(void, motion, jboolean turn, jfloat x, jfloat y, jfloat z) { motion.put(turn, x, y, z, seconds()); }
+NATIVE(void, motionOff) { motion.off(); }
+NATIVE(jfloat, motionIdle) { return jfloat(motion.idle(seconds())); }
 NATIVE(void, release) { input_release(); }
 NATIVE(void, shown, jboolean on) { audio_shown(on); }
 NATIVE(void, command, jstring line) {

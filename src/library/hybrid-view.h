@@ -65,7 +65,11 @@ void hubView(const Labels& words,const Catalog& m) {
         {"Save manager","세이브 관리","存档管理","存檔管理"}};
     const peel::Text detail[H::Count]={
         {"Review games, updates and DLC.","본편, 업데이트, DLC를 구분해서 설치합니다.","查看本体、更新和 DLC。","檢視本體、更新與 DLC。"},
+#ifdef PEEL_NO_HELPER
+        {"Memory, free space and stick calibration","메모리와 남은 공간을 확인하고 스틱을 보정합니다.","内存、剩余空间和摇杆校准","記憶體、剩餘空間與搖桿校準"},
+#else
         {"Temperature, memory and local reports","온도와 메모리를 확인하고 진단을 내보냅니다.","温度、内存和本地报告","溫度、記憶體與本機報告"},
+#endif
         {"Console name and Play Coins","본체 이름과 플레이 코인 수를 바꿉니다.","更改主机名称和游戏币数量。","變更主機名稱和遊戲幣數量。"},
         {"Version, region and compatibility","버전과 지역, 호환성 설정을 확인합니다.","版本、区域和兼容设置","版本、區域與相容設定"},
         peel::cheats::hubDetail,
@@ -88,7 +92,8 @@ void hubView(const Labels& words,const Catalog& m) {
     if(!m.empty() && !m.package() && !m.prefs.shared.root.empty())
         rowText(1,tr({"Y   Game mods","Y   게임별 모드","Y   游戏模组","Y   遊戲模組"}),H::modsX,H::modsY,44,16,muted,614-H::modsX,2);
     for(int j=0;j<H::Count;j++){
-        int x=H::left+j%H::cols*H::pitch,y=H::top+j/H::cols*H::step;
+        if(!H::has(j))continue;
+        int x=H::left+H::place(j)%H::cols*H::pitch,y=H::top+j/H::cols*H::step;
         bool off=H::needsGame(j) && m.empty(), focus=j==i;
         box(1,x,y,H::width,H::height,16,focus?(off?0x493322:gold):off?0x191a20:0x24252d);
         auto fg=focus?(off?gold:ink):off?0x82838d:paper;
@@ -96,7 +101,7 @@ void hubView(const Labels& words,const Catalog& m) {
         rowText(1,names[j].get(words.lang),x+7,y+66,36,18,fg,H::width-14,1);
     }
     cardButton(22,424,114,46,"B",tr({"Back","뒤로","返回","返回"}));
-    cardButton(144,424,174,46,"X",tr({"Installed","설치 콘텐츠","已安装内容","已安裝內容"}));
-    cardButton(326,424,158,46,"SELECT",tr({"Trash","휴지통","回收站","回收筒"}));
+    if(LibraryTools::helper)cardButton(144,424,174,46,"X",tr({"Installed","설치 콘텐츠","已安装内容","已安裝內容"}));
+    if(LibraryTools::helper)cardButton(326,424,158,46,"SELECT",tr({"Trash","휴지통","回收站","回收筒"}));
     if(!m.empty() || !H::needsGame(i))cardButton(492,424,126,46,"A",tr({"Select","선택","选择","選擇"}));
 }

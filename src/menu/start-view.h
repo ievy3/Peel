@@ -39,7 +39,11 @@ void startView(const Labels& words,const Catalog& m) {
                 {tr({"2 taps","두 번 누름","点两次","點兩次"}),tr({"Play the game you tap","누른 게임 실행","启动点选的游戏","啟動點選的遊戲"})},
                 {tr({"Hold","길게 누름","长按","長按"}),tr({"Open the play card with records and tools","기록과 도구가 있는 플레이 카드 열기","打开含记录与工具的游玩卡片","開啟含紀錄與工具的遊玩卡片"})},
                 {tr({"Swipe","옆으로 밀기","滑动","滑動"}),tr({"Turn the pages of the library","게임 목록 페이지 넘기기","翻动游戏库页面","翻動遊戲庫頁面"})},
+#ifdef PEEL_GAME_FOLDERS
+                {tr({"SCREEN","화면","SCREEN","SCREEN"}),tr({"Game folders, screen layout, GPU driver","게임 폴더, 화면 배치, GPU 드라이버","游戏文件夹、屏幕布局、GPU 驱动","遊戲資料夾、螢幕配置、GPU 驅動"})}};
+#else
                 {tr({"SCREEN","화면","SCREEN","SCREEN"}),tr({"Screen layout, touch buttons, GPU driver","화면 배치와 터치 버튼, GPU 드라이버","屏幕布局、触摸按键、GPU 驱动","螢幕配置、觸控按鍵、GPU 驅動"})}};
+#endif
             std::copy(taps,taps+4,tips[0]);
             const char* keys[]={tr({"Settings","설정","设置","設定"}),tr({"This game","게임별 설정","游戏设置","遊戲設定"}),
                 tr({"Tap","누름","点按","點按"}),tr({"Apply","적용","应用","套用"})};

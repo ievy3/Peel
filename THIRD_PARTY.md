@@ -66,6 +66,7 @@ Noctil Patchworks adapted [Azahar RF `249b6c58e719dddc5a4aad1b5d2d432047e42320`]
 | Peel development | [Noctil Patchworks (@ievy3)](https://github.com/ievy3) developed the RG DS Plus port, core and Mesa changes, dual-screen frontend, standalone library, settings, launcher integration and input test, and created the orange artwork. [Earlier credits](https://github.com/ievy3/PeeledOS/blob/v8.6/tools/peeledos/credits.txt) use the short name **Noctil** for the same developer. |
 | 3DS emulation | The Citra and [Azahar](https://github.com/azahar-emu/azahar) contributors and [rfandango’s Azahar RF](https://github.com/rfandango/azahar-rf). Peel modifies the libretro core for the handheld. The [libretro](https://github.com/libretro/libretro-common) API header credits the RetroArch team, 2010–2023. |
 | Dual-screen interface | The [Peel frontend and pause menu](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos/v8.6/peel) and [SMDH reader](https://github.com/ievy3/PeeledOS/blob/v8.6/ui/src/rom3ds_icon.cpp) come from PeeledOS. [BananaLinux](https://github.com/Bananalinux/BananaLinux/tree/4df49ae946516692c83afaf2ac7fa9eef74c97d3) by JorreFog and the Banana contributors supplies display, input and colour handling and [ROCKNIXDS](https://github.com/Bananalinux/ROCKNIXDS) Pixel’s RndsRaster. Its [MIT notice](https://github.com/Bananalinux/ROCKNIXDS/blob/main/LICENSE) is in the supplement. See `BananaLinux.txt`, `PeeledOS-LICENSE` and `PeeledOS-LICENSE.txt`. |
+| Duo Lite version | Runs and is tested on [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo) by [@dj5927](https://github.com/dj5927). The display code builds on the [Duo Lite port](https://github.com/rzrbld/bananaos_duo/tree/3abcbcdd57b2da5f85d7cf4a56ed97a124f7d90d) by [@rzrbld](https://github.com/rzrbld), under the MIT license. Its notice ships as `BananaOS-Duo-Lite.txt`. See the [Duo Lite guide (Korean)](platforms/duolite/README.ko.md). |
 | Graphics | [Mesa](https://www.mesa3d.org/) and Panfrost contributors. The private 26.3.1 build includes Gallium, EGL, GBM and OpenGL ES libraries. See `Mesa-license.rst` and the individual driver source files. [Snapdragon Game Super Resolution 1](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos/sgsr) is adapted from Qualcomm Innovation Center, Inc. See `snapdragon-gsr.txt`. |
 | Frame generation | [Zest Light](https://github.com/ievy3/PeeledOS/tree/v8.6/tools/peeledos/zest) is Peel’s top-screen interpolation implementation. Its design was inspired by Lossless Scaling. |
 | Icons and compression | [Zstandard](https://github.com/facebook/zstd), Meta Platforms, Inc. and affiliates. The picker statically links libzstd for compressed icons. See `ZSTD-LICENSE.txt`. |
@@ -93,6 +94,10 @@ Code from FAAD2 is copyright (c) Nero AG, www.nero.com
 This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit. (http://www.openssl.org/)
 
 This product includes cryptographic software written by Eric Young (eay@cryptsoft.com). This product includes software written by Tim Hudson (tjh@cryptsoft.com).
+
+### Achievements
+
+The frontend contains the offline part of **[rcheevos](https://github.com/RetroAchievements/rcheevos)** by RetroAchievements.org, which evaluates the conditions of achievement sets, and the engine of **[Peel-Achievements](https://github.com/ievy3/Peel-Achievements)**. Both are under the MIT licence; the text for both is in the [supplement](vendor/THIRD-PARTY-NOTICES.txt). Peel does not connect to RetroAchievements and is not affiliated with it.
 
 ## GPU driver for the Vulkan renderer (0.3.0)
 

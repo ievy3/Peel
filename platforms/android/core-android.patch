@@ -302,6 +302,63 @@
              clip_control = reinterpret_cast<ClipControl>(get_proc("glClipControlEXT"));
          }
      }
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -555,2 +555,45 @@
+ 
++#ifdef __ANDROID__
++/// The threads that compile hand their programs over as binaries. OpenGL ES lets a driver have none,
++/// and then every draw would be left out.
++static bool TakesProgramBinaries() {
++    const auto make = [](GLenum type, const char* text) {
++        const GLuint shader = glCreateShader(type);
++        glShaderSource(shader, 1, &text, nullptr);
++        glCompileShader(shader);
++        return shader;
++    };
++    const GLuint vs = make(GL_VERTEX_SHADER, "#version 310 es\nvoid main() { gl_Position = vec4(0.0); }");
++    const GLuint fs = make(GL_FRAGMENT_SHADER, "#version 310 es\nprecision mediump float;\nout vec4 color;\n"
++                                               "void main() { color = vec4(1.0); }");
++    const GLuint made = glCreateProgram(), taken = glCreateProgram();
++    glAttachShader(made, vs);
++    glAttachShader(made, fs);
++    glProgramParameteri(made, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
++    glLinkProgram(made);
++    GLint length = 0, linked = GL_FALSE;
++    glGetProgramiv(made, GL_PROGRAM_BINARY_LENGTH, &length);
++    if (length > 0) {
++        std::vector<u8> binary(static_cast<std::size_t>(length));
++        GLenum format = 0;
++        GLsizei written = 0;
++        glGetProgramBinary(made, length, &written, &format, binary.data());
++        if (written > 0) {
++            glProgramBinary(taken, format, binary.data(), written);
++            glGetProgramiv(taken, GL_LINK_STATUS, &linked);
++        }
++    }
++    glDeleteProgram(made);
++    glDeleteProgram(taken);
++    glDeleteShader(vs);
++    glDeleteShader(fs);
++    while (glGetError() != GL_NO_ERROR) {
++    }
++    if (linked == GL_FALSE) {
++        LOG_WARNING(Render_OpenGL, "No program binaries (length {}): programs are compiled as they are needed", length);
++    }
++    return linked == GL_TRUE;
++}
++#endif
++
+ /// AZAHAR_GL_ASYNC_SHADERS: 1 has programs compiled on a thread of their own and leaves out
+@@ -1217,3 +1260,7 @@
+         if (AsyncShadersWanted() != 0 && !separable && !driver.HasGeometryShader() &&
+-            VideoCore::GlRenderThread::Active()) {
++            VideoCore::GlRenderThread::Active()
++#ifdef __ANDROID__
++            && TakesProgramBinaries()
++#endif
++        ) {
+             async_mode = AsyncShadersWanted();
 --- a/src/video_core/renderer_opengl/gl_stream_buffer.cpp
 +++ b/src/video_core/renderer_opengl/gl_stream_buffer.cpp
 @@ -175,6 +175,11 @@
