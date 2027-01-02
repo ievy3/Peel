@@ -1,6 +1,15 @@
-# Peel Duo Lite v0.3.5-beta1
+# Peel Duo Lite v0.3.6-beta1
 
 Retroid Pocket Duo Lite의 [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo)(제작 [@dj5927](https://github.com/dj5927))에서 실행하는 독립 Peel 앱입니다. [rzrbld의 Duo Lite 포트](https://github.com/rzrbld/bananaos_duo)를 바탕으로 화면 처리를 구현했습니다. 각 배포판의 화면 드라이버, 입력 장치와 앱 실행 방식에 따라 별도 호환성 확인이 필요합니다. 일반 Duo와 Lite Plus는 지원 대상에서 제외합니다. 이 ZIP에는 OS, 부트로더, 펌웨어, 별도 GPU 드라이버가 없습니다.
+
+## v0.3.6-beta1 변경 사항
+
+[Peel 0.3.6](../../docs/releases/v0.3.6.md)을 바탕으로 합니다. 이전 버전의 설정, 세이브와 빠른 저장은 같은 폴더에서 그대로 사용합니다.
+
+- **4:3 시야 확장**을 Vulkan에서도 쓸 수 있습니다. **그래픽 → 고급 설정**에서 켭니다. 기본은 끄기이며, 켜면 셰이더를 따로 준비하므로 이미 본 장면도 한 번 더 끊길 수 있습니다.
+- 빠른 저장을 불러올 때 Peel이 꺼지거나 게임이 멈춰 있던 문제를 고쳤습니다. 카메라를 쓴 프로그램의 저장, 본체 모델(New/Original) 설정을 바꾸기 전에 만든 저장이 해당합니다. 불러온 저장은 만들 때의 본체 모델을 유지하고, 바꾼 설정은 저장을 불러오지 않고 새로 시작할 때 적용됩니다. 이 수정은 RG DS 계열용 0.3.6에는 아직 없습니다.
+
+BananaOS 0.8.3 대응과 Vulkan 드라이버 관련 개선은 RG DS 계열 전용입니다. 조명 계산과 정점 셰이더, Vulkan 화면 넘김의 새 방식은 Adreno에서 시험하지 않아 넣지 않았고 Duo Lite에서 쓰던 방식을 유지합니다.
 
 ## v0.3.5-beta1 변경 사항
 
@@ -135,7 +144,7 @@ RG DS Plus용 Peel 0.3.3의 공통 코어와 프론트엔드를 사용합니다.
 
 ## 앱 설치와 첫 실행
 
-1. 기기 전원을 끄고 기존 `peel-duolite/`와 이전 독립판 앱 폴더를 백업하세요. 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-v0.3.5-beta1.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
+1. 기기 전원을 끄고 기존 `peel-duolite/`와 이전 독립판 앱 폴더를 백업하세요. 시스템 SD 카드의 데이터 파티션 최상위에 `Peel-DuoLite-v0.3.6-beta1.zip`을 풉니다. 기존 `store` 폴더에 내용을 합칩니다. 카드에서 `store/tiles/Peel.sh`와 `store/apps/peel-duolite/library`가 보여야 합니다. 카드 포맷이나 이미지 굽기는 필요 없습니다.
 2. BananaOS에서 **Peel**을 엽니다. 라이브러리에 기본으로 표시되는 입력 테스트 홈브루부터 실행합니다. 별도 게임 파일은 필요 없습니다. 사용자가 추가한 파일은 `roms/3ds/`에서 찾습니다.
 3. 기본 렌더러는 OpenGL ES입니다. 설정에서 Vulkan을 선택할 수 있습니다. 첫 화면 전에 Vulkan 실행이 실패하면 OpenGL ES로 재시도하며, 같은 커널과 앱 버전에서는 실패 기록을 기억합니다. 재검사하려면 앱을 종료하고 `peel-duolite/vulkan-failed` 파일만 지웁니다.
 4. 설정과 저장 데이터, 실행 기록은 데이터 파티션의 `peel-duolite/` 아래에 있습니다. 시작 오류는 `standalone.log`, 실행기 오류는 `last.log`, Vulkan 재시도 직전 기록은 `vulkan.log`에서 확인합니다. 이 기록은 기기와 로컬 PC에만 보관합니다.
@@ -183,6 +192,6 @@ bash platforms/duolite/build.sh ~/build/peel-duolite ~/Peel-DuoLite-Check-01.zip
 JOBS=4 PEEL_PROBE=1 bash build.sh --target duolite ~/build/peel-duolite
 ```
 
-출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. 앱에 표시되는 버전은 `0.3.5-beta1`입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
+출력 폴더에 `Peel-DuoLite-local.zip`과 `SHA256SUMS`가 생성됩니다. 앱에 표시되는 버전은 `0.3.6-beta1`입니다. 기본 명령과 `--target rgds`는 기존 RG DS용 패키지를 생성합니다.
 
 코어는 ARMv8-A와 Cortex-A73 튜닝을 적용하고 PGO를 끕니다. 별도 작업 폴더에서만 원본 소스를 가공합니다. 로컬에서 빌드한 코어를 재사용하는 경우 마지막 인수로 `--reuse-cores RUN`을 붙입니다. RUN은 `base/`와 `cores/`가 있는 현재 버전의 Duo Lite 작업 폴더입니다. 두 코어의 소스 검사에 `cores/core-src/`와 `cores/vulkan/core-src/`도 필요합니다. 이전 Alpha 코어는 재사용할 수 없습니다. 이 옵션은 코어 빌드를 생략하므로 소스나 CPU 옵션이 바뀌면 새로 빌드합니다. 검증은 QEMU의 라이브러리와 두 코어 로드, Mesa 소프트웨어 화면 비교, 실행기 재시도 모의 검사를 포함합니다. `PEEL_PROBE=1`을 지정하면 두 코어에서 내장 홈브루를 소프트웨어 렌더러로 실행하는 검사도 추가합니다.

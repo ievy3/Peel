@@ -19,7 +19,7 @@
 | --- | --- | --- | --- |
 | Anbernic **RG DS Plus** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | **Stable.** Tested on the device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
 | Anbernic **RG DS** | BananaOS 0.7.0, 0.8.0, 0.8.1 or 0.8.3 | Experimental. Only the 640×480 layout has been checked in software | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-BananaOS-aarch64.zip) · [Install](#rg-ds-series) |
-| Retroid Pocket **Duo Lite** | [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo), on an SD card | Beta. Tested on one device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1.zip) · [Install](#duo-lite-beta) |
+| Retroid Pocket **Duo Lite** | [BananaOS Duo](https://github.com/dj5927/BananaLinux-Duo), on an SD card | Beta. Tested on one device | [ZIP](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-DuoLite-v0.3.6-beta1.zip) · [Install](#duo-lite-beta) |
 | **Android** phone or dual-screen handheld | Android 9 or later, 64-bit ARM, OpenGL ES 3.2 | Beta. Tested on an LG V50 and an AYN Thor | [APK](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1.apk) · [Install](#android-beta) |
 
 The Duo Lite package does not support the Retroid Pocket Duo or Lite Plus.
@@ -52,7 +52,7 @@ The Duo Lite package does not support the Retroid Pocket Duo or Lite Plus.
 
 ## New in v0.3.6
 
-For the RG DS series. The Android beta is v0.3.6-beta1. Duo Lite stays at v0.3.5-beta1.
+For the RG DS series. The Duo Lite and Android betas are each at v0.3.6-beta1.
 
 - Supports **BananaOS 0.8.3**. Games started from its home menu now use their own settings, resume choice and cheats.
 - Busy scenes and scenes with many lights run faster with **Vulkan**. The gain differs by game and driver. OpenGL ES stays the default renderer.
@@ -157,4 +157,4 @@ On **Android**, tap a game to select it and tap it again to play. Hold it for it
 
 Peel’s own code is licensed under the [GNU GPL version 3 or later](LICENSE). Third-party components keep their own terms. See [Credits and licenses](THIRD_PARTY.md).
 
-[Build](docs/build.md) · [Test](test-device/README.md) · Source for [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.5/Peel-DuoLite-v0.3.5-beta1-source.tar.gz) and [Android](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
+[Build](docs/build.md) · [Test](test-device/README.md) · Source for [RG DS series](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-3DS-v0.3.6-source.tar.gz), [Duo Lite](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-DuoLite-v0.3.6-beta1-source.tar.gz) and [Android](https://github.com/ievy3/Peel/releases/download/v0.3.6/Peel-Android-v0.3.6-beta1-source.tar.gz) · [Credits and licenses](THIRD_PARTY.md) · [Supplemental notices](vendor/THIRD-PARTY-NOTICES.txt) · [Cheat database](cheats/README.md)
