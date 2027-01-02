@@ -34,7 +34,7 @@ void infoFoot(const string& tip,const char* hint) {
     rowText(0,tip,73,380,40,18,gold,525);
     rowText(0,hint,22,427,38,17,muted,596,1);
 }
-enum { ART_SCALE, ART_ADVICE, ART_MORE, ART_VOLUME, ART_ORDER, ART_ANIMATIONS, ART_INDICATOR, ART_SCREEN_OFF, ART_DIAGNOSTICS, ART_MII, ART_FONT, ART_END };
+enum { ART_SCALE, ART_ADVICE, ART_MORE, ART_VOLUME, ART_ORDER, ART_ANIMATIONS, ART_INDICATOR, ART_SCREEN_OFF, ART_ACHIEVEMENTS, ART_DIAGNOSTICS, ART_MII, ART_FONT, ART_END };
 static const char* appGoal(int art,peel::Language lang) {
     static constexpr peel::Text goals[]={
         {"Detail that follows the speed","속도에 맞춰 선명도 조절","根据速度调整清晰度","依速度調整清晰度"},
@@ -45,6 +45,7 @@ static const char* appGoal(int art,peel::Language lang) {
         {"Movement in the menus","메뉴가 움직이는 효과","菜单的动画效果","選單的動畫效果"},
         {"Show the volume on screen","화면에 음량 표시하기","在屏幕上显示音量","在螢幕上顯示音量"},
         {"Save power when idle","쉬는 동안 화면 끄기","闲置时关闭屏幕","閒置時關閉螢幕"},
+        {"Goals to reach in games","게임마다 이룰 목표","游戏中的目标","遊戲中的目標"},
         {"Find out why it is slow","느려지는 원인 찾기","查找变慢的原因","查找變慢的原因"},
         {"Your character in games","게임에 나오는 내 캐릭터","游戏中的我的角色","遊戲中的我的角色"},
         {"Letters drawn by games","게임이 쓰는 글자 모양","游戏使用的字形","遊戲使用的字形"}};
@@ -117,6 +118,14 @@ void appPicture(int art,int mode) {
     } else if(art==ART_SCREEN_OFF) {
         for(int s=0;s<2;++s)if(!mode)screen(s,1);else frame(500-(s?38:47),s?167:101,s?76:95,54,dim);
         if(mode)mark(0,486,114,28,MARK_TIME,gold);
+    } else if(art==ART_ACHIEVEMENTS) {
+        // A game, and on top of it the notice of an unlock.
+        paint(425,109,150,100,[&](float u,float v,int,int){return landscape(u*5,v*3)*(mode?.8f:.45f);});
+        if(mode) {
+            box(0,437,119,126,34,9,ink);
+            mark(0,444,125,22,MARK_TROPHY,gold);
+            box(0,474,127,78,6,3,gold);box(0,474,139,52,6,3,dim);
+        }
     } else if(art==ART_DIAGNOSTICS) {
         frame(424,106,152,107,mode?gold:dim);
         constexpr int beat[]={34,42,38,70,40,36,44};

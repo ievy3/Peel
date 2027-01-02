@@ -248,7 +248,7 @@ struct SettingsLayout {
     static constexpr int half=(span-gap)/2, credits=center+half+gap;
     static constexpr int top=424, height=46, list=100, scope=328;
     static constexpr int rowGap=7, footerGap=9;
-    static constexpr int pageRows=7;  // Rows per page when the System list is split.
+    static constexpr int pageRows=8;  // Rows per page when the System list is split.
     static constexpr int pitch(int rows) {
         return std::min(63,(top-list-footerGap+rowGap)/rows);
     }
@@ -432,7 +432,11 @@ inline constexpr Text diagnosticsLabel{"Run diagnostics","실행 진단 기록",
 inline constexpr Text diagnosticsHelp{"Keep local measurements and show automatic diagnoses.",
     "측정값을 기기에 기록하고 추천 화면에 자동 진단을 표시합니다.",
     "在本机记录测量值并显示自动诊断。","在本機記錄測量值並顯示自動診斷。"};
-enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppScreenOff, AppDiagnostics, AppMii, AppRows=AppMii };
+inline constexpr Text achievementsLabel{"Achievements","업적","成就","成就"};
+inline constexpr Text achievementsHelp{"Off hides them in the pause menu and stops notices and new unlocks. Unlocked ones are kept.",
+    "끄면 일시정지 메뉴에서 숨기고 알림과 달성 기록을 멈춥니다. 이미 달성한 기록은 남습니다.",
+    "关闭后在暂停菜单中隐藏，并停止提示和记录。已达成的会保留。","關閉後在暫停選單中隱藏，並停止提示和記錄。已達成的會保留。"};
+enum AppRow { AppVolume=1, AppOrder, AppAnimations, AppIndicator, AppScreenOff, AppAchievements, AppDiagnostics, AppMii, AppRows=AppMii };
 inline constexpr Text sortLabel{"Library order","게임 목록 정렬","游戏库排序","遊戲庫排序"};
 inline constexpr Text sortModes[]={{"Name","이름순","名称","名稱"},{"Recently played","최근 실행순","最近游玩","最近遊玩"},
     {"Play time","플레이 시간순","游戏时长","遊玩時間"}};
@@ -482,6 +486,10 @@ struct Preferences {
         auto it=global.find("peel_volume_indicator");
         return it==global.end() || it->second!="off";
     }
+    bool achievements() const {
+        auto it=global.find("peel_achievements");
+        return it==global.end() || it->second!="off";
+    }
     // Minutes without a press until the panels go off. Absent or unknown = 5, 0 = never.
     int screenOff() const {
         auto it=global.find("peel_screen_off");
@@ -520,11 +528,13 @@ struct Preferences {
         if(appRow<1 || appRow>AppRows)return false;
         auto next=global;
         const char* key=appRow==AppDiagnostics?"peel_run_diagnostics":
+                        appRow==AppAchievements?"peel_achievements":
                         appRow==AppScreenOff?"peel_screen_off":
                         appRow==AppIndicator?"peel_volume_indicator":appRow==AppAnimations?"peel_menu_animations":
                         appRow==AppOrder?"peel_library_order":"peel_menu_volume";
         if(!step)next.erase(key);
         else if(appRow==AppDiagnostics)next[key]=diagnostics()?"off":"on";
+        else if(appRow==AppAchievements)next[key]=achievements()?"off":"on";
         else if(appRow==AppIndicator)next[key]=indicator()?"off":"on";
         else if(appRow==AppScreenOff){
             constexpr int count=sizeof(screenOffMinutes)/sizeof(*screenOffMinutes);

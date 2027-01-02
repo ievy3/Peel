@@ -45,7 +45,9 @@ are off and nothing else changes.
 
 These are the paths on the RG DS. On the Duo Lite the folder is `/data/peel-duolite/achievements`,
 on Android `Peel/achievements` in the shared storage. `PEEL_ACH_DIR` names another folder.
-`PEEL_ACHIEVEMENTS=0` switches the feature off.
+`PEEL_ACHIEVEMENTS=0` switches the feature off. The library sets it when **Achievements** is off in
+Settings, System: then the pause menu has no row and no tab for them, and nothing is judged. What
+is unlocked already stays in the progress file.
 
 A set gets there by hand. The library can not fetch one yet. Peel never downloads anything for a
 running game.
