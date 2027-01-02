@@ -216,7 +216,7 @@ struct Feedback {
     bool editing, searching, local, favorite, card;
     string query, value, fontSelection;
     int dialog,dialogRow,appRow,volume,sortMode,slot;
-    bool diagnostics,indicator,animations,learningOpen,learningArmed;
+    bool diagnostics,indicator,achievements,animations,learningOpen,learningArmed;
     int learningIndex;
     explicit Feedback(const Catalog& m)
         : tab(m.tab), cursor(m.cursor), row(m.settingAction?-m.settingAction:m.prefs.row), letter(m.search.cursor), revision(m.lab.revision), managing(m.tools.open),
@@ -225,14 +225,14 @@ struct Feedback {
           editing(m.editing), searching(m.searching), local(m.prefs.local),
           favorite(m.star(m.index())), card(m.cardOpen), query(m.query), value(m.prefs.value(m.prefs.row,peel::EN)),
           fontSelection(peel::GameFonts::selected(m.prefs)),dialog(m.session.page),dialogRow(m.session.row),appRow(m.appRow),volume(m.prefs.menuVolume()),sortMode(int(m.prefs.order())),slot(m.resume),
-          diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
+          diagnostics(m.prefs.diagnostics()),indicator(m.prefs.indicator()),achievements(m.prefs.achievements()),animations(m.prefs.animations()),learningOpen(m.learning.open),learningArmed(m.learning.confirm),learningIndex(m.learning.row*32+m.learning.selected) {}
     peel::Cue after(const Catalog& m) const {
         using peel::Cue;
         if(!vulkan && m.vulkan.open)return Cue::Select;
         if(vulkan && !m.vulkan.open && !m.prefs.failed && value==m.prefs.value(m.prefs.row,peel::EN))return Cue::Back;
         if(slot!=m.resume)return slot<0?Cue::Select:m.resume<0?Cue::Back:Cue::Move;
         if(editing && m.editing && m.appRow && m.prefs.local && (m.prefs.failed || !m.fonts.rejected.empty()))return Cue::Unavailable;
-        if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || diagnostics!=m.prefs.diagnostics() || indicator!=m.prefs.indicator() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
+        if(editing && m.editing && (fontSelection!=peel::GameFonts::selected(m.prefs) || diagnostics!=m.prefs.diagnostics() || indicator!=m.prefs.indicator() || achievements!=m.prefs.achievements() || animations!=m.prefs.animations() || appRow!=m.appRow || volume!=m.prefs.menuVolume() || sortMode!=int(m.prefs.order())))
             return Cue::Move;
         if(learningOpen!=m.learning.open)return m.learning.open?Cue::Select:Cue::Back;
         if(learningOpen) {

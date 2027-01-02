@@ -957,17 +957,19 @@ int main() {
         m.key(Key::B); assert(!m.credits && m.editing);
         puts("PASS Credits navigation, touch and back");
         // The pager turns both ways and Up / Down walk across the page break.
-        m.tap(300,75); assert(p.pageStart(m.appRow)==7 && m.appRow==peel::AppVolume);
+        assert(p.systemRows()<=2*peel::SettingsLayout::pageRows); // two pages, neither nearly empty
+        m.tap(300,75); assert(p.pageStart(m.appRow)==8 && m.appRow==peel::AppOrder);
         m.tap(50,75); assert(p.pageStart(m.appRow)==0 && p.row==peel::interfaceRow);
-        m.tap(50,75); assert(p.pageStart(m.appRow)==7);
-        m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==6);
-        m.key(Key::DOWN); assert(p.pageStart(m.appRow)==7 && m.appRow==peel::AppVolume);
+        m.tap(50,75); assert(p.pageStart(m.appRow)==8);
+        m.key(Key::UP); assert(p.pageStart(m.appRow)==0 && p.position()==6 && m.appRow==peel::AppVolume);
+        m.key(Key::DOWN); assert(p.pageStart(m.appRow)==8 && m.appRow==peel::AppOrder);
         m.tap(180,peel::SettingsLayout::list+p.pitch()*6+14); assert(m.appRow==peel::AppMii);
         m.key(Key::DOWN); assert(!m.appRow && p.row==peel::interfaceRow);
         m.tap(180,peel::SettingsLayout::top-3); assert(p.row==peel::interfaceRow);
         m.key(Key::UP); assert(m.appRow==peel::AppMii);
         m.tap(180,peel::SettingsLayout::list+14);
-        assert(p.row==peel::sections[3]-1 && m.appRow==peel::AppVolume);
+        assert(p.row==peel::sections[3]-1 && m.appRow==peel::AppOrder);
+        m.key(Key::UP);assert(m.appRow==peel::AppVolume);
         m.key(Key::UP);assert(!m.appRow);
         p.row=peel::themeRow; p.toggleScope();
         assert(p.row==peel::themeRow+1 && p.pitch()==46);

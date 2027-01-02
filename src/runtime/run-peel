@@ -85,6 +85,10 @@ export PEEL_VOLUME_INDICATOR=1
 if [ -r "$defaults" ] && grep -Eq '^peel_volume_indicator[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
     export PEEL_VOLUME_INDICATOR=0
 fi
+# Off: no row in the pause menu, no notices and no new unlocks. The progress files stay.
+if [ -r "$defaults" ] && grep -Eq '^peel_achievements[[:space:]]*=[[:space:]]*off[[:space:]]*$' "$defaults"; then
+    export PEEL_ACHIEVEMENTS=0
+fi
 # Panels off after some idle minutes. Not sleep: the game goes on.
 PEEL_SCREEN_OFF=5
 if [ -r "$defaults" ]; then

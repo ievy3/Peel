@@ -142,6 +142,7 @@ test "$PEEL_LAB_CONTEXT" = 18645
 test "${PEEL_GL_GPU_GS:-default}" = "${expected_gpu:-default}"
 test "$PEEL_RUN_DIAGNOSTICS:$PEEL_VOLUME_INDICATOR" = "${expected_notices:-1:1}"
 test "$PEEL_SCREEN_OFF" = "${expected_screen_off:-5}"
+test "${PEEL_ACHIEVEMENTS:-unset}" = "${expected_achievements:-unset}"
 test "${PEEL_SHARED_FONT:-}" = "${expected_font:-}"
 test "$1" = "$PWD/runtime/azahar_libretro.so"
 test "$PEEL_GL_GENERAL_FS:$PEEL_GL_SHADER_AHEAD:$PEEL_GLSL_TIDY_VS" = "1:${expected_ahead:-1}:1"
@@ -545,6 +546,11 @@ printf '%s\n' 'peel_volume_indicator = off' 'peel_run_diagnostics = off' >> data
 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
 if grep -Eq '^\[(menu-trim|memory-guard)\]' data/peel/last.log;then exit 1; fi
 echo 'PASS optional diagnostics and volume indicator'
+echo 'peel_achievements = off' >> data/peel/settings.conf
+expected_achievements=0 expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
+sed -i 's/^peel_achievements = off$/peel_achievements = on/' data/peel/settings.conf
+expected_fit=16:10 expected_font=shared_font.bin expected_notices=0:0 sh ./run-peel Demo.3dsx
+echo 'PASS achievements switch'
 for n in 'off 0' '15 15' '7 5' '1 1'; do
     set -- $n
     echo "peel_screen_off = $1" >> data/peel/settings.conf

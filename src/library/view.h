@@ -427,15 +427,17 @@ struct View {
             if(prefs.isMii(n))return "Mii";
             if(fontSettings)return peel::GameFonts::label.get(words.lang);
             if(n==peel::AppDiagnostics)return peel::diagnosticsLabel.get(words.lang);
+            if(n==peel::AppAchievements)return peel::achievementsLabel.get(words.lang);
             if(n==peel::AppIndicator)return peel::indicatorLabel.get(words.lang);
             if(n==peel::AppScreenOff)return peel::screenOffLabel.get(words.lang);
             return (n==peel::AppAnimations?peel::animationsLabel:n==peel::AppVolume?peel::menuVolumeLabel:peel::sortLabel).get(words.lang);
         };
-        auto appMark=[&](int n){return prefs.isMii(n)?MARK_LIBRARY:fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppScreenOff?MARK_AUTO:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
+        auto appMark=[&](int n){return prefs.isMii(n)?MARK_LIBRARY:fontSettings?MARK_FONT:n==peel::AppDiagnostics?MARK_LOG:n==peel::AppAchievements?MARK_TROPHY:n==peel::AppIndicator?MARK_VOLUME:n==peel::AppScreenOff?MARK_AUTO:n==peel::AppAnimations?MARK_ANIMATIONS:n==peel::AppVolume?MARK_AUDIO:MARK_LIBRARY;};
         auto appValue=[&](int n)->string{
             if(prefs.isMii(n))return prefs.miiLabel(words.lang);
             if(fontSettings)return peel::GameFonts::title(prefs,words.lang);
             if(n==peel::AppDiagnostics)return (prefs.diagnostics()?peel::on:peel::off).title.get(words.lang);
+            if(n==peel::AppAchievements)return (prefs.achievements()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppIndicator)return (prefs.indicator()?peel::on:peel::off).title.get(words.lang);
             if(n==peel::AppScreenOff)return prefs.screenOffValue(words.lang);
             if(n==peel::AppAnimations)return (prefs.animations()?peel::on:peel::off).title.get(words.lang);
@@ -467,11 +469,14 @@ struct View {
         else if(appRow){
             bool audio=appRow==1;
             const int art=prefs.isMii(appRow)?ART_MII:appRow==peel::AppDiagnostics?ART_DIAGNOSTICS:appRow==peel::AppIndicator?ART_INDICATOR:
+                appRow==peel::AppAchievements?ART_ACHIEVEMENTS:
                 appRow==peel::AppScreenOff?ART_SCREEN_OFF:appRow==peel::AppAnimations?ART_ANIMATIONS:audio?ART_VOLUME:ART_ORDER;
             const int state=art==ART_DIAGNOSTICS?prefs.diagnostics():art==ART_INDICATOR?prefs.indicator():art==ART_SCREEN_OFF?prefs.screenOff():
+                art==ART_ACHIEVEMENTS?prefs.achievements():
                 art==ART_ANIMATIONS?prefs.animations():audio?prefs.menuVolume():int(prefs.order());
             auto help=prefs.isMii(appRow)?tr({"Left/right to select. A opens Mii settings.","좌우로 선택하고 A로 Mii 설정을 여세요.","左右选择，按 A 打开 Mii 设置。","左右選擇，按 A 開啟 Mii 設定。" }):
                 appRow==peel::AppDiagnostics?peel::diagnosticsHelp.get(words.lang):
+                appRow==peel::AppAchievements?peel::achievementsHelp.get(words.lang):
                 appRow==peel::AppIndicator?peel::indicatorHelp.get(words.lang):
                 appRow==peel::AppScreenOff?peel::screenOffHelp.get(words.lang):
                 appRow==peel::AppAnimations?peel::animationsHelp.get(words.lang):audio?peel::menuVolumeHelp.get(words.lang):
@@ -480,7 +485,7 @@ struct View {
             label(0,prefs.failed?tr({"Save failed","저장 실패","保存失败","儲存失敗"}):
                 audio && peel::lab::field(prefs.system,"sounds")=="off"?
                 tr({"Sounds are off in BananaOS","BananaOS 효과음이 꺼져 있습니다","BananaOS 音效已关闭","BananaOS 音效已關閉"}):
-                (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppScreenOff || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
+                (prefs.isMii(appRow) || appRow==peel::AppIndicator || appRow==peel::AppScreenOff || appRow==peel::AppAchievements || appRow==peel::AppDiagnostics)?tr({"Next game launch","다음 게임 실행부터 적용","下次启动游戏时生效","下次啟動遊戲時生效"}):
                 tr({"Applies immediately","즉시 적용됩니다","立即生效","立即生效"}),0,402,18,prefs.failed?0xff7268:muted,598,true);
         }
         else if(action) {

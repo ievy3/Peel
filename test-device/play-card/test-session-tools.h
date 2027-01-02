@@ -338,6 +338,13 @@ static void test_updates021() {
     c.key(Key::LEFT);assert(!Preferences().diagnostics());
     take("diagnostics");
     c.key(Key::X);assert(p.diagnostics() && original==p.global);
+    c.key(Key::UP);assert(c.appRow==AppAchievements && p.achievements());
+    take("achievements-on");
+    Feedback achievementsBefore(c);c.key(Key::A);
+    assert(achievementsBefore.after(c)==Cue::Move && !Preferences().achievements());
+    assert(Preferences().global["peel_achievements"]=="off"); // what run-peel looks for
+    take("achievements");
+    c.key(Key::X);assert(p.achievements() && original==p.global);
     c.key(Key::UP);assert(c.appRow==AppScreenOff && p.screenOff()==5);
     c.key(Key::RIGHT);assert(Preferences().screenOff()==10);
     c.key(Key::LEFT);c.key(Key::LEFT);assert(Preferences().screenOff()==3);
@@ -366,7 +373,7 @@ static void test_updates021() {
         v.animate(1000,area);
         assert(!v.nextTick && v.tabSlide.fromX==v.tabSlide.toX && !v.strips[0].overflow);
     }
-    c.tap(520,SettingsLayout::list+2*p.pitch()+10);assert(p.animations());
+    c.tap(520,SettingsLayout::list+p.pitch()+10);assert(p.animations());
     c.key(Key::LEFT);assert(!p.animations());
     c.key(Key::X);assert(p.animations() && original==p.global);
     puts("PASS animation toggle, immediate tabs, static titles, touch, persistence and reset");
@@ -383,7 +390,7 @@ static void test_updates021() {
     assert(p.menuVolume()==0);
     for(int i=0;i<21;i++)c.key(Key::RIGHT);
     assert(p.menuVolume()==100);
-    c.tap(370,SettingsLayout::list+10);
+    c.tap(370,SettingsLayout::list+7*p.pitch()+10);
     assert(p.menuVolume()==95);
     c.key(Key::X);assert(p.global==original && p.game.empty());
     take("sound");
