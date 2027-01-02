@@ -22,11 +22,16 @@ using Json = nlohmann::json;
 
 constexpr std::uint32_t kMaxPoints = 100;
 
+/// In the runtime the "past" trigger of an achievement goes by the ID with this bit, which no
+/// ID in a set can have.
+constexpr std::uint32_t kPastBit = 0x80000000;
+
 struct SetData {
     std::string title_id;
     std::string title;
     std::vector<Achievement> achievements;
     std::vector<std::string> triggers; // Parallel to `achievements`
+    std::vector<std::string> past;     // The same; empty where there is none
 };
 
 bool IsTitleId(const std::string& text) {
@@ -63,6 +68,27 @@ void Translate(const Json& entry, const std::string& language, Achievement& achi
     if (IsText(*texts, "description")) {
         achievement.description = (*texts)["description"].get<std::string>();
     }
+}
+
+/// Reads the trigger that `entry` has under `key`. What is wrong with it goes to `problems`.
+std::string ParseTrigger(const Json& entry, const char* key, const std::string& where,
+                         std::vector<std::string>& problems) {
+    const std::string name = where + "\"" + key + "\" ";
+    if (!IsText(entry, key)) {
+        problems.emplace_back(name + "must be a non-empty string");
+        return {};
+    }
+    std::string trigger = entry[key].get<std::string>();
+    int parsed = 0;
+    const int size = peel_ach_trigger_check(trigger.c_str(), &parsed);
+    if (size < 0) {
+        problems.emplace_back(name + "is not valid: " + rc_error_str(size));
+    } else if (static_cast<std::size_t>(parsed) != trigger.size()) {
+        // rcheevos would silently drop the rest and unlock on the first part alone.
+        problems.emplace_back(name + "can not be read past character " +
+                              std::to_string(parsed + 1));
+    }
+    return trigger;
 }
 
 /// Reads a set into `out`, appending one message to `problems` for each thing wrong with it.
@@ -150,24 +176,10 @@ void ParseSet(std::string_view json_text, const std::string& language, SetData& 
             achievement.points = points->get<std::uint32_t>();
         }
 
-        std::string trigger;
-        if (IsText(entry, "trigger")) {
-            trigger = entry["trigger"].get<std::string>();
-            int parsed = 0;
-            const int size = peel_ach_trigger_check(trigger.c_str(), &parsed);
-            if (size < 0) {
-                problems.emplace_back(where + "\"trigger\" is not valid: " + rc_error_str(size));
-            } else if (static_cast<std::size_t>(parsed) != trigger.size()) {
-                // rcheevos would silently drop the rest and unlock on the first part alone.
-                problems.emplace_back(where + "\"trigger\" can not be read past character " +
-                                      std::to_string(parsed + 1));
-            }
-        } else {
-            problems.emplace_back(where + "\"trigger\" must be a non-empty string");
-        }
-
+        out.triggers.push_back(ParseTrigger(entry, "trigger", where, problems));
+        out.past.push_back(entry.contains("past") ? ParseTrigger(entry, "past", where, problems)
+                                                  : std::string{});
         out.achievements.push_back(std::move(achievement));
-        out.triggers.push_back(std::move(trigger));
     }
 }
 
@@ -180,6 +192,17 @@ std::string JoinProblems(const std::vector<std::string>& problems) {
         text += problem;
     }
     return text;
+}
+
+std::string ProgressText(const std::string& title_id, Json unlocked, bool credit_past) {
+    Json root = Json::object();
+    root["format"] = kFormatVersion;
+    root["title_id"] = title_id;
+    root["unlocked"] = std::move(unlocked);
+    if (!credit_past) {
+        root["credit_past"] = false;
+    }
+    return root.dump(2);
 }
 
 void SetError(std::string* error, std::string message) {
@@ -198,6 +221,9 @@ struct Engine::Impl {
     std::string title;
     std::vector<Achievement> achievements;
     std::vector<std::string> triggers;
+    std::vector<std::string> past;
+    /// Unlock what a save is past already. Off once the player has reset the progress.
+    bool credit_past = true;
     std::unordered_map<std::uint32_t, std::size_t> index_by_id;
 
     /// Unlock times of achievements that are not in the loaded set, kept so that removing an
@@ -205,6 +231,9 @@ struct Engine::Impl {
     std::map<std::uint32_t, std::int64_t> other_unlocks;
 
     UnlockFn unlock_callback;
+
+    /// Counts the sets and resets, so that DoFrame() notices when a callback made one.
+    std::uint32_t generation = 0;
 
     // Only set while DoFrame() runs
     const PeekFn* frame_peek = nullptr;
@@ -226,11 +255,14 @@ struct Engine::Impl {
     }
 
     void Clear() {
+        ++generation;
         DestroyRuntime();
         title_id.clear();
         title.clear();
         achievements.clear();
         triggers.clear();
+        past.clear();
+        credit_past = true;
         index_by_id.clear();
         other_unlocks.clear();
     }
@@ -242,6 +274,14 @@ struct Engine::Impl {
             achievement.progress_value = achievement.progress_target;
         }
         rc_runtime_deactivate_achievement(&runtime, achievement.id);
+        rc_runtime_deactivate_achievement(&runtime, achievement.id | kPastBit);
+    }
+
+    void StopCreditingPast() {
+        credit_past = false;
+        for (const Achievement& achievement : achievements) {
+            rc_runtime_deactivate_achievement(&runtime, achievement.id | kPastBit);
+        }
     }
 
     static std::uint32_t RC_CCONV Peek(std::uint32_t address, std::uint32_t num_bytes, void* ud) {
@@ -277,8 +317,13 @@ bool Engine::LoadSet(std::string_view json_text, std::string* error, std::string
     impl.runtime_ready = true;
 
     for (std::size_t i = 0; i < data.achievements.size(); ++i) {
-        const int result = rc_runtime_activate_achievement(
-            &impl.runtime, data.achievements[i].id, data.triggers[i].c_str(), nullptr, 0);
+        const std::uint32_t id = data.achievements[i].id;
+        int result = rc_runtime_activate_achievement(&impl.runtime, id, data.triggers[i].c_str(),
+                                                     nullptr, 0);
+        if (result == RC_OK && !data.past[i].empty()) {
+            result = rc_runtime_activate_achievement(&impl.runtime, id | kPastBit,
+                                                     data.past[i].c_str(), nullptr, 0);
+        }
         if (result != RC_OK) {
             // ParseSet already checked every trigger, so this is not expected to happen.
             impl.Clear();
@@ -293,6 +338,7 @@ bool Engine::LoadSet(std::string_view json_text, std::string* error, std::string
     impl.title = std::move(data.title);
     impl.achievements = std::move(data.achievements);
     impl.triggers = std::move(data.triggers);
+    impl.past = std::move(data.past);
     return true;
 }
 
@@ -359,6 +405,10 @@ bool Engine::LoadProgress(std::string_view json_text, std::string* error) {
         entries.emplace(static_cast<std::uint32_t>(id), value.get<std::int64_t>());
     }
 
+    const auto credit_past = root.find("credit_past");
+    if (credit_past != root.end() && credit_past->is_boolean() && !credit_past->get<bool>()) {
+        impl.StopCreditingPast();
+    }
     for (const auto& [id, when] : entries) {
         const auto it = impl.index_by_id.find(id);
         if (it == impl.index_by_id.end()) {
@@ -383,11 +433,34 @@ std::string Engine::SaveProgress() const {
         }
     }
 
-    Json root = Json::object();
-    root["format"] = kFormatVersion;
-    root["title_id"] = impl.title_id;
-    root["unlocked"] = std::move(unlocked);
-    return root.dump(2);
+    return ProgressText(impl.title_id, std::move(unlocked), impl.credit_past);
+}
+
+std::string Engine::EmptyProgress() const {
+    return ProgressText(impl_->title_id, Json::object(), false);
+}
+
+void Engine::ResetProgress() {
+    Impl& impl = *impl_;
+    if (!impl.runtime_ready) {
+        return;
+    }
+    ++impl.generation;
+    impl.StopCreditingPast();
+    impl.other_unlocks.clear();
+    for (std::size_t i = 0; i < impl.achievements.size(); ++i) {
+        Achievement& achievement = impl.achievements[i];
+        achievement.progress_value = 0;
+        if (!achievement.unlocked) {
+            continue;
+        }
+        achievement.unlocked = false;
+        achievement.unlock_time = 0;
+        // LoadSet() activated the same trigger, so this does not fail.
+        rc_runtime_activate_achievement(&impl.runtime, achievement.id, impl.triggers[i].c_str(),
+                                        nullptr, 0);
+    }
+    rc_runtime_reset(&impl.runtime); // what was counted for the locked ones goes as well
 }
 
 void Engine::SetUnlockCallback(UnlockFn callback) {
@@ -424,26 +497,29 @@ void Engine::DoFrame(const PeekFn& peek) {
     std::vector<std::uint32_t> triggered = std::move(impl.frame_triggered);
     impl.frame_triggered.clear();
     // rc_runtime reports in an order of its own. Announce in the order of the set.
+    // What happens this very frame is also true now: of the two triggers the event goes first.
     const auto position = [&impl](std::uint32_t id) {
-        const auto it = impl.index_by_id.find(id);
+        const auto it = impl.index_by_id.find(id & ~kPastBit);
         return it == impl.index_by_id.end() ? impl.achievements.size() : it->second;
     };
     std::stable_sort(triggered.begin(), triggered.end(),
                      [&position](std::uint32_t left, std::uint32_t right) {
-                         return position(left) < position(right);
+                         const auto a = position(left), b = position(right);
+                         return a != b ? a < b : left < right;
                      });
-    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    const auto now = std::max<std::int64_t>(1, std::time(nullptr));
     for (const std::uint32_t id : triggered) {
-        const auto it = impl.index_by_id.find(id);
+        const auto it = impl.index_by_id.find(id & ~kPastBit);
         if (it == impl.index_by_id.end() || impl.achievements[it->second].unlocked) {
             continue;
         }
-        impl.MarkUnlocked(impl.achievements[it->second], now);
+        impl.MarkUnlocked(impl.achievements[it->second], (id & kPastBit) != 0 ? 0 : now);
         if (impl.unlock_callback) {
             // Copied because the callback may unload or reload the set.
             const Achievement achievement = impl.achievements[it->second];
+            const std::uint32_t generation = impl.generation;
             impl.unlock_callback(achievement);
-            if (!impl.runtime_ready) {
+            if (impl.generation != generation) {
                 return;
             }
         }

@@ -4,7 +4,7 @@ The game frontend checks the running title against an achievement set after ever
 shows a top-screen notice for each unlock. Nothing is sent anywhere: sets and unlocks are files
 on the card.
 
-**Status: not in a release, and not tried on a handheld yet.** The Android build was tried in an
+**Status: not in a release.** An LG V50 ran the first version. The Android build was tried in an
 emulator with Pokémon Y and a draft from Peel-Achievements: achievements unlocked while playing,
 with the notice, the list in the pause menu and the progress file. Saving and loading a state,
 starting from a state and a soft reset unlocked nothing by themselves. The host test passes. The
@@ -14,7 +14,7 @@ RG DS and Duo Lite builds of this version have not been made.
 
 | Path | What it is |
 | --- | --- |
-| `engine/` | The engine and its C interface, copied unchanged from [Peel-Achievements](https://github.com/ievy3/Peel-Achievements) at `69716a9f4dbb8964d6176edbf12442f7066f2df6` |
+| `engine/` | The engine and its C interface, copied unchanged from [Peel-Achievements](https://github.com/ievy3/Peel-Achievements) at `7b347765ef95ce8b5f52db539adc79bebe35bdf1` |
 | `rcheevos/` | The offline runtime of [rcheevos](https://github.com/RetroAchievements/rcheevos) v12.5.0 that evaluates triggers (MIT, see `rcheevos/LICENSE`). Only `include/`, `src/rcheevos/`, `rc_compat`, `rc_util` and `rhash/md5` |
 | `shim/` | Lets the engine include the core's `externals/json/json.hpp` under its usual name |
 | `ach-front.h` | Included by `peel.c`: finds the set of the title, runs the engine, makes the notice |
@@ -58,6 +58,12 @@ running game.
   unlocked now. Further unlocks wait their turn.
 - Titles and descriptions are in the language of the menu where the set has it, and in English
   otherwise. The language is read when the game starts.
+- What a save is past already when it is loaded counts as unlocked where the set knows how to tell.
+  There is no notice, and the list says "From save" where the day would be.
+- Y in the list resets the game's achievements, after a question that only A answers with yes. The
+  file of before the last reset is kept as `progress/<TITLE_ID>.json.before-reset`; to go back, put it in the place of
+  the other while the game is not running. After a reset nothing is credited from a save any more, or
+  everything would be back at once. The save of the game is not touched.
 - The list opens at the first locked achievement after the last unlock. X hides what is unlocked,
   and a direction that is held goes on. What the game stops offering at some point is marked.
 - Memory is only read, straight from the pages behind the game's process, without the side

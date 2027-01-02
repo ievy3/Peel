@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Achievements tab of the pause tools: the set of the running game, five to a page, all of
-// it or only what is still locked. Read only. Nothing changes while the menu is open, because
-// no frame runs.
+// it or only what is still locked, and Y to forget every unlock of this game. Nothing else
+// changes while the menu is open, because no frame runs.
 #pragma once
 enum { ACH_PAGE=4, ACH_ROWS=5, ACH_TOP=66, ACH_STEP=45, ACH_HEIGHT=40, ACH_MOST=1000 };
 
 // The rows of the list are places in `index`, which holds the numbers of the set's achievements.
 static struct {
     int locked_only,n,done;
+    int ask;                                       // 1: asking whether to reset, 2: that failed
     unsigned points,total;
     uint16_t index[ACH_MOST];
     unsigned held;
@@ -33,12 +34,13 @@ static void ach_menu_open(struct tool_view *t) {
     int after=-1,row=-1;
     ach_list_make();
     for(uint32_t i=0;i<ach_count();i++)
-        if(ach_item(i,&item) && item.unlocked && item.unlock_time>=latest) { latest=item.unlock_time; after=(int)i; }
+        if(ach_item(i,&item) && item.unlock_time && item.unlock_time>=latest) { latest=item.unlock_time; after=(int)i; }
     for(int pass=0;pass<2 && row<0;pass++,after=-1)
         for(int i=0;i<ach_list.n && row<0;i++)
             if(ach_list.index[i]>after && ach_item(ach_list.index[i],&item) && !item.unlocked) row=i;
     t->page=ACH_PAGE;
     t->row=row<0?0:row;
+    ach_list.ask=0;
     ach_list.held=0;                               // a button still down from before starts anew
 }
 
@@ -63,6 +65,22 @@ static void ach_menu_row(int y,int selected,const struct peel_ach_item *item,int
     pm_fit(title,18,selected,590-44-18-16-pm_textw(16,1,value)/pm_X);
     pm_row_text(66,y+ACH_HEIGHT/2,0,18,selected,selected?on:item->unlocked?PM_INK:PM_DIM,title);
     pm_row_text(596,y+ACH_HEIGHT/2,2,16,1,selected?on:item->unlocked || item->missable?PM_ACCENT:PM_DIM,value);
+}
+
+// In place of the description: the question, or that it did not work.
+static void ach_ask_draw(int lang) {
+    int failed=ach_list.ask==2;
+    pm_text(42,311,17,1,PM_ACCENT,failed?TXT("Could not reset","초기화하지 못했습니다","无法重置","無法重設"):
+        TXT("Reset all achievements of this game?","이 게임의 업적을 모두 초기화할까요?","重置此游戏的全部成就？","重設此遊戲的全部成就？"));
+    char text[HELP_BYTES];
+    if(failed) snprintf(text,sizeof text,"%s",TXT("The files could not be written. Nothing was changed.",
+        "파일을 쓸 수 없습니다. 바뀐 것은 없습니다.","无法写入文件。未作任何更改。","無法寫入檔案。未作任何變更。"));
+    else snprintf(text,sizeof text,TXT(
+        "All %d unlocked ones are locked again. Your game save is not touched. What this save has already done will not unlock again.",
+        "달성한 %d개가 모두 미달성이 됩니다. 게임 세이브는 그대로입니다. 이 세이브에서 이미 한 일은 다시 달성되지 않습니다.",
+        "已达成的 %d 项将全部变为未达成。游戏存档不受影响。此存档中已完成的事项不会再次达成。",
+        "已達成的 %d 項將全部變為未達成。遊戲存檔不受影響。此存檔中已完成的事項不會再次達成。"),ach_list.done);
+    pm_para(42,339,556,16,23,3,PM_INK,text);
 }
 
 static void ach_menu_draw(struct tool_view *t,int lang) {
@@ -91,11 +109,15 @@ static void ach_menu_draw(struct tool_view *t,int lang) {
         return;
     }
     char line[160];
-    snprintf(line,sizeof line,TXT("Unlocked %d / %u   ·   %u / %u points","달성 %d / %u   ·   %u / %u점",
+    if(ach_list.ask) ach_ask_draw(lang);
+    else {
+        snprintf(line,sizeof line,TXT("Unlocked %d / %u   ·   %u / %u points","달성 %d / %u   ·   %u / %u점",
         "已达成 %d / %u   ·   %u / %u 分","已達成 %d / %u   ·   %u / %u 分"),ach_list.done,ach_count(),ach_list.points,ach_list.total);
-    pm_text(42,311,15,1,PM_ACCENT,line);
+        pm_text(42,311,15,1,PM_ACCENT,line);
+    }
     int n=ach_list.n;
     if(!n) {
+        if(ach_list.ask) return;
         pm_para(42,338,556,16,22,3,PM_INK,TXT("You have unlocked everything in this set.",
             "이 세트의 업적을 모두 달성했습니다.","已达成此成就集的全部成就。","已達成此成就集的全部成就。"));
         return;
@@ -117,11 +139,13 @@ static void ach_menu_draw(struct tool_view *t,int lang) {
         pm_box(617,ACH_TOP,4,track,2,pm_light?0xe8e4df:0x34353e,255,0,0);
         pm_box(617,ACH_TOP+(track-size)*(top/ACH_ROWS)/(pages-1),4,size,2,PM_ACCENT,255,0,0);
     }
+    if(ach_list.ask) return;
     // On the right: the selected one's points, the day it was unlocked, and where it is in the list.
-    char when[32]="";
+    char when[48]="";
     time_t at=(time_t)chosen.unlock_time;
     struct tm day;
     if(chosen.unlocked && chosen.unlock_time>0 && localtime_r(&at,&day)) strftime(when,sizeof when,"%Y-%m-%d   ·   ",&day);
+    if(chosen.unlocked && !chosen.unlock_time) snprintf(when,sizeof when,"%s   ·   ",TXT("From save","세이브에서 인정","来自存档","來自存檔"));
     char worth[40];
     ach_points(worth,sizeof worth,chosen.points,lang);
     snprintf(line,sizeof line,"%s   ·   %s%d / %d",worth,when,t->row+1,n);
@@ -146,6 +170,15 @@ static unsigned ach_menu_repeat(unsigned buttons,double time) {
 // changes between everything and what is locked, and stays at the same one if it can.
 static int ach_menu_event(struct tool_view *t,unsigned down,int x,int y) {
     ach_list_make();
+    if(ach_list.ask) {
+        // Only A resets, and only as an answer to the question. B goes back to the list.
+        if(ach_list.ask==1 && (down&256) && !(down&1)) {
+            ach_list.ask=ach_forget()?0:2;
+            if(!ach_list.ask) { t->row=0; ach_list_make(); }
+        } else if(down&(1|256)) ach_list.ask=0;
+        return 0;
+    }
+    if((down&2) && ach_list.done) { ach_list.ask=1; return 0; }
     if((down&512) && ach_count()) {
         int at=t->row<ach_list.n?ach_list.index[t->row]:0;
         ach_list.locked_only=!ach_list.locked_only;

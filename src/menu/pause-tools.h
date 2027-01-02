@@ -139,13 +139,26 @@ static int tool_footer(struct tool_view *t,int lang,int touch) {
     const int events[]={1,2,512,2048,256};
     int x[]={20,126,271,381,620};
     if(!search)x[3]=256;
+    if(t->page==ACH_PAGE && ach_list.ask) {
+        // A question: no, or yes. After a failure there is only the way back. Yes is not where the
+        // hint was that asked, so that a second tap there does not answer.
+        const char *no=ach_list.ask==2?TXT("Back","뒤로","返回","返回"):TXT("Cancel","취소","取消","取消");
+        if(touch<0) {
+            pm_chip(x[0],PM_FOOT_Y,"B",no,0);
+            if(ach_list.ask==1) pm_chip(300,PM_FOOT_Y,"A",TXT("Reset","초기화","重置","重設"),1);
+        } else if(touch<165) return 1;
+        else if(touch>=250 && touch<440 && ach_list.ask==1) return 256;
+        return 0;
+    }
     if(t->page==ACH_PAGE && ach_count()) {
+        labels[1]=TXT("Reset","초기화","重置","重設");
+        x[1]=470;
         labels[2]=ach_list.locked_only?TXT("Show all","전체 보기","显示全部","顯示全部"):
             TXT("Locked only","미달성만","仅未达成","僅未達成");
         x[2]=144; x[3]=330;
     }
     for(int i=0;i<5;i++) {
-        int filter=i==2 && t->page==ACH_PAGE && ach_count();
+        int filter=t->page==ACH_PAGE && ach_count() && (i==2 || (i==1 && ach_list.done));
         if((!search && (i==1 || i==2) && !filter) || (typing && i==3))continue;
         if(i==4 && (t->blocked || t->page==ACH_PAGE))continue;
         if(touch<0)pm_chip(x[i],PM_FOOT_Y,keys[i],labels[i],i==4);
@@ -154,7 +167,7 @@ static int tool_footer(struct tool_view *t,int lang,int touch) {
             int left=search?start[i]:i==3?235:start[i];
             int right=search?end[i]:i==0?165:i==3?410:end[i];
             if(t->page==ACH_PAGE && ach_count()) {
-                left=i==0?0:i==2?135:322; right=i==0?135:i==2?322:460;
+                left=i==0?0:i==2?135:i==3?322:460; right=i==0?135:i==2?322:i==3?460:640;
             }
             if(touch>=left && touch<right)return events[i];
         }
@@ -223,6 +236,7 @@ static int tools_event(struct tool_view *t,unsigned down,int x,int y) {
     if(t->page==2 && (down&512) && rooms_ready() && !room_active()) {
         t->row=3;lobby.found=0;room_action(t,down);return 0;
     }
+    if(t->page==ACH_PAGE && ach_list.ask) return ach_menu_event(t,down,x,y);
     if(down&1) { t->page=0; return 0; }
     if((down&3072) || (y>=10 && y<58 && x>=20 && x<620)) {
         t->page=(down&3072)?1+(t->page-1+((down&2048)?1:n-1))%n:1+(x-20)/tool_tab();

@@ -27,7 +27,8 @@ struct Achievement {
     bool missable = false;
 
     bool unlocked = false;
-    /// Seconds since the Unix epoch at which it was unlocked, or 0.
+    /// Seconds since the Unix epoch at which it was unlocked. 0 while it is locked, and if it was
+    /// credited because the save was past it already: nobody knows when that was.
     std::int64_t unlock_time = 0;
 
     /// Progress of a measured achievement, e.g. 37 of 100. Both are 0 if it is not measured.
@@ -65,7 +66,15 @@ public:
     bool LoadProgress(std::string_view json_text, std::string* error = nullptr);
     [[nodiscard]] std::string SaveProgress() const;
 
-    /// Called from DoFrame() once for each achievement as it unlocks.
+    /// Forgets every unlock, as if this title had never been played. From then on a save that is
+    /// past something does not get it credited, or all of it would be back at once: only what
+    /// happens in the game counts. SaveProgress() keeps that choice.
+    void ResetProgress();
+    /// What SaveProgress() gives right after ResetProgress().
+    [[nodiscard]] std::string EmptyProgress() const;
+
+    /// Called from DoFrame() once for each achievement as it unlocks. Those a save was past
+    /// already come with an unlock_time of 0.
     void SetUnlockCallback(UnlockFn callback);
 
     /// Evaluates every locked achievement. Call once per emulated frame, on the thread that

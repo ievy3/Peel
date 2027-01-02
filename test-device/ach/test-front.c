@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     title = 0x0004000000AAAA00ull;
     ach_frame(); ach_notice(); ach_reset(); ach_close();
     struct peel_ach_item none;
-    assert(!ach_ready() && !ach_count() && !ach_item(0, &none));
+    assert(!ach_ready() && !ach_count() && !ach_item(0, &none) && !ach_forget());
     assert(!ach.open && !notices && !ach.have);
     puts("ok without engine");
     return 0;
@@ -171,6 +171,34 @@ int main(int argc, char **argv) {
         "가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차"));
     ach_close();
 
+    // What a save is past already comes without a notice, and the next real unlock has one.
+    snprintf(path, sizeof path, "%s/sets/0004000000DDDD00.json", argv[1]);
+    put(path, "{\"format\":1,\"title_id\":\"0004000000DDDD00\",\"title\":\"Test\",\"achievements\":["
+        "{\"id\":1,\"title\":\"Old\",\"description\":\"d\",\"points\":1,\"trigger\":\"d0xH08012340=0_0xH08012340=1\",\"past\":\"0xH08012344=1_0xH08012340=1\"},"
+        "{\"id\":2,\"title\":\"Old too\",\"description\":\"d\",\"points\":1,\"trigger\":\"d0xH08012341=0_0xH08012341=1\",\"past\":\"0xH08012344=1_0xH08012341=1\"},"
+        "{\"id\":3,\"title\":\"New\",\"description\":\"d\",\"points\":1,\"trigger\":\"d0xH08012342=0_0xH08012342=1\"}]}");
+    memset(&ach, 0, sizeof ach); memset(ram, 0, sizeof ram);
+    note.until = 0;
+    ram[0x2340] = ram[0x2341] = 1;
+    ach_init(core);
+    title = 0x0004000000DDDD00ull;
+    ach_frame(); ach_frame();
+    ram[0x2344] = 1;
+    ach_frame(); ach_notice();
+    assert(notices == 5 && !ach.have);
+    assert(ach_item(0, &item) && item.unlocked && !item.unlock_time && ach_item(2, &item) && !item.unlocked);
+    ram[0x2342] = 1;
+    ach_frame(); ach_notice();
+    assert(notices == 6 && strstr(shown, "3 / 3\nNew"));
+    // The player resets: all of it is locked, its notice does not come back, and it stays that way.
+    note.until = 0;
+    assert(ach_forget());
+    ach_frame(); ach_frame(); ach_notice();
+    assert(notices == 6);
+    for (int i = 0; i < 3; i++) assert(ach_item(i, &item) && !item.unlocked);
+    ach_close();
+    assert(!ach_forget());
+
     // Texts in the language of the menu.
     memset(&ach, 0, sizeof ach); memset(ram, 0, sizeof ram);
     setenv("PEEL_MENU_LANGUAGE", "ko", 1);
@@ -188,7 +216,7 @@ int main(int argc, char **argv) {
     ach_frame();
     assert(ach.tried && !ach.open);
     ach_frame(); ach_notice();
-    assert(notices == 5);
+    assert(notices == 6);
 
     // Switched off by the user.
     memset(&ach, 0, sizeof ach);

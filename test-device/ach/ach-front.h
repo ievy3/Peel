@@ -14,6 +14,7 @@
 #pragma weak peel_ach_frame
 #pragma weak peel_ach_next_unlock
 #pragma weak peel_ach_reset
+#pragma weak peel_ach_reset_progress
 #pragma weak peel_ach_close
 #pragma weak peel_ach_last_error
 #pragma weak peel_ach_count
@@ -88,9 +89,16 @@ static void ach_notice(void) {
     if (note.until) return;
     if (!ach.have) {
         struct peel_ach_unlock unlock;
-        memset(&unlock, 0, sizeof unlock);
-        unlock.size = sizeof unlock;
-        if (!ach.open || !peel_ach_next_unlock(&unlock)) return;
+        int past = 0;
+        do {
+            // What the loaded save was past already is no news: the list shows it, no notice does.
+            memset(&unlock, 0, sizeof unlock);
+            unlock.size = sizeof unlock;
+            if (!ach.open || !peel_ach_next_unlock(&unlock)) unlock.id = 0;
+            else if (unlock.from_save) past++;
+        } while (unlock.id && unlock.from_save);
+        if (past) say("Achievements: the save is past %d", past);
+        if (!unlock.id) return;
         // What it is worth and how many there are now, and the title on a line of its own.
         const int lang = notice_language();
         char worth[40] = "";
@@ -114,6 +122,14 @@ static int ach_item(uint32_t index, struct peel_ach_item *item) {
     memset(item, 0, sizeof *item);
     item->size = sizeof *item;
     return ach.open && peel_ach_item(index, item);
+}
+
+// The player forgets every unlock of this title. 0: the files could not be written, nothing changed.
+static int ach_forget(void) {
+    if (!ach.open || !peel_ach_reset_progress || !peel_ach_reset_progress()) return 0;
+    ach.have = 0;                                        // no notice for what is gone
+    say("Achievements of %016llX were reset", (unsigned long long)ach.id);
+    return 1;
 }
 
 static void ach_reset(void) { if (ach.open) peel_ach_reset(); }
