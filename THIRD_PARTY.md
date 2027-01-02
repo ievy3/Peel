@@ -97,7 +97,7 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 
 ### Achievements
 
-The frontend contains the offline part of **[rcheevos](https://github.com/RetroAchievements/rcheevos)** by RetroAchievements.org, which evaluates the conditions of achievement sets, and the engine of **[Peel-Achievements](https://github.com/ievy3/Peel-Achievements)**. Both are under the MIT licence; the text for rcheevos is in the [supplement](vendor/THIRD-PARTY-NOTICES.txt). Peel does not connect to RetroAchievements and is not affiliated with it.
+The frontend contains the offline part of **[rcheevos](https://github.com/RetroAchievements/rcheevos)** by RetroAchievements.org, which evaluates the conditions of achievement sets, and the engine of **[Peel-Achievements](https://github.com/ievy3/Peel-Achievements)**. Both are under the MIT licence; the text for both is in the [supplement](vendor/THIRD-PARTY-NOTICES.txt). Peel does not connect to RetroAchievements and is not affiliated with it.
 
 ## GPU driver for the Vulkan renderer (0.3.0)
 

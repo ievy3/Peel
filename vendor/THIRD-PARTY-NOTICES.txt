@@ -3624,13 +3624,15 @@ Userspace Driver. mali_kbase.ko is the Arm Mali kernel driver under GPL-2.0. lib
 under Apache-2.0. The licences and the origin of each file are in runtime/vulkan/g29p1-7.2.7-banana/licenses.
 The source of the kernel driver is in vulkan-driver/ of the Peel source archive. The GPU driver is not covered by Peel's licence.
 
-Achievements: rcheevos
-Evaluates the triggers of achievement sets. Only its offline parts are included; Peel does not
-connect to RetroAchievements. https://github.com/RetroAchievements/rcheevos
+Achievements: rcheevos and Peel-Achievements
+rcheevos evaluates the triggers of achievement sets. Only its offline parts are included; Peel does
+not connect to RetroAchievements. https://github.com/RetroAchievements/rcheevos
+The engine around it comes from https://github.com/ievy3/Peel-Achievements under the same licence.
 
 MIT License
 
-Copyright (c) 2018 RetroAchievements.org
+Copyright (c) 2018 RetroAchievements.org (rcheevos)
+Copyright (c) 2026 ievy3 (Peel-Achievements)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -81,9 +81,9 @@ static void ach_points(char *out, size_t size, unsigned points, int lang) {
 static void ach_notice(void) {
     if (!ach.open && !ach.have) return;
     if (ach.have && ach.until) {
-        if (note.until == ach.until) { ach.seen = now(); return; } // still ours
-        // Another one in its place may have come long ago: saving a state blocks for seconds.
-        if ((note.until ? ach.seen : now()) >= ach.until - 0.5) ach.have = 0;      // it has been seen
+        if (note.until == ach.until && now() < ach.until) { ach.seen = now(); return; } // still ours
+        // Only time on the screen counts, not that of the pause menu or of saving a state.
+        if (ach.seen >= ach.until - 0.5) ach.have = 0;   // it has been seen
         else ach.until = 0;                              // replaced early: show it again
     }
     if (note.until) return;

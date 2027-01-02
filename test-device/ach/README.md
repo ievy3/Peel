@@ -6,9 +6,9 @@ on the card.
 
 **Status: not in a release.** An LG V50 ran the first version. The Android build was tried in an
 emulator with Pokémon Y and a draft from Peel-Achievements: achievements unlocked while playing,
-with the notice, the list in the pause menu and the progress file. Saving and loading a state,
-starting from a state and a soft reset unlocked nothing by themselves. The host test passes. The
-RG DS and Duo Lite builds of this version have not been made.
+with the notice, the list in the pause menu and the progress file. Loading a state, also the
+automatic one, gives no notice: what the state is past counts as unlocked from the save. The host
+test passes. This version has not been run on a handheld.
 
 ## Parts
 

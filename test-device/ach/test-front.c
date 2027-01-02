@@ -133,16 +133,30 @@ int main(int argc, char **argv) {
     ach_notice();
     assert(notices == 3 && strstr(shown, "First Steps"));
 
+    // The pause menu opens over it: its time ends there unseen, so it comes back after.
+    clock_now += 0.2;
+    ach_notice();
+    clock_now += 60;
+    ach_notice();
+    assert(notices == 3);                       // peel.c takes the old one down first
+    note.until = 0;
+    ach_notice();
+    assert(notices == 4 && strstr(shown, "First Steps") && note.until == clock_now + 3.0);
+
     // Seen for its time: the next one follows.
-    clock_now += 3.1;
+    clock_now += 2.9;
+    ach_notice();
+    clock_now += 0.2;
     note.until = 0;
     language = 1;
     ach_notice();
-    assert(notices == 4 && !strcmp(shown, "업적 달성  ·  1점  ·  2 / 2\nSecond")); // the set was opened in English
-    clock_now += 3.1;
+    assert(notices == 5 && !strcmp(shown, "업적 달성  ·  1점  ·  2 / 2\nSecond")); // the set was opened in English
+    clock_now += 2.9;
+    ach_notice();
+    clock_now += 0.2;
     note.until = 0;
     ach_notice();
-    assert(notices == 4);
+    assert(notices == 5);
 
     // The list the pause menu shows.
     assert(ach.id == 0x0004000000AAAA00ull && ach_count() == 2);
@@ -165,7 +179,7 @@ int main(int argc, char **argv) {
     ram[0x2340] = 1;
     ach_frame();
     ach_notice();
-    assert(notices == 5);
+    assert(notices == 6);
     size_t n = strlen(shown);
     assert(n > 120 && !strcmp(shown + n - 120,
         "가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차가나다라마바사아자차"));
@@ -185,16 +199,16 @@ int main(int argc, char **argv) {
     ach_frame(); ach_frame();
     ram[0x2344] = 1;
     ach_frame(); ach_notice();
-    assert(notices == 5 && !ach.have);
+    assert(notices == 6 && !ach.have);
     assert(ach_item(0, &item) && item.unlocked && !item.unlock_time && ach_item(2, &item) && !item.unlocked);
     ram[0x2342] = 1;
     ach_frame(); ach_notice();
-    assert(notices == 6 && strstr(shown, "3 / 3\nNew"));
+    assert(notices == 7 && strstr(shown, "3 / 3\nNew"));
     // The player resets: all of it is locked, its notice does not come back, and it stays that way.
     note.until = 0;
     assert(ach_forget());
     ach_frame(); ach_frame(); ach_notice();
-    assert(notices == 6);
+    assert(notices == 7);
     for (int i = 0; i < 3; i++) assert(ach_item(i, &item) && !item.unlocked);
     ach_close();
     assert(!ach_forget());
@@ -216,7 +230,7 @@ int main(int argc, char **argv) {
     ach_frame();
     assert(ach.tried && !ach.open);
     ach_frame(); ach_notice();
-    assert(notices == 6);
+    assert(notices == 7);
 
     // Switched off by the user.
     memset(&ach, 0, sizeof ach);
