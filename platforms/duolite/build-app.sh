@@ -76,6 +76,11 @@ for lib in "$run"/cores/{azahar_libretro,azahar_vulkan_libretro}.so; do
     grep -aFq citra_simulate_3ds_gpu_timings "$lib" ||
         { echo "Rebuild both Duo Lite cores for 0.3.5." >&2; exit 1; }
 done
+# 0.3.6 brought Vert+ to Vulkan. The fixes for loading states have no text in the libraries.
+grep -aFq vulkan-vert cores/azahar_vulkan_libretro.so &&
+    grep -Fq 'ar >> t->MFIELD;' cores/core-src/src/core/hle/service/service.h &&
+    grep -Fq 'ar >> t->MFIELD;' cores/vulkan/core-src/src/core/hle/service/service.h ||
+    { echo "Rebuild both Duo Lite cores for 0.3.6." >&2; exit 1; }
 ui=$(mktemp -d "$cache/ui-XXXXXXXX")
 python3 "$here/stage.py" "$td" base "$cache" "$ui/app"
 (cd "$ui/app" && bash "$here/frontend.sh")
